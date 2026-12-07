@@ -81,8 +81,9 @@ function getToolDisplayMeta(name: string): ToolDisplayMeta {
 function summarizeToolArgs(args: Record<string, unknown>): string {
   const candidate = args.name ?? args.giftName ?? args.path ?? args.pattern ?? args.command ?? args.query ?? args.prompt ?? args.text ?? args.view
   if (typeof candidate !== 'string' || !candidate.trim()) return ''
-  const trimmed = candidate.trim()
-  return trimmed.length > 42 ? `${trimmed.slice(0, 42)}…` : trimmed
+  // 背景：此前硬截断在 42 字符导致宽屏右侧留白仍显示省略号；改为压缩空白并交由 CSS `min-w-0 flex-1 truncate` 按实际可用宽度自适应省略。
+  const normalized = candidate.trim().replace(/\s+/g, ' ')
+  return normalized.length > 240 ? `${normalized.slice(0, 240)}…` : normalized
 }
 
 export function ToolCallbackList({
@@ -199,7 +200,7 @@ export function ToolCallbackList({
                   {meta.label}
                 </span>
                 {argSummary && (
-                  <span className="min-w-0 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="min-w-0 flex-1 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
                     {argSummary}
                   </span>
                 )}

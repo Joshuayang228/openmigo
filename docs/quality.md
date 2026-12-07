@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-07 生图视觉自检、画幅偏差告警与排队带附件回归：`__tests__/unit/image-generate-tool.test.ts` 扩展至 17 项，新增 `previewImages` JPEG 预览回传、`formatAspectRatioDriftWarning` 比例偏差 >10% 告警及 `buildOpenAICompatibleMessages` 工具批次后追加视觉预览与纯文本 `stripImages` 自动降级回归；配合 `role-visual-overrides`、`companion-world-media-pipeline`、`provider-router`、`prompt-registration-coverage`、`chat-turn-state-machine`、`arch:check`（17/17）、`eslint`（0 错 0 告警）与双端 `typecheck` 全绿通过。
+
 2026-12-04 文化角聊天共鸣去重回归：`__tests__/unit/chat-life-resonance.test.ts` 新增回归覆盖口语代称拦截（`那本怪物书` / `图鉴` / `这本书`）与已有书目简称命中去重（`怪物图鉴` / `岛屿图鉴` → `伟大航路奇异生物与岛屿图鉴`），同时验证不误伤真实短书名与续集（`三体` / `三体2` / `小王子`）。
 
 2026-12-04 GitHub Actions Linux CI 红灯清零：修复 `Docs quality` 中 2 份冻结合同指向 `.gitignore` 目录 `_reference/` 的外链改用纯代码文本；修复 `Asset registry quality` 在 `ubuntu-latest`（Linux + UTC）下的两处平台假设（`world-record-persistence.test.ts` 绝对路径改用 `path.resolve(os.tmpdir(), ...)`、`nightly-reflection.test.ts` 深夜时段构造改用本地时区 `new Date(2026, 10, 9, ...)`）。

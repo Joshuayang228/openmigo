@@ -880,6 +880,7 @@ export async function* agentLoop(
         timestamp: Date.now(),
         toolCallId: result.callId,
         ...(result.generatedImages?.length ? { generatedImages: result.generatedImages } : {}),
+        ...(result.previewImages?.length ? { images: result.previewImages } : {}),
       })
 
       // G2: 追踪被沙箱拦截的命令，避免 LLM 反复重试同一条被拦命令

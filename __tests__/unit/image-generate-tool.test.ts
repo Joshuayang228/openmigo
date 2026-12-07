@@ -191,3 +191,39 @@ it('生成等待期间其他操作创建目标时，不覆盖、不发布引用�
   expect(fs.readFileSync(path.join(root, args.path), 'utf8')).toBe('new user file')
   expect(fs.readdirSync(path.join(root, 'images'))).toEqual(['example.png'])
 })
+
+it('生成成功后回传轻量 previewImages 并在画幅偏差超 10% 时显式告警', async () => {
+  const { formatAspectRatioDriftWarning } = await import('../../electron/main/tools/builtins/image-generate')
+  expect(formatAspectRatioDriftWarning('3:4', 1172, 1342)).toContain('比例偏差约')
+  expect(formatAspectRatioDriftWarning('3:4', 768, 1024)).toBe('')
+
+  const result = await run({ prompt: '黑白漫画分镜，两格战斗动作', path: 'images/manga-panel.png', aspectRatio: '3:4' })
+  expect(result.isError).toBeUndefined()
+  expect(result.previewImages?.length).toBe(1)
+  expect(result.previewImages?.[0]?.dataUrl).toMatch(/^data:image\/jpeg;base64,/)
+})
+
+it('buildOpenAICompatibleMessages 在 tool 批次后追加视觉预览且纯文本降级自动剥离', async () => {
+  const { buildOpenAICompatibleMessages } = await import('../../electron/main/llm/request-builders')
+  const msgs = [
+    { id: 'u1', role: 'user' as const, content: '画一张图', timestamp: 1 },
+    { id: 'a1', role: 'assistant' as const, content: '', timestamp: 2, toolCalls: [{ id: 'c1', name: 'image_generate', arguments: '{}' }] },
+    {
+      id: 't1',
+      role: 'tool' as const,
+      content: '图片已生成',
+      timestamp: 3,
+      toolCallId: 'c1',
+      images: [{ dataUrl: 'data:image/jpeg;base64,AAAA', fileName: 'out.png', mimeType: 'image/jpeg' }],
+    },
+  ]
+  const withVision = buildOpenAICompatibleMessages(msgs, { stripImages: false })
+  expect(withVision).toHaveLength(4)
+  expect(withVision[2].role).toBe('tool')
+  expect(typeof withVision[2].content).toBe('string')
+  expect(withVision[3].role).toBe('user')
+  expect(Array.isArray(withVision[3].content)).toBe(true)
+
+  const stripped = buildOpenAICompatibleMessages(msgs, { stripImages: true })
+  expect(stripped).toHaveLength(3)
+})

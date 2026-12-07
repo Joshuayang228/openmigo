@@ -1,5 +1,7 @@
 # 系统架构
 
+2026-12-07 复核（二）：生图工具补齐视觉自检回传数据流——`ToolOutput.previewImages` 承载 `sharp` 压缩的 `≤768px` JPEG 内存预览图，经 `agent/loop.ts` 挂入当轮 `role: 'tool'` 消息，再由 `llm/request-builders.ts#buildOpenAICompatibleMessages` 在连续工具批次结束后统一追加视觉预览消息（兼容 OpenAI / Anthropic / Gemini 三家协议且纯文本模型走 `vision.ts` 自动剥离降级，不向 SQLite 落盘大体积 base64）；前端 `ChatQueuedMessage` 与 `sendMessage` 统一承载图片、文件、`@` 引用与批注附件。
+
 2026-12-07 复核：品牌升级为 `OpenMigo`（`package.json` / `electron-builder.json` / 窗口与托盘元数据）；`database.ts` 补充首次启动旧 `my-agent` `userData` 目录无损拷贝继承逻辑，跨层依赖与数据流边界不变。
 
 2026-12-04 复核（六）：`agent_turn_steps`（Schema v30）补齐 `Turn → Step(Tool Call)` 步级持久账本——`runtime.ts` 向 `agentLoop` 传入 `turnId`，Loop 在每批工具执行前后经原生 SQLite WAL 写入步骤状态，启动恢复入口 `markInterruptedAgentTurns` 在同一事务中将中断步骤区分为可安全重试（`retryable`）、需核实外部副作用（`needs_verification`）与未启动中止（`aborted`）。

@@ -2,6 +2,7 @@ import { compileImageGenerationRequest } from '../../prompts/registered-request'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import sharp from 'sharp'
 import { buildTool } from '../builder'
 import { loadImageGenerationConfig } from '../../llm/aux-config'
 import { ImageGenerationError, inspectGeneratedImageBytes, requestGeneratedImage, type GeneratedImageBytes } from '../../llm/image-generation'
@@ -9,7 +10,7 @@ import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
 import { checkFileWriteSandbox, isPathInsideRoot } from '../../sandbox/file-path-guard'
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getRules } from '../../sandbox/permission-engine'
-import type { GeneratedImageReference, ToolContext } from '../../../../src/shared/types'
+import type { GeneratedImageReference, ImageAttachment, ToolContext } from '../../../../src/shared/types'
 import type { SandboxMode } from '../../sandbox/policy'
 import { createLogger } from '../../utils/logger'
 import { getSession } from '../../storage/session-store'
@@ -30,27 +31,100 @@ import {
 
 const log = createLogger('ImageGenerate')
 
+export interface LoadedChatImageRef {
+  image: GeneratedImageBytes
+  /** 1-based 序号（1 = 用户最新发送的一张） */
+  index: number
+  /** 当前会话中用户发送的图片总数（不含模型生成的图片） */
+  total: number
+  fileName: string
+  messagePreview: string
+}
+
+const ASPECT_RATIO_NUMERIC: Record<ImageAspectRatio, number> = {
+  '1:1': 1,
+  '3:4': 3 / 4,
+  '4:3': 4 / 3,
+  '16:9': 16 / 9,
+  '9:16': 9 / 16,
+}
+
+/**
+ * 校验上游生图模型实际返回像素尺寸与请求画幅的偏差。
+ *
+ * 背景：部分中转或生图模型会静默忽略 aspectRatio / size 参数（如请求 3:4 却返回接近 1:1），
+ * 此前工具仍只回报“成功”，导致模型误以为比例符合预期。
+ * 设计意图：偏差超过 10% 时在工具结果文本中显式提示实际比例偏差，让模型决定是否调整重画。
+ * 关键约束：不把比例偏差当成失败抛错（图片已付费生成并落盘），仅做透明事实回传。
+ */
+export function formatAspectRatioDriftWarning(
+  requested: ImageAspectRatio | undefined,
+  width: number,
+  height: number,
+): string {
+  if (!requested || !width || !height) return ''
+  const expected = ASPECT_RATIO_NUMERIC[requested]
+  if (!expected) return ''
+  const actual = width / height
+  const drift = Math.abs(actual - expected) / expected
+  if (drift <= 0.10) return ''
+  const pct = Math.round(drift * 100)
+  return `；注意：请求画幅 ${requested}，但上游模型实际返回 ${width}×${height}（比例偏差约 ${pct}%）`
+}
+
+/**
+ * 为主模型构造轻量 JPEG 视觉预览图，打通“生成后看一眼”自检闭环。
+ *
+ * 背景：此前生图工具只返回路径与宽高，主模型一个像素都看不到，无法自检画面内容、风格或构图错误。
+ * 设计意图：用 sharp 将刚生成的图片缩放到最长边 <= 768px 的 JPEG（约 30~70KB），作为内存预览图随工具结果回传，
+ * 由 request-builders 适配三家 Provider 并在纯文本模型上经 vision.ts 自动降级。
+ * 关键约束：预览图构造失败绝不阻断正常落盘返回；不写入 SQLite 历史消息。
+ */
+async function buildModelPreviewImage(bytes: Buffer, fileName: string): Promise<ImageAttachment | null> {
+  try {
+    const jpeg = await sharp(bytes)
+      .resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toBuffer()
+    return {
+      dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}`,
+      fileName,
+      mimeType: 'image/jpeg',
+    }
+  } catch (err) {
+    log.warn('Failed to build model preview image thumbnail', { fileName, error: err instanceof Error ? err.message : String(err) })
+    return null
+  }
+}
+
 /**
  * 从当前会话消息历史中提取用户最近发送的图片附件，供 image_generate 的 useChatImage 垫图/改图使用。
  *
  * 背景：用户在对话中粘贴图片后常说“照着这张改一下”或“画成水彩风”，若工具无法读取会话图片，只能让用户手输本地路径。
- * 设计意图：倒序扫描当前会话的 user 消息 images 附件，按 1-based 序号（true 默认第 1 张即最新一张）解码并做光栅格式校验。
+ * 设计意图：仅倒序扫描当前会话 `role === 'user'` 消息的 `images` 附件（含截图与图片附件，不含模型自己生成的图片），
+ * 同一条多图消息内从最后一张往前编号，按 1-based 序号（1 = 最新一张）解码并回传来源元信息供模型核对。
  * 关键约束：严格限定 4MB 上限与受控光栅签名；仅读当前 sessionId，不跨会话泄漏图片。
  */
 export async function loadRecentChatImage(
   sessionId: string,
   selector: boolean | number,
-): Promise<GeneratedImageBytes> {
+): Promise<LoadedChatImageRef> {
   const session = await getSession(sessionId)
-  const attachments: string[] = []
+  const attachments: Array<{ dataUrl: string; fileName: string; messagePreview: string }> = []
   if (session?.messages) {
     for (let i = session.messages.length - 1; i >= 0; i--) {
       const msg = session.messages[i]
       if (msg.role !== 'user' || !Array.isArray(msg.images)) continue
+      const preview = (msg.content || '').replace(/\s+/g, ' ').trim().slice(0, 32)
       for (let j = msg.images.length - 1; j >= 0; j--) {
-        const dataUrl = msg.images[j]?.dataUrl
+        const item = msg.images[j]
+        const dataUrl = item?.dataUrl
         if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
-          attachments.push(dataUrl)
+          attachments.push({
+            dataUrl,
+            fileName: item.fileName?.trim() || `chat-image-${attachments.length + 1}`,
+            messagePreview: preview || '（无文字）',
+          })
         }
       }
     }
@@ -62,9 +136,10 @@ export async function loadRecentChatImage(
     ? Math.max(0, Math.floor(selector) - 1)
     : 0
   if (index >= attachments.length) {
-    throw new ImageGenerationError(`当前对话中只有 ${attachments.length} 张图片，无法取第 ${selector} 张。`)
+    throw new ImageGenerationError(`当前对话中只有 ${attachments.length} 张用户发送的图片，无法取第 ${selector} 张。`)
   }
-  const match = attachments[index].match(/^data:image\/[^;]+;base64,(.+)$/)
+  const picked = attachments[index]
+  const match = picked.dataUrl.match(/^data:image\/[^;]+;base64,(.+)$/)
   if (!match) {
     throw new ImageGenerationError('对话中的图片格式无效，无法作为垫图参考。')
   }
@@ -72,7 +147,13 @@ export async function loadRecentChatImage(
   if (!bytes.length || bytes.length > 4 * 1024 * 1024) {
     throw new ImageGenerationError('对话中的图片过大（超过 4MB）或为空，无法作为垫图参考。')
   }
-  return inspectGeneratedImageBytes(bytes)
+  return {
+    image: inspectGeneratedImageBytes(bytes),
+    index: index + 1,
+    total: attachments.length,
+    fileName: picked.fileName,
+    messagePreview: picked.messagePreview,
+  }
 }
 
 /**
@@ -207,7 +288,13 @@ function commitImage(target: ReturnType<typeof resolveGeneratedImageTarget>, byt
 
 export const imageGenerateTool = buildTool({
   name: 'image_generate',
-  description: '根据用户描述生成一张图片，使用设置中明确安排的生图模型。图片保存到当前项目 images/ 目录并作为工具图片结果返回。可能产生服务费用，受审批和文件写入规则约束；不覆盖已有文件，不自动重试。仅用于用户要求生成新图片，不用于理解已有图片。',
+  description: [
+    '根据描述生成一张图片并保存到当前项目 images/ 目录，生成后自动向你回传压缩预览图（若当前主模型支持视觉，你可直接查看画面并核对结果）。',
+    '【与 companion_take_photo 的分工】',
+    '1. 拍伙伴本人自拍/生活照/穿搭照/朋友圈日常照，优先用 companion_take_photo（自动注入三视图、穿着与生活画风）；',
+    '2. 任意主题创作（漫画分镜、海报、插画、基于用户图片二创等）使用本工具；省略 category 且未绑定角色资产/朋友圈/头像封面时，严格按你的 prompt 自由创作，不会强行注入伙伴自拍构图或生活插画画风；',
+    '3. 不覆盖已有文件、不自动重试；若结果不满意，请更换文件名重新调用。',
+  ].join('\n'),
   parameters: {
     type: 'object',
     properties: {
@@ -216,9 +303,9 @@ export const imageGenerateTool = buildTool({
       targetAssetId: { type: 'string', description: '可选：将生成图片绑定到当前会话角色的人物世界资产。' },
       targetMomentId: { type: 'string', description: '可选：将生成图片绑定到当前会话角色的一条已发布朋友圈动态，最多九张。' },
       targetVisualSlot: { type: 'string', enum: ['avatar', 'banner'], description: '可选：将生成图片直接应用为当前会话角色的头像（avatar）或主页封面壁纸（banner）。' },
-      category: { type: 'string', enum: ['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'], description: '可选：构图与垫图分类；食物/风景/静物自动跳过人物垫图。' },
-      aspectRatio: { type: 'string', enum: ['1:1', '3:4', '4:3', '16:9', '9:16'], description: '可选：画面宽高比，默认按构图分类自动选择。' },
-      useChatImage: { type: 'number', description: '可选：引用当前对话中用户发过的图片作为垫图参考（传 1 表示最新一张，2 表示倒数第二张）。' },
+      category: { type: 'string', enum: ['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'], description: '可选：仅在需要按伙伴生活照模板装配参考图与构图时填写；纯自由创作（如黑白漫画、海报）请省略本项。' },
+      aspectRatio: { type: 'string', enum: ['1:1', '3:4', '4:3', '16:9', '9:16'], description: '可选：画面宽高比，默认按模型或构图分类选择。' },
+      useChatImage: { type: 'number', description: '可选：引用当前会话中【仅用户发送的图片】（含用户粘贴的截图与图片附件，不含工具生成的图片）作为垫图参考；1 = 用户最新发送的一张，2 = 倒数第二张（同一条多图消息内从最后一张往前编号）。工具返回值会回显实际命中的文件名与消息摘要供核对。' },
     },
     required: ['prompt', 'path'],
   },
@@ -277,10 +364,16 @@ export const imageGenerateTool = buildTool({
           ? '1:1'
           : undefined
       const extraReferenceImages: GeneratedImageBytes[] = []
+      let chatImageRef: LoadedChatImageRef | null = null
       if (args.useChatImage === true || (typeof args.useChatImage === 'number' && args.useChatImage >= 1)) {
-        extraReferenceImages.push(await loadRecentChatImage(context!.sessionId!, args.useChatImage))
+        chatImageRef = await loadRecentChatImage(context!.sessionId!, args.useChatImage)
+        extraReferenceImages.push(chatImageRef.image)
       }
-      const prepared = context?.roleId
+      // 背景：此前只要会话存在 roleId，纯创作调用（如黑白漫画分镜）也会被 prepareCompanionImageGen 强行套用
+      // selfie 半身单人构图与彩色生活插画画风，导致 prompt 风格要求被覆盖。
+      // 设计意图：仅在显式指定 category 或绑定角色资产/朋友圈/头像封面时走伙伴垫图装配器；纯创作直通用户 prompt。
+      const isCompanionBound = Boolean(explicitCategory || targetAssetId || targetMomentId || targetVisualSlot)
+      const prepared = context?.roleId && isCompanionBound
         ? await prepareCompanionImageGen({
             roleId: context.roleId,
             description: args.prompt,
@@ -291,14 +384,17 @@ export const imageGenerateTool = buildTool({
           })
         : null
       const finalPrompt = prepared ? prepared.prompt : args.prompt
-      const finalAnchor = [prepared?.visualAnchor || appearanceAnchor, wardrobeAnchor].filter(Boolean).join('；')
+      const finalAnchor = isCompanionBound
+        ? [prepared?.visualAnchor || appearanceAnchor, wardrobeAnchor].filter(Boolean).join('；')
+        : ''
+      const requestedRatio = explicitRatio ?? prepared?.aspectRatio
       const response = await requestGeneratedImage(
         config,
         compileImageGenerationRequest(finalPrompt, finalAnchor),
         context?.signal,
         {
           referenceImages: prepared ? prepared.referenceImages : extraReferenceImages,
-          aspectRatio: explicitRatio ?? prepared?.aspectRatio,
+          aspectRatio: requestedRatio,
         },
       )
       const image = await normalizeGeneratedImage(response.bytes, context?.signal)
@@ -352,7 +448,16 @@ export const imageGenerateTool = buildTool({
         if (!saved.ok) throw new ImageGenerationError(saved.error)
         broadcastCompanionVisualsUpdated(context.roleId)
       }
-      return { content: `图片已生成并保存到 ${args.path}（${image.width} × ${image.height}）${targetVisualSlot ? `，并已应用为当前角色的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}。`, generatedImages }
+      const preview = await buildModelPreviewImage(image.bytes, path.basename(current.target))
+      const ratioWarning = formatAspectRatioDriftWarning(requestedRatio, image.width, image.height)
+      const chatRefNote = chatImageRef
+        ? `；参考垫图：用户对话第 ${chatImageRef.index}/${chatImageRef.total} 张图片（${chatImageRef.fileName}，消息：“${chatImageRef.messagePreview}”）`
+        : ''
+      return {
+        content: `图片已生成并保存到 ${args.path}（${image.width} × ${image.height}）${targetVisualSlot ? `，并已应用为当前角色的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}${chatRefNote}${ratioWarning}。`,
+        generatedImages,
+        ...(preview ? { previewImages: [preview] } : {}),
+      }
     } catch (error) {
       return { content: context?.signal?.aborted ? '已取消生图，服务端可能仍在处理；请勿重复提交。' : error instanceof ImageGenerationError ? error.message : '图片生成或保存失败，请检查模型、图片格式和项目权限；没有自动重试。', isError: true }
     }
@@ -550,9 +655,12 @@ export const companionTakePhotoTool = buildTool({
         broadcastCompanionVisualsUpdated(context.roleId)
       }
 
+      const preview = await buildModelPreviewImage(image.bytes, path.basename(current.target))
+      const ratioWarning = formatAspectRatioDriftWarning(prepared.aspectRatio, image.width, image.height)
       return {
-        content: `照片已拍好并保存到 ${targetDisplayPath}（${image.width} × ${image.height}，画幅 ${prepared.aspectRatio}）${targetVisualSlot ? `，并已应用为当前伙伴的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}。`,
+        content: `照片已拍好并保存到 ${targetDisplayPath}（${image.width} × ${image.height}，画幅 ${prepared.aspectRatio}）${targetVisualSlot ? `，并已应用为当前伙伴的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}${ratioWarning}。`,
         generatedImages,
+        ...(preview ? { previewImages: [preview] } : {}),
       }
     } catch (error) {
       return {

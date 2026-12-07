@@ -1,5 +1,9 @@
 # 项目进度
 
+对话 UI 细节精修、排队/重发完整带附件与生图视觉自检闭环（2026-12-07）：
+- **Chat 交互与排障修复**：修复多步工具过程块在无正文时叠加 `mb-2`/`mb-3.5` 与 `mt-1` 导致的连续步骤大空洞；移除 `ToolCallbackList` 的 42 字符硬截断，改由 `flex-1 min-w-0 truncate` 按容器宽度自适应省略；将 `MsgBtn` Foundation `Tooltip` 由 `side="bottom"` 改为 `side="top"` 消除末条消息 hover 引发的滚动高度跳变闪烁；扩展 `ChatQueuedMessage` 与 `sendMessage` 完整保留排队发送（含纯发图/文件）、编辑重发与重新生成中的图片、文件、`@` 引用与批注附件。
+- **生图工具视觉自检与边界澄清**：`ToolOutput` 新增 `previewImages`，`image_generate` / `companion_take_photo` 落盘后通过 `sharp` 生成 `≤768px` JPEG 预览图经 `loop.ts` 与 `request-builders.ts` 回传主模型（兼容三家 Provider 且纯文本模型自动走 `vision.ts` 降级）；修复 `image_generate` 纯创作误被 `prepareCompanionImageGen` 强套伙伴自拍模板的问题；明确 `useChatImage` 仅索引用户发送图片并回显命中文件名/消息摘要；新增 `formatAspectRatioDriftWarning` 在上游返回比例偏差超过 10% 时显式告警。
+
 品牌全面升级为 OpenMigo 与中英双语 README 改版（2026-12-07）：
 - **全端品牌名收敛至 `OpenMigo` / `openmigo`**：同步更新 `package.json`、`electron-builder.json`（`appId: com.openmigo.app`、`productName: OpenMigo`）、`index.html` 启动屏与标题、主进程窗口/托盘/通知/OAuth 元数据及设置页「关于 OpenMigo」；`database.ts` 补充首次启动旧 `my-agent` `userData` 目录无损拷贝继承保护，确保本地历史库不丢失；重写高转化中英双语 `README.md` / `README.zh-CN.md`。
 

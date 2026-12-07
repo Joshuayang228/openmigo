@@ -52,6 +52,7 @@ import { PermissionConfirmCard } from './components/chat/PermissionConfirmCard'
 import { ChatWelcome } from './components/chat/ChatWelcome'
 import { ChatComposer } from './components/chat/ChatComposer'
 import { ChatAnnotationChip } from './components/chat/ChatAnnotationChip'
+import type { AnnotationQueueItem } from './components/chat/right-dock/preview/annotation-format'
 import {
   clearWorkspaceAnnotations,
   subscribeInsertAnnotationRef,
@@ -1079,21 +1080,52 @@ function App() {
     }
   }
 
-  const sendMessage = async (overrideText?: string, sendOpts?: { goalMode?: boolean }) => {
+  const sendMessage = async (
+    overrideText?: string,
+    sendOpts?: {
+      goalMode?: boolean
+      images?: ImageAttachment[]
+      attachedFiles?: Array<{ name: string; content: string }>
+      mentionedFiles?: Array<{ name: string; path: string }>
+      annotations?: AnnotationQueueItem[]
+    },
+  ) => {
+    const isFromComposer = overrideText === undefined
     const text = (overrideText ?? input).trim()
-    const shouldAttachAnnotations = overrideText === undefined && pendingAnnotations.length > 0
-    const hasAttachments = pendingImages.length > 0 || attachedFiles.length > 0 || mentionedFiles.length > 0 || shouldAttachAnnotations
-    if (overrideText === undefined && !hasAttachments && text.startsWith('/')) {
+    const effectiveImages = isFromComposer ? pendingImages : (sendOpts?.images ?? [])
+    const effectiveAttachedFiles = isFromComposer ? attachedFiles : (sendOpts?.attachedFiles ?? [])
+    const effectiveMentionedFiles = isFromComposer ? mentionedFiles : (sendOpts?.mentionedFiles ?? [])
+    const effectiveAnnotations = isFromComposer ? pendingAnnotations : (sendOpts?.annotations ?? [])
+    const hasAttachments =
+      effectiveImages.length > 0
+      || effectiveAttachedFiles.length > 0
+      || effectiveMentionedFiles.length > 0
+      || effectiveAnnotations.length > 0
+    if (isFromComposer && !hasAttachments && text.startsWith('/')) {
       const parsed = parseSubmittedSlashCommand(text, slashCommands)
       if (parsed) {
         await executeSlashCommand(parsed.item, parsed.args)
         return
       }
     }
-    if (overrideText === undefined && isStreaming) {
-      if (text) {
-        setQueuedMessages((prev) => [...prev, { id: crypto.randomUUID(), text }])
+    if (isFromComposer && isStreaming) {
+      if (text || hasAttachments) {
+        setQueuedMessages((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            text,
+            ...(effectiveImages.length > 0 ? { images: [...effectiveImages] } : {}),
+            ...(effectiveAttachedFiles.length > 0 ? { attachedFiles: [...effectiveAttachedFiles] } : {}),
+            ...(effectiveMentionedFiles.length > 0 ? { mentionedFiles: [...effectiveMentionedFiles] } : {}),
+            ...(effectiveAnnotations.length > 0 ? { annotations: [...effectiveAnnotations] } : {}),
+          },
+        ])
         setInput('')
+        if (pendingImages.length > 0) setPendingImages([])
+        if (attachedFiles.length > 0) setAttachedFiles([])
+        if (mentionedFiles.length > 0) setMentionedFiles([])
+        if (pendingAnnotations.length > 0) clearWorkspaceAnnotations()
       }
       return
     }
@@ -1103,24 +1135,26 @@ function App() {
 
     const fullContent = await buildUserMessageContent({
       text,
-      annotations: shouldAttachAnnotations ? pendingAnnotations : undefined,
-      attachedFiles,
-      mentionedFiles,
+      annotations: effectiveAnnotations.length > 0 ? effectiveAnnotations : undefined,
+      attachedFiles: effectiveAttachedFiles,
+      mentionedFiles: effectiveMentionedFiles,
       readProjectFile: (filePath) => window.electronAPI.project.readFile(filePath),
     })
-    if (shouldAttachAnnotations) clearWorkspaceAnnotations()
-    if (attachedFiles.length > 0) setAttachedFiles([])
-    if (mentionedFiles.length > 0) setMentionedFiles([])
+    if (isFromComposer) {
+      if (pendingAnnotations.length > 0) clearWorkspaceAnnotations()
+      if (attachedFiles.length > 0) setAttachedFiles([])
+      if (mentionedFiles.length > 0) setMentionedFiles([])
+      setInput('')
+      if (pendingImages.length > 0) setPendingImages([])
+    }
 
     const userMsg: ChatMessage = {
       id: genId(),
       role: 'user',
       content: fullContent,
       timestamp: Date.now(),
-      images: pendingImages.length > 0 ? [...pendingImages] : undefined,
+      images: effectiveImages.length > 0 ? [...effectiveImages] : undefined,
     }
-    setInput('')
-    setPendingImages([])
 
     await executeChatTurn({
       sessionId: useSessionStore.getState().activeSessionId,
@@ -1155,7 +1189,12 @@ function App() {
     if (isStreaming || manualAbortRef.current || queuedMessages.length === 0) return
     const [next, ...rest] = queuedMessages
     setQueuedMessages(rest)
-    void sendMessageRef.current(next.text)
+    void sendMessageRef.current(next.text, {
+      images: next.images,
+      attachedFiles: next.attachedFiles,
+      mentionedFiles: next.mentionedFiles,
+      annotations: next.annotations,
+    })
   }, [isStreaming, queuedMessages, setQueuedMessages])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -1206,13 +1245,14 @@ function App() {
   }
 
   const submitEditedMessage = async (msgId: string) => {
-    if (isStreaming || !editingContent.trim()) { setEditingMsgId(null); return }
     const idx = messages.findIndex(m => m.id === msgId)
     if (idx < 0) { setEditingMsgId(null); return }
+    const original = messages[idx]
+    if (isStreaming || (!editingContent.trim() && !original.images?.length)) { setEditingMsgId(null); return }
     const trimmed = messages.slice(0, idx)
     setEditingMsgId(null)
     setMessages(trimmed)
-    await sendMessage(editingContent.trim())
+    await sendMessage(editingContent.trim(), { images: original.images })
   }
 
   const regenerateLastResponse = async () => {
@@ -1223,7 +1263,7 @@ function App() {
     const lastUserMsg = [...previousMessages].reverse().find(m => m.role === 'user')
     if (!lastUserMsg) return
     setMessages(previousMessages)
-    await sendMessage(lastUserMsg.content)
+    await sendMessage(lastUserMsg.content, { images: lastUserMsg.images })
   }
 
   const copyToClipboard = async (text: string, msgId: string) => {
@@ -1493,7 +1533,17 @@ function App() {
                       待发送
                     </span>
                     <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--text-primary)' }}>
-                      {item.text}
+                      {item.text || '（图片/文件附件）'}
+                      {(item.images?.length || item.attachedFiles?.length || item.mentionedFiles?.length) ? (
+                        <span className="ml-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          {[
+                            item.images?.length ? `${item.images.length} 张图` : '',
+                            (item.attachedFiles?.length || 0) + (item.mentionedFiles?.length || 0) > 0
+                              ? `${(item.attachedFiles?.length || 0) + (item.mentionedFiles?.length || 0)} 个文件`
+                              : '',
+                          ].filter(Boolean).join(' · ')}
+                        </span>
+                      ) : null}
                     </span>
                     {!isStreaming && (
                       <Tooltip label="立即发送" side="top" align="center">
@@ -1504,7 +1554,12 @@ function App() {
                           onClick={() => {
                             manualAbortRef.current = false
                             setQueuedMessages((prev) => prev.filter((q) => q.id !== item.id))
-                            void sendMessage(item.text)
+                            void sendMessage(item.text, {
+                              images: item.images,
+                              attachedFiles: item.attachedFiles,
+                              mentionedFiles: item.mentionedFiles,
+                              annotations: item.annotations,
+                            })
                           }}
                           className="text-[var(--text-muted)]"
                         >
@@ -2333,7 +2388,10 @@ function App() {
 
                       </> : <>
                         {hasMultiTurnProcess ? (
-                          <div className="mb-2" data-testid="assistant-process-group">
+                          <div
+                            className={(msg.content || intermediateImageTools.length > 0 || fileArtifacts.length > 0) ? 'mb-2' : 'mb-0.5'}
+                            data-testid="assistant-process-group"
+                          >
                             <ActionButton
                               variant="plain"
                               onClick={() => setExpandedProcessRuns((prev) => ({ ...prev, [msg.id]: !processExpanded }))}
@@ -2357,7 +2415,7 @@ function App() {
                               />
                             </ActionButton>
                             {processExpanded && (
-                              <div className="mt-1 mb-3.5 space-y-0.5">
+                              <div className={`mt-1 space-y-0.5 ${(msg.content || intermediateImageTools.length > 0 || fileArtifacts.length > 0) ? 'mb-3.5' : 'mb-0.5'}`}>
                                 {showThinkingBeforeMsg && (
                                   <ReasoningCallback
                                     chunks={reasoning.chunks}
@@ -2425,7 +2483,7 @@ function App() {
                             sessionId={activeSessionId}
                             onToggleCollapse={toggleToolCollapse}
                             onNavigateToWorld={navigateToWorldTab}
-                            className="mt-1"
+                            className={(!msg.content && hasMultiTurnProcess && processExpanded) ? 'mt-0.5' : 'mt-1'}
                           />
                         ) : null}
 
@@ -2609,7 +2667,7 @@ function App() {
 
 function MsgBtn({ onClick, title, children, danger }: { onClick: () => void; title: string; children: React.ReactNode; danger?: boolean }) {
   return (
-    <Tooltip label={title} side="bottom" align="center">
+    <Tooltip label={title} side="top" align="center">
       <IconButton
         label={title}
         title=""

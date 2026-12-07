@@ -340,6 +340,8 @@ export interface ToolOutput {
   isError?: boolean
   errorCode?: ToolErrorCode
   generatedImages?: GeneratedImageReference[]
+  /** 可选：供主模型在下一轮直接视觉自检的轻量预览图（仅在内存消息流转，不落库大体积 base64） */
+  previewImages?: ImageAttachment[]
 }
 
 export interface ToolResult extends ToolOutput {

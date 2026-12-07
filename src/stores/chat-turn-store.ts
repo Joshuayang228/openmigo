@@ -9,7 +9,8 @@
  */
 
 import { create } from 'zustand'
-import type { AgentStreamEvent, ChatMessage, MemoryCitation } from '../shared/types'
+import type { AgentStreamEvent, ChatMessage, ImageAttachment, MemoryCitation } from '../shared/types'
+import type { AnnotationQueueItem } from '../components/chat/right-dock/preview/annotation-format'
 import { formatCompanionErrorBubble } from '../shared/companion-error-voice'
 import {
   appendToolResultMessage,
@@ -31,6 +32,10 @@ export interface ChatConfirmItem {
 export interface ChatQueuedMessage {
   id: string
   text: string
+  images?: ImageAttachment[]
+  attachedFiles?: Array<{ name: string; content: string }>
+  mentionedFiles?: Array<{ name: string; path: string }>
+  annotations?: AnnotationQueueItem[]
 }
 
 export interface ChatEventLogEntry {

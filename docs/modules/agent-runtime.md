@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-07 复核（二）：`tools/builtins/image-generate.ts` 补齐三项行为收敛——`image_generate` 与 `companion_take_photo` 落盘后通过 `previewImages` 回传 `≤768px` JPEG 预览图供主模型视觉自检（经 `loop.ts` → `request-builders.ts` 透传并在纯文本模型上自动降级）；`image_generate` 仅在显式传 `category` 或绑定角色资产/朋友圈/头像封面时走伙伴垫图装配器，纯创作直通模型 prompt；`useChatImage` 明确仅索引用户发图并回显命中文件名/消息摘要，上游返回画幅偏差超 10% 时显式告警。
+
 2026-12-07 复核：品牌升级为 `OpenMigo`，同步更新主进程窗口/托盘/通知、MCP OAuth `client_name` 与托盘图标默认名称；`database.ts` 在新 `openmigo` `userData` 目录首次启动时自动无损拷贝继承旧 `my-agent` 数据库文件，不改变既有运行与安全契约。
 
 2026-12-04 复核（五）：`agent-turn-ledger.ts` 扩展至步级持久化（`agent_turn_steps`，Schema v30），`runtime.ts` 向 `agentLoop` 传递 `turnId` 实现工具调用前后落账，重启恢复自动区分只读可重试（`retryable`）与写入需核实（`needs_verification`）。

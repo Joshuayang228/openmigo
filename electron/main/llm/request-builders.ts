@@ -21,7 +21,32 @@ export function buildOpenAICompatibleMessages(
   const result: Record<string, unknown>[] = []
   const stripImages = opts?.stripImages ?? false
 
+  const pendingToolPreviewImages: Array<{ dataUrl: string; fileName?: string }> = []
+  const flushToolPreviewImages = (): void => {
+    if (pendingToolPreviewImages.length === 0) return
+    const batch = pendingToolPreviewImages.splice(0, pendingToolPreviewImages.length)
+    if (stripImages) return
+    // 背景：OpenAI Chat Completions 要求 role=tool 的 content 为纯文本，不能内嵌 image_url，
+    // 而 Anthropic/Gemini 会把紧随其后的 user 消息自动合并到同一 user 回合（tool_result/functionResponse + image）。
+    // 设计意图：在连续 tool 结果批次结束后统一追加一条紧凑视觉自检消息，兼顾三家协议合规性与 Vision 自动降级。
+    // 关键约束：绝不能插在两条相邻 role=tool 之间破坏 assistant(tool_calls) → tool* 邻接协议。
+    const labels = batch.map(img => img.fileName || 'generated.png').join('、')
+    const contentParts: Record<string, unknown>[] = [
+      { type: 'text', text: `[工具生成图片预览: ${labels}]` },
+    ]
+    for (const img of batch) {
+      contentParts.push({
+        type: 'image_url',
+        image_url: { url: img.dataUrl, detail: 'auto' },
+      })
+    }
+    result.push({ role: 'user', content: contentParts })
+  }
+
   for (const msg of messages) {
+    if (msg.role !== 'tool') {
+      flushToolPreviewImages()
+    }
     if (msg.role === 'user' || msg.role === 'system') {
       if (msg.images && msg.images.length > 0) {
         if (stripImages) {
@@ -63,8 +88,14 @@ export function buildOpenAICompatibleMessages(
         tool_call_id: msg.toolCallId,
         content: msg.content,
       })
+      if (msg.images && msg.images.length > 0) {
+        for (const img of msg.images) {
+          pendingToolPreviewImages.push({ dataUrl: img.dataUrl, fileName: img.fileName })
+        }
+      }
     }
   }
+  flushToolPreviewImages()
 
   return result
 }
