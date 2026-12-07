@@ -53,7 +53,7 @@ jobs:
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: my-agent-win-x64
+          name: openmigo-win-x64
           path: |
             release/**/*.exe
             release/**/*.blockmap
@@ -86,7 +86,7 @@ jobs:
       - name: Upload macOS arm64 artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: my-agent-mac-arm64
+          name: openmigo-mac-arm64
           path: |
             release/**/*.dmg
             release/**/*.zip
@@ -119,7 +119,7 @@ jobs:
       - name: Upload macOS x64 artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: my-agent-mac-x64
+          name: openmigo-mac-x64
           path: |
             release/**/*.dmg
             release/**/*.zip
@@ -149,6 +149,6 @@ jobs:
           else
             gh release create "$TAG" artifacts/* \
               --draft \
-              --title "My Agent $TAG" \
+              --title "OpenMigo $TAG" \
               --generate-notes
           fi

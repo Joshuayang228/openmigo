@@ -6,6 +6,12 @@ const trustedWindows = new WeakMap<WebContents, { window: BrowserWindow; url: st
 function documentUrl(value: string): string {
   const url = new URL(value)
   url.hash = ''
+  // 背景：Windows 下 Node pathToFileURL 会保留原始盘符大小写（如 file:///d:/），而 Chromium 主框架加载后会规范化为大写盘符（file:///D:/），导致生产包误判 IPC 来源。
+  // 设计意图：仅对 file: 协议首段盘符做大写规范化，放弃对整条 URL 忽略大小写，确保其余路径段与 http/https 校验保持严格一致。
+  // 关键约束：不得放宽 pathname 匹配、hash 外查询参数或主框架校验；仅匹配 ^/([a-z]):/ 单盘符前缀。
+  if (url.protocol === 'file:') {
+    url.pathname = url.pathname.replace(/^\/([a-z]):\//, (_match, drive: string) => `/${drive.toUpperCase()}:/`)
+  }
   return url.href
 }
 

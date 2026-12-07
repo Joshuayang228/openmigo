@@ -52,7 +52,7 @@ function activeMarkdownFiles() {
     const full = path.join(root, dir)
     if (fs.existsSync(full)) visit(full)
   }
-  for (const file of ['AGENTS.md', 'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md']) {
+  for (const file of ['AGENTS.md', 'README.md', 'README.en.md', 'CONTRIBUTING.md']) {
     const full = path.join(root, file)
     if (fs.existsSync(full)) result.push(full)
   }

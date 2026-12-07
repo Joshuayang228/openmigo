@@ -1,68 +1,82 @@
 # OpenMigo
 
-**An open-source, local-first desktop AI companion & personal agent that gets real work done — and lives a life of its own.**
+**开源、本地优先的桌面 AI 伙伴与个人助理 —— 白天在工作区陪你干活，关掉窗口后 TA 自己也在过日子。**
 
-[中文文档](./README.zh-CN.md) · **English** · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Architecture](docs/architecture.md)
+**简体中文** · [English](./README.en.md) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [系统架构](docs/architecture.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-Native%20WAL-003B57.svg)](https://www.sqlite.org/)
 
----
-
-## Why OpenMigo?
-
-Most AI clients are either **cold command-line utilities** or **hollow chat wrappers**.
-
-**OpenMigo** combines both halves into one local-first desktop app:
-- **Gets real work done in your workspace** — edit code & Markdown, preview/annotate Office docs (Excel, Word, PDF, PPT), browse web pages, run sandboxed shell commands, connect MCP servers, and delegate sub-agents.
-- **Actually has a life when you close the window** — your companion has their own daily rhythm, Moments feed (with photos & cast comments), wardrobe, bookshelf/culture corner, home rooms, journal, keepsakes, and long-term memory. What you talk about in chat genuinely shapes their world.
-- **100% Local-First & BYOK** — powered by native SQLite (`node:sqlite` + WAL + `synchronous=FULL`) on your own machine. Bring your own API keys (OpenAI, Anthropic, Gemini, DeepSeek, or any OpenAI-compatible endpoint). Your memories and data belong solely to you.
+![OpenMigo 主界面 — 对话、工作区与伙伴实时动态](docs/assets/screenshots/chat-hero.jpg)
 
 ---
 
-## Key Capabilities
+## 为什么做 OpenMigo？
 
-| Pillar | What you get |
-|--------|--------------|
-| **Living Companion World** | Custom Role Packs, LifeEngine daily ticks, Catch-up, photo Moments, cast interactions, wardrobe wear-state, culture corner (books/films/music), home rooms, keepsakes & journals |
-| **Desktop Agent Workspace** | Five-in-one side workspace: File Explorer, WYSIWYG Markdown & CodeMirror editor, Office/PDF/HTML rich preview with element/text annotations, sandboxed Browser, and Terminal |
-| **Production Agent Harness** | Streaming `AsyncGenerator` Agent Loop, multi-tier context compaction, step-level durable turn ledger, sub-agent isolation, MCP (stdio + SSE) & Markdown Skills |
-| **Security & Sandbox** | Single-source `ToolContext` sandbox (`read-only` / `workspace-write` / `full-access`), command safety grading, fail-closed approvals, DNS-pinned `restricted-fetch` |
-| **Long-Term Memory** | Structured memory store + local vector recall, role-scoped isolation, user-correctable memory & nightly reflection |
-| **Data Sovereignty** | Native `node:sqlite` + WAL disk storage, pre-migration automatic snapshots, online consistent backups, and full export/import |
+市面上的 AI 客户端，要么是**冰冷的命令行/工具壳**，要么是**只能闲聊的花瓶**。
+
+**OpenMigo** 把这两件事真正合二为一：
+- **真能干活的桌面工作搭子**：内置右侧五功能工作区（项目文件树、类 Typora 所见即所得 Markdown / CodeMirror 编辑、Excel / Word / PDF / PPT / HTML 预览与编号批注回传、沙箱浏览器、终端），完整支持 MCP、Skills 与多子 Agent 委派。
+- **有自己生活的数字伙伴**：不只是一个聊天框——TA 有自己的作息、带图朋友圈与同框伙伴互动、衣柜穿搭、文化角书架、家居房间、日记、礼物信物和长期记忆；你在聊天里随口聊到的一句话，会真实反哺 TA 的生活世界。
+- **100% 本地优先与数据自主权**：基于 Electron 42 内置原生 SQLite（`node:sqlite` + WAL + `synchronous=FULL`）本地增量落盘，自带 API Key（支持 OpenAI、Anthropic、Gemini、DeepSeek 及各类兼容端点），支持一键完整备份导出——你的对话、记忆与陪伴历史永远属于你自己。
 
 ---
 
-## Download & Quick Start
+## 界面预览
 
-### Option 1: Prebuilt Installers (Recommended)
-Download the latest **Windows (`.exe`)** or **macOS (`.dmg`)** installer from [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases).
+| 日记与深夜反思 | 伙伴通讯录与配角世界 |
+| :---: | :---: |
+| ![日记与深夜反思](docs/assets/screenshots/world-diary.jpg) | ![伙伴通讯录](docs/assets/screenshots/world-cast.jpg) |
 
-### Option 2: Run from Source
-**Requirements:** Node.js ≥ 22, npm ≥ 10
+| 衣柜穿搭与可视化状态 | 主对话与动态氛围壁纸 |
+| :---: | :---: |
+| ![衣柜穿搭](docs/assets/screenshots/world-wardrobe.jpg) | ![主对话界面](docs/assets/screenshots/chat-hero.jpg) |
+
+---
+
+## 核心能力
+
+| 维度 | 能力说明 |
+|------|----------|
+| **人物生活世界** | 自定义 Role Pack 角色包、LifeEngine 后台生活节拍、离线补叙、带图朋友圈、配角互动与召唤、衣柜换装、文化角（书籍/影视/音乐/摄影）、家居房间、日记与信物 |
+| **右侧五功能工作区** | 文件管理、Markdown 所见即所得 / 代码原地编辑、Office & PDF & HTML 高保真预览与划词/选元素编号批注、隔离沙箱浏览器、终端 |
+| **生产级 Agent 底座** | 流式 `AsyncGenerator` Agent Loop、多级上下文压缩、步级持久 Turn Ledger 崩溃恢复、子 Agent 权限隔离、MCP（stdio/SSE）与按需注入 Skills |
+| **纵深安全与沙箱** | 单源 `ToolContext` 沙箱（`read-only` / `workspace-write` / `full-access`）、命令安全分级、无审批器默认拒绝（Fail-Closed）、DNS 固定 IP 的 `restricted-fetch` |
+| **长期记忆与成长** | 结构化记忆 + 本地向量检索、按角色隔离、支持用户纠错与深夜反思成长 |
+| **可靠本地存储** | 原生 `node:sqlite` + WAL 磁盘引擎、Schema 升级前自动快照、损坏现场保护绝不静默删库、一致性在线热备 |
+
+---
+
+## 安装与快速开始
+
+### 方式一：直接下载安装包（推荐）
+前往 [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases) 下载对应平台的 **Windows (`.exe`)** 或 **macOS (`.dmg`)** 安装包，打开后在「设置 → 模型」填入你的 API Key 即可使用。
+
+### 方式二：源码运行
+**环境要求**：Node.js ≥ 22、npm ≥ 10
 
 ```bash
 git clone https://github.com/Joshuayang228/openmigo.git openmigo
 cd openmigo
 npm install
-cp .env.example .env   # or configure API keys directly in Settings -> Models
+cp .env.example .env   # 也可启动后直接在应用内「设置 → 模型」配置
 npm run dev
 ```
 
-### Useful Scripts
+### 常用开发命令
 
-| Command | Purpose |
-|---------|---------|
-| `npm run dev` | Start desktop app in dev mode (Vite + Electron) |
-| `npm run build` | Dual-process TypeScript check + production bundle |
-| `npm run package` | Build installers via `electron-builder` |
-| `npm test` | Run full Vitest unit test suite (320+ suites) |
-| `npm run audit:all` | Run `ast-grep` rules, `fast-check` fuzzing & architecture boundary checks |
+| 命令 | 说明 |
+|------|------|
+| `npm run dev` | 启动开发模式（Vite + Electron） |
+| `npm run build` | 双进程 TypeScript 检查 + 生产构建 |
+| `npm run package` | 使用 `electron-builder` 打包 Windows / macOS 安装包 |
+| `npm test` | 运行全量单元测试（320+ 套件） |
+| `npm run audit:all` | 运行 `ast-grep` 反模式规则、`fast-check` 模糊测试与架构边界门禁 |
 
 ---
 
-## Architecture Overview
+## 架构总览
 
 ```text
 ┌────────────────────────────────────────────────────────────────┐
@@ -78,21 +92,21 @@ npm run dev
 └────────────────────────────────────────────────────────────────┘
 ```
 
-- **Storage**: Electron 42 built-in `node:sqlite` (`DatabaseSync`, SQLite 3.53+, WAL + `synchronous=FULL`) + local Vectra vector store — zero third-party native C++ rebuild headaches.
-- **Tech Stack**: Electron 42 · TypeScript · React 19 · Tailwind CSS v4 · Zustand · TipTap · CodeMirror 6 · Vitest · Playwright.
+- **本地存储**：Electron 42 内置原生 `node:sqlite`（`DatabaseSync`，SQLite 3.53+，WAL + `synchronous=FULL`）+ 本地 Vectra 向量库，零第三方 C++ 原生编译负担。
+- **技术栈**：Electron 42 · TypeScript · React 19 · Tailwind CSS v4 · Zustand · TipTap · CodeMirror 6 · Vitest · Playwright。
 
 ---
 
-## Documentation
+## 文档导航
 
-- [docs/modules/README.md](docs/modules/README.md) — Product modules (Companion, Memory, Permission, Agent Runtime)
-- [docs/architecture.md](docs/architecture.md) — System architecture & invariants
-- [docs/quality.md](docs/quality.md) — Automated gates, fuzzing & Eval benchmarks
-- [docs/requirements/README.md](docs/requirements/README.md) — Construction contracts
-- [docs/changelog.md](docs/changelog.md) — User-facing release history
+- [docs/modules/README.md](docs/modules/README.md) — 产品模块卡（伙伴世界、记忆、权限、Agent 运行时）
+- [docs/architecture.md](docs/architecture.md) — 系统架构与分层边界
+- [docs/quality.md](docs/quality.md) — 测试、模糊测试与质量门禁
+- [docs/requirements/README.md](docs/requirements/README.md) — 施工合同索引
+- [docs/changelog.md](docs/changelog.md) — 用户可感知变更日志
 
 ---
 
-## License
+## 开源协议
 
 [MIT](./LICENSE) © OpenMigo Contributors

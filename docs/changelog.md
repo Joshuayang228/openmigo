@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-08 修复 Windows 生产包 IPC 来源校验盘符大小写误杀 Bug，并将 GitHub 仓库门面升级为默认中文 README + 实拍产品截图：`ipc-security.ts#documentUrl` 对 `file:` 协议首段盘符统一大写规范化（修复小写盘符启动时与 Chromium 大写 `file:///D:/` 不一致导致全部 IPC 报「无效的请求来源」）；默认 `README.md` 切换为简体中文（英文迁至 `README.en.md`）并嵌入 4 张 Electron 实拍界面图，同步对齐 `.github/workflows/release.yml` 的 `OpenMigo` 产物与发布标题。
+
 2026-12-07 对话 UI 修复、排队/重发带附件与生图视觉自检闭环：消除多步工具过程块连续步骤间空白断层，取消 `ToolCallbackList` 42 字符硬截断改为自适应省略，将消息操作栏 `Tooltip` 改为 `side="top"` 根治末条消息 hover 闪烁；排队发送、编辑重发与重新生成全面保留图片、文件、`@` 引用与批注；`image_generate` / `companion_take_photo` 生成后自动向主模型回传 `≤768px` 轻量视觉预览图，纯创作不再被伙伴自拍模板劫持，`useChatImage` 明确仅索引用户发图并回显命中来源，画幅偏差超 10% 显式提示。
 
 2026-12-07 品牌正式升级为 **OpenMigo**：统一更新 `package.json`（`openmigo`）、`electron-builder.json`（`com.openmigo.app` / `OpenMigo`）、启动屏与窗口/托盘/通知/设置页品牌文案，新增首次启动自动继承旧 `my-agent` 数据目录的无损拷贝保护，并重写中英双语 `README.md` / `README.zh-CN.md`。

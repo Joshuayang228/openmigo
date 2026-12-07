@@ -55,3 +55,15 @@ it('动态确认只接受发起文档的回复，拒绝替换后的主框架', (
   expect(listener).toHaveBeenCalledExactlyOnceWith(event, false)
   expect(ipcMain.listenerCount('confirmation')).toBe(0)
 })
+
+it('Windows file URL 盘符大小写差异应视为同一可信应用文档', () => {
+  const business = vi.fn(() => 'ok')
+  registerSecureIpcHandler('win-drive-test', business)
+  const handler = fixture.handle.mock.lastCall![1]
+  const sender = { mainFrame: { url: 'file:///D:/OpenMigo/dist/index.html', detached: false }, isDestroyed: () => false }
+  const window = { webContents: sender, isDestroyed: () => false }
+  registerTrustedIpcWindow(window as unknown as Electron.BrowserWindow, 'file:///d:/OpenMigo/dist/index.html')
+  expect(handler({ sender, senderFrame: sender.mainFrame })).toBe('ok')
+  sender.mainFrame.url = 'file:///D:/openmigo/dist/index.html'
+  expect(() => handler({ sender, senderFrame: sender.mainFrame })).toThrow('无效的请求来源')
+})

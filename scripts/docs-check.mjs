@@ -38,7 +38,7 @@ function markdownFiles() {
     const full = path.join(root, start)
     if (fs.existsSync(full)) visit(full)
   }
-  for (const name of ['AGENTS.md', 'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md', 'CLAUDE.md']) {
+  for (const name of ['AGENTS.md', 'README.md', 'README.en.md', 'CONTRIBUTING.md', 'CLAUDE.md']) {
     const full = path.join(root, name)
     if (fs.existsSync(full)) output.push(full)
   }
@@ -299,7 +299,7 @@ function checkArchitecture() {
 
 function checkCurrentRuleRouting() {
   const files = [
-    'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md', 'agent-skills/README.md',
+    'README.md', 'README.en.md', 'CONTRIBUTING.md', 'agent-skills/README.md',
     'docs/docs-system.md', 'docs/wishlist.md', 'docs/requirements/README.md',
   ]
   for (const name of files) {

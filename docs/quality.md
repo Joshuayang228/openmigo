@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-08 Windows 生产包 IPC 来源校验回归：`__tests__/unit/ipc-security.test.ts` 新增盘符大小写规范化回归（3/3 通过），验证 `file:///d:/OpenMigo/dist/index.html` 与 Chromium 规范化后的 `file:///D:/OpenMigo/dist/index.html` 视为同一可信应用文档，同时保持其余路径段严格区分大小写；`docs:check`（209 份文档）与双端 `tsc` 全绿。
+
 2026-12-07 生图视觉自检、画幅偏差告警与排队带附件回归：`__tests__/unit/image-generate-tool.test.ts` 扩展至 17 项，新增 `previewImages` JPEG 预览回传、`formatAspectRatioDriftWarning` 比例偏差 >10% 告警及 `buildOpenAICompatibleMessages` 工具批次后追加视觉预览与纯文本 `stripImages` 自动降级回归；配合 `role-visual-overrides`、`companion-world-media-pipeline`、`provider-router`、`prompt-registration-coverage`、`chat-turn-state-machine`、`arch:check`（17/17）、`eslint`（0 错 0 告警）与双端 `typecheck` 全绿通过。
 
 2026-12-04 文化角聊天共鸣去重回归：`__tests__/unit/chat-life-resonance.test.ts` 新增回归覆盖口语代称拦截（`那本怪物书` / `图鉴` / `这本书`）与已有书目简称命中去重（`怪物图鉴` / `岛屿图鉴` → `伟大航路奇异生物与岛屿图鉴`），同时验证不误伤真实短书名与续集（`三体` / `三体2` / `小王子`）。

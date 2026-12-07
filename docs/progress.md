@@ -1,5 +1,9 @@
 # 项目进度
 
+Windows 生产包 IPC 来源校验修复与 OpenMigo GitHub 门面/首版发布准备（2026-12-08）：
+- **修复 Windows `file://` 盘符大小写导致生产包全量 IPC 拒访 Bug**：`electron/main/ipc/ipc-security.ts#documentUrl` 仅对 `file:` 协议首段盘符做大写规范化，补齐 `__tests__/unit/ipc-security.test.ts` 回归单测。
+- **GitHub 仓库门面与 Release 对齐**：默认 `README.md` 切换为简体中文（英文迁至 `README.en.md`，移除 `README.zh-CN.md` 并同步更新 `docs-check` / `docs-self-review`），启动真实 Electron 截取并嵌入 4 张产品实拍图（`docs/assets/screenshots/`），同步更新 `.github/workflows/release.yml` 产物名与标题为 `OpenMigo`。
+
 对话 UI 细节精修、排队/重发完整带附件与生图视觉自检闭环（2026-12-07）：
 - **Chat 交互与排障修复**：修复多步工具过程块在无正文时叠加 `mb-2`/`mb-3.5` 与 `mt-1` 导致的连续步骤大空洞；移除 `ToolCallbackList` 的 42 字符硬截断，改由 `flex-1 min-w-0 truncate` 按容器宽度自适应省略；将 `MsgBtn` Foundation `Tooltip` 由 `side="bottom"` 改为 `side="top"` 消除末条消息 hover 引发的滚动高度跳变闪烁；扩展 `ChatQueuedMessage` 与 `sendMessage` 完整保留排队发送（含纯发图/文件）、编辑重发与重新生成中的图片、文件、`@` 引用与批注附件。
 - **生图工具视觉自检与边界澄清**：`ToolOutput` 新增 `previewImages`，`image_generate` / `companion_take_photo` 落盘后通过 `sharp` 生成 `≤768px` JPEG 预览图经 `loop.ts` 与 `request-builders.ts` 回传主模型（兼容三家 Provider 且纯文本模型自动走 `vision.ts` 降级）；修复 `image_generate` 纯创作误被 `prepareCompanionImageGen` 强套伙伴自拍模板的问题；明确 `useChatImage` 仅索引用户发送图片并回显命中文件名/消息摘要；新增 `formatAspectRatioDriftWarning` 在上游返回比例偏差超过 10% 时显式告警。
