@@ -2,7 +2,7 @@
 
 **An open-source, local-first desktop AI companion & personal agent that gets real work done — and lives a life of its own.**
 
-[中文文档](./README.zh-CN.md) · **English** · [Releases](https://github.com/Joshuayang228/my-agent/releases) · [Architecture](docs/architecture.md)
+[中文文档](./README.zh-CN.md) · **English** · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Architecture](docs/architecture.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
@@ -37,13 +37,13 @@ Most AI clients are either **cold command-line utilities** or **hollow chat wrap
 ## Download & Quick Start
 
 ### Option 1: Prebuilt Installers (Recommended)
-Download the latest **Windows (`.exe`)** or **macOS (`.dmg`)** installer from [GitHub Releases](https://github.com/Joshuayang228/my-agent/releases).
+Download the latest **Windows (`.exe`)** or **macOS (`.dmg`)** installer from [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases).
 
 ### Option 2: Run from Source
 **Requirements:** Node.js ≥ 22, npm ≥ 10
 
 ```bash
-git clone https://github.com/Joshuayang228/my-agent.git openmigo
+git clone https://github.com/Joshuayang228/openmigo.git openmigo
 cd openmigo
 npm install
 cp .env.example .env   # or configure API keys directly in Settings -> Models

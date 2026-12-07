@@ -2,7 +2,7 @@
 
 **开源、本地优先的桌面 AI 伙伴与个人助理 —— 白天在工作区陪你干活，关掉窗口后 TA 自己也在过日子。**
 
-**中文文档** · [English](./README.md) · [下载安装包](https://github.com/Joshuayang228/my-agent/releases) · [系统架构](docs/architecture.md)
+**中文文档** · [English](./README.md) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [系统架构](docs/architecture.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
@@ -37,13 +37,13 @@
 ## 安装与快速开始
 
 ### 方式一：直接下载安装包（推荐）
-前往 [GitHub Releases](https://github.com/Joshuayang228/my-agent/releases) 下载对应平台的 **Windows (`.exe`)** 或 **macOS (`.dmg`)** 安装包，打开后在「设置 → 模型」填入你的 API Key 即可使用。
+前往 [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases) 下载对应平台的 **Windows (`.exe`)** 或 **macOS (`.dmg`)** 安装包，打开后在「设置 → 模型」填入你的 API Key 即可使用。
 
 ### 方式二：源码运行
 **环境要求**：Node.js ≥ 22、npm ≥ 10
 
 ```bash
-git clone https://github.com/Joshuayang228/my-agent.git openmigo
+git clone https://github.com/Joshuayang228/openmigo.git openmigo
 cd openmigo
 npm install
 cp .env.example .env   # 也可启动后直接在应用内「设置 → 模型」配置
