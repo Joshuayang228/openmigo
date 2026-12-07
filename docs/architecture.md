@@ -1,5 +1,7 @@
 # 系统架构
 
+2026-12-07 复核：品牌升级为 `OpenMigo`（`package.json` / `electron-builder.json` / 窗口与托盘元数据）；`database.ts` 补充首次启动旧 `my-agent` `userData` 目录无损拷贝继承逻辑，跨层依赖与数据流边界不变。
+
 2026-12-04 复核（六）：`agent_turn_steps`（Schema v30）补齐 `Turn → Step(Tool Call)` 步级持久账本——`runtime.ts` 向 `agentLoop` 传入 `turnId`，Loop 在每批工具执行前后经原生 SQLite WAL 写入步骤状态，启动恢复入口 `markInterruptedAgentTurns` 在同一事务中将中断步骤区分为可安全重试（`retryable`）、需核实外部副作用（`needs_verification`）与未启动中止（`aborted`）。
 
 2026-12-04 复核（五）：Tool Runtime 统一结果协议与网络安全边界收敛——`tools/result.ts` 与 `tools/registry.ts` 统一输出结构化 `isError` / `ToolErrorCode`，消除工具失败被 Debug / Eval 误计为成功的问题；`url-fetch.ts` 统一并入 `utils/restricted-fetch.ts` 共享 DNS 固定 IP 连接、重定向拦截、字节上限与 `ToolContext.signal` 取消传播。

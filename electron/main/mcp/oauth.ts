@@ -98,7 +98,7 @@ export class McpOAuthSessions {
       redirectUrl = `http://127.0.0.1:${address.port}/oauth/callback`
       const provider: OAuthClientProvider = {
         redirectUrl,
-        clientMetadata: { client_name: 'My Agent', redirect_uris: [redirectUrl], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' },
+        clientMetadata: { client_name: 'OpenMigo', redirect_uris: [redirectUrl], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' },
         state: () => state,
         clientInformation: () => client,
         saveClientInformation: value => { active.throwIfAborted(); client = value },

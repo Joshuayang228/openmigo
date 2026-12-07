@@ -244,7 +244,7 @@ export function AppearanceSettingsContent({
                 <TextField
                   aria-label="托盘悬停文案"
                   value={appIconTooltip ?? ''}
-                  placeholder={appIcon?.tooltip || 'My Agent'}
+                  placeholder={appIcon?.tooltip || 'OpenMigo'}
                   maxLength={80}
                   onChange={(e: ChangeEvent<HTMLInputElement>) => onAppIconTooltipChange(e.target.value)}
                   className="theme-input w-56 max-w-full rounded-[var(--radius-sm)] border px-2.5 py-1.5 text-[12.5px]"

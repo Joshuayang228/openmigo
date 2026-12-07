@@ -1,5 +1,8 @@
 # 项目进度
 
+品牌全面升级为 OpenMigo 与中英双语 README 改版（2026-12-07）：
+- **全端品牌名收敛至 `OpenMigo` / `openmigo`**：同步更新 `package.json`、`electron-builder.json`（`appId: com.openmigo.app`、`productName: OpenMigo`）、`index.html` 启动屏与标题、主进程窗口/托盘/通知/OAuth 元数据及设置页「关于 OpenMigo」；`database.ts` 补充首次启动旧 `my-agent` `userData` 目录无损拷贝继承保护，确保本地历史库不丢失；重写高转化中英双语 `README.md` / `README.zh-CN.md`。
+
 通用 Agent Harness 修复施工合同冻结收口（2026-12-04）：
 - 逐项核对 [general-agent-harness-remediation-v1.md](./requirements/general-agent-harness-remediation-v1.md) 并正式冻结：P0（4/4）与核心 P1 能力已随 `tools/result.ts`、`agent-turn-ledger.ts`、`context-manager.ts`、`message-pipeline.ts`、`runtime.ts`、`failover.ts` 等全部落地，远期 P2（动态模型能力目录与跨 Provider Conformance 套件）挂账至 `docs/wishlist.md`（`WISH-052`）；当前 `docs/requirements/` 进行中施工合同清零为 0。
 

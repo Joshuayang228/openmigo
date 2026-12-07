@@ -95,7 +95,7 @@ protocol.registerSchemesAsPrivileged([
 async function createWindow() {
   windowReady = false
   win = new BrowserWindow({
-    title: 'My Agent',
+    title: 'OpenMigo',
     width: 1200,
     height: 800,
     icon: path.join(process.env.VITE_PUBLIC, 'favicon.ico'),
@@ -256,7 +256,7 @@ function createTrayIcon(): ReturnType<typeof nativeImage.createFromBuffer> {
 
 function createTray() {
   tray = new Tray(createTrayIcon())
-  tray.setToolTip('My Agent')
+  tray.setToolTip('OpenMigo')
 
   const contextMenu = Menu.buildFromTemplate([
     {

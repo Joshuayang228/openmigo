@@ -783,7 +783,7 @@ class AgentRuntime {
     const win = BrowserWindow.getAllWindows()[0]
     if (win && !win.isFocused() && Notification.isSupported()) {
       const n = new Notification({
-        title: 'My Agent',
+        title: 'OpenMigo',
         body: '回复已完成，点击查看。',
         silent: false,
       })

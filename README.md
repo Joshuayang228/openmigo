@@ -1,124 +1,98 @@
-# My Agent
+# OpenMigo
 
-[中文](./README.zh-CN.md) · English
+**An open-source, local-first desktop AI companion & personal agent that gets real work done — and lives a life of its own.**
 
-**A personality-first desktop AI companion** — not only a coding harness, but a digital partner with character, memory, and a living world.
+[中文文档](./README.zh-CN.md) · **English** · [Releases](https://github.com/Joshuayang228/my-agent/releases) · [Architecture](docs/architecture.md)
 
-> Status: **early public alpha** (`v0.1.0`). APIs and UI will keep moving while we iterate in the open.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-Native%20WAL-003B57.svg)](https://www.sqlite.org/)
 
-## Why this project
+---
 
-Most agents optimize for tools and throughput. My Agent optimizes for **relationship continuity**:
+## Why OpenMigo?
 
-- **Three protagonist slots** — switch who you talk to; only one is active at a time
-- **Living world** — day scripts, Moments (life feed), wardrobe / bookshelf, cast summoning
-- **Growth** — MUTABLE behavior layer with gated reflection (not a static system prompt skin)
-- **Memory that lasts** — structured store + vector recall, citations you can correct
-- **Local-first** — SQLite + local vectors; your data stays on your machine
-- **Harness you can trust** — Agent Loop, sandbox / permission engine, MCP & Skills
+Most AI clients are either **cold command-line utilities** or **hollow chat wrappers**.
 
-## Highlights
+**OpenMigo** combines both halves into one local-first desktop app:
+- **Gets real work done in your workspace** — edit code & Markdown, preview/annotate Office docs (Excel, Word, PDF, PPT), browse web pages, run sandboxed shell commands, connect MCP servers, and delegate sub-agents.
+- **Actually has a life when you close the window** — your companion has their own daily rhythm, Moments feed (with photos & cast comments), wardrobe, bookshelf/culture corner, home rooms, journal, keepsakes, and long-term memory. What you talk about in chat genuinely shapes their world.
+- **100% Local-First & BYOK** — powered by native SQLite (`node:sqlite` + WAL + `synchronous=FULL`) on your own machine. Bring your own API keys (OpenAI, Anthropic, Gemini, DeepSeek, or any OpenAI-compatible endpoint). Your memories and data belong solely to you.
 
-| Area | What you get |
-|------|----------------|
-| Companion world | Role packs, LifeEngine ticks, Catch-up, Moments, assets, cast summon |
-| Agent runtime | Streaming loop, prompt assembly, context compaction, task queue |
-| Tools | Files, shell, search, memory, RAG, and more (permission-gated) |
-| MCP | Stdio + SSE clients for external servers |
-| Skills | Markdown playbooks injected on demand |
-| LLM | OpenAI / Anthropic / Gemini / DeepSeek-style providers + failover |
-| Safety | read-only / workspace-write / full-access + command classes + approvals |
-| UI | Multi-theme desktop chat, companion surfaces, Dev Playground |
+---
 
-## Tech stack
+## Key Capabilities
 
-| Layer | Stack |
-|-------|--------|
-| Shell | Electron |
-| Language | TypeScript (main + renderer) |
-| UI | React + Tailwind CSS |
-| Storage | sql.js (SQLite) + Vectra |
-| Core | AsyncGenerator Agent Loop + Runtime |
-| Tests | Vitest + Playwright |
-| Package | electron-builder |
+| Pillar | What you get |
+|--------|--------------|
+| **Living Companion World** | Custom Role Packs, LifeEngine daily ticks, Catch-up, photo Moments, cast interactions, wardrobe wear-state, culture corner (books/films/music), home rooms, keepsakes & journals |
+| **Desktop Agent Workspace** | Five-in-one side workspace: File Explorer, WYSIWYG Markdown & CodeMirror editor, Office/PDF/HTML rich preview with element/text annotations, sandboxed Browser, and Terminal |
+| **Production Agent Harness** | Streaming `AsyncGenerator` Agent Loop, multi-tier context compaction, step-level durable turn ledger, sub-agent isolation, MCP (stdio + SSE) & Markdown Skills |
+| **Security & Sandbox** | Single-source `ToolContext` sandbox (`read-only` / `workspace-write` / `full-access`), command safety grading, fail-closed approvals, DNS-pinned `restricted-fetch` |
+| **Long-Term Memory** | Structured memory store + local vector recall, role-scoped isolation, user-correctable memory & nightly reflection |
+| **Data Sovereignty** | Native `node:sqlite` + WAL disk storage, pre-migration automatic snapshots, online consistent backups, and full export/import |
 
-## Quick start
+---
 
-**Requirements:** Node.js ≥ 20, npm ≥ 10
+## Download & Quick Start
+
+### Option 1: Prebuilt Installers (Recommended)
+Download the latest **Windows (`.exe`)** or **macOS (`.dmg`)** installer from [GitHub Releases](https://github.com/Joshuayang228/my-agent/releases).
+
+### Option 2: Run from Source
+**Requirements:** Node.js ≥ 22, npm ≥ 10
 
 ```bash
-git clone https://github.com/Joshuayang228/my-agent.git
-cd my-agent
+git clone https://github.com/Joshuayang228/my-agent.git openmigo
+cd openmigo
 npm install
-cp .env.example .env   # add your API keys
+cp .env.example .env   # or configure API keys directly in Settings -> Models
 npm run dev
 ```
 
-### Scripts
+### Useful Scripts
 
 | Command | Purpose |
 |---------|---------|
-| `npm run dev` | Dev app (Vite + Electron) |
-| `npm run test` | Unit tests |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run package` | Production build + installer |
+| `npm run dev` | Start desktop app in dev mode (Vite + Electron) |
+| `npm run build` | Dual-process TypeScript check + production bundle |
+| `npm run package` | Build installers via `electron-builder` |
+| `npm test` | Run full Vitest unit test suite (320+ suites) |
+| `npm run audit:all` | Run `ast-grep` rules, `fast-check` fuzzing & architecture boundary checks |
 
-## Architecture (sketch)
+---
+
+## Architecture Overview
 
 ```text
-┌────────────────────────────────────────────────────┐
-│                   Electron App                     │
-│  ┌─────────────┐   IPC / stream    ┌────────────┐  │
-│  │  Renderer   │◄────────────────►│ Main       │  │
-│  │  React UI   │  AgentStreamEvent │ Node.js    │  │
-│  │  Chat /     │                   │ Loop ·     │  │
-│  │  Moments /  │                   │ Runtime ·  │  │
-│  │  Settings   │                   │ Tools ·    │  │
-│  └─────────────┘                   │ Companion  │  │
-│                                    │ Memory ·   │  │
-│                                    │ Sandbox    │  │
-│                                    └────────────┘  │
-└────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────┐
+│                     OpenMigo (Electron 42)                     │
+│  ┌──────────────────────┐  IPC / Stream  ┌──────────────────┐  │
+│  │  Renderer (React 19) │◄──────────────►│ Main (Node 24)   │  │
+│  │  Chat · Workspace ·  │                │ Agent Host ·     │  │
+│  │  World Hub · Debug   │                │ Loop · Tools ·   │  │
+│  │  Zustand Stores      │                │ Companion World  │  │
+│  └──────────────────────┘                │ Native SQLite    │  │
+│                                          │ (WAL) · Sandbox  │  │
+│                                          └──────────────────┘  │
+└────────────────────────────────────────────────────────────────┘
 ```
 
-Deeper map: [docs/architecture.md](docs/architecture.md) (Chinese technical notes for now).
+- **Storage**: Electron 42 built-in `node:sqlite` (`DatabaseSync`, SQLite 3.53+, WAL + `synchronous=FULL`) + local Vectra vector store — zero third-party native C++ rebuild headaches.
+- **Tech Stack**: Electron 42 · TypeScript · React 19 · Tailwind CSS v4 · Zustand · TipTap · CodeMirror 6 · Vitest · Playwright.
+
+---
 
 ## Documentation
 
-文档变更会由 `docs:check`、staged 变更影响检查和 GitHub Actions 自动复核；开发者不需要手动维护历史流水账，历史快照统一在 `_archive/`。
+- [docs/modules/README.md](docs/modules/README.md) — Product modules (Companion, Memory, Permission, Agent Runtime)
+- [docs/architecture.md](docs/architecture.md) — System architecture & invariants
+- [docs/quality.md](docs/quality.md) — Automated gates, fuzzing & Eval benchmarks
+- [docs/requirements/README.md](docs/requirements/README.md) — Construction contracts
+- [docs/changelog.md](docs/changelog.md) — User-facing release history
 
-
-We maintain a small **four-dimension** doc system (product / architecture / quality / ledgers) plus **construction contracts** under `docs/requirements/`.
-
-| Doc | Role |
-|-----|------|
-| [docs/modules/README.md](docs/modules/README.md) | Product modules (companion, memory, permission, runtime) |
-| [docs/architecture.md](docs/architecture.md) | System architecture |
-| [docs/quality.md](docs/quality.md) | Unit / Eval / E2E gates |
-| [docs/requirements/README.md](docs/requirements/README.md) | Construction contracts (large changes) |
-| [docs/changelog.md](docs/changelog.md) | User-facing changes |
-| [docs/progress.md](docs/progress.md) | Internal progress |
-| [docs/wishlist.md](docs/wishlist.md) | Deferred ideas & gaps |
-| [docs/deferred/README.md](docs/deferred/README.md) | Feasibility evaluations currently deferred |
-| [methodology/README.md](methodology/README.md) | Deep design rationale and methodology |
-| [docs/docs-system.md](docs/docs-system.md) | How docs are organized |
-
-> Most long-form docs are currently in **Chinese** (authoring language). English READMEs are the public front door; we will bilingualize more as the repo grows.
-
-## Roadmap (high level)
-
-- Polish companion UX and Pack content
-- Strengthen observability & eval coverage
-- Continue polishing the unified frontend and companion surfaces
-- Native / reliable voice input (deferred — see [docs/deferred/README.md](docs/deferred/README.md))
-- Image Moments & multi-universe (out of scope for now)
-
-## Contributing
-
-See **[CONTRIBUTING.md](./CONTRIBUTING.md)**. Issues and PRs welcome.
-
-For large changes, write a **construction contract** under `docs/requirements/` first (see root `AGENTS.md`).
+---
 
 ## License
 
-[MIT](LICENSE) · © [Joshuayang228](https://github.com/Joshuayang228)
+[MIT](./LICENSE) © OpenMigo Contributors

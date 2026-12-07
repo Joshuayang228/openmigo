@@ -197,11 +197,11 @@ async function resolveAppIconState(): Promise<{
   isCustom: boolean
 }> {
   const { roleId, universeId } = await getActiveCompanionIds()
-  let roleName = 'My Agent'
+  let roleName = 'OpenMigo'
   let companionAvatarDataUrl: string | null = null
   try {
     const visuals = getRoleVisuals(roleId, universeId)
-    roleName = visuals.roleName || 'My Agent'
+    roleName = visuals.roleName || 'OpenMigo'
     companionAvatarDataUrl = visuals.avatarDataUrl
   } catch (err) {
     log.warn('Failed to load active companion visuals for app icon', { error: err instanceof Error ? err.message : String(err) })
@@ -251,7 +251,7 @@ async function resolveAppIconState(): Promise<{
     sourceLabel = '默认应用图标'
   }
 
-  const tooltip = customTooltip || (roleName && roleName !== 'My Agent' ? `${roleName} · My Agent` : 'My Agent')
+  const tooltip = customTooltip || (roleName && roleName !== 'OpenMigo' ? `${roleName} · OpenMigo` : 'OpenMigo')
   return { resolvedImage, sourceLabel, tooltip, isCustom }
 }
 

@@ -24,7 +24,7 @@ export const SETTINGS_NAV_GROUPS: readonly { group: string; items: readonly Sett
     { id: 'data', label: '数据与隐私', icon: <Database size={15} /> },
   ] },
 ]
-const ABOUT: SettingsNavItem = { id: 'about', label: '关于 My Agent', icon: <Info size={15} /> }
+const ABOUT: SettingsNavItem = { id: 'about', label: '关于 OpenMigo', icon: <Info size={15} /> }
 export const SETTINGS_NAV_ITEMS = [...SETTINGS_NAV_GROUPS.flatMap((group) => group.items), ABOUT]
 
 interface SettingsLayoutProps {

@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-07 复核：品牌升级为 `OpenMigo` 后，`database.ts` 首次启动自动从旧 `my-agent` `userData` 目录无损拷贝继承 `my-agent.db`（含 WAL/SHM），保障历史记忆库无缝延续。
+
 2026-12-04 复核（三）：`database.ts` 升级 Schema v30 新增瞬态恢复账本表 `agent_turn_steps`，记忆表结构、召回策略与向量索引契约不受影响。
 
 2026-12-04 复核（二）：底层数据库切换至 Electron 42 内置原生 `node:sqlite` + WAL 引擎（`synchronous=FULL` + `foreign_keys=ON`），记忆表结构、召回契约与向量索引逻辑保持不变，单条记忆写入由 WAL 增量落盘替代整库快照写盘。

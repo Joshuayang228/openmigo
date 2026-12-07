@@ -68,7 +68,7 @@ export function AboutSettingsContent({
 
   return (
     <div className={LAYOUT_CLASSES.section} data-testid={`${testIdPrefix}section-about`}>
-      {showHeader ? <SettingsPageHeader title="关于 My Agent" /> : null}
+      {showHeader ? <SettingsPageHeader title="关于 OpenMigo" /> : null}
       <SettingCard>
         <div className="flex items-center gap-3.5">
           <div
@@ -78,7 +78,7 @@ export function AboutSettingsContent({
             {appIconDataUrl ? (
               <img
                 src={appIconDataUrl}
-                alt="My Agent 头像"
+                alt="OpenMigo 头像"
                 data-testid={`${testIdPrefix}about-app-icon`}
                 className="h-full w-full object-cover"
               />
@@ -87,7 +87,7 @@ export function AboutSettingsContent({
             )}
           </div>
           <div>
-            <div className="text-[15.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>My Agent</div>
+            <div className="text-[15.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>OpenMigo</div>
             <p className="mt-1 text-[13px]" style={{ color: 'var(--text-muted)' }}>有性格、有记忆，也会和你一起成长。</p>
           </div>
         </div>

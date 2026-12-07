@@ -1,8 +1,8 @@
 {
-  "name": "my-agent",
+  "name": "openmigo",
   "version": "0.1.0",
   "private": true,
-  "description": "Personality-first desktop AI companion — character, memory, and a living world",
+  "description": "OpenMigo — An open-source, local-first desktop AI companion & personal agent that gets real work done and lives a life of its own.",
   "license": "MIT",
   "author": "Joshuayang228",
   "type": "module",

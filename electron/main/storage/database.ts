@@ -156,6 +156,23 @@ export async function getDatabase(): Promise<SqlJsDatabase> {
   dbInitPromise = (async () => {
     const userDataDir = app.getPath('userData')
     dbPath = path.join(userDataDir, 'my-agent.db')
+    // 品牌从 my-agent 升级为 openmigo 时，首次启动自动继承旧 userData 目录中的数据库（仅拷贝不删旧档）
+    if (!fs.existsSync(dbPath) && path.basename(userDataDir).toLowerCase() === 'openmigo') {
+      const legacyDbPath = path.join(path.dirname(userDataDir), 'my-agent', 'my-agent.db')
+      if (fs.existsSync(legacyDbPath)) {
+        try {
+          if (!fs.existsSync(userDataDir)) fs.mkdirSync(userDataDir, { recursive: true })
+          for (const suffix of ['', '-wal', '-shm']) {
+            if (fs.existsSync(legacyDbPath + suffix)) {
+              fs.copyFileSync(legacyDbPath + suffix, dbPath + suffix)
+            }
+          }
+          log.info('Migrated legacy my-agent database into openmigo userData directory')
+        } catch (err) {
+          log.warn('Legacy my-agent database copy skipped', { errorType: err instanceof Error ? err.name : 'unknown' })
+        }
+      }
+    }
     const existed = fs.existsSync(dbPath)
     log.info('Opening native SQLite database', { pathHash: hashForLog(dbPath), existed })
 

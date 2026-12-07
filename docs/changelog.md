@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-07 品牌正式升级为 **OpenMigo**：统一更新 `package.json`（`openmigo`）、`electron-builder.json`（`com.openmigo.app` / `OpenMigo`）、启动屏与窗口/托盘/通知/设置页品牌文案，新增首次启动自动继承旧 `my-agent` 数据目录的无损拷贝保护，并重写中英双语 `README.md` / `README.zh-CN.md`。
+
 2026-12-04 修复文化角书籍因聊天共鸣反复生成重复条目（如「怪物图鉴」「图鉴」「那本怪物书」）的 Bug：`prompts/chat-resonance.ts` 注入角色已有文化角/书架作品名清单并禁止把口语代称或聊起已有书籍误判为新推荐；`companion/life/chat-resonance.ts` 新增 `isVagueCultureTargetName` 与 `matchesExistingCultureTitle` 双重硬守卫并升级 7 天心愿查重为规范化匹配。
 
 2026-12-04 后端 P1b 步级持久 Turn Ledger（Schema v30 `agent_turn_steps`）落地：在 `agent-turn-ledger.ts` 与 `agent/loop.ts` 补齐单步工具执行的持久落账与进程重启恢复分类（只读中断归为 `retryable`，写入中断归为 `needs_verification` 防止盲目重放外部副作用，未审批中断归为 `aborted`），并提供 `getRecoverableTurnSummary` 供会话恢复查询。

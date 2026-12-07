@@ -10,5 +10,5 @@ export const SETTINGS_PAGE_HEADERS: Record<
   permissions: { title: '权限与自动化' },
   skills: { title: 'Skills', description: '管理伙伴可按需调用的工作方法' },
   mcp: { title: 'MCP', description: '管理外部 MCP 工具服务连接' },
-  about: { title: '关于 My Agent' },
+  about: { title: '关于 OpenMigo' },
 }

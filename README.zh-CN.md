@@ -1,124 +1,77 @@
-# My Agent
+# OpenMigo
 
-[English](./README.md) · 中文
+**开源、本地优先的桌面 AI 伙伴与个人助理 —— 白天在工作区陪你干活，关掉窗口后 TA 自己也在过日子。**
 
-**人格化优先的桌面 AI 伙伴**——不只是 Coding Harness，而是有性格、有记忆、有生活世界的数字同伴。
+**中文文档** · [English](./README.md) · [下载安装包](https://github.com/Joshuayang228/my-agent/releases) · [系统架构](docs/architecture.md)
 
-> 状态：**早期公开 alpha**（`v0.1.0`）。我们边迭代边运营 GitHub，接口与 UI 会持续变化。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-Native%20WAL-003B57.svg)](https://www.sqlite.org/)
 
-## 为什么做这个
+---
 
-多数 Agent 优化工具与吞吐。My Agent 优化的是**关系连续性**：
+## 为什么做 OpenMigo？
 
-- **三角色槽** — 可切换聊天对象；同时只活跃一个主角
-- **生活世界** — 日剧本、朋友圈 Moments、衣柜/书架、卡司召唤
-- **会成长** — MUTABLE 行为层 + 有门闸的反思（不是换皮 System Prompt）
-- **记得住** — 结构化记忆 + 向量召回，引用可指认、可纠错
-- **本地优先** — SQLite + 本地向量，数据在你机器上
-- **可信 Harness** — Agent Loop、沙箱/权限引擎、MCP 与 Skill
+市面上的 AI 客户端，要么是**冰冷的命令行/工具壳**，要么是**只能闲聊的花瓶**。
 
-## 功能亮点
+**OpenMigo** 把这两件事真正合二为一：
+- **真能干活的桌面工作搭子**：内置右侧五功能工作区（项目文件树、类 Typora 所见即所得 Markdown / CodeMirror 编辑、Excel / Word / PDF / PPT / HTML 预览与编号批注回传、沙箱浏览器、终端），完整支持 MCP、Skills 与多子 Agent 委派。
+- **有自己生活的数字伙伴**：不只是一个聊天框——TA 有自己的作息、带图朋友圈与同框伙伴互动、衣柜穿搭、文化角书架、家居房间、日记、礼物信物和长期记忆；你在聊天里随口聊到的一句话，会真实反哺 TA 的生活世界。
+- **100% 本地优先与数据自主权**：基于 Electron 42 内置原生 SQLite（`node:sqlite` + WAL + `synchronous=FULL`）本地增量落盘，自带 API Key（支持 OpenAI、Anthropic、Gemini、DeepSeek 及各类兼容端点），支持一键完整备份导出——你的对话、记忆与陪伴历史永远属于你自己。
 
-| 方向 | 你会得到 |
+---
+
+## 核心能力
+
+| 维度 | 能力说明 |
 |------|----------|
-| 伙伴世界 | Role Pack、LifeEngine、Catch-up、Moments、物什、召唤 |
-| Agent 运行时 | 流式 Loop、Prompt 组装、上下文压缩、任务队列 |
-| 工具 | 文件 / Shell / 搜索 / 记忆 / RAG 等（权限门控） |
-| MCP | Stdio + SSE，接入外部服务器 |
-| Skill | Markdown 手册，按需注入 |
-| LLM | OpenAI / Anthropic / Gemini / DeepSeek 等 + 故障转移 |
-| 安全 | 只读 / 工作区写入 / 完全访问 + 命令分级 + 审批 |
-| UI | 多主题桌面聊天、伴侣表面、Dev Playground |
+| **人物生活世界** | 自定义 Role Pack 角色包、LifeEngine 后台生活节拍、离线补叙、带图朋友圈、配角互动与召唤、衣柜换装、文化角（书籍/影视/音乐/摄影）、家居房间、日记与信物 |
+| **右侧五功能工作区** | 文件管理、Markdown 所见即所得 / 代码原地编辑、Office & PDF & HTML 高保真预览与划词/选元素编号批注、隔离沙箱浏览器、终端 |
+| **生产级 Agent 底座** | 流式 `AsyncGenerator` Agent Loop、多级上下文压缩、步级持久 Turn Ledger 崩溃恢复、子 Agent 权限隔离、MCP（stdio/SSE）与按需注入 Skills |
+| **纵深安全与沙箱** | 单源 `ToolContext` 沙箱（`read-only` / `workspace-write` / `full-access`）、命令安全分级、无审批器默认拒绝（Fail-Closed）、DNS 固定 IP 的 `restricted-fetch` |
+| **长期记忆与成长** | 结构化记忆 + 本地向量检索、按角色隔离、支持用户纠错与深夜反思成长 |
+| **可靠本地存储** | 原生 `node:sqlite` + WAL 磁盘引擎、Schema 升级前自动快照、损坏现场保护绝不静默删库、一致性在线热备 |
 
-## 技术栈
+---
 
-| 层级 | 技术 |
-|------|------|
-| 外壳 | Electron |
-| 语言 | TypeScript（主进程 + 渲染进程） |
-| UI | React + Tailwind CSS |
-| 存储 | sql.js（SQLite）+ Vectra |
-| 核心 | AsyncGenerator Agent Loop + Runtime |
-| 测试 | Vitest + Playwright |
-| 打包 | electron-builder |
+## 安装与快速开始
 
-## 快速开始
+### 方式一：直接下载安装包（推荐）
+前往 [GitHub Releases](https://github.com/Joshuayang228/my-agent/releases) 下载对应平台的 **Windows (`.exe`)** 或 **macOS (`.dmg`)** 安装包，打开后在「设置 → 模型」填入你的 API Key 即可使用。
 
-**环境：** Node.js ≥ 20，npm ≥ 10
+### 方式二：源码运行
+**环境要求**：Node.js ≥ 22、npm ≥ 10
 
 ```bash
-git clone https://github.com/Joshuayang228/my-agent.git
-cd my-agent
+git clone https://github.com/Joshuayang228/my-agent.git openmigo
+cd openmigo
 npm install
-cp .env.example .env   # 填入 API Key
+cp .env.example .env   # 也可启动后直接在应用内「设置 → 模型」配置
 npm run dev
 ```
 
-### 常用脚本
+### 常用开发命令
 
-| 命令 | 用途 |
+| 命令 | 说明 |
 |------|------|
-| `npm run dev` | 开发模式（Vite + Electron） |
-| `npm run test` | 单元测试 |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run package` | 生产构建 + 安装包 |
+| `npm run dev` | 启动开发模式（Vite + Electron） |
+| `npm run build` | 双进程 TypeScript 检查 + 生产构建 |
+| `npm run package` | 使用 `electron-builder` 打包 Windows / macOS 安装包 |
+| `npm test` | 运行全量单元测试（320+ 套件） |
+| `npm run audit:all` | 运行 `ast-grep` 反模式规则、`fast-check` 模糊测试与架构边界门禁 |
 
-## 架构示意
+---
 
-```text
-┌────────────────────────────────────────────────────┐
-│                   Electron App                     │
-│  ┌─────────────┐   IPC / 事件流    ┌────────────┐  │
-│  │  渲染进程    │◄────────────────►│ 主进程      │  │
-│  │  React UI   │  AgentStreamEvent │ Node.js    │  │
-│  │  聊天 /     │                   │ Loop ·     │  │
-│  │  Moments /  │                   │ Runtime ·  │  │
-│  │  设置       │                   │ 工具 ·     │  │
-│  └─────────────┘                   │ 伙伴世界 · │  │
-│                                    │ 记忆 ·     │  │
-│                                    │ 沙箱       │  │
-│                                    └────────────┘  │
-└────────────────────────────────────────────────────┘
-```
+## 文档导航
 
-详细说明：[docs/architecture.md](docs/architecture.md)
+- [docs/modules/README.md](docs/modules/README.md) — 产品模块卡（伙伴世界、记忆、权限、Agent 运行时）
+- [docs/architecture.md](docs/architecture.md) — 系统架构与分层边界
+- [docs/quality.md](docs/quality.md) — 测试、模糊测试与质量门禁
+- [docs/requirements/README.md](docs/requirements/README.md) — 施工合同索引
+- [docs/changelog.md](docs/changelog.md) — 用户可感知变更日志
 
-## 文档怎么读
+---
 
-文档变更会由 `docs:check`、staged 变更影响检查和 GitHub Actions 自动复核；历史快照统一在 `_archive/`。
+## 开源协议
 
-
-仓库维护**四维文档**（产品 / 技术 / 质量 / 账本），外加旁路**施工合同**（`docs/requirements/`，统一称呼，勿称「需求文档」）。
-
-| 文档 | 用途 |
-|------|------|
-| [docs/modules/README.md](docs/modules/README.md) | 产品模块导览（伙伴 / 记忆 / 权限 / 运行时） |
-| [docs/architecture.md](docs/architecture.md) | 系统架构 |
-| [docs/quality.md](docs/quality.md) | Unit / Eval / E2E 门禁 |
-| [docs/requirements/README.md](docs/requirements/README.md) | 施工合同（大改开工前） |
-| [docs/changelog.md](docs/changelog.md) | 对外变更 |
-| [docs/progress.md](docs/progress.md) | 对内进度 |
-| [docs/wishlist.md](docs/wishlist.md) | 暂缓与灵感 |
-| [docs/deferred/README.md](docs/deferred/README.md) | 暂缓能力的可行性评估 |
-| [methodology/README.md](methodology/README.md) | 深层设计理由与方法论 |
-| [docs/docs-system.md](docs/docs-system.md) | 文档体系说明 |
-
-英文 README 是 GitHub 前门；长文目前以中文为主，后续按需英文化。
-
-## 路线图（高层）
-
-- 打磨伴侣体验与 Pack 内容
-- 加强可观测与 Eval
-- 继续打磨已统一的前端视觉与伙伴表面
-- 可靠语音输入（暂缓，见 [docs/deferred/README.md](docs/deferred/README.md)）
-- 生图朋友圈 / 多宇宙（非本阶段）
-
-## 参与贡献
-
-详见 **[CONTRIBUTING.md](./CONTRIBUTING.md)**。欢迎 Issue / PR。
-
-大改请先在 `docs/requirements/` 写**施工合同**（见根目录 `AGENTS.md`）。
-
-## 许可证
-
-[MIT](LICENSE) · © [Joshuayang228](https://github.com/Joshuayang228)
+[MIT](./LICENSE) © OpenMigo Contributors
