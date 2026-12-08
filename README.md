@@ -25,13 +25,27 @@
 
 ## 界面预览
 
-| 伙伴朋友圈与生活动态 | 日记与深夜反思 |
+### 桌面工作区：边聊边写、右侧实时预览 HTML / SVG 与代码
+
+![右侧工作区实时预览 HTML 与 SVG 动画](docs/assets/screenshots/workspace-html-preview.jpg)
+
+### 人物生活世界（8 大完整维度）
+
+| 朋友圈与伙伴互动 | 日记与深夜反思 |
 | :---: | :---: |
 | ![伙伴朋友圈](docs/assets/screenshots/world-moments.jpg) | ![日记与深夜反思](docs/assets/screenshots/world-diary.jpg) |
 
-| 伙伴通讯录与配角世界 | 衣柜穿搭与可视化状态 |
+| 礼物与关系信物 | 衣柜穿搭与可视化状态 |
 | :---: | :---: |
-| ![伙伴通讯录](docs/assets/screenshots/world-cast.jpg) | ![衣柜穿搭](docs/assets/screenshots/world-wardrobe.jpg) |
+| ![礼物与关系信物](docs/assets/screenshots/world-keepsakes.jpg) | ![衣柜穿搭](docs/assets/screenshots/world-wardrobe.jpg) |
+
+| 文化角（书籍 / 影视 / 音乐 / 摄影） | 家居与共享空间 |
+| :---: | :---: |
+| ![文化角](docs/assets/screenshots/world-culture.jpg) | ![家居与共享空间](docs/assets/screenshots/world-home.jpg) |
+
+| 伙伴通讯录与配角世界 | 足迹与旅程档案 |
+| :---: | :---: |
+| ![伙伴通讯录](docs/assets/screenshots/world-cast.jpg) | ![足迹与旅程档案](docs/assets/screenshots/world-footprints.jpg) |
 
 ---
 

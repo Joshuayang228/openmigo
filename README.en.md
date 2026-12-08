@@ -25,13 +25,27 @@ Most AI clients are either **cold command-line utilities** or **hollow chat wrap
 
 ## Screenshots
 
+### Desktop Workspace: Chat, Code & Live HTML / SVG Preview
+
+![Side Workspace Live HTML & SVG Preview](docs/assets/screenshots/workspace-html-preview.jpg)
+
+### Living Companion World (All 8 Dimensions)
+
 | Living Moments Feed | Companion Journal & Nightly Reflection |
 | :---: | :---: |
 | ![Moments Feed](docs/assets/screenshots/world-moments.jpg) | ![Companion Journal](docs/assets/screenshots/world-diary.jpg) |
 
-| Living Cast & Crew Directory | Wardrobe & Wear-State |
+| Gifts & Keepsakes | Wardrobe & Wear-State |
 | :---: | :---: |
-| ![Cast Directory](docs/assets/screenshots/world-cast.jpg) | ![Wardrobe](docs/assets/screenshots/world-wardrobe.jpg) |
+| ![Gifts & Keepsakes](docs/assets/screenshots/world-keepsakes.jpg) | ![Wardrobe](docs/assets/screenshots/world-wardrobe.jpg) |
+
+| Culture Corner (Books / Films / Music / Photo) | Home & Shared Spaces |
+| :---: | :---: |
+| ![Culture Corner](docs/assets/screenshots/world-culture.jpg) | ![Home & Shared Spaces](docs/assets/screenshots/world-home.jpg) |
+
+| Living Cast & Crew Directory | Footprints & Journeys |
+| :---: | :---: |
+| ![Cast Directory](docs/assets/screenshots/world-cast.jpg) | ![Footprints & Journeys](docs/assets/screenshots/world-footprints.jpg) |
 
 ---
 
