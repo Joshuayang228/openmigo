@@ -25,13 +25,13 @@
 
 ## 界面预览
 
-| 日记与深夜反思 | 伙伴通讯录与配角世界 |
+| 伙伴朋友圈与生活动态 | 日记与深夜反思 |
 | :---: | :---: |
-| ![日记与深夜反思](docs/assets/screenshots/world-diary.jpg) | ![伙伴通讯录](docs/assets/screenshots/world-cast.jpg) |
+| ![伙伴朋友圈](docs/assets/screenshots/world-moments.jpg) | ![日记与深夜反思](docs/assets/screenshots/world-diary.jpg) |
 
-| 衣柜穿搭与可视化状态 | 主对话与动态氛围壁纸 |
+| 伙伴通讯录与配角世界 | 衣柜穿搭与可视化状态 |
 | :---: | :---: |
-| ![衣柜穿搭](docs/assets/screenshots/world-wardrobe.jpg) | ![主对话界面](docs/assets/screenshots/chat-hero.jpg) |
+| ![伙伴通讯录](docs/assets/screenshots/world-cast.jpg) | ![衣柜穿搭](docs/assets/screenshots/world-wardrobe.jpg) |
 
 ---
 

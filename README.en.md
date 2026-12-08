@@ -25,13 +25,13 @@ Most AI clients are either **cold command-line utilities** or **hollow chat wrap
 
 ## Screenshots
 
-| Companion Journal & Nightly Reflection | Living Cast & Crew Directory |
+| Living Moments Feed | Companion Journal & Nightly Reflection |
 | :---: | :---: |
-| ![Companion Journal](docs/assets/screenshots/world-diary.jpg) | ![Cast Directory](docs/assets/screenshots/world-cast.jpg) |
+| ![Moments Feed](docs/assets/screenshots/world-moments.jpg) | ![Companion Journal](docs/assets/screenshots/world-diary.jpg) |
 
-| Wardrobe & Wear-State | Chat & Atmospheric Wallpaper |
+| Living Cast & Crew Directory | Wardrobe & Wear-State |
 | :---: | :---: |
-| ![Wardrobe](docs/assets/screenshots/world-wardrobe.jpg) | ![Chat Interface](docs/assets/screenshots/chat-hero.jpg) |
+| ![Cast Directory](docs/assets/screenshots/world-cast.jpg) | ![Wardrobe](docs/assets/screenshots/world-wardrobe.jpg) |
 
 ---
 
