@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-08 复核：修复 `companion_take_photo` 与 `companion_post_moment` 之间的图片引用断链——拍照结果显式返回 64 位 `图片 ID`，`application/publish-moment.ts#imageIdsFromSession` 在本会话 `generatedImages` 白名单内同时支持 64 位 ID 与文件名 basename 映射，不放宽跨会话或任意路径限制。
+
 2026-12-04 复核（二）：修复 `life/chat-resonance.ts` 在聊起角色已有书籍时重复创建克隆书目（「怪物图鉴」「图鉴」「那本怪物书」）的 Bug——结算前注入 `existingCultureTitles` 给 Prompt，并在落库前增加 `isVagueCultureTargetName` 与 `matchesExistingCultureTitle` 硬去重守卫。
 
 2026-12-04 复核：完成人物世界带图管线收口（`assets.ts#getCurrentWearingSummary` 唯一 `wear-state` 读模型、`image-gen-prep.ts` 运行时头像/房间/同框配角垫图、`adapters/media-broadcast.ts` 实时刷新广播、`companion_take_photo` 默认写入 `userData/companion-media/images/` 与 `targetAssetId`/`targetMomentId` 闭环、`companion_moment_media` 复合主键迁移、`visual-overrides.ts` 多宇宙隔离、`automatic-moment-media.ts` 10 分钟陈旧 `started` 释放及 `MomentImageGrid` 单图自然画幅）。

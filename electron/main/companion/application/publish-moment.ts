@@ -12,10 +12,32 @@ export function textArg(args: Record<string, unknown>, key: string, max: number)
 
 function imageIdsFromSession(session: Awaited<ReturnType<typeof getSession>>, raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return []
-  if (raw.length > 9 || raw.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) return null
-  const owned = new Set(session?.messages.filter(message => message.role === 'tool').flatMap(message => message.generatedImages ?? []).map(image => image.id))
-  const ids = [...new Set(raw)] as string[]
-  return ids.every(id => owned.has(id)) ? ids : null
+  if (raw.length > 9 || raw.some(id => typeof id !== 'string' || !id.trim())) return null
+  // 背景：模型调用 companion_take_photo 后可能直接传 64 位 SHA256 imageId，也可能传当轮返回的文件名或相对路径。
+  // 设计意图：统一在“本会话 tool 消息已生成图片”白名单内解析 id 或 basename，避免误拒合法自拍同时零放宽跨会话/任意路径风险。
+  // 关键约束：绝不读取磁盘任意路径；仅允许映射到本会话 generatedImages 中真实存在的 64 位摘要 id。
+  const sessionImages = session?.messages.filter(message => message.role === 'tool').flatMap(message => message.generatedImages ?? []) ?? []
+  const ownedIds = new Set(sessionImages.map(image => image.id))
+  const idByFileName = new Map<string, string>()
+  for (const image of sessionImages) {
+    if (image.fileName) idByFileName.set(image.fileName.trim(), image.id)
+  }
+  const resolved: string[] = []
+  for (const entry of raw) {
+    const trimmed = (entry as string).trim()
+    if (/^[a-f0-9]{64}$/.test(trimmed) && ownedIds.has(trimmed)) {
+      resolved.push(trimmed)
+      continue
+    }
+    const baseName = trimmed.split(/[\\/]/).pop()?.trim() ?? ''
+    const mapped = baseName ? idByFileName.get(baseName) : undefined
+    if (mapped && ownedIds.has(mapped)) {
+      resolved.push(mapped)
+      continue
+    }
+    return null
+  }
+  return [...new Set(resolved)]
 }
 
 const RELATION_PHASES = ['bonding', 'friction', 'repair', 'milestone'] as const

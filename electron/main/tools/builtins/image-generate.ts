@@ -657,8 +657,9 @@ export const companionTakePhotoTool = buildTool({
 
       const preview = await buildModelPreviewImage(image.bytes, path.basename(current.target))
       const ratioWarning = formatAspectRatioDriftWarning(prepared.aspectRatio, image.width, image.height)
+      const imageIdNote = generatedImages[0]?.id ? `，图片 ID：${generatedImages[0].id}` : ''
       return {
-        content: `照片已拍好并保存到 ${targetDisplayPath}（${image.width} × ${image.height}，画幅 ${prepared.aspectRatio}）${targetVisualSlot ? `，并已应用为当前伙伴的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}${ratioWarning}。`,
+        content: `照片已拍好并保存到 ${targetDisplayPath}（${image.width} × ${image.height}，画幅 ${prepared.aspectRatio}${imageIdNote}）${targetVisualSlot ? `，并已应用为当前伙伴的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}${ratioWarning}。`,
         generatedImages,
         ...(preview ? { previewImages: [preview] } : {}),
       }

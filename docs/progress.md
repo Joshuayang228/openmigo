@@ -1,5 +1,8 @@
 # 项目进度
 
+修复伙伴「拍照 → 发带图朋友圈」断链 Bug 并更新实拍朋友圈截图（2026-12-08）：
+- **`companion_take_photo` → `companion_post_moment` 闭环修复**：`image-generate.ts` 在拍照成功文案中显式回显 64 位 `图片 ID`；`publish-moment.ts#imageIdsFromSession` 在严格限定本会话 `tool` 消息 `generatedImages` 白名单内支持按 64 位 `id` 或 `fileName` basename 解析，消除「图片只能引用本会话已生成的图片」误拒，并替换 README 中的路飞实拍带图 + 娜美评论朋友圈截图。
+
 Windows 生产包 IPC 来源校验修复与 OpenMigo GitHub 门面/首版发布准备（2026-12-08）：
 - **修复 Windows `file://` 盘符大小写导致生产包全量 IPC 拒访 Bug**：`electron/main/ipc/ipc-security.ts#documentUrl` 仅对 `file:` 协议首段盘符做大写规范化，补齐 `__tests__/unit/ipc-security.test.ts` 回归单测。
 - **GitHub 仓库门面与 Release 对齐**：默认 `README.md` 切换为简体中文（英文迁至 `README.en.md`，移除 `README.zh-CN.md` 并同步更新 `docs-check` / `docs-self-review`），启动真实 Electron 截取并嵌入 4 张产品实拍图（`docs/assets/screenshots/`），同步更新 `.github/workflows/release.yml` 产物名与标题为 `OpenMigo`。

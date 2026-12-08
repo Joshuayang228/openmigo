@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-08 修复伙伴「先拍照再发朋友圈」图片 ID 断链 Bug 并更新 README 带图朋友圈截图：`companion_take_photo` 返回文案补齐 64 位 `图片 ID`；`publish-moment.ts#imageIdsFromSession` 在严格限定本会话已生成图片白名单的前提下，同时兼容 64 位摘要 ID 与同会话 `fileName`/路径basename 解析，彻底打通两步拍照发带图朋友圈闭环；同步将路飞实拍带图 + 娜美评论的朋友圈截图替换进 `docs/assets/screenshots/world-moments.jpg`。
+
 2026-12-08 修复 Windows 生产包 IPC 来源校验盘符大小写误杀 Bug，并将 GitHub 仓库门面升级为默认中文 README + 实拍产品截图：`ipc-security.ts#documentUrl` 对 `file:` 协议首段盘符统一大写规范化（修复小写盘符启动时与 Chromium 大写 `file:///D:/` 不一致导致全部 IPC 报「无效的请求来源」）；默认 `README.md` 切换为简体中文（英文迁至 `README.en.md`）并嵌入 4 张 Electron 实拍界面图，同步对齐 `.github/workflows/release.yml` 的 `OpenMigo` 产物与发布标题。
 
 2026-12-07 对话 UI 修复、排队/重发带附件与生图视觉自检闭环：消除多步工具过程块连续步骤间空白断层，取消 `ToolCallbackList` 42 字符硬截断改为自适应省略，将消息操作栏 `Tooltip` 改为 `side="top"` 根治末条消息 hover 闪烁；排队发送、编辑重发与重新生成全面保留图片、文件、`@` 引用与批注；`image_generate` / `companion_take_photo` 生成后自动向主模型回传 `≤768px` 轻量视觉预览图，纯创作不再被伙伴自拍模板劫持，`useChatImage` 明确仅索引用户发图并回显命中来源，画幅偏差超 10% 显式提示。
