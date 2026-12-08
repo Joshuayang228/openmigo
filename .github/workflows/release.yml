@@ -139,16 +139,21 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Create draft GitHub Release
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          mapfile -t ASSET_FILES < <(find artifacts -type f | sort)
+          if [ "${#ASSET_FILES[@]}" -eq 0 ]; then
+            echo "No release asset files found under artifacts/" >&2
+            exit 1
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" artifacts/* --clobber
+            gh release upload "$TAG" "${ASSET_FILES[@]}" --clobber
+            gh release edit "$TAG" --draft=false
           else
-            gh release create "$TAG" artifacts/* \
-              --draft \
+            gh release create "$TAG" "${ASSET_FILES[@]}" \
               --title "OpenMigo $TAG" \
               --generate-notes
           fi
