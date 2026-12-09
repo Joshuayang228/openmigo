@@ -244,3 +244,15 @@ Skill 是用户激活的能力扩展（比如"代码审查模式"），应该放
 - [ ] 修改 PROTECTED 区时：需要产品层对齐，不是工程层单独决定
 - [ ] 新增人格模板时：必须同时定义 protected + mutable + aside_style 三字段
 - [ ] 上下文紧张时：按 § 七的优先级压缩，先压 L4，再压 L3，L1-PROTECTED 不动
+
+---
+
+## 2026-12 架构演进补充：跨轮 KV-Cache 动静分离与编译配方签发
+
+1. **跨轮 KV-Cache 前缀冻结**：
+   - `prompts/registered-request.ts#compileMainSystem` 将 `[PROTECTED]`（含 `asideStyle`）、稳定行为规则与工具契约完全冻结在 System Prompt 中，移除逐轮递增的计数型文案与重复 JSON 序列化；
+   - 逐轮易变的 `worldSlice`、`conversationImpulse`、`memories`、`replyStance`、`toneControl` 与旁白冷却指令下沉至 `prompts/compiler.ts#buildTurnContextPrompt`，在 `compileAgentRequest` 阶段附着到当轮最新 `user` 消息请求副本（同轮多步工具调用冻结 `turnTimeStr`）；
+   - `llm/index.ts` 记录脱敏前缀缓存诊断日志，持续观测 Prompt Cache 命中率。
+2. **Prompt 单一事实源与编译配方强约束**：
+   - 生产 `streamChat` / `chatComplete` 只接受 `prompts/registered-request.ts` 固定配方签发的 `RegisteredModelRequest`，禁止原始裸 `messages` 或手填裸字符串 key；
+   - `prompt-registration-coverage` 与 `prompt-call-coverage` 单测在每次 `pre-commit` 自动扫描所有生产 Prompt 定义与调用归属，确保 Debug「提示词管理器」与真实运行路径 100% 同源。

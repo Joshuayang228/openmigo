@@ -1,7 +1,7 @@
 # M16 并发与数据架构 — 代码走读
 
 > 理念章：[`m16-concurrency-data-architecture.md`](./m16-concurrency-data-architecture.md)
-> 最近核对：2026-08-16
+> 最近核对：2026-12-09
 
 ---
 
@@ -19,18 +19,19 @@ ToolRegistry 保持 LLM 返回顺序：连续 `isConcurrencySafe=true` 的工具
 
 对话后置任务共用一个串行队列，避免画像、标题、向量和反思同时写相邻状态。失败重试通过 timer 重新入队，不阻塞当前循环。
 
-## 四、sql.js 的写盘模型
+## 四、原生 `node:sqlite` WAL 写盘与事务模型
 
-数据库在内存中运行，`persist()` 每次 export 全库。它没有 WAL 或多写者事务，因此主进程采用：
+主进程已从早期 `sql.js` 内存库迁移至 Electron 42 内置 `node:sqlite`（`electron/main/storage/native-sqlite-adapter.ts` + `database.ts`）：
 
 ```text
-persisting 标志
-+ persistDirty 脏标记
-+ 写临时文件
-+ 原子替换正式数据库
+DatabaseSync (WAL + synchronous=FULL + foreign_keys=ON + busy_timeout=5000)
++ withDatabaseTransaction / withCompanionUnitOfWork (嵌套安全 SAVEPOINT)
++ 升级前自动热备 + quick_check 损坏现场保护
++ backupDatabaseToFile (原生 online backup / VACUUM INTO)
++ closeDatabase 执行 wal_checkpoint(TRUNCATE)
 ```
 
-写盘期间再次调用 persist 只标 dirty；当前写完后再导出最新快照一次，避免连续 I/O 和旧快照覆盖新状态。
+所有事务提交直接增量写入 WAL 并持久落盘，不再存在全库 `export()` 写盘风暴；旧 `my-agent` 数据目录在首次以 `openmigo` 启动时自动无损拷贝继承。
 
 ## 五、Schema 迁移
 
@@ -51,14 +52,13 @@ Trace identity 用 AsyncLocalStorage 绑定到异步调用链，避免并发会�
 ## 八、测试证据
 
 - `tool-registry.test.ts`：顺序、并发批次、动态 metadata 和 fail-closed；
-- `database-persist.test.ts`：dirty coalesce、原子写与迁移；
-- `task-queue.test.ts`：串行、重试和状态；
-- `trace-context.test.ts`：异步身份隔离；
-- `middleware.test.ts`：超时与大结果。
+- `database-crash-and-backup.test.ts`：生产 PRAGMA 基线、子进程写入中途 `SIGKILL` 强杀重启恢复与 `integrity_check`、损坏文件保留现场、WAL 活跃在线热备、升级前自动快照；
+- `sqlite-roundtrip-invariants.test.ts`：`fast-check` 真实 SQLite 备份往返不变量模糊测试；
+- `architecture-boundaries.test.ts`：强制禁止业务层裸写 `BEGIN`/`COMMIT`/`ROLLBACK` 及散落 DDL；
+- `task-queue.test.ts` / `trace-context.test.ts` / `middleware.test.ts`：串行、异步身份隔离与超时。
 
 ## 九、当前缺口
 
-- sql.js 全库 export 不适合超大数据量；
 - 没有跨进程写锁，多实例由 single-instance lock 从产品层避免；
 - longRunning 工具依赖自身 maxIterations/AbortSignal，不能无限放任；
 - 没有通用全局请求调度器，只有各子系统的局部上限。

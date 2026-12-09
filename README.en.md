@@ -2,7 +2,7 @@
 
 **An open-source, local-first desktop AI companion & personal agent that gets real work done — and lives a life of its own.**
 
-[简体中文](./README.md) · **English** · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Architecture](docs/architecture.md)
+[简体中文](./README.md) · **English** · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Architecture](docs/architecture.md) · [Engineering Methodology (M01–M32)](methodology/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
@@ -108,13 +108,31 @@ npm run dev
 
 - **Storage**: Electron 42 built-in `node:sqlite` (`DatabaseSync`, SQLite 3.53+, WAL + `synchronous=FULL`) + local Vectra vector store — zero third-party native C++ rebuild headaches.
 - **Tech Stack**: Electron 42 · TypeScript · React 19 · Tailwind CSS v4 · Zustand · TipTap · CodeMirror 6 · Vitest · Playwright.
+- **4-Layer Automated Quality Gates**: `ast-grep` anti-pattern rules (`npm run audit:ast`), `fast-check` property fuzzing & real SQLite roundtrip invariants (`npm run audit:fuzz`), static architecture & IPC contract boundaries (`npm run arch:check`), 100% Prompt/Asset registry coverage (`npm run assets:check`), plus CodeQL & 320+ Vitest suites.
+
+---
+
+## Open-Source Agent Engineering Methodology (M01–M32)
+
+Beyond the desktop app itself, [`methodology/`](methodology/README.md) documents **32 paired chapters (68 docs: design philosophy + code walkthroughs)** covering real trade-offs in building a production desktop AI agent and living companion:
+
+| Area | Highlight Chapters |
+|------|--------------------|
+| **Part I · Core Runtime** | [M01 Agent Loop](methodology/m01-agent-loop.md) (step-level durable Turn Ledger & crash recovery) · [M03 Error System](methodology/m03-error-system.md) (structured `ToolErrorCode`) · [M04 Tool System](methodology/m04-tool-system.md) |
+| **Part II · Context & Memory** | [M06 System Prompt Engineering](methodology/m06-system-prompt-engineering.md) (cross-turn KV-Cache separation & compiled requests) · [M07 Context Compression](methodology/m07-context-compression.md) · [M08 Memory System](methodology/m08-memory-system.md) |
+| **Part III · Security & Extensions** | [M10 Permission & Security](methodology/m10-permission-security.md) (single-source sandbox, fail-closed approvals, DNS-pinned `restricted-fetch`, IPC origin guard) · [M13 MCP Integration](methodology/m13-mcp-integration.md) |
+| **Part IV · Observability & Data** | [M16 Concurrency & Data](methodology/m16-concurrency-data-architecture.md) (native `node:sqlite` WAL, corrupt-DB site preservation & online backups) · [M18 Eval System](methodology/m18-eval.md) |
+| **Part V–VI · Multi-Agent & Companion World** | [M19 Multi-Agent](methodology/m19-multi-agent.md) · [M21 Persona Engine](methodology/m21-persona-engine.md) · [M23 Living World](methodology/m23-world-architecture.md) · [M24 Moments & Events](methodology/m24-moments-event-layer.md) · [Asset Registration Management](methodology/asset-registration-management.md) |
+
+👉 Browse the full 32-chapter map and 3 reading paths in [**methodology/README.md**](methodology/README.md) *(written in Chinese alongside the production codebase)*.
 
 ---
 
 ## Documentation
 
+- [methodology/README.md](methodology/README.md) — 32-chapter Agent Engineering Methodology & code walkthroughs
+- [docs/architecture.md](docs/architecture.md) — System architecture, invariants & data-flow boundaries
 - [docs/modules/README.md](docs/modules/README.md) — Product modules (Companion, Memory, Permission, Agent Runtime)
-- [docs/architecture.md](docs/architecture.md) — System architecture & invariants
 - [docs/quality.md](docs/quality.md) — Automated gates, fuzzing & Eval benchmarks
 - [docs/requirements/README.md](docs/requirements/README.md) — Construction contracts
 - [docs/changelog.md](docs/changelog.md) — User-facing release history

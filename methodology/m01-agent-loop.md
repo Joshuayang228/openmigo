@@ -637,4 +637,17 @@ const TOOL_TIMEOUT_MS = 30_000       // 工具超时
 
 ---
 
+## 2026-12 架构演进补充：步级持久 Turn Ledger 与崩溃恢复分类
+
+依托 Electron 42 原生 `node:sqlite` + WAL 增量落盘，Agent Loop 在 Schema v30 新增了步级持久账本表 `agent_turn_steps`（`electron/main/storage/agent-turn-ledger.ts`）：
+
+- **每步工具前后落账**：`runtime.ts` 向 `agentLoop` 传入 `turnId`，每批工具调用在执行前登记 `running`、完成后写入 `completed` / `failed` / `cancelled`（含是否只读标记 `is_read_only`）。
+- **进程重启精准三态分类**（`markInterruptedAgentTurns`）：
+  1. `retryable`：中断发生在只读工具，可安全自动或一键重试；
+  2. `needs_verification`：中断发生在写/有副作用工具，**严禁盲目重放外部副作用**，显式提示核实；
+  3. `aborted`：中断发生在审批等待前未真正执行。
+- **防无限循环门禁**：`.ast-grep/rules/no-unchecked-agent-loop.yml` 升级为 `error` 级拦截，确保所有 Loop 路径均受 `maxIterations` 与 `AbortSignal` 双重约束。
+
+---
+
 *下一个模块：[M04 工具系统](m04-tool-system.md) · 章节目录见 [README.md](README.md)*

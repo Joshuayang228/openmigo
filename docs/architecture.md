@@ -1,5 +1,33 @@
 # 系统架构
 
+> OpenMigo（原 My Agent）是一个基于 **Electron 42 + React 19 + Node 24 原生 `node:sqlite`（WAL）** 的本地优先桌面 AI 伙伴与个人 Agent。本文档是跨层依赖方向、数据流边界与架构不变量的唯一事实源；配套深度设计理念与代码走读见 [`methodology/README.md`](../methodology/README.md)（M01–M32）。
+
+## 核心分层与依赖铁律
+
+```text
+Renderer (React 19 · Zustand Stores · Chat / Workspace / World Hub / Debug)
+   │  Preload IPC Bridge（四处同步 + 主框架同源守卫 ipc-security.ts）
+   ▼
+Main Process (Node 24)
+  ipc/（入口，只调 Application/Facade）
+   └─► agent/（Agent Host · Streaming Loop · 步级 Turn Ledger · 多级压缩 · SubAgent）
+        ├─► llm/（多 Provider 路由 · KV-Cache 动静分离 · 统一配置工厂）
+        ├─► tools/（ToolRegistry · 统一 ToolErrorCode · 单源作用域沙箱 · MCP · Skills）
+        ├─► companion/（Role Pack · LifeEngine · Outbox · 12 切面投影 · 带图管线）
+        ├─► memory/（结构化记忆 · 本地向量召回 · 按角色隔离）
+        └─► storage/（原生 node:sqlite + WAL + synchronous=FULL + 在线热备）
+```
+
+**五条硬性架构铁律（由 `npm run arch:check` 与 Git Hook 自动拦截）：**
+1. **严格单向依赖**：`agent/` 禁止反向依赖 `ipc/`；`llm/`、`storage/`、`tools/builtins/` 禁止反向依赖上层编排。
+2. **Companion 门面收敛**：`ipc/companion.ts` 仅通过 `companion/application/*` 与 `adapters/*` 访问伙伴域。
+3. **Schema 与事务统一归口**：所有伙伴表集中维护在 `life-schema.ts` 且 100% 纳入备份恢复链；业务层禁止手写裸 `BEGIN`/`COMMIT`/`ROLLBACK`，统一走 `withDatabaseTransaction` / `withCompanionUnitOfWork`。
+4. **Prompt 与工具双端纳管**：所有生产模型调用必须经 `prompts/registered-request.ts` 固定配方签发；所有领域工具必须声明于 Agent Host Manifest，且内置工具一律走 `resolveToolSandboxMode(ctx)` 单源沙箱。
+5. **前端领域状态解耦**：流式回合状态机与全局 IPC 订阅收敛至 `src/stores/` 与 `src/services/`，禁止回流到 `App.tsx` 产生闭包过期。
+
+<details>
+<summary>近期架构复核记录（2026-11 ~ 2026-12，点击展开完整流水）</summary>
+
 2026-12-08 复核（二）：`companion_take_photo` 输出补齐 64 位 `图片 ID` 且 `publish-moment.ts#imageIdsFromSession` 在本会话 `generatedImages` 白名单内支持 `id` / `fileName` 双解析，跨层依赖方向与会话隔离安全边界不变。
 
 2026-12-08 复核：`electron/main/ipc/ipc-security.ts` 仅对 `file:` 协议首段盘符做大小写规范化以兼容 Windows `pathToFileURL` 与 Chromium 主框架 URL 规范化差异，IPC 安全边界与分层依赖不变。
@@ -81,6 +109,8 @@ Agent Host 为对话和诊断装配完整 Manifest，承载模型用途、权限
 宿主活动采样与关怀事实分离（2026-11-18）连续工作时长保持进程内采样，关怀冷却和熬夜线索读取 Core 人物事件，不再在事务内改变无法回滚的内存标记。日剧本组装消费当前人物最近 36 小时的已提交关怀事实。
 
 执行作用域隔离（2026-11-17）Skill 激活容器由本次 Runtime 持有并通过 ToolContext 传递，子 Agent 独立创建；任务计划存储显式接收会话键，步骤更新在本地事务内读取与提交，删除全局当前会话和吞错内存回退。
+
+</details>
 
 ## 当前验收状态
 

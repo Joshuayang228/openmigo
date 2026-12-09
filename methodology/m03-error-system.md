@@ -213,3 +213,12 @@ feiche 的权限拒绝话术模板是这样的：
 - [ ] 捕获新的外部错误类型时：在 `toAgentError` 里加 duck-typing 识别，不要让裸错误绕过归一化
 - [ ] 向前端 yield `error` 事件时：用 `toEventPayload()` 脱敏，不要直接暴露原始 message
 - [ ] 新增用户可见的错误提示时：在 `handleEvent` 里按 `ev.code` 分派，不要 match 消息文本
+
+---
+
+## 2026-12 架构演进补充：统一结构化工具错误协议（`ToolErrorCode`）
+
+早期工具失败偶发以裸字符串（如 `错误：...`）返回，导致 `isError` 漏标，被 Debug 追踪和 Eval 裁判误计为工具调用成功。2026-12 完成 Tool Runtime 错误契约收口：
+
+- `src/shared/types.ts` 定义 7 类结构化 `ToolErrorCode`：`invalid_args`、`permission_denied`、`sandbox_blocked`、`execution_failed`、`timeout`、`cancelled`、`unknown_outcome`（专用于**写操作中途取消、外部副作用状态未知**，与只读取消 `cancelled` 严格区分）。
+- `electron/main/tools/result.ts` 提供唯一构造与归一化原语（`toolOk` / `toolError` / `normalizeToolOutput`），`ToolRegistry` 出口统一归一化所有工具返回，确保失败路径 100% 携带 `isError: true` + `errorCode`。

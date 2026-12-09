@@ -2,7 +2,7 @@
 
 **开源、本地优先的桌面 AI 伙伴与个人助理 —— 白天在工作区陪你干活，关掉窗口后 TA 自己也在过日子。**
 
-**简体中文** · [English](./README.en.md) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [系统架构](docs/architecture.md)
+**简体中文** · [English](./README.en.md) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [系统架构](docs/architecture.md) · [工程方法论 (M01–M32)](methodology/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
@@ -19,7 +19,7 @@
 **OpenMigo** 把这两件事真正合二为一：
 - **真能干活的桌面工作搭子**：内置右侧五功能工作区（项目文件树、类 Typora 所见即所得 Markdown / CodeMirror 编辑、Excel / Word / PDF / PPT / HTML 预览与编号批注回传、沙箱浏览器、终端），完整支持 MCP、Skills 与多子 Agent 委派。
 - **有自己生活的数字伙伴**：不只是一个聊天框——TA 有自己的作息、带图朋友圈与同框伙伴互动、衣柜穿搭、文化角书架、家居房间、日记、礼物信物和长期记忆；你在聊天里随口聊到的一句话，会真实反哺 TA 的生活世界。
-- **100% 本地优先与数据自主权**：基于 Electron 42 内置原生 SQLite（`node:sqlite` + WAL + `synchronous=FULL`）本地增量落盘，自带 API Key（支持 OpenAI、Anthropic、Gemini、DeepSeek 及各类兼容端点），支持一键完整备份导出——你的对话、记忆与陪伴历史永远属于你自己。
+- **100% 本地优先与数据自主权**：基于 Electron 42 内置原生 SQLite（`node:sqlite` + WAL + `synchronous=FULL`）本地增量落盘，自备 API Key（BYOK，支持 OpenAI、Anthropic、Gemini、DeepSeek 及各类兼容端点），零订阅费、支持一键完整备份导出——你的对话、记忆与陪伴历史永远属于你自己。
 
 ---
 
@@ -108,14 +108,34 @@ npm run dev
 
 - **本地存储**：Electron 42 内置原生 `node:sqlite`（`DatabaseSync`，SQLite 3.53+，WAL + `synchronous=FULL`）+ 本地 Vectra 向量库，零第三方 C++ 原生编译负担。
 - **技术栈**：Electron 42 · TypeScript · React 19 · Tailwind CSS v4 · Zustand · TipTap · CodeMirror 6 · Vitest · Playwright。
+- **四层自动化防退化门禁**：`ast-grep` 结构化反模式规则（`npm run audit:ast`）+ `fast-check` 属性模糊测试与真实 SQLite 往返不变量（`npm run audit:fuzz`）+ 静态架构边界与双端 IPC 契约门禁（`npm run arch:check`）+ Prompt/资产注册表 100% 覆盖门禁（`npm run assets:check`）+ CodeQL & 320+ 单元测试套件。
+
+---
+
+## 开源 Agent 工程方法论（M01–M32 · 68 篇理念 + 源码走读）
+
+OpenMigo 不仅是一个可开箱即用的桌面软件，更在 [`methodology/`](methodology/README.md) 中完整沉淀了我们构建生产级桌面 AI Agent 与人格化伙伴系统的 **32 章工程方法论**（每章配对「设计理念 `.md` + 真实源码走读 `-code.md`」）：
+
+| 模块 | 代表章节与核心议题 |
+|------|--------------------|
+| **Part I · 核心运行时** | [M01 Agent Loop](methodology/m01-agent-loop.md)（步级持久 Turn Ledger 与崩溃三态恢复）· [M03 错误体系](methodology/m03-error-system.md)（统一 `ToolErrorCode`）· [M04 工具系统](methodology/m04-tool-system.md) · [M05 LLM 路由](methodology/m05-llm-routing.md) |
+| **Part II · 上下文与记忆** | [M06 System Prompt 工程化](methodology/m06-system-prompt-engineering.md)（跨轮 KV-Cache 动静分离与编译配方签发）· [M07 多级上下文压缩](methodology/m07-context-compression.md) · [M08 记忆系统](methodology/m08-memory-system.md) |
+| **Part III · 安全与扩展** | [M10 权限与安全](methodology/m10-permission-security.md)（单源作用域沙箱、Fail-Closed、DNS 固定 IP 与主框架 IPC 校验）· [M12 IPC 架构](methodology/m12-ipc-architecture.md) · [M13 MCP 集成](methodology/m13-mcp-integration.md) |
+| **Part IV · 可观测与质量** | [M16 并发与数据架构](methodology/m16-concurrency-data-architecture.md)（原生 `node:sqlite` WAL、损坏现场保护与在线热备）· [M17 测试架构](methodology/m17-testing-architecture.md) · [M18 Eval 体系](methodology/m18-eval.md)（含人格化 Eval） |
+| **Part V · 智能与进化** | [M19 多 Agent 协作](methodology/m19-multi-agent.md) · [M20 自进化架构](methodology/m20-self-evolution.md) |
+| **Part VI · 伙伴生活世界** | [M21 人格引擎](methodology/m21-persona-engine.md) · [M22 成长核与反思](methodology/m22-growth-mutable.md) · [M23 生活世界架构](methodology/m23-world-architecture.md) · [M24 朋友圈与事件层](methodology/m24-moments-event-layer.md) · [M27 对话行为与两空间](methodology/m27-conversation-two-spaces.md) |
+| **独立专题** | [Agent 生产资产注册与管理](methodology/asset-registration-management.md) · [规则体系的进化](methodology/rule-system-evolution.md) |
+
+👉 查看完整 32 章导览与三条快速阅读路线：[**methodology/README.md**](methodology/README.md)
 
 ---
 
 ## 文档导航
 
+- [methodology/README.md](methodology/README.md) — 32 章 Agent 工程方法论与源码走读（Part I–VI）
+- [docs/architecture.md](docs/architecture.md) — 系统架构、分层铁律与数据流边界
 - [docs/modules/README.md](docs/modules/README.md) — 产品模块卡（伙伴世界、记忆、权限、Agent 运行时）
-- [docs/architecture.md](docs/architecture.md) — 系统架构与分层边界
-- [docs/quality.md](docs/quality.md) — 测试、模糊测试与质量门禁
+- [docs/quality.md](docs/quality.md) — 测试、模糊测试与四层自动化质量门禁
 - [docs/requirements/README.md](docs/requirements/README.md) — 施工合同索引
 - [docs/changelog.md](docs/changelog.md) — 用户可感知变更日志
 

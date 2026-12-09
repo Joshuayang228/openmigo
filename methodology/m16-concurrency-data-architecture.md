@@ -63,13 +63,21 @@
 
 动态 `isConcurrencySafe(input)`、全局并发信号量——M04 已暂缓；桌面单用户工具量级用不上。M16 只要求：**调度只认元数据，禁止 `if (name === 'file_read')` 特判。**
 
-## 四、写盘：单写者 + coalesce + 原子替换
+## 四、写盘：原生 SQLite WAL 增量落盘与事务边界
 
-sql.js 没有 WAL。整库活在内存里，`persist()` = `export()` + 写文件。这里的并发危险不是「两个线程同时 write」，而是：
+> **演进记录**：早期版本使用 `sql.js`（整库常驻内存 + `persist()` 全量 `export()` 原子写盘）。2026-12 升级至 Electron 42（Node 24）内置原生 **`node:sqlite`（`DatabaseSync`）** 后，彻底告别了全量写盘与第三方 C++ 原生编译负担。
 
-1. **崩溃半截文件**（写到一半进程没了）→ 原子写（tmp + rename/replace）
-2. **连打 persist 的 I/O 风暴**（每个 upsert 全量刷盘）→ dirty coalesce：写盘中再来的调用只打脏标记，当前写完用最新快照再写一次
-3. **关键状态转移丢写**（fire-and-forget 在崩溃窗口丢 status）→ 任务 running/completed/failed/notified **await 落盘**；enqueue 仍可非阻塞
+当前持久化基线强制启用四项生产 PRAGMA：
+- `journal_mode = WAL`（读写并发不互斥、增量追加日志）
+- `synchronous = FULL`（崩溃级持久性保障）
+- `foreign_keys = ON`（外键完整性）
+- `busy_timeout = 5000`（锁等待有界）
+
+配套四道防数据丢失防线：
+1. **统一事务边界**：除数据库底层与诊断同步缓冲外，全仓禁止裸写 `BEGIN` / `COMMIT` / `ROLLBACK`，一律通过 `withDatabaseTransaction` / `withCompanionUnitOfWork`（支持嵌套安全 `SAVEPOINT`），由 `arch:check` 静态强制拦截。
+2. **启动损坏现场保护**：打开旧库先执行 `PRAGMA quick_check`；发现损坏绝不静默删库重建，而是保留现场并上抛可诊断错误。
+3. **升级前自动热备**：Schema 迁移前先对当前库打一份只读快照备份。
+4. **一致性在线热备**：`backupDatabaseToFile` 优先调用原生在线 `backup()` API（不阻塞 WAL 活跃写入），低版本回退 `VACUUM INTO`。
 
 wps-cowork 的「配额转让 / FIFO / 超时」是多实例沙箱池的解法；我们是单进程桌面 Agent——**借「失败要可见、等待要有界」的味道，不借 Redis 架构。**
 
@@ -84,7 +92,7 @@ wps-cowork 的「配额转让 / FIFO / 超时」是多实例沙箱池的解法�
 | 层 | 住什么 | 为什么 |
 |----|--------|--------|
 | **内存** | 任务 `fn`、LoopState、进行中的 Span、AbortSignal | 不可序列化 / 单次生命周期 / 极热路径 |
-| **SQLite（sql.js）** | 会话消息、设置、记忆、任务元数据、持久审批 | 要跨重启、要查询、体量中等 |
+| **SQLite（原生 `node:sqlite` + WAL）** | 会话消息、设置、记忆、步级 Turn Ledger、伙伴世界与任务元数据 | 要跨重启、要事务与查询、增量落盘且零第三方原生编译 |
 | **文件系统** | 大工具结果（`maxResultSizeChars` 落盘）、将来可能的附件 | 避免撑爆上下文与 DB 导出体积 |
 
 大结果走 FS 不是「优化」，是**保护另外两层**：结果进消息历史会炸上下文；进 SQLite 会让每次 `export()` 更沉。
@@ -102,14 +110,15 @@ M15 §五已经给出「必须落盘 vs 只活内存」的红线。M16 补上**�
 
 # 推论组 C：选型与演进
 
-## 七、为什么 sql.js，以及代价
+## 七、为什么从 `sql.js` 演进到原生 `node:sqlite`
 
 | 选项 | 收益 | 代价 |
 |------|------|------|
-| **sql.js（我们）** | 无原生编译、Electron 打包简单、逻辑同 SQLite | 整库内存；每次 persist 全量写；无多进程共享 |
-| **better-sqlite3（Alice）** | 同步 API、transaction、WAL、单写者友好 | native 依赖、跨平台构建成本 |
+| **sql.js（早期方案）** | 无原生编译、打包简单 | 整库常驻内存；每次 `persist()` 全量写盘；无真正 WAL 与崩溃级事务 |
+| **better-sqlite3** | 同步 API、WAL、高性能 | 第三方 C++ native 依赖，Electron 跨平台 ABI 重编成本高 |
+| **Electron 42 内置 `node:sqlite`（当前方案）** | **零第三方 C++ 编译** + 真实磁盘 WAL + `synchronous=FULL` + 原生在线 `backup()` | 需在 Vite 主进程将 `node:sqlite` 声明为 `external`，并做极薄兼容适配层 |
 
-本阶段**不迁库**。承认代价，用 coalesce + 原子写把代价关进笼子。若有一天会话/记忆体量让全量 export 成为体感卡顿，再评估 better-sqlite3 或「分库 / 增量快照」——那是新决策，不是本章偷偷做的事。
+随着伙伴生活世界、多模态媒体与步级 Turn Ledger 的体量增长，我们在 2026-12 通过 `native-sqlite-adapter.ts` 完成零破坏平滑迁移，把“打包零负担”和“磁盘级 WAL 可靠性”同时拿到了手里。
 
 ## 八、Schema 演进：版本号，不要永恒的 try/catch ALTER
 
@@ -189,6 +198,6 @@ M15 §五已经给出「必须落盘 vs 只活内存」的红线。M16 补上**�
 | 与 M04/M09/M15 | 交叉引用，不重写 | 避免三章抢真相 |
 
 
-## 2026-08 当前实现
+## 2026-12 当前实现
 
-ToolRegistry 的权限、并发和执行阶段共享动态 metadata 解析；sql.js persist 使用 dirty coalesce + 临时文件原子替换；Schema 使用版本化迁移；TaskQueue 串行，TraceContext 使用 AsyncLocalStorage 隔离并发会话。
+ToolRegistry 的权限、并发和执行阶段共享动态 metadata 解析；持久化存储已全面迁移至 Electron 42 内置原生 `node:sqlite`（`DatabaseSync` + `WAL` + `synchronous=FULL` + `foreign_keys=ON` + `busy_timeout=5000`），通过 `withDatabaseTransaction` / `withCompanionUnitOfWork` 统一事务边界，具备升级前快照、损坏现场保护与在线热备（并经 `SIGKILL` 强杀崩溃测试验证）；Schema 演进至 v30（含步级 `agent_turn_steps`）；TaskQueue 串行，TraceContext 使用 AsyncLocalStorage 隔离并发会话。

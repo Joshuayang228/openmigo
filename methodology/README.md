@@ -1,11 +1,24 @@
 # 方法论
 
-本文件夹记录我们在构建人格化 AI Agent 过程中的设计哲学和独立思考。
+本文件夹记录我们在构建 **OpenMigo**（人格化桌面 AI 伙伴与个人 Agent）过程中的独立工程思考、架构取舍与真实源码走读（共 32 章 + 2 篇独立专题，每章配套理念章 `.md` 与源码走读章 `-code.md`）。
 
 **写作原则**：
 - 每个观点都是我们自己的思考，不搬运外部资料
 - 每条内容经过讨论对齐后才写入
-- 记录真实的取舍过程，包括走过的弯路
+- 记录真实的取舍过程，包括走过的弯路与演进迭代
+
+## 快速阅读路线（面向开源读者）
+
+如果你第一次浏览本仓库，可以按兴趣直接切入对应路线：
+
+1. **想研究生产级 Agent Harness 底座**：
+   [M01 Agent Loop](./m01-agent-loop.md)（含步级持久 Turn Ledger）→ [M03 错误体系](./m03-error-system.md)（统一 `ToolErrorCode`）→ [M04 工具系统](./m04-tool-system.md) → [M06 System Prompt 工程化](./m06-system-prompt-engineering.md)（跨轮 KV-Cache 动静分离）→ [M07 上下文压缩](./m07-context-compression.md)
+2. **想研究桌面端安全、存储与工程治理**：
+   [M10 权限与安全](./m10-permission-security.md)（单源沙箱、Fail-Closed 与 DNS 固定 IP）→ [M16 并发与数据架构](./m16-concurrency-data-architecture.md)（Electron 42 原生 `node:sqlite` + WAL）→ [生产资产注册与管理](./asset-registration-management.md) → [M18 Eval 体系](./m18-eval.md)
+3. **想研究「有自己生活的 AI 伙伴」设计**：
+   [M21 人格引擎](./m21-persona-engine.md) → [M22 成长核与反思](./m22-growth-mutable.md) → [M23 生活世界架构](./m23-world-architecture.md) → [M24 朋友圈与事件层](./m24-moments-event-layer.md) → [M27 对话行为与两空间](./m27-conversation-two-spaces.md)
+
+> 核心底座章（M01 / M03 / M04 / M06 / M10 / M16）已于 **2026-12** 同步至最新生产实现；其余章节持续按实战演进更新。
 
 ---
 

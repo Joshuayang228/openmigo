@@ -193,4 +193,13 @@ M1 沉淀时，把 `m01-agent-loop.md` 写到了 `docs/methodology/`，而正确
 
 ---
 
+## 2026-12 架构演进补充：Tool Runtime 治理与双端权限纳管
+
+1. **统一结构化输出（`tools/result.ts`）**：所有内置工具经 `ToolRegistry` 出口走 `normalizeToolOutput`，成功态省略 `isError`，失败态强制标注 `isError: true` 与精确 `ToolErrorCode`（区分只读取消 `cancelled` 与写入中途取消 `unknown_outcome`）。
+2. **单源作用域沙箱（`resolveToolSandboxMode(ctx)`）**：全部 8 个文件/命令/生图内置工具禁止直读全局沙箱设置，一律从 `ToolContext` 解析当前会话/子 Agent 作用域沙箱（由 `.ast-grep/rules/no-global-sandbox-in-tools.yml` 强制拦截）。
+3. **领域工具 100% Manifest 纳管**：所有 `companion_*`、记忆与知识库工具必须在 `agent-host/host.ts`（`DOMAIN_TOOL_POLICIES`）或 `builtin-domains.ts` 显式声明 Domain 与权限，并由 `npm run arch:check` 拦截游离工具。
+4. **多模态视觉自检闭环**：`image_generate` 与 `companion_take_photo` 落盘后通过 `sharp` 生成 `≤768px` JPEG 内存预览图（`previewImages`）经 `loop.ts` → `request-builders.ts` 回传主模型自检，同时回显 64 位 `图片 ID` 供 `companion_post_moment` 零断链引用。
+
+---
+
 *上一篇：[M1 Agent Loop](m01-agent-loop.md) · 章节目录：[README.md](README.md)*

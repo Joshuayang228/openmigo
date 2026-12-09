@@ -385,7 +385,7 @@ async function persistApprovalToDisk(record: ApprovalRecord): Promise<void> {
        ON CONFLICT(command_pattern) DO UPDATE SET approved = excluded.approved, created_at = excluded.created_at`,
       [record.commandPattern, record.approved ? 1 : 0, record.createdAt],
     )
-    persist()  // 触发 SQLite WASM 导出到磁盘
+    // 原生 node:sqlite WAL 写入即落盘（已废除早期 sql.js persist() 全量导出）
   } catch (err) {
     log.warn('Failed to persist approval to disk', { command: record.commandPattern, error: String(err) })
   }
@@ -489,7 +489,7 @@ if (policy.mode === 'full-access') return { allowed: true }   // 后放行（危
 - **读时**：只读内存（同步），不查 SQLite
 - **启动时**：预加载 SQLite 全量到内存
 
-这样 `checkApproval()` 保持同步 API，同时持久化不丢失（app 退出时 `closeDatabase()` → `persist()` 保证落盘）。
+这样 `checkApproval()` 保持同步 API，同时持久化不丢失（原生 `node:sqlite` WAL 写入即落盘，app 退出时 `closeDatabase()` 执行 `wal_checkpoint(TRUNCATE)`）。
 
 ### 4. DecisionType 的审计价值
 
@@ -514,6 +514,14 @@ UI 展示：
 ## 2026-08 安全审计补充
 
 - ToolRegistry 的动态 metadata 统一用于权限、Debug 预检、并发调度、Headless 和实际执行；解析失败按可写、破坏性、不可并发处理。
+
+## 2026-12 代码走读补充
+
+- `electron/main/tools/sandbox-mode.ts#resolveToolSandboxMode(ctx)` 与 `tools/registry.ts`：统一沙箱解析入口，`.ast-grep/rules/no-global-sandbox-in-tools.yml` 阻断内置工具直读全局沙箱设置；
+- `electron/main/agent/loop.ts` & `subagent.ts` & `subagent-registry.ts`：无 `confirmTool` 默认 Fail-Closed，只读子 Agent 按 `isReadOnly === true` 过滤并校验续跑归属；
+- `electron/main/utils/restricted-fetch.ts` & `tools/builtins/url-fetch.ts`：统一 DNS 固定 IP 防 SSRF 与取消信号透传；
+- `electron/main/ipc/ipc-security.ts`：统一 `registerSecureIpcHandler` 主框架同源守卫与 Windows `file:` 盘符规范化；
+- 回归测试：`__tests__/unit/agent-permission-isolation.test.ts`、`__tests__/unit/ipc-security.test.ts`、`__tests__/unit/property-invariants.test.ts`（沙箱路径模糊测试）。
 - `settings:set` 不能仅凭 Renderer 传入 `full-access` 绕过确认；主进程弹原生确认。
 - MCP 配置保存/启用同样由主进程确认；Renderer 不持有 MCP env 原文。
 - full-access 仍硬阻止文件系统根、当前工作区根和任意 `.git` 路径的永久删除。

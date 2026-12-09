@@ -198,7 +198,7 @@ type PermissionDecisionReason =
 
 **我们的实现（G3）**：
 - **session 审批**：内存 Map，会话结束清空（已有）
-- **persistent 审批**：内存 Map 镜像 + SQLite 落盘（G3 新增）。`loadPersistentApprovals()` 在 app.whenReady 时预加载，`recordApproval()` persistent 时异步写 SQLite + persist()。保持 `checkApproval()` 同步 API 不变（权限链依赖同步读取）。
+- **persistent 审批**：内存 Map 镜像 + 原生 SQLite WAL 落盘。`loadPersistentApprovals()` 在 app.whenReady 时预加载，`recordApproval()` persistent 时写入 SQLite WAL 立即持久化。保持 `checkApproval()` 同步 API 不变（权限链依赖同步读取）。
 
 ---
 
@@ -275,3 +275,13 @@ G2 要从 tool_result 里提取被拦截的命令，但 `[SANDBOX BLOCKED]` 后�
 ## 2026-08 安全审计补充
 
 权限不只保护工具调用，也保护配置变更：执行模式和 MCP 自动执行入口的高风险变更必须由主进程确认，不能信任 Renderer checkbox 或 `confirmRisk` 字段。
+
+## 2026-12 纵深安全与单源沙箱收口
+
+在 P0/P1 Agent Harness 治理与发布前审计中，安全防线进一步收紧为五条不可绕过的架构铁律：
+
+1. **单源作用域沙箱（`resolveToolSandboxMode(ctx)`）**：`ToolRegistry` 与全部 8 个内置文件/命令/生图工具统一从 `ToolContext` 消费作用域沙箱，彻底消除工具绕过会话/子 Agent 作用域直接读取宽松全局 Settings 的双事实源漏洞；新增 `error` 级 `ast-grep` 规则 `.ast-grep/rules/no-global-sandbox-in-tools.yml` 强制拦截回流。
+2. **无审批器默认拒绝（Fail-Closed）**：`agent/loop.ts` 在缺少 `confirmTool` 回调（如 Headless / 子 Agent 路径）时不再 Fail-Open 跳过审批，而是直接拒绝写操作/高风险操作。
+3. **只读子 Agent 与续跑权限只降不升**：`agent/subagent.ts` 严格按 `isReadOnly === true` 白名单过滤并在执行期复验动态元数据；`agent/subagent-registry.ts#continueSubAgent` 强制校验调用方 `sessionId` 归属并按单调不升收敛权限。
+4. **网络安全边界单源化（`utils/restricted-fetch.ts`）**：`url_fetch` 移除裸 `fetch()`，统一走 `createRestrictedFetch`（DNS 解析固定 IP 连接消除重绑定窗口、拒绝重定向与超限响应、透传 `ToolContext.signal`）。
+5. **IPC 主框架同源校验（`ipc/ipc-security.ts`）**：主进程在导航前登记窗口与文档入口，特权 IPC 与动态确认回执强制校验已登记窗口、主框架与文档地址（并对 Windows `file:` 首段盘符做大小写规范化，避免误杀合法生产包请求）。
