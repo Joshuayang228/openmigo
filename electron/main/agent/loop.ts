@@ -535,7 +535,7 @@ export async function* agentLoop(
 
     // ── 写入 assistant 消息 ──
     if (toolCalls.length > 0) {
-      log.debug('Discarding companion text (Alice strategy)', {
+      log.debug('Discarding companion text (tool-turn mute strategy)', {
         discardedLength: content?.length ?? 0,
         toolNames: toolCalls.map((tc) => tc.name),
       })
@@ -670,7 +670,7 @@ export async function* agentLoop(
       }
 
       if (needsConfirm && confirmTool) {
-        // G2: blocked_on_user 独立计时 — Alice Ch.13 核心要求
+        // G2: blocked_on_user 独立计时 — 工程原则 核心要求
         const blockedSpan = startSpan(`blocked_${call.name}`, 'tool', 'tool_blocked', state.interactionSpanId, {
           toolName: call.name,
           assetKeys: [PERMISSION_SANDBOX_ASSET_KEYS.approvalFlow],

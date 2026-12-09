@@ -1,9 +1,8 @@
 # M01 Agent Loop — 代码走读
 
-> 对照 `m01-agent-loop.md` 的每个章节，展示 CC（Claude Code）和 Alice 的真实代码实现。
+> 对照 `m01-agent-loop.md` 的每个章节，展示主流 Agent 框架（如 Claude Code）与我们的真实代码实现。
 > 
-> CC 版本：`2.1.88`，源码路径：`_reference/.../claude-code-sourcemap-main/.../restored-src/src/`
-> Alice 版本：解包格式化 JS
+> 参考实现：主流 Agent Loop 工程模式与 OpenMigo 主进程实现
 
 ---
 
@@ -477,7 +476,7 @@ type TerminalReason =
 
 ## §8 对照：伴随文字丢弃
 
-### Alice 方法论 Ch.03 的说法
+### 核心工程策略
 
 > *步骤 4：写入 assistant 消息*
 > 

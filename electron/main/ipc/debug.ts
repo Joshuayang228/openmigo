@@ -547,7 +547,7 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
     return buildDebugWorldSnapshot()
   })
 
-  /** Playground 模型烟测（对齐 Alice「模型测试」） */
+  /** Playground 模型烟测 */
   registerSecureIpcHandler('debug:model-smoke', async () => {
     const { runModelSmokeTest } = await import('../agent/playground-model-test')
     return runModelSmokeTest()

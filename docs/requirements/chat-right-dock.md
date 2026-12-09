@@ -3,7 +3,7 @@
 > 状态：**已落地**（Phase 1：文件 / 审阅 / 终端 Tab；Debug 覆盖；命令控制台非 PTY）
 > 生命周期：已完成施工快照（冻结）；当前能力与行为以代码、模块卡、Architecture、Quality 和 Decisions 为准。
 > 日期：2026-08-08
-> 来源：wishlist「Chat 右侧工作台」· Alice/Codex 对照
+> 来源：wishlist「Chat 右侧工作台」· 桌面 Agent 实践/Codex 对照
 > 上位：[`docs/modules/agent-runtime.md`](../modules/agent-runtime.md) · DEC-018
 
 ---
@@ -16,7 +16,7 @@
 
 - **第一期做 A+B+C**：坞壳 Tab + Diff/审阅 + 终端/控制台
 - **D（HTML 预览）已落地**：`FileBrowser` 内沙箱 iframe，不另开浏览器 Tab
-- **Debug 继续 Alice 式覆盖上层**，不与文件/审阅/终端平级 Tab
+- **Debug 继续 桌面 Agent 实践 式覆盖上层**，不与文件/审阅/终端平级 Tab
 
 ---
 

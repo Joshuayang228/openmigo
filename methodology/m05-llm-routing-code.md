@@ -1,7 +1,7 @@
 # M05 LLM 路由层 — 代码走读
 
 > 配套 `m05-llm-routing.md` 的认知框架，这里是代码层面的对照与实现细节。
-> 对照对象：CC（Claude Code 2.1.88 源码）与 Alice（方法论 Ch.11 LLM 层）。
+> 对照对象：主流 Agent 框架（如 Claude Code）与 OpenMigo 真实实现。
 > 我们的实现文件：`electron/main/llm/index.ts` 与 `electron/main/agent/loop.ts`。
 
 ---
@@ -92,9 +92,9 @@ export async function chatComplete(options: ChatCompleteOptions): Promise<string
 
 ### CC 的对照：非流式只是 fallback
 
-subagent 审计结论：CC 的 `queryModelWithoutStreaming` 并不是辅助调用的一等路径，而是**流式失败后的降级 fallback**（`claude.ts:2551`）。也就是说 CC 比我们更极端——它默认所有调用都流式，非流式只在流式挂了时才走。Alice 同理，单一流式接口。
+subagent 审计结论：CC 的 `queryModelWithoutStreaming` 并不是辅助调用的一等路径，而是**流式失败后的降级 fallback**（`claude.ts:2551`）。也就是说 CC 比我们更极端——它默认所有调用都流式，非流式只在流式挂了时才走。桌面 Agent 实践 同理，单一流式接口。
 
-**共识**：三方（我们 / CC / Alice）都不为"只要结果"的场景单独发非流式请求。输出形态用消费方式区分，请求路径只有一条。
+**共识**：三方（业界主流框架与我们）都不为"只要结果"的场景单独发非流式请求。输出形态用消费方式区分，请求路径只有一条。
 
 ---
 

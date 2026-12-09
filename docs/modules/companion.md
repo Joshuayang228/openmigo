@@ -712,7 +712,7 @@ Playground 产品体验显式使用 `content-layout.ts` 的场景密度：Chat �
 | Catch-up ≤7×24h | 已落地 | 朋友圈暖色条 / Prompt | `life/catchup` · `catchup-status` |
 | 此刻 presence | 已落地 | Catch-up / Prompt | `describeCastPresence` · `catchup-status.presence` |
 | Moments（朋友圈） | 已落地 | 人物世界 / 欢迎屏 → 朋友圈 | `get-moments` · `toggle-moment-like` · `add-moment-comment` · MomentsPanel · 卡司互动 meta；正式页真实赞 / 评论落独立用户表，不改 moment.text；Playground 可用只读 Moments / Catch-up 样张、可选本地图片内容位且跳过 IPC |
-| 正式人物世界朋友圈流默认态 | 已落地 | `WorldHub` 默认 `alice-feed` 并隐藏重复标题；保留真实动态、时间 / 地点、真实赞评和近期窗口说明 |
+| 正式人物世界朋友圈流默认态 | 已落地 | `WorldHub` 默认 `desktop-agent-feed` 并隐藏重复标题；保留真实动态、时间 / 地点、真实赞评和近期窗口说明 |
 | Assets（物什） | 已落地 | 人物世界衣柜 / 文化角 / 家居 / 足迹 | wardrobe/bookshelf/culture/home/footprint/furniture · `get/create/update/delete-asset` · AssetsPanel / WorldDetailsPanel / WorldAssetEditor |
 | 名册浅注入 | 已落地 | （Prompt） | `cast/roster` |
 | CastPanel（通讯录 / 召唤） | 已落地 | 人物世界 → 通讯录 | CastPanel · `start-summon` · 场景 prompt |
@@ -725,10 +725,10 @@ Playground 产品体验显式使用 `content-layout.ts` 的场景密度：Chat �
 | 名册关系卡 + 最近召唤互动 | 已落地 | 人物世界 → 通讯录 | CastPanel · sessions(summon) |
 | 场景弱背景（Chat 氛围） | 已落地 | Chat 消息区底层 | `CompanionSceneBackdrop` · `companion-scene.ts` |
 | 前端视觉语言（token / 设置 IA / Chat 气质） | 已落地 | 主题·设置·侧栏身份·空态 | `frontend-visual-language` Phase1–3 |
-| Alice 壳 Phase A（大气侧栏） | 已落地 | Primary/底栏宫格只保留人物世界与设置；记忆与 Skills 从 Settings 进入 | `PrimarySidebar` · `frontend-alice-shell` |
+| 桌面三栏工作台壳 Phase A（大气侧栏） | 已落地 | Primary/底栏宫格只保留人物世界与设置；记忆与 Skills 从 Settings 进入 | `PrimarySidebar` · `frontend-desktop-agent-shell` |
 | Chat 侧栏会话搜索与收起动效 | 已落地 | Primary Sidebar 顶部搜索 / Ctrl+B | `PrimarySidebar` · `App` · `sidebar-transition` |
-| Chat 消息区大气化（Phase B 留白） | 已落地 | 消息流 `space-y-8`；工具卡见 agent-runtime | `frontend-alice-shell` Phase B |
-| 人物世界口袋（对齐 Alice `/moments`） | 已落地 | 侧栏一入口 + 内页 tab | `WorldHub` |
+| Chat 消息区大气化（Phase B 留白） | 已落地 | 消息流 `space-y-8`；工具卡见 agent-runtime | `frontend-desktop-agent-shell` Phase B |
+| 人物世界口袋（对齐 桌面 Agent 实践 `/moments`） | 已落地 | 侧栏一入口 + 内页 tab | `WorldHub` |
 | 足迹与航海旅行自主演化 | 已落地 | 人物世界 → 足迹 / 隐式 ticker | `travel-progression.ts` · `companion_travel_progressions` · 24h 冷却与 travel_wish 共鸣联动 |
 | 共同决策引擎 | 内部保留 | 生活引擎 / 次日日剧本 | `co-decision.ts` · `companion_co_decisions` · 不提供人物世界或 Playground 独立入口 |
 | 角色脆弱时刻与情感共鸣 | 已落地 | 日记 / 主会话 | `vulnerability.ts` · `companion_vulnerability_moments` · 安慰回响直写主会话并记录关系里程碑 |

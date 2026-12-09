@@ -4,7 +4,7 @@
 > 前半是**认知框架**——默契该写哪、何时写、怎样防漂。
 > 后半是**实战记录**——门闸、Runner、版本与召唤边界怎么落地。
 >
-> 对照源：Alice Ch.14（PROTECTED/MUTABLE）+ Ch.16（PersonaReflection）× 我们的 `companion/growth/`
+> 对照源：工程实践（PROTECTED/MUTABLE）+ Ch.16（PersonaReflection）× 我们的 `companion/growth/`
 > 上位：`methodology/m21-persona-engine.md`（分区与张力）；工程契约：`docs/requirements/companion-mutable-reflection.md`
 > 沉淀时间：2026-08-02
 > **状态**：✅ 理念已沉淀（代码主线已通；见文末 Gap）
@@ -76,7 +76,7 @@ M21 说人格是「一致性 × 成长性」的张力。M22 只回答张力的�
 
 ## 四、低频门闸：冷启动 · 冷却 · 信号阈值
 
-「能改」不等于「该改」。门闸是产品选择，对照 Alice `shouldReflectNow`，我们落地为：
+「能改」不等于「该改」。门闸是产品选择，按生产级门控策略，我们落地为：
 
 | 门闸 | 取值 | Why |
 |------|------|-----|
@@ -117,7 +117,7 @@ Runner 输出 JSON：`{ newMutable: string|null, summary }`。
 
 ## 八、信号够用即可，不抄全量 worldFacts
 
-Alice 侧会把更多世界事实喂进反思。我们收窄为**薄信号**（M22-G4 已接）：
+也可以把更多世界事实直接喂进反思。我们收窄为**薄信号**（M22-G4 已接）：
 
 - 近 7 日用户消息摘要
 - `feedback` 类记忆（按 role）
@@ -145,7 +145,7 @@ Alice 侧会把更多世界事实喂进反思。我们收窄为**薄信号**（M
 ## 弯路与取舍
 
 1. **曾只做手动改 MUTABLE**：有版本但无演化 → 成长性仍是假的；必须补自动反思。
-2. **没接 Alice worldFacts**：怕第一版信号过重、难测；用消息+feedback 先闭环。
+2. **首版未接入全量 worldFacts**：怕第一版信号过重、难测；用消息+feedback 先闭环。
 3. ~~**成长时钟全局一份**~~ → **已收（M22-G1）**：`companionGrowthStartedAtByRole` 按 role 分桶；旧全局键仅迁移到当前活跃主角。
 
 ## 与相邻章

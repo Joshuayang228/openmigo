@@ -75,7 +75,7 @@
   --role-agent: #58a6ff;
   --status-bar-bg: #010409;
 
-  /* 伴侣生活面 token（Alice 语义：薄雾 glass + 暖金；不绑某主题色） */
+  /* 伴侣生活面 token */
   --companion-accent-warm: #c9a96e;
   --companion-surface: rgba(255, 255, 255, 0.03);
   --companion-blur: 10px;
@@ -719,7 +719,7 @@ html[data-font-scale="lg"] {
   height: 0 !important;
 }
 
-/* Playground 朋友圈样张：借 Alice 的“人物头图 + 社交流”结构，不进入正式页面。 */
+/* Playground 朋友圈样张：借 桌面 Agent 实践 的“人物头图 + 社交流”结构，不进入正式页面。 */
 .moments-profile-hero {
   min-height: 9.5rem;
   background:
@@ -846,7 +846,7 @@ html[data-font-scale="lg"] {
 }
 
 
-/* ── 小声蛐蛐（内心独白，对齐 Alice .ququ-line） ──
+/* ── 小声蛐蛐（内心独白，保持统一交互规范
  * 背景：内心独白应轻盈克制，允许用户单独划选复制，但在跨正文拖选时由 MarkdownRenderer onCopy 自动剔除。
  * 设计意图：12px 正体 muted 色 + 内部行内 Markdown 展平，仅禁用 💭 装饰前缀的选中。
  * 关键约束：依赖 data-ququ 属性配合 MarkdownRenderer 的 onCopy 过滤。

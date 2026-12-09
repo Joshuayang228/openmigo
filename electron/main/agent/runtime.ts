@@ -9,7 +9,7 @@ import { completedTurnCheckpoint, conversationIndexId, resolveCompletedTurn } fr
  * - 管理后台 fire-and-forget 任务队列（画像提取、向量索引、智能标题）
  * - 提供统一的 start/abort 接口给 IPC 层
  *
- * Alice 方法论 Ch.2：Runtime 是编排层，持有 LLM/MCP/存储，chat() 统一入口。
+ * 架构设计原则：Runtime 是编排层，持有 LLM/MCP/存储，chat() 统一入口。
  */
 
 import { BrowserWindow, Notification } from 'electron'
@@ -773,7 +773,7 @@ class AgentRuntime {
     }
 
     // G1 自我强化循环修复：不再把 assistant 原始回复写入向量库。
-    // 只索引用户消息作为语义召回源（Alice Ch.5 陷阱）。
+    // 只索引用户消息作为语义召回源。
 
   }
 

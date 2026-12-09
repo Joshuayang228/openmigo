@@ -4,7 +4,7 @@
 > 前半部分是**认知框架**——可观测性系统该怎么设计、为什么。
 > 后半部分是**实战记录**——我们做了什么改动、踩了什么坑。
 >
-> 对照源：Alice Ch.13（OTel 三信号 + blocked_on_user + 启动 marks）× CC sessionTracing.ts（五种 SpanType + cost-tracker）× 我们的 tracer.ts 实现
+> 对照源：工程实践（OTel 三信号 + blocked_on_user + 启动 marks）× CC sessionTracing.ts（五种 SpanType + cost-tracker）× 我们的 tracer.ts 实现
 > 沉淀时间：2026-07-04
 
 ---
@@ -96,7 +96,7 @@ interaction（顶层）
 
 ## 五、blocked_on_user vs execution：两种等待，性质完全不同
 
-Alice Ch.13 最核心的一条原则：**工具等待用户确认的时间（`tool_blocked`）和工具实际执行的时间（`tool_execution`）必须分开计时。**
+桌面 Agent 工程实践 最核心的一条原则：**工具等待用户确认的时间（`tool_blocked`）和工具实际执行的时间（`tool_execution`）必须分开计时。**
 
 原因：
 - `tool_blocked` 是**人的时间**——用户看到确认框没点，这段时间不反映 Agent 的能力
@@ -146,7 +146,7 @@ window_shown    → 窗口显示给用户（用户感知的"启动完成"）
 
 可观测性系统最容易踩的坑是"记得太多"——把完整的 Prompt/Response 存进 Span。
 
-**Alice Ch.13 的原则**：默认只记元数据（耗时、token 数、模型名、来源），不记内容（Prompt 文本、工具输入参数细节、用户消息原文）。
+**桌面 Agent 工程实践 的原则**：默认只记元数据（耗时、token 数、模型名、来源），不记内容（Prompt 文本、工具输入参数细节、用户消息原文）。
 
 理由：
 - Prompt 可能包含敏感信息（API key 泄漏的变体、用户私人信息）
@@ -188,7 +188,7 @@ OTel SDK 提供标准的 Span 创建、导出、采样等全套能力，还能�
 
 ## M7 阶段做了什么
 
-对照 Alice Ch.13 + CC sessionTracing.ts 审计当前实现，发现一个特殊情况：**前一个 agent 在工作树里已经实现了 tracer 基础设施和大部分埋点（包括 Phase A/B/C 所有基础），但有一根关键的线没接上**，代码随 M6 的 `git add -A` 一起提交进了历史。
+对照 桌面 Agent 工程实践 + CC sessionTracing.ts 审计当前实现，发现一个特殊情况：**前一个 agent 在工作树里已经实现了 tracer 基础设施和大部分埋点（包括 Phase A/B/C 所有基础），但有一根关键的线没接上**，代码随 M6 的 `git add -A` 一起提交进了历史。
 
 **已完成**（随 M6 提交）：
 - `tracer.ts`：SpanType 枚举、SpanHandle、mark()、getCallerStats()（含 token 统计）、getSpanTypeStats()

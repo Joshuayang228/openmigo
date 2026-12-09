@@ -2,7 +2,7 @@
  * LLM Debug 持久化 —— 现有 tracer 的持久化 sink。
  *
  * 背景：普通 logger 适合运行诊断，TraceSpan 适合调用链摘要；两者都不应承载
- *       完整 Prompt / Response。Alice 的 Debug 模式需要在进程重启后继续查询。
+ *       完整 Prompt / Response。桌面 Agent 实践 的 Debug 模式需要在进程重启后继续查询。
  * 意图：复用现有 my-agent.db、sql.js、persist 和 safeStorage，只新增专用表与查询
  *       API；记录 ID 直接使用 tracer Span ID，避免第二套调用生命周期。
  * 约束：所有写入串行化；写盘失败只记录 warning，不阻断 LLM；renderer 只收到

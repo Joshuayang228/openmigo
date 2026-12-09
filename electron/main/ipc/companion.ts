@@ -604,7 +604,7 @@ export function registerCompanionIPC(): void {
     }
   })
 
-  /** 召唤前忙闲（Alice checkFriendAvailability 对照） */
+  /** 召唤前忙闲 */
   handle('companion:check-cast-availability', async (_e, roleId: string) => {
     if (typeof roleId !== 'string' || !roleId.trim()) {
       return { ok: false as const, error: 'INVALID_ROLE' }

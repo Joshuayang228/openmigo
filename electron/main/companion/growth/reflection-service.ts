@@ -1,6 +1,6 @@
 import { buildReflectionPrompt } from '../../prompts/companion-behaviors'
 /**
- * 人格反思服务（对照 Alice PersonaReflectionService + runPersonaReflection）
+ * 人格反思服务
  *
  * 背景：低频把互动默契固化进 MUTABLE，不碰 PROTECTED。
  * 意图：scheduleReflection / runReflectionNow；门闸 + LLM runner + setMutable。

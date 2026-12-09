@@ -1,5 +1,5 @@
 /**
- * 反思门闸（对照 Alice shouldReflectNow）
+ * 反思门闸
  *
  * - 冷启动 72h：从该 role 的成长时钟起算（M22-G1 按 role 分桶）
  * - 冷却 24h：该 role 上次 lastRunAt 起算

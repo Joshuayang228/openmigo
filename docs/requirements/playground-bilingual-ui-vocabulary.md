@@ -85,7 +85,7 @@ Prompt 遵循“当前中文、未来英文”的范围约束，并以“模型�
 只在必要处保留英文术语、代码标识或协议别名
 ```
 
-参考 Alice 源码与本地分析资料（`_reference/alice-persona-world-source-analysis.md`、`_reference/alice-debug-mode-analysis.md`），采用以下思路：
+参考 同类桌面 Agent 实现与本地分析资料（`工程设计参考`、`工程设计参考`），采用以下思路：
 
 - 稳定人格模板与动态插槽分离；不要每次动态变化都重写整份身份 Prompt。
 - 按角色、用途和调用阶段维护 Prompt 映射；不要把主对话、压缩、生活世界、反思和工具说明揉成一个巨型字符串。
@@ -135,7 +135,7 @@ UI 控件中的图标只展示“图标如何被使用”；图标体系负责�
 
 - 新增 `src/shared/icon-registry.ts`，登记导航、对话、开发、伙伴、资产和状态六类 Lucide 语义图标。
 - Playground「基础 → 图标与视觉」提供中文主名、灰色英文名、稳定 key、用途和 P0 / P1 优先级的可搜索目录。
-- 增加注册表 Unit 与 Playground UI E2E 验收；Alice 的 Tabler 图标仅作为参考，不进入生产依赖。
+- 增加注册表 Unit 与 Playground UI E2E 验收；桌面 Agent 实践 的 Tabler 图标仅作为参考，不进入生产依赖。
 
 ### UI 组件资产目录落地（2026-08-17）
 

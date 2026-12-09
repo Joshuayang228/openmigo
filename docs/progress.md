@@ -177,7 +177,7 @@ Foundation 容器原语收敛（`SurfaceCard` / `DetailHeader` / `CompanionAvata
 
 修复朋友圈按钮 hover 态与评论框 Foundation 嵌入样式（2026-11-23）：`MomentsPanel.tsx` 与 `src/index.css` 清理阻塞 `:hover` 的内联样式并补全赞（暖红）/ 评论（柔和灰）/ 聊聊（主题色）悬停反馈；评论输入使用 Foundation `<TextField appearance="embedded" />` 消除双重边框。
 
-人物世界 5 项体验与 Bug 收口（2026-11-23）：`WorldKeepsakesPanel` 将「收到的礼物」统一为与「送出的礼物」相同的三列轻白卡网格与居中详情卡；`contacts.ts` 为无 `protected.md` 的配角增加 `getRoleVisualDataUrl` 降级加载，修复索隆/娜美/乌索普/山治头像不显示问题；`assets.ts#ensureStarterWardrobe` 按槽位与旧出厂引用同步升级既有 `wear-state` 为路飞全身立绘；`AssetsPanel.tsx` 在衣柜画廊隐藏误导性的「库存 · 3」计数行；`MomentsPanel.tsx` 全面对齐 Alice 朋友圈交互（发送/Esc 自动收起输入框、暖红点赞态与点赞条、三按钮 hover 态及一体化轻量评论条）。
+人物世界 5 项体验与 Bug 收口（2026-11-23）：`WorldKeepsakesPanel` 将「收到的礼物」统一为与「送出的礼物」相同的三列轻白卡网格与居中详情卡；`contacts.ts` 为无 `protected.md` 的配角增加 `getRoleVisualDataUrl` 降级加载，修复索隆/娜美/乌索普/山治头像不显示问题；`assets.ts#ensureStarterWardrobe` 按槽位与旧出厂引用同步升级既有 `wear-state` 为路飞全身立绘；`AssetsPanel.tsx` 在衣柜画廊隐藏误导性的「库存 · 3」计数行；`MomentsPanel.tsx` 全面对齐 桌面 Agent 实践 朋友圈交互（发送/Esc 自动收起输入框、暖红点赞态与点赞条、三按钮 hover 态及一体化轻量评论条）。
 
 Chat 等待首字指示器去冗余（2026-11-23）：`App.tsx` 当 `ReasoningCallback` 已在流式展示思考过程时隐藏 `ContentCallbackCue`，避免出现「让我想想… >」与「回复生成中…」双指示堆叠；`ContentCallback.tsx` 移除机械文案，改为极简三点呼吸提示。
 
@@ -189,7 +189,7 @@ Chat 等待首字指示器去冗余（2026-11-23）：`App.tsx` 当 `ReasoningCa
 
 修复非 Chat 视图侧栏收起无法展开、Chat/人物世界统一强磨砂透色侧栏与画廊去灰边（2026-11-22）：将 `src/App.tsx` 中「展开侧栏」按钮从 `activeView === 'chat'` 专属工具槽提升至主区域顶层并保持全视图一致的无底色轻图标，彻底解决在人物世界/记忆/技能页收起侧栏后找不到展开入口的问题；Chat 与人物世界共用全宽固定 `CompanionSceneBackdrop` 并为 `PrimarySidebar` 启用 `frosted` 模式（22% 轻底 + `blur(20px) saturate(1.45)` 柔化透色、零轮廓干扰且切换无跳变），人物世界右侧保持不透明 `var(--bg-primary)` 画布防与头图重影；同步将 `WorldRecordImage.tsx` 与 `WorldHomeGallery.tsx` 的缩略展示改为 `object-cover` 消除衣柜与家居图框的上下灰边（点击灯箱仍看完整原图）。
 
-人物世界与侧栏二次视觉精修（2026-11-22）：`PrimarySidebar` 改用 `color-mix(in srgb, var(--bg-primary) 42%, var(--card-bg))` 实底柔和衔接左右区域并为会话列表底部加入渐隐防硬截断；`WorldProfileHeader` 封面改用 `object-[center_22%]` 与无横线平滑渐变解决人物头部裁切与分层断层；`WorldHub` 切换为 `TabStrip variant="underline"` 去掉 8 个重复外框；`src/index.css`（`.moments-alice-post`）、`MomentsPanel`、`WorldJournalPanel` 与 `WorldKeepsakesPanel` 全面统一为清爽 `var(--card-bg)` 卡片，移除朋友圈顶部「展示近 14 天动态」提示并去掉日记卡多余固定高度。
+人物世界与侧栏二次视觉精修（2026-11-22）：`PrimarySidebar` 改用 `color-mix(in srgb, var(--bg-primary) 42%, var(--card-bg))` 实底柔和衔接左右区域并为会话列表底部加入渐隐防硬截断；`WorldProfileHeader` 封面改用 `object-[center_22%]` 与无横线平滑渐变解决人物头部裁切与分层断层；`WorldHub` 切换为 `TabStrip variant="underline"` 去掉 8 个重复外框；`src/index.css`（`.moments-desktop-agent-post`）、`MomentsPanel`、`WorldJournalPanel` 与 `WorldKeepsakesPanel` 全面统一为清爽 `var(--card-bg)` 卡片，移除朋友圈顶部「展示近 14 天动态」提示并去掉日记卡多余固定高度。
 
 人物世界与 Chat 视觉去噪收口（2026-11-22）：根据真机截图验收完成 5 项界面减噪——`CompanionSceneBackdrop` 从 `.app-shell` 收回至右侧 Chat 主区固定定位（聊天滚动不位移，且不再在人物世界与顶部大图重影叠加）；`PrimarySidebar` 恢复为明亮实底 `var(--card-bg)` + `var(--border-subtle)` 保持导航区纯粹可读；`electron/main/companion/orchestrator.ts#formatCompanionStatusSummary` 不再将内部反思备忘 `userRelationship.note` 拼入人物世界页头；`WorldJournalPanel` 与 `WorldKeepsakesPanel` 去掉厚重深绿顶色块改为统一 `var(--card-bg)` 轻卡片；正式 `App.tsx` 为 `ChatMessageFrame` 传入 `showUserAvatar={false}` 隐藏多余空心绿头像，同步更新 `CompanionSettingsContent` 文案与 Playground `SurfaceBaselinePanel`。
 
@@ -199,13 +199,13 @@ Chat 过程流无框化、方案 B 思考行、轻磨砂代码块与主次阅读
 
 Chat 极简留白过程流、代码块精修与壁纸透明度可调（2026-11-22）：收口 Chat 对话流 4 项细节——`CompanionSceneBackdrop` 默认透明度降至 12%，在 `settings-store.ts`、`data-export.ts`、`SettingsPanel.tsx`、`CompanionSettingsContent.tsx` 与 `App.tsx` 补齐 `companionChatBackdropOpacity`（0%–35%）滑块与备份恢复链；`MarkdownRenderer` 行内代码改为中性柔和浅灰底、代码块挂载 `.scrollbar-thin` 消除 Windows 粗灰箭头滚动条；`ReasoningCallback` 与 `ToolCallbackList` 统一为 `xxx >` 收起 + 88% 柔和浅雾磨砂展开卡（思考直接可读、无横线无「已完成」、右侧状态与「去查看」统一右对齐、按需点开看紧凑参数/结果），正式页与 Playground 同步生效。
 
-Chat 过程视图升级为 Alice 风格双段实底小胶囊 + 详情弹窗（2026-11-22）：`ToolCallbackList.tsx` 与 `ReasoningCallback.tsx` 共用 `ProcessStepCapsule` 与 `ProcessDetailModal`，解决氛围壁纸下半透明过程区发虚及原地展开 JSON 撑爆对话流的问题；朋友圈/生活资料跳转收拢为胶囊右侧轻链接「去查看」，多轮摘要补齐失败计数提示；`GeneratedImageResult` 升级为圆角实底图卡消除多余顶线；`.ququ-line` 提升次级文字对比度，正式 `App.tsx` 与 Playground 同步生效。
+Chat 过程视图升级为 浅灰极简风格双段实底小胶囊 + 详情弹窗（2026-11-22）：`ToolCallbackList.tsx` 与 `ReasoningCallback.tsx` 共用 `ProcessStepCapsule` 与 `ProcessDetailModal`，解决氛围壁纸下半透明过程区发虚及原地展开 JSON 撑爆对话流的问题；朋友圈/生活资料跳转收拢为胶囊右侧轻链接「去查看」，多轮摘要补齐失败计数提示；`GeneratedImageResult` 升级为圆角实底图卡消除多余顶线；`.ququ-line` 提升次级文字对比度，正式 `App.tsx` 与 Playground 同步生效。
 
 Chat 过程视图减重、多轮任务自动收起与附件关闭按钮统一（2026-11-22）：`ReasoningCallback` 与 `ToolCallbackList` 去掉逐条带框灰底大卡片改为无框幽灵行与统一 `--text-secondary` 色阶，展开详情采用柔和半透明浅底微容器；在 `src/components/chat/callbacks/resolve-tools-for-message.ts` 新增 `groupVisibleMessages` / `buildProcessSummaryText` 接入正式 `App.tsx` 与 Playground，多轮工具任务跑完后默认收起全部中间步骤与工具条仅保留最后一轮最终输出，同时通过 `ToolCallbackList#imagesOnly` 将生成图片留在折叠区外直接展示；`ChatFileChip` 的移除按钮统一为与图片缩略图一致的右上角悬浮圆标。
 
-Chat 小声蛐蛐（内心独白）对齐 Alice 视觉与硬冷却治理（2026-11-22）：`src/shared/aside.ts` 升级为纯 `~>` 独立行原位解析 `parseAsideSegments`（流式零闪跳、保护代码围栏，不保留旧 `<aside>` 标签兼容）并新增 2 轮冷却判断 `shouldSuppressAside`；`MarkdownRenderer.tsx` + `src/index.css` 对齐 Alice `.ququ-line`（`💭 ` 前缀、12px 正体 muted 色、不可选中、`onCopy` 复制正文自动剔除）；主进程将旁白格式指引收敛至 `compiler.ts` 单一位置、移除 `voice.md` / `reply-stance.ts` / `tone-control.ts` 重复提醒，并在 `runtime.ts` + `registered-request.ts` 接入硬抑制（紧绷态或近 2 轮出现过旁白时本轮直接不注入），同步更新 Playground 样张。
+Chat 小声蛐蛐（内心独白）对齐 桌面 Agent 实践 视觉与硬冷却治理（2026-11-22）：`src/shared/aside.ts` 升级为纯 `~>` 独立行原位解析 `parseAsideSegments`（流式零闪跳、保护代码围栏，不保留旧 `<aside>` 标签兼容）并新增 2 轮冷却判断 `shouldSuppressAside`；`MarkdownRenderer.tsx` + `src/index.css` 对齐 桌面 Agent 实践 `.ququ-line`（`💭 ` 前缀、12px 正体 muted 色、不可选中、`onCopy` 复制正文自动剔除）；主进程将旁白格式指引收敛至 `compiler.ts` 单一位置、移除 `voice.md` / `reply-stance.ts` / `tone-control.ts` 重复提醒，并在 `runtime.ts` + `registered-request.ts` 接入硬抑制（紧绷态或近 2 轮出现过旁白时本轮直接不注入），同步更新 Playground 样张。
 
-Chat 输入区与消息流图片/文件附件样式统一（参考 Alice，2026-11-22）：新增共享组件 `src/components/chat/ChatAttachments.tsx`，将 `ChatAttachmentTray` 接入 `ChatComposer` 内部 `prefix` 槽，图片缩略图与结构化文件卡片同高 52px 并排收纳、移除按钮 hover/focus 浮现；正式 `App.tsx` 与 Playground `SurfaceBaselinePanel.tsx` 共用同一实现，并在 Playground「图片与文件」旅程补齐已发送的纯文件消息气泡、单图消息与多图+文件混合消息。
+Chat 输入区与消息流图片/文件附件样式统一（参考 桌面 Agent 实践，2026-11-22）：新增共享组件 `src/components/chat/ChatAttachments.tsx`，将 `ChatAttachmentTray` 接入 `ChatComposer` 内部 `prefix` 槽，图片缩略图与结构化文件卡片同高 52px 并排收纳、移除按钮 hover/focus 浮现；正式 `App.tsx` 与 Playground `SurfaceBaselinePanel.tsx` 共用同一实现，并在 Playground「图片与文件」旅程补齐已发送的纯文件消息气泡、单图消息与多图+文件混合消息。
 
 Chat 消息流撤除记忆引用芯片并补齐 Playground 图片与文件样张（2026-11-22）：按产品验收结论，从 `src/App.tsx` 与 `SurfaceBaselinePanel.tsx` 移除聊天正文上方的 `MemoryCitationChips` 渲染（保留后端记忆召回与 Debug 证据查询）；同时在 Playground Chat 主旅程新增「图片与文件（`attachments`）」场景，完整展示单图/多图用户消息、文件引用消息以及输入区待发送文件胶囊与图片缩略图预览及移除交互。
 
@@ -223,11 +223,11 @@ Playground 冗余候选清理与 Chat 对话流全交互视图补齐（2026-11-2
 
 人物世界顶栏与新 Tab 前端交互精调（含 Playground 样张同步，2026-11-22）：完成 7 项前端体验与去 RPG 数值化收口，并同步补齐 Playground 离线样张——`WorldProfileHeader` 与 `WorldHub` 透传 `initialTimeline` / `previewTimeline` 供 `SurfaceBaselinePanel` 离线预览自然语言状态与封面下方的今日轨迹条，`KeepsakesExperienceCandidate` 补齐 `previewAvailableGifts` 使离线赠礼弹窗可用，`VulnerabilityExperienceCandidate` 同步空态标签为「平静无心事态」；`WorldProfileHeader` 移除正式界面「看数字」RPG 数值切换，将右上角常驻 3 按钮收敛为轻量外观菜单并修复「恢复默认」并发漏重置封面的竞态，将 `WorldTodayTimeline` 独立移至封面下方避免展开日程拉扯头图且降低已完成时段视觉权重；`GiftGivingModal` 清除全部 `vitalsBuff` 裸数值、硬编码角色与十六进制色值并补齐 `role="dialog"` / `Esc` / 遮罩关闭；`WorldKeepsakesPanel` 正式态移除破坏仪式感的「索取信物」按钮；`VulnerabilityCard` 正式态无活跃心事时静默隐藏不再占空框与剧透机制；`WorldJournalPanel` 补齐 `ConfirmPanel` 删除二次确认与「深夜反思」轻徽标。
 
-全链路生图管线 v2 落地（绘画导演扩写 + `companion_take_photo` + `useChatImage` + OpenAI `/images/edits` 垫图，2026-11-22）：借鉴 Alice 完整生图架构，在 `prompts/image-generation.ts` 与 `registered-request.ts` 新增并登记受控配方 `compileImageDirectorRequest`（`PROMPT_KEYS.companionImageDirector` / `feature:image-director`），由 `image-gen-prep.ts#directCompanionImagePrompt` 调用辅助 LLM 结合时段光线、心情、当前穿着与可用房间扩写高质感中文生图提示词并推断 `homeRoom` 与 `aspectRatio`（无辅助模型或失败时无缝回退确定性模板）；在 `tools/builtins/image-generate.ts` 新增伙伴专属拍照工具 `companion_take_photo`（纳入 Agent Host `DOMAIN_TOOL_POLICIES` 与 12 切面注册表，强制“换装拍照先调 `companion_change_wardrobe` 再拍照”规则）并为 `image_generate` 新增 `useChatImage` 引用当前会话用户图片垫图；升级 `llm/image-generation.ts` 与 `restricted-fetch.ts` 支持 OpenAI `/images/edits` multipart 多图垫图、`image`→`image[]` 400/422 自动重试及进程级 404/unsupported 能力熔断降级缓存。
+全链路生图管线 v2 落地（绘画导演扩写 + `companion_take_photo` + `useChatImage` + OpenAI `/images/edits` 垫图，2026-11-22）：借鉴 桌面 Agent 实践 完整生图架构，在 `prompts/image-generation.ts` 与 `registered-request.ts` 新增并登记受控配方 `compileImageDirectorRequest`（`PROMPT_KEYS.companionImageDirector` / `feature:image-director`），由 `image-gen-prep.ts#directCompanionImagePrompt` 调用辅助 LLM 结合时段光线、心情、当前穿着与可用房间扩写高质感中文生图提示词并推断 `homeRoom` 与 `aspectRatio`（无辅助模型或失败时无缝回退确定性模板）；在 `tools/builtins/image-generate.ts` 新增伙伴专属拍照工具 `companion_take_photo`（纳入 Agent Host `DOMAIN_TOOL_POLICIES` 与 12 切面注册表，强制“换装拍照先调 `companion_change_wardrobe` 再拍照”规则）并为 `image_generate` 新增 `useChatImage` 引用当前会话用户图片垫图；升级 `llm/image-generation.ts` 与 `restricted-fetch.ts` 支持 OpenAI `/images/edits` multipart 多图垫图、`image`→`image[]` 400/422 自动重试及进程级 404/unsupported 能力熔断降级缓存。
 
 人格化错误承接落地与锁定依赖安全复核收口（`WISH-016` / `WISH-044` 关闭，2026-11-21）：新增 `src/shared/companion-error-voice.ts`（`formatCompanionErrorBubble`），覆盖全部 12 项 `AgentErrorCode`，在 `src/App.tsx` 主会话错误事件中以当前伙伴的自然第一人称语气承接断网、限流、超时、权限拒绝、额度/上下文超限与配置缺失（内置路飞专属口吻与通用伙伴兜底，不掩盖原始脱敏错误原因，用户主动 `ABORTED` 时温柔停手），关闭 `WISH-016`；复核 `npm audit --registry=https://registry.npmjs.org`，确认生产依赖（`--omit=dev`）为 0 项漏洞，全量仅剩 1 项构建期打包依赖 `electron-builder` → `@electron/universal` → `minimatch` 的 moderate 公告（0 critical / 0 high / 0 运行时暴露），正式关闭 `WISH-044`。
 
-角色视觉覆写备份恢复闭环、当日聊天共鸣即时微调剧本与 Vite 依赖扫描收敛（`WISH-028` 关闭，2026-11-21）：在 `companion/identity/visual-overrides.ts` 补齐 `listRoleVisualOverrides`、`isValidBackupRoleVisualOverrides` 与幂等可回滚的 `restoreRoleVisualOverrides`，并将 `roleVisualOverrides` 与 `companionChatBackdropEnabled` 接入 `ipc/data-export.ts` 的 `data:export` / `data:import` 备份恢复链（兼容旧版 v1 备份，导入成功后广播 `companion:visuals-updated`，外层数据库失败时同步回滚新建覆写文件）；在 `companion/life/replan.ts` 新增 `adaptNextUpcomingSlotForResonance` 并接入 `chat-resonance.ts`，使主会话刚沉淀的美食/文化/日常活动心愿可即时轻度编入当日首个未改写的未来 `planned` 槽位（跳过体征重排槽位与跨日 `travel_wish`，同步标记 `absorbed_in_script` 避免次日重复，顺手修正路飞保底地点为千里阳光号船首）；在 `vite.config.ts` 显式收敛 `optimizeDeps.entries` 至应用 HTML 入口并在 `server.watch.ignored` 排除 `_reference/**` 与 `_archive/**`，彻底消除参考仓库触发的无关依赖扫描警告并关闭 `WISH-028`。
+角色视觉覆写备份恢复闭环、当日聊天共鸣即时微调剧本与 Vite 依赖扫描收敛（`WISH-028` 关闭，2026-11-21）：在 `companion/identity/visual-overrides.ts` 补齐 `listRoleVisualOverrides`、`isValidBackupRoleVisualOverrides` 与幂等可回滚的 `restoreRoleVisualOverrides`，并将 `roleVisualOverrides` 与 `companionChatBackdropEnabled` 接入 `ipc/data-export.ts` 的 `data:export` / `data:import` 备份恢复链（兼容旧版 v1 备份，导入成功后广播 `companion:visuals-updated`，外层数据库失败时同步回滚新建覆写文件）；在 `companion/life/replan.ts` 新增 `adaptNextUpcomingSlotForResonance` 并接入 `chat-resonance.ts`，使主会话刚沉淀的美食/文化/日常活动心愿可即时轻度编入当日首个未改写的未来 `planned` 槽位（跳过体征重排槽位与跨日 `travel_wish`，同步标记 `absorbed_in_script` 避免次日重复，顺手修正路飞保底地点为千里阳光号船首）；在 `vite.config.ts` 显式收敛 `optimizeDeps.entries` 至应用 HTML 入口并在 `server.watch.ignored` 排除 `工程设计参考` 与 `_archive/**`，彻底消除参考仓库触发的无关依赖扫描警告并关闭 `WISH-028`。
 
 统一多图垫图装配器与路飞三视图标准设定图落地（2026-11-21）：借鉴成熟多图垫图实践，新增 `companion/life/image-gen-prep.ts`（`prepareCompanionImageGen`），按 8 类构图场景动态拼装角色多角度设定图 + 当前穿着衣物图 + 房间场景图（纯食物/风景/静物自动跳过人物垫图），自动选择动态画幅（`3:4` / `4:3` / `16:9` / `9:16` / `1:1`）并注入防多胞胎克隆与防呆板视线提示；将画风锚点解耦至 `RoleProfile.appearance.artStyle` 保持平台层零角色耦合；落地路飞 16:9 手绘水彩三视图标准设定图 `roles/luffy/visual/ref-sheet-luffy.png`，并接入 `image_generate` 工具、`automatic-moment-media.ts` 与 `asset-registry.ts`。
 
@@ -450,7 +450,7 @@ Chat 生活互动补齐（2026-10-30）：补齐 `companion_comment_moment` 内�
 
 提示词按旅程补齐（2026-10-27）：将需要生成但尚无 Prompt / 尚无完整产品链的功能独立列出，明确触发、事实输入、输出校验、回退和消费链缺口。已接入 NPC 评论注册与辅助模型生成、图片预填同源及独立请求签发、真实模板变量目录、用户原话证据写入门；主角回复评论、自主配图、识图回填等仍明确列缺，不以空模板冒充落地。具体边界和验收见 [施工合同](./requirements/prompt-coverage-and-review-v2.md)。
 
-提示词全链路盘点（2026-10-27）：完成主对话、记忆提炼 / 召回 / 压缩、后台生活、生图、前端预填、工具 / Skill / MCP 及 Eval 的来源核对；本地 Alice 内嵌快照静态解析为 17 组 / 1389 key，涵盖模型指令及非模型文字。本项目 63 项 prompt 注册不代表全量闭环；发现预填漏入治理范围、独立图片出口未受聊天门禁覆盖、语义 slots 与正文占位符不等同。只读盘点已交付，生产修复未开始，下一步见 [施工合同](./requirements/prompt-coverage-and-review-v2.md)。
+提示词全链路盘点（2026-10-27）：完成主对话、记忆提炼 / 召回 / 压缩、后台生活、生图、前端预填、工具 / Skill / MCP 及 Eval 的来源核对；本地 桌面 Agent 实践 内嵌快照静态解析为 17 组 / 1389 key，涵盖模型指令及非模型文字。本项目 63 项 prompt 注册不代表全量闭环；发现预填漏入治理范围、独立图片出口未受聊天门禁覆盖、语义 slots 与正文占位符不等同。只读盘点已交付，生产修复未开始，下一步见 [施工合同](./requirements/prompt-coverage-and-review-v2.md)。
 
 提示词开发者审阅回流（2026-10-27）：按用户许可将精简目录与正文阅读接入正式工作台；默认提示词唯一计数、人物与主对话优先、其他资产仍可达，真实变量不补造示例。候选与正式页共用基础行高和间距，回归同时测量两侧；生产 Prompt、注册与 IPC 不改。
 
@@ -513,19 +513,19 @@ Debug 上下文专用阅读回流（2026-10-25）：正式入口改用已确认�
 
 Debug 正式回流复核 v4（2026-10-25，进行中）：已定位并修复双侧栏挤压、Playground 跨页调用目标丢失、正式调用页首次失败假零值、迟到详情覆盖与资产局部失败吞正文。相关 24 项 UI 回归通过；真实接口和其余页面仍按 [v4 施工合同](requirements/debug-production-parity-v4.md) 逐项对齐。此前 v3 的“整批回流完成”只覆盖当时接线与部分阅读/文字规则，不能当作所有独立页面与接口已经验收。
 
-Debug 呈现 v3 正式回流完成（2026-10-23）：按用户整批授权将已验收的 Alice 对齐候选回流正式 Debug。生产页共用基础文字 / 行距 token、提示词正文优先、日程时间 / 活动 / 地点摘要、画像三块摘要、来源渐进展开及刷新失败保留；候选 fixture、来源路径和实验控件未进入生产。正式提示词与 Debug 阅读回归各 4 项通过，Unit 212 文件 / 1414 项（开发服务固定端口测试单独排除）、类型、构建、资产与文档门禁通过。施工合同已冻结为完成快照。
+Debug 呈现 v3 正式回流完成（2026-10-23）：按用户整批授权将已验收的 桌面 Agent 实践 对齐候选回流正式 Debug。生产页共用基础文字 / 行距 token、提示词正文优先、日程时间 / 活动 / 地点摘要、画像三块摘要、来源渐进展开及刷新失败保留；候选 fixture、来源路径和实验控件未进入生产。正式提示词与 Debug 阅读回归各 4 项通过，Unit 212 文件 / 1414 项（开发服务固定端口测试单独排除）、类型、构建、资产与文档门禁通过。施工合同已冻结为完成快照。
 
 Debug 文字规范收口（2026-10-22）：正式 Debug 与 Playground 候选共用基础文字角色、行高角色和等宽技术字体；移除 `.debug-refined` 的 11 / 12px 全局压缩，字号与全局设置同步缩放。真实数据、只读边界和页面信息架构不变；212 个 Unit 文件 / 1414 项（排除开发服务固定端口测试）与生产构建通过。
 
-Debug 呈现 v3 当前安排（2026-10-21）：实际导航中的 27 个 Debug 页面候选均已按 Alice 对照完成，覆盖生产来源、信息层级、失败 / 空态 / 刷新保留、深浅主题、1096 / 600 与字号回归。当前正式页尚未回流；下一步做跨页审计、统一展示与回流方案，取得整批许可后集中同步正式 Debug。
+Debug 呈现 v3 当前安排（2026-10-21）：实际导航中的 27 个 Debug 页面候选均已按 桌面 Agent 实践 对照完成，覆盖生产来源、信息层级、失败 / 空态 / 刷新保留、深浅主题、1096 / 600 与字号回归。当前正式页尚未回流；下一步做跨页审计、统一展示与回流方案，取得整批许可后集中同步正式 Debug。
 
-Debug 呈现继续校正（2026-10-14）：用户要求从实际 Alice 参考中学习并沉淀前端规范，不把一次施工一个 Tab 或逐页审批写入 Skill。本次页面检查与推进安排独立写入 [施工合同](requirements/debug-presentation-alice-v3.md)，从提示词管理器候选开始；本轮仅调整规范与合同，尚无新的 UI 改动或回流许可。
+Debug 呈现继续校正（2026-10-14）：用户要求从实际 桌面 Agent 实践 参考中学习并沉淀前端规范，不把一次施工一个 Tab 或逐页审批写入 Skill。本次页面检查与推进安排独立写入 [施工合同](requirements/debug-presentation-v3.md)，从提示词管理器候选开始；本轮仅调整规范与合同，尚无新的 UI 改动或回流许可。
 
 Debug 阅读层级正式回流（2026-10-14）：用户明确确认「信息量合适，可以回流」。正式 Debug 与候选共用页头和阅读样式，日程只露出时间 / 活动 / 地点，画像首屏保留三块摘要，提示词正文优先，其他字段进入折叠详情；家居、足迹和七种调用证据完整保留。真实只读接口与受控操作不变，测试及剩余范围外限制见 [施工合同](requirements/debug-foundation-reading-v2.md)。以下未批准 / 未回流记录为当时阶段快照。
 
-Debug 信息重排（2026-10-14）：用户未确认上一版候选，继续 P0 对照 Alice 的日程 / 事件 / 住所 / 资料阅读形态。减少默认字段和重复人物标签，范围 / 日期 / 搜索收为一行；提示词正文前置，形态筛选及变量说明折叠。完整资料、来源与关联保留；正式回流仍待新候选确认，施工见 [施工合同](requirements/debug-foundation-reading-v2.md)。
+Debug 信息重排（2026-10-14）：用户未确认上一版候选，继续 P0 对照业界日程 / 事件 / 住所 / 资料阅读形态。减少默认字段和重复人物标签，范围 / 日期 / 搜索收为一行；提示词正文前置，形态筛选及变量说明折叠。完整资料、来源与关联保留；正式回流仍待新候选确认，施工见 [施工合同](requirements/debug-foundation-reading-v2.md)。
 
-Debug 阅读层级 v2（2026-10-14）：继续目标模式，对照 Alice 分组工作台与 Playground 基础定义，在隔离候选复用统一页头、TabStrip 和形态作用域。减少重复徽标、数字与技术说明，正文跟随全局基础字号，目录 / 详情和证据入口保留；正式视觉回流待具体候选确认。施工与验收见 [施工合同](requirements/debug-foundation-reading-v2.md)。
+Debug 阅读层级 v2（2026-10-14）：继续目标模式，对照业界分组工作台与 Playground 基础定义，在隔离候选复用统一页头、TabStrip 和形态作用域。减少重复徽标、数字与技术说明，正文跟随全局基础字号，目录 / 详情和证据入口保留；正式视觉回流待具体候选确认。施工与验收见 [施工合同](requirements/debug-foundation-reading-v2.md)。
 
 Debug 正式回流（2026-10-14）：按用户“屏幕权限无法解决也继续推进”的明确授权，将七组 26 入口、提示词工作台和领域阅读布局接入正式 DevPanel。补齐专用只读契约、角色与游标范围、来源 / 关联、局部失败和不迁移设置读取；候选与正式导航 / 样式共源。预览进程已恢复，屏幕权限未绕过；根类型、204 文件 / 1377 项 Unit、正式构建与资产门禁通过；源码与文档已统一收口，版本与远端状态以本批 Git 提交记录为准。完整浏览器交互验收缺失单独记录，前文为当时阶段快照。
 
@@ -533,7 +533,7 @@ Debug 关联定位复核（2026-10-14）：P0 按显式关联记录的日期定�
 
 Debug 目标模式（2026-10-13）：已授权将整个 Debug 按合同收口，先 Playground 再正式回流。阅读任务候选已改码，保留七组 26 入口与关联；Unit 203 文件 / 1363 项、根类型、Vite 构建和资产 11 文件 / 75 项通过。按用户要求停止外部浏览器验收，内置浏览器仍被保存权限设置拦截，最终视觉 / 交互验收未完成。未回流正式 UI、未作验收完成提交。已审计播种资产、getter 建表、活跃角色 fallback 写入、记忆范围和有界查询，补入施工合同；下一步完成 P0 实际验收，再施工专用只读契约与正式接线。
 
-Debug 可读性复核（2026-10-13）：P0 提示词管理器重新对照 Alice tM / sM，改为紧凑页头、固定目录、短条目及独立详情；扩大内容高度，保留只读和本项目版本来源。同步提高候选各页正文 / 字段 / 说明字号与对比度，正式回流继续待用户验收。
+Debug 可读性复核（2026-10-13）：P0 提示词管理器重新对照业界tM / sM，改为紧凑页头、固定目录、短条目及独立详情；扩大内容高度，保留只读和本项目版本来源。同步提高候选各页正文 / 字段 / 说明字号与对比度，正式回流继续待用户验收。
 
 人物体系共创技能（2026-10-13）：已编写 `character-system-builder`，以用户决策、材料标源、完整维度、真实资产映射和反馈回归组织人物塑造；源码随仓库管理，本机发现入口同源。尚未指定首个人物，也未改写人物生产资产；后续通过首个人物的共创持续完善技能。
 
@@ -548,9 +548,9 @@ Prompt 语义编译框架（2026-10-13）：主对话与四类伙伴后台行为
 
 伙伴行为 Prompt 抽象层（2026-10-12）：在现有 L1–L4 与 Role Pack 之外，为日程剧本、朋友圈润色、生活补叙和人格反思登记触发条件、人物输入、运行时输入、输出协议、校验、回退和副作用；预留 Role Pack `behaviors/` 覆盖文件，不复制完整行为 Prompt。施工合同见 `docs/requirements/debug-prompt-layered-assets-v1.md`。
 
-Debug 导航工作域分组（2026-10-12）：按 Alice 参考将 Debug 入口分为「内核 / 伙伴 / 质量」，提示词管理器归入内核；不改变各分区入口、IPC 或真实数据链路。
+Debug 导航工作域分组（2026-10-12）：按 桌面 Agent 实践 参考将 Debug 入口分为「内核 / 伙伴 / 质量」，提示词管理器归入内核；不改变各分区入口、IPC 或真实数据链路。
 
-Debug Prompt 管理器前端收口（2026-10-12）：按 Alice 的信息组织方式增加生产证据页头、只读状态、资产摘要、分类计数和分栏详情；继续复用真实 Prompt / 伙伴资产目录、动态插槽、实验副本和调用追踪，不改变 IPC、Prompt 正文或 Playground 边界。施工合同见 `docs/requirements/debug-prompt-layered-assets-v1.md`。
+Debug Prompt 管理器前端收口（2026-10-12）：按 桌面 Agent 实践 的信息组织方式增加生产证据页头、只读状态、资产摘要、分类计数和分栏详情；继续复用真实 Prompt / 伙伴资产目录、动态插槽、实验副本和调用追踪，不改变 IPC、Prompt 正文或 Playground 边界。施工合同见 `docs/requirements/debug-prompt-layered-assets-v1.md`。
 
 人物世界空态布局收口（2026-10-12）：朋友圈、文化角、家居、通讯录和足迹空态统一居中，衣柜空态保持既有居中表面；家居完全为空时不再渲染“总览”tab，并补充 Playground 空家居回归断言。
 
@@ -702,7 +702,7 @@ Chat 工作区按钮 P0（2026-10-09）：用户确认仅按钮常驻；Playgrou
 
 设计语言布局 P0（2026-10-07）：新增「布局与间距」「透明度」，分类复用基础 Tab；足迹、文化角、家居候选共享内容边距与左对齐限宽参数，媒体按钮有显式零内边距接口。候选等待人工验收，正式页面默认行为不改。
 
-设计语言布局研究（2026-10-07）：已核验 Alice 本地设计系统的色板 / 透明度 / 例外 / 收拢分类；存档「布局与间距」施工合同与前端验收流程。具体施工方案待确认，尚未新增 Tab、共享布局或自动门禁，正式页面未改。
+设计语言布局研究（2026-10-07）：已核验 桌面 Agent 实践 本地设计系统的色板 / 透明度 / 例外 / 收拢分类；存档「布局与间距」施工合同与前端验收流程。具体施工方案待确认，尚未新增 Tab、共享布局或自动门禁，正式页面未改。
 
 详情返回复核（2026-10-07）：人物世界各面入口已检查；仅足迹候选需调整返回定位，文化角 / 家居已使用基础控件且左对齐，不改正式页。
 
@@ -756,9 +756,9 @@ S6 / 衣柜字段合同与 Playground 候选（2026-10-06，进行中）：字�
 
 S6 / Foundation 图片预览正式回流（2026-09-30）：用户确认图片预览候选后，统一接入正式 Chat 附件与生图结果、Markdown / 工作区文件预览、朋友圈、衣柜、文化角、家居和足迹图片；所有入口复用 `ImageViewer`，保留真实图片读取、定位、重试和社交数据链，不带入 Playground 样张或实验入口。正式图片预览、四主题桌面 / 窄屏生图回归与人物世界入口专项通过。
 
-S6 / Foundation 图片预览器候选（2026-09-30）：在 Playground 基础组件中完成统一图片预览器候选，按 Alice 的实际行为提供单图 / 多图预览、滚轮缩放、拖动、左右切换、复制、下载、Esc 和背景关闭；验收通过后已按下一条记录回流正式图片入口。
+S6 / Foundation 图片预览器候选（2026-09-30）：在 Playground 基础组件中完成统一图片预览器候选，按 桌面 Agent 实践 的实际行为提供单图 / 多图预览、滚轮缩放、拖动、左右切换、复制、下载、Esc 和背景关闭；验收通过后已按下一条记录回流正式图片入口。
 
-S6 / 朋友圈多图样张（2026-09-30）：按 Alice 的动态内画廊思路，在 Playground 人物世界补充两图、三图和九宫格样张；单图保持横向比例，多图固定方格占位，展开评论后画廊自身几何不变，暂不回流正式页面。
+S6 / 朋友圈多图样张（2026-09-30）：按 桌面 Agent 实践 的动态内画廊思路，在 Playground 人物世界补充两图、三图和九宫格样张；单图保持横向比例，多图固定方格占位，展开评论后画廊自身几何不变，暂不回流正式页面。
 
 S6 / 朋友圈与 Debug 分层（2026-09-30）：正式朋友圈和 Playground 人物世界样张不再展示“查看生活切片”或“与某人同框”；朋友圈保持动态、配图、地点和社交互动，生活切片详情及事件关联读取保留，后续接入 Debug 伙伴世界证据面。
 
@@ -768,7 +768,7 @@ S6 / 生图入口分层收口（2026-09-30）：独立“生图实验”归入 P
 
 S6 / 生图能力统一接入（2026-09-30，已完成本批）：生图结果已绑定人物世界资产，资产图片已接入受控读取、定位、会话 / 生活资产共用媒体备份恢复；Playground 候选已验收并回流正式 Chat 与人物世界资产入口。候选覆盖对话、家居、衣柜、文化角、足迹归属和生成中 / 成功 / 空态状态；提示词策略不在本批范围。
 
-S6 / 人物世界第一版收工（2026-09-30，已完成）：六个生活面（朋友圈、衣柜、文化角、家居、通讯录、足迹）固定保留；Alice 只参考图片、生图、空间化和信息层级，不删文化角、不把虚构事实带入生产。Playground 候选、`companion_event_links` 真实链路、生活切片局部详情、真实生图资产、正式人物世界回流、备份恢复和质量门禁均已通过。全量 Unit 185/185、UI E2E 381/381、TypeScript、build、assets 38/38、docs:validate 和关键 Electron 备份恢复 1/1 通过。RAG、MCP OAuth、完整 PTY、跨设备同步和旧数据兼容继续后置。
+S6 / 人物世界第一版收工（2026-09-30，已完成）：六个生活面（朋友圈、衣柜、文化角、家居、通讯录、足迹）固定保留；桌面 Agent 实践 只参考图片、生图、空间化和信息层级，不删文化角、不把虚构事实带入生产。Playground 候选、`companion_event_links` 真实链路、生活切片局部详情、真实生图资产、正式人物世界回流、备份恢复和质量门禁均已通过。全量 Unit 185/185、UI E2E 381/381、TypeScript、build、assets 38/38、docs:validate 和关键 Electron 备份恢复 1/1 通过。RAG、MCP OAuth、完整 PTY、跨设备同步和旧数据兼容继续后置。
 
 S6 / 人物世界模型与生活切片合同（2026-09-30，进行中）：`companion-world-model-v1.md` 已按本轮修正更新为当前目标事实源：六面固定、静态 / 动态分层、事件关联可回放、真实生图边界、Playground → P2 后端 → 正式回流的顺序。`companion_event_links` 已开始进入 schema / 类型施工，未完成读写、投影和测试前不宣称生活切片链路收工。
 
@@ -836,7 +836,7 @@ R01 / R14 主侧栏导航基础复用（2026-09-21）：伙伴身份 / 角色架
 
 关于页正式文案收口（2026-09-21）：移除“品牌标语待定”占位文案，改为“有性格、有记忆，也会和你一起成长。”；不改变开发者模式真实设置链路。该项属于正式页面体验收口，整体回流目标继续进行，RAG / OAuth 后续保持暂缓。
 
-朋友圈操作槽基础复用（2026-09-21）：正式朋友圈的刷新、关闭和动态选项统一使用 Foundation IconButton 与 Lucide 图标，固定操作槽不随 hover 改变几何；真实赞评 IPC 与 Alice feed 展示保持不变。类型检查通过，完整 UI / Electron 回归仍按组合批次继续；RAG / OAuth 后续保持暂缓。
+朋友圈操作槽基础复用（2026-09-21）：正式朋友圈的刷新、关闭和动态选项统一使用 Foundation IconButton 与 Lucide 图标，固定操作槽不随 hover 改变几何；真实赞评 IPC 与 桌面 Agent 实践 feed 展示保持不变。类型检查通过，完整 UI / Electron 回归仍按组合批次继续；RAG / OAuth 后续保持暂缓。
 
 记忆页基础控件收口（2026-09-21）：正式记忆页关闭、分类筛选、预览编辑 / 删除及非紧凑编辑态统一复用 Foundation IconButton / ActionButton / TextField；保留记忆 IPC、敏感检测、长记忆多行编辑和日期操作槽布局。记忆清单专项 UI 4 项通过（两主题、宽窄视口、hover/focus、编辑态与长记忆切换），根 tsc 通过。本批仅收口控件来源与几何稳定性，其他正式页面和整体回流目标继续进行；RAG / OAuth 后续保持暂缓。
 
@@ -1031,7 +1031,7 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 - 正式 MemoryPanel 已回流 Playground 已确认的长记忆编辑、敏感信息首行提示、日期右侧固定槽和图标操作；真实记忆 IPC / CRUD 保留。正式真实数据列表的几何、失败恢复和敏感确认仍需补 Electron 级回归证据。
 - 正式人物世界已从旧的朋友圈 / 物什 / 名册入口扩为六个生活面：朋友圈、衣柜、文化角、家居、通讯录、足迹。衣柜和通讯录沿用真实 companion 数据；后三个新增生活面暂以真实书架、在场状态和动态地点派生只读展示，独立事实源和编辑能力仍登记为后续缺口。
 - 2026-09-14：Agent 命令控制台增加当前实例命令历史回看；上下键只影响空闲输入，历史不进入会话、长期记忆或 Agent 上下文。 同批补充工作目录与退出状态表达。
-- 2026-09-14：基于 Alice 源码审计确认，正式终端定位为 Agent 命令控制台；完整 PTY 暂缓，不再作为当前工作区回流阻塞项。后续优先打磨 Agent 命令的可见性、权限解释、失败恢复和任务关联。
+- 2026-09-14：基于 同类桌面 Agent 实现审计确认，正式终端定位为 Agent 命令控制台；完整 PTY 暂缓，不再作为当前工作区回流阻塞项。后续优先打磨 Agent 命令的可见性、权限解释、失败恢复和任务关联。
 - 2026-09-14：复核 Unix 终端进程组实机证据；当前 Windows 主机没有可用 WSL、bash 或 sh，不能把 Windows Electron 回归外推为 Unix 完成。代码路径仍保留类 Unix `detached` 进程组终止实现，待 Unix 环境补证。
 - 共享 DiffViewer 批次：基础故事、候选和正式审阅已接入同一内容与模式控件；空稿误禁用和缺稿空白已复现并修复。审阅专项、基础深浅宽窄和真实符号复用专项通过，当前批次完整门禁待收口。
 - 工作区当前状态：五工具已进入正式 ChatRightDock；文件、审阅、命令控制台、受限只读网页和独立侧聊均有真实 IPC。侧聊真实 Electron 验证发现并修复跳过记忆后对 undefined 调用 trim、异常处理 span 越域，以及关闭时删除早于 Runtime 收尾的问题；本地 SSE + 独立数据目录已验证正式文件读取、流中关闭、连接终止、删除与重新发送。
@@ -1199,7 +1199,7 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 
 ## 2026-09-06 · 编程套餐连接候选
 
-- 复核 Alice 本地 Provider 清单，复用已有六个套餐预设；添加连接按官方 / 编程套餐 / 聚合与中转 / 本地 / 自定义分开，名称左置并随预设更新地址。
+- 复核 桌面 Agent 实践 本地 Provider 清单，复用已有六个套餐预设；添加连接按官方 / 编程套餐 / 聚合与中转 / 本地 / 自定义分开，名称左置并随预设更新地址。
 - 去掉候选详情按 Provider ID 猜协议的展示分支，避免 MiniMax Token Plan 被误标为 OpenAI；预设展示服务入口，自定义才展示显式适配器。普通 Ark 仅在候选归聚合，生产注册表不改。
 - 保存连接保持空模型清单，不改变上方用途；取消重开和跨渠道切换清除临时 Key。获取模型在测试左侧，手动添加按钮在输入右侧。
 - 本轮仅 Playground 与隔离 E2E / 文档；正式 Settings、Chat、IPC、存储、Runtime 不改。真实套餐接入和官方使用限制验证进入 `WISH-027`，仍待人工候选验收与回流许可。
@@ -1214,7 +1214,7 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 
 ## 2026-09-05 · DSH / CC-Switch 模型与工作区研究
 
-- 拉取官方 `deepseek-ai/deepseek-harness` 与 `farion1231/cc-switch` 到 `_reference/framework-harness/repos/`，结合 Alice 参考源码复核模型设置前端结构。
+- 拉取官方 `deepseek-ai/deepseek-harness` 与 `farion1231/cc-switch` 到 `工程设计参考`，结合 桌面 Agent 实践 参考源码复核模型设置前端结构。
 - 新增《模型与工作区用户故事重构 v2》施工合同：连接配置、模型清单、使用安排、任务运行快照四层分离；模型设置与工作区按职责分界。
 - 下一步只在 Playground 验证空态、单 / 双连接、添加流程、模型用途和工作区状态矩阵；正式 Settings、IPC、存储与 Runtime 不变。
 
@@ -1240,20 +1240,20 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 ## 2026-09-04 · Playground 设置文案与交互澄清
 
 - 记忆与相处把“解释粒度”改为“回答方式”，补充“自动 / 讲清楚一些 / 重点优先 / 直接一点”的使用例子，降低理解成本。
-- 扩展与工具、关于页移除内部实现说明和沿用 Alice 的品牌标语，改用用户可理解的产品文案与待定占位。
+- 扩展与工具、关于页移除内部实现说明和沿用 桌面 Agent 实践 的品牌标语，改用用户可理解的产品文案与待定占位。
 - 权限页新增规则样张编辑：操作类型、处理方式、匹配内容均可在 Renderer 隔离状态中修改并即时反馈。
 - 继续保持 Playground P0 边界：正式 Settings、权限引擎、生产配置和真实外部连接未改。
 
 ## 2026-09-03 · Playground 设置候选补充
 
-- 复核 Alice 方法论 / 本地构建产物与 Codex 类配置的分层思路；确认设置一级 IA 不再扩张，缺口落在页面内部能力和作用范围表达。
+- 复核 桌面 Agent 实践 方法论 / 本地构建产物与 Codex 类配置的分层思路；确认设置一级 IA 不再扩张，缺口落在页面内部能力和作用范围表达。
 - 设置候选新增模型“运行预算”（会话 / 每日）以及 Skills 管理样张（启用、版本、校验、隔离试跑），并在关键区域标明本机 / 伙伴 / 全局作用范围。
 - 正式 Settings、IPC、存储、真实凭据、MCP 连接和模型请求均未改变；继续等待 Playground 人工验收后再决定是否回流。
 - 角色架已归入设置壳内的“伙伴与相处”详情区，保留左侧设置导航，不再以全屏内容替换整个设置样张。
 
 ## 2026-09-02 · Playground 设置体系候选
 
-- 完成设置现状审计：核对现有 11 个 Tab、真实设置存储 / IPC / 安全边界，以及 Alice 的模型、权限、MCP 和记忆分层启发。
+- 完成设置现状审计：核对现有 11 个 Tab、真实设置存储 / IPC / 安全边界，以及 桌面 Agent 实践 的模型、权限、MCP 和记忆分层启发。
 - 新增《设置体系信息架构与体验候选 v1》施工合同；建议将设置收敛为 7 个主入口，伙伴成长调校、Debug / Playground 和关于信息下沉到合适层级。
 - Playground 已建立隔离设置候选：日常 / 高级分组、外观、伙伴与相处、模型、记忆、数据与隐私、权限与自动化、扩展与工具及关于；开关、折叠、状态和 MCP 步骤只更新 Renderer 样张。
 - 正式 Settings、IPC、存储、真实凭据、MCP 连接和数据导入导出均未改变；等待用户验收候选后再决定是否回流。
@@ -1307,7 +1307,7 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 
 ## 2026-08-30 · Chat 主旅程确认与结果语义收敛
 
-- Playground 需确认态改为舞台级应用内全局确认层，和生产 App 根层确认队列、Alice 独立 permission request 的职责对齐，不再把权限卡伪装成 Chat 消息。
+- Playground 需确认态改为舞台级应用内全局确认层，和生产 App 根层确认队列、桌面 Agent 实践 独立 permission request 的职责对齐，不再把权限卡伪装成 Chat 消息。
 - 已完成态收敛为普通伙伴最终回复；未完成态保留为失败恢复面板，明确“失败原因 + 没有修改什么 + 重试 / 回到对话”的产品目的。
 - 本轮仍只改 Playground 候选，不改变生产确认队列、权限引擎或 Chat 行为。
 
@@ -1330,11 +1330,11 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 - 朋友圈带图动态的地点信息移到图片下方左侧，时间行只保留相对时间，信息顺序更接近微信朋友圈。
 - 本轮仍只增强 Playground fixture 与共享渲染能力，不新增生产生图、上传、存储或互动 IPC。
 
-## 2026-08-29 · Playground 朋友圈 Alice 结构候选
+## 2026-08-29 · Playground 朋友圈 桌面 Agent 实践 结构候选
 
-- 参考本地 Alice 方法论第十八章与已保存源码，提取“人物身份头图 → 单一生活导航 → 近期动态流”的结构，不复制 Alice 的图片资产或产品文案。
+- 参考本地 桌面 Agent 实践 方法论第十八章与已保存源码，提取“人物身份头图 → 单一生活导航 → 近期动态流”的结构，不复制 桌面 Agent 实践 的图片资产或产品文案。
 - Playground 人物世界样张新增 CSS 头图 / 当前主角信息、相对时间和更接近社交流的动态卡；正式人物世界保持原有入口和数据边界不变。
-- 新增第三条隔离动态夹具并补充 Alice 候选样式标识，便于验收信息密度、卡片节奏和浅 / 深主题表现。
+- 新增第三条隔离动态夹具并补充 桌面 Agent 实践 候选样式标识，便于验收信息密度、卡片节奏和浅 / 深主题表现。
 
 ## 2026-08-29 · Chat 空态移除换主角入口
 
@@ -1413,9 +1413,9 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 
 ## 最近完成
 
-### 2026-08-27 · Alice 基础组件对照与 Foundation 补齐（候选）
+### 2026-08-27 · 桌面 Agent 实践 基础组件对照与 Foundation 补齐（候选）
 
-- 对照 Alice 基础组件 Playground，按当前真实产品契约补入 IconButton、Card、Badge、Tag、Divider 五类通用 Foundation 故事；暂不复制 ToggleRow、NavItem、ThemePicker、划词工具条和 Kbd。
+- 对照业界基础组件 Playground，按当前真实产品契约补入 IconButton、Card、Badge、Tag、Divider 五类通用 Foundation 故事；暂不复制 ToggleRow、NavItem、ThemePicker、划词工具条和 Kbd。
 - Foundation 导航收敛为 13 个按任务拆分的入口，入口由 `foundation-story-registry.ts` 派生，仍保留每个底层 story 的真实预览。
 - 新增组件资产注册、隔离 renderer fixture、Unit 和 Renderer E2E 覆盖；本轮仍停留在 Playground P0，未回流正式页面。
 - 下一步从“补齐目录”切换到 Foundation 统一样式验收：颜色语义、尺寸密度、焦点 / 禁用 / 错误、窄宽和深浅主题。
@@ -1575,7 +1575,7 @@ R01 输入区最终验证（2026-09-20）：完整 UI 352 项通过（8.1 分钟
 
 ### 2026-08-16 · Playground Lucide 语义图标目录
 
-- 保持 `lucide-react` 为生产唯一图标源，不把 Alice 的 Tabler 图标库混入产品依赖。
+- 保持 `lucide-react` 为生产唯一图标源，不把 桌面 Agent 实践 的 Tabler 图标库混入产品依赖。
 - 新增 `src/shared/icon-registry.ts`：按导航、对话、开发、伙伴、资产、状态登记稳定语义 key、中文主名、灰色英文名和 P0/P1 优先级。
 - Playground「组件 → 图标」增加可搜索、按分类筛选的图标资产目录，作为后续正式 UI 采用前的统一验收面。
 - 增加注册表单测和 Playground UI 验收，避免图标 key 漂移或目录与实际组件脱节。

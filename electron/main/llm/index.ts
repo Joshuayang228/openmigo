@@ -975,7 +975,7 @@ export type ChatCompleteOptions = ChatCompleteBaseOptions
 /**
  * 非流式 LLM 调用 —— 辅助场景（摘要 / 画像提取 / 标题生成）的统一入口。
  *
- * 设计（对照 CC queryModelWithoutStreaming / Alice 单一流式接口）：
+ * 设计（对照 CC queryModelWithoutStreaming / 桌面 Agent 实践 单一流式接口）：
  * 内部复用 streamChat 的完整路由链（三家 Provider 适配 + Vision 降级 + failover），
  * 把流式生成器消费到结束、只取最终文本。不为非流式单独维护一套请求/解析逻辑。
  *

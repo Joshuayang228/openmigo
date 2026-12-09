@@ -5,7 +5,7 @@
 
 ## 背景与目标
 
-Debug 七组 26 页的展示回流已经完成，但展示真实来源不等于具有完整的行动历史。此次以现有生产链路为基础，补主动问候证据、行动记录及可关联的历史追踪；不重新设计全部页面，不把 Alice 的专属产品模块搬入本项目。
+Debug 七组 26 页的展示回流已经完成，但展示真实来源不等于具有完整的行动历史。此次以现有生产链路为基础，补主动问候证据、行动记录及可关联的历史追踪；不重新设计全部页面，不把 桌面 Agent 实践 的专属产品模块搬入本项目。
 
 用户已同意“先盘点 → 复用记录关联 → 主动消息 → 行动历史 → 真实流程验收”的方向，并在合同落盘后明确“可以，继续干吧”，批准新增历史存储与回执机制。新 UI 状态仍按 Playground 确认后回流。上一份已冻结的 `debug-production-parity-v4.md` 不重开。
 
@@ -56,8 +56,8 @@ Debug 七组 26 页的展示回流已经完成，但展示真实来源不等于�
 
 ## 参考与方案选择
 
-- Claude Code 参考：`_reference/framework-harness/repos/claude-code-sourcemap-main/claude-code-sourcemap-main/restored-src/src/utils/telemetry/sessionTracing.ts`，保留 interaction / operation 层级与等待时间分离。它依赖其自身 OTel 与 feature 配置，不直接移植整个遥测 SDK。
-- Alice 参考：`_reference/framework-harness/repos/alice-methodology/chapters/13-observability.md`，采用结构化原因、caller、显式关联与默认不记录正文。此处是方法论参考，不能称为已核对 Alice 完整生产实现。
+- Claude Code 参考：`工程设计参考`，保留 interaction / operation 层级与等待时间分离。它依赖其自身 OTel 与 feature 配置，不直接移植整个遥测 SDK。
+- 桌面 Agent 实践 参考：`工程设计参考`，采用结构化原因、caller、显式关联与默认不记录正文。此处是方法论参考，不能称为已核对 桌面 Agent 实践 完整生产实现。
 - 项目已有 tracer、trace-context、observer、LLM store 和领域事件表足以承载接入；新增本地只读历史投影，不引入云服务、额外依赖或每页一套数据库。
 
 ## 技术方案（已确认）

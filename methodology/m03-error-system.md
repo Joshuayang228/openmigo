@@ -1,7 +1,7 @@
 # M03 错误体系设计
 
 > **所属**：Part I 核心运行时
-> **参考源**：`electron/main/errs/index.ts` · CC sourcemap errors/ · feiche retrier.go
+> **参考源**：`electron/main/errs/index.ts` · Claude Code 工程模式 errors/ · feiche retrier.go
 
 ---
 

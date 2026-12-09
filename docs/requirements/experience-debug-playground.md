@@ -4,7 +4,7 @@
 > 生命周期：已完成施工快照（冻结）；当前能力与行为以代码、模块卡、Architecture、Quality 和 Decisions 为准。
 > 日期：2026-08-04（Phase 6：2026-08-09）
 > 上位：[`methodology/m32-experience-debug-playground.md`](../../methodology/m32-experience-debug-playground.md)  
-> 参考：Alice `/debug` · `/playground` · `enableDebugMode` / `showTokenStats` / `showToolCalls` / `showThinking`
+> 参考：桌面 Agent 实践 `/debug` · `/playground` · `enableDebugMode` / `showTokenStats` / `showToolCalls` / `showThinking`
 
 ---
 
@@ -32,7 +32,7 @@ DevPanel 已有 Prompt 查看、traces、单轮 LLM 试跑，但心智仍是「�
 
 - G4 世界态树、G5 色板 Storybook、G6 错误卡夹具、G7 对话内 debugMode 叠加、G8 aside 预览  
 - 独立 `/debug` `/playground` 路由（可仍用侧推 DevPanel）  
-- Webhook / 狼人杀等 Alice 产品专属 tab  
+- Webhook / 狼人杀等 桌面 Agent 实践 产品专属 tab  
 
 ---
 
@@ -42,7 +42,7 @@ DevPanel 已有 Prompt 查看、traces、单轮 LLM 试跑，但心智仍是「�
 |----|------|------|
 | **G4** | Debug 面「世界态」tab + 聚合只读 IPC | 一眼看到活跃角色、MUTABLE、world 薄片、今日剧本、近 Moments、画像/近记忆；长字段截断；无 API Key |
 
-**不做（Phase 1）**：完整 Alice 生活树编辑、写操作。
+**不做（Phase 1）**：完整 桌面 Agent 实践 生活树编辑、写操作。
 
 IPC：`debug:world-snapshot` → `buildDebugWorldSnapshot()`（截断：记忆≤20、Moments≤10、MUTABLE≤2k 等）。
 
@@ -58,15 +58,15 @@ IPC：`debug:world-snapshot` → `buildDebugWorldSnapshot()`（截断：记忆�
 
 ---
 
-## 2d. Phase 3 — 独立全页入口（对齐 Alice）
+## 2d. Phase 3 — 独立全页入口（对齐 桌面 Agent 实践）
 
 | 目标 | 验收 |
 |------|------|
 | Debug / Playground **各为侧栏独立入口** | 不再嵌在聊天右侧抽屉；进入后占主内容区（同 Moments/记忆） |
 | 两页心智分离 | 各页标题即身份；可提供「去另一页」弱链，但不是顶栏二选一嵌套壳 |
-| 快捷键 | Ctrl+Shift+D → Debug 全页；Ctrl+Shift+P → Playground 全页（与 Alice 双入口一致） |
+| 快捷键 | Ctrl+Shift+D → Debug 全页；Ctrl+Shift+P → Playground 全页（与 桌面 Agent 实践 双入口一致） |
 
-**不做**：真实 URL 路由 `/debug`（Electron 无 React Router 时用 `activeView` 即可）；Alice 生活树全量 tab。
+**不做**：真实 URL 路由 `/debug`（Electron 无 React Router 时用 `activeView` 即可）；桌面 Agent 实践 生活树全量 tab。
 
 ---
 
@@ -92,7 +92,7 @@ IPC：`debug:world-snapshot` → `buildDebugWorldSnapshot()`（截断：记忆�
 
 | 目标 | 验收 | 不做 |
 |------|------|------|
-| Debug「系统」补全 | 沙箱 / 审批 / 对话 Debug / Token 预算；权限规则列表；Skills 列表；MCP | Alice 生活树全量 tab |
+| Debug「系统」补全 | 沙箱 / 审批 / 对话 Debug / Token 预算；权限规则列表；Skills 列表；MCP | 桌面 Agent 实践 生活树全量 tab |
 | Debug「调用链」用满已有 IPC | 今日 Token、前后台 lane、caller 统计 + Span 树 | 新造一套 LLM 日志库 |
 | Playground「体验夹具」= G6 精简 | 空态 + 3 张常用错误卡 + 权限确认静态样例 | 完整 Storybook / 狼人杀 / Webhook |
 
@@ -100,7 +100,7 @@ IPC：`debug:world-snapshot` → `buildDebugWorldSnapshot()`（截断：记忆�
 
 ## 2g. Phase 6 — Debug 五域诊断闭环
 
-> 对照 Alice Debug 全量页面后，不复制生活树栏目数量；按本项目真实数据与调试问题收拢为诊断任务域。
+> 对照业界Debug 全量页面后，不复制生活树栏目数量；按本项目真实数据与调试问题收拢为诊断任务域。
 
 | ID | 目标 | 验收 |
 |----|------|------|
@@ -110,7 +110,7 @@ IPC：`debug:world-snapshot` → `buildDebugWorldSnapshot()`（截断：记忆�
 | **G9c** | 世界态补计划与发布状态时间线 | 同时展示今日剧本槽位与 `companion_events` 的 planned / published 状态，Moments 继续作为事件投影截面 |
 | **G9d** | 系统补真实能力清单 | 展示 Tool Registry 的名称、说明、参数与只读 / 破坏性 / 并发元数据；Skills / MCP / 权限仍复用现有系统态 |
 
-**只读边界**：不复制 Alice 的「重新生成日程 / 旅行 / 设置心情 / 换装 / 强制完成 / 添加物品」等写操作。清空仅作用于可重建的 Debug 日志，并要求界面内二次确认。
+**只读边界**：不复制 桌面 Agent 实践 的「重新生成日程 / 旅行 / 设置心情 / 换装 / 强制完成 / 添加物品」等写操作。清空仅作用于可重建的 Debug 日志，并要求界面内二次确认。
 
 ---
 

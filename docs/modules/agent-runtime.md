@@ -20,7 +20,7 @@
 
 2026-12-03 复核（三）：修复核心运行链路多项生产 Bug——`prompts/registered-request.ts#rehydratePersistedContextMessage` 仅对主进程从 SQLite 读回的受控压缩摘要 ID 重绑 `contextProofs`，修复 `/compact` 落盘后下一轮被拒；`agent/loop.ts` 修正压缩熔断器误判（仅超 `L1_THRESHOLD` 才计数）、按有效窗口计算回退预算、并在 `max_output_tokens` 恢复前剥离截断 `toolCalls`；`agent/runtime.ts#compactSession` 接入 `activeControllers` 会话级并发锁；`message-pipeline.ts#sanitizeToolCallPairs` 移除误跳跨轮同名 `callId` 的二次全局过滤；`llm/provider-router.ts` 补齐 Anthropic 连续 `tool_result` 合并/图片块/容错 JSON 与 Gemini `functionCall`/`functionResponse`/`inlineData`；`llm/index.ts` 修复三家 SSE 尾包 flush 与 OpenAI 分片 `id`/`name` 合并；`agent/subagent.ts` 正确上报非 `completed` 失败态并不注册残缺续跑实例；同步 `vite-env.d.ts` 与 `preload/index.ts` 5 处 IPC 类型。
 
-2026-12-03 复核（二）：精简 `prompts/compiler.ts`、`composition.ts`、`texts.ts`、`runtime-context.ts`、`agent-behaviors.ts` 及内置工具（`task_plan` / `delegate_task` / `continue_task` / `companion_change_wardrobe` / `companion_receive_gift` / `companion_set_app_icon` / `companion_take_photo`）的提示词与工具描述，去除重复法务免责尾注、内部工程标签、Emoji 进度表与 `Alice Ch.6` 书目出处，修复 `companion_change_wardrobe` 参数名文档 Bug，运行时权限与工具边界不变。
+2026-12-03 复核（二）：精简 `prompts/compiler.ts`、`composition.ts`、`texts.ts`、`runtime-context.ts`、`agent-behaviors.ts` 及内置工具（`task_plan` / `delegate_task` / `continue_task` / `companion_change_wardrobe` / `companion_receive_gift` / `companion_set_app_icon` / `companion_take_photo`）的提示词与工具描述，去除重复法务免责尾注、内部工程标签、Emoji 进度表与 `桌面 Agent 工程实践` 书目出处，修复 `companion_change_wardrobe` 参数名文档 Bug，运行时权限与工具边界不变。
 
 2026-12-03 主进程链路与服务复核：主对话 Prompt 与 Loop 实施跨轮 KV-Cache 动静分离（`prompts/compiler.ts#buildTurnContextPrompt`、`prompts/registered-request.ts#compileMainSystem` / `compileAgentRequest`、`agent/loop.ts` 冻结同轮 `turnTimeStr`、`expertise-level.ts#formatExpertiseLevelForPrompt` 移除易变触发信号计数、`llm/index.ts` 新增脱敏 OpenAI 缓存前缀比对诊断日志），将逐轮易变情境与旁白冷却下沉到当轮最新 `user` 消息请求副本，保障跨轮与同轮前缀缓存稳定命中；`trace-context.ts` 新增可选 `parentSpanId`，`task-queue.ts` 与 `llm/index.ts` 收口后台任务与调用链上下文传播并修正 `toTraceCaller` 映射；新增 `global-shortcut-service.ts`、`app-icon-service.ts` 与 `scripts/debug-inspect.mjs` 只读诊断入口；`llm-debug-store.ts` / `diagnostic-history-store.ts` 保持不落盘敏感正文边界。
 
@@ -501,7 +501,7 @@ MCP 已启用配置由主进程启动恢复，连接失败不阻塞窗口；意�
 
 - Debug 与 Playground 已确认候选共用 PageHeader 呈现和 Debug 阅读样式；调用详情复用 Foundation TabStrip，保留全部七种证据视角。领域默认选择当前诊断人物，日期 / 搜索与人物范围合并；默认字段按视角显式声明，不回退为整张字段表。日程直接阅读时间、活动和地点；用户画像首屏只显示身份、协作方式、表达偏好，准确说明全局资料与当前人物反馈范围，完整来源进入详情。提示词正文优先，短目录显示名称与类型，形态筛选、变量、版本和关联调用按需展开。家居关系与足迹分类依据真实结构；错误、截断、暂停、未知状态和后续分页仍可见。正式页只消费真实只读接口，候选夹具不进入生产。
 
-- Debug 呈现对齐 Alice v3 已完成正式回流：`DevPanel` 与领域证据页共用基础文字角色、行距、等宽技术字体、短目录、正文 / 摘要优先和按需来源展开。提示词目录仍来自生产注册聚合器，日程摘要保留时间 / 活动 / 地点，画像默认三块摘要，刷新失败保留原范围与已读页；生产只读 IPC、资产使用证据、调用 TabStrip 和候选隔离边界不变。正式回归覆盖提示词、日程、画像、足迹、LLM 调用、深浅主题与窄宽，Playground 夹具继续留在候选层。
+- Debug 呈现对齐 桌面 Agent 实践 v3 已完成正式回流：`DevPanel` 与领域证据页共用基础文字角色、行距、等宽技术字体、短目录、正文 / 摘要优先和按需来源展开。提示词目录仍来自生产注册聚合器，日程摘要保留时间 / 活动 / 地点，画像默认三块摘要，刷新失败保留原范围与已读页；生产只读 IPC、资产使用证据、调用 TabStrip 和候选隔离边界不变。正式回归覆盖提示词、日程、画像、足迹、LLM 调用、深浅主题与窄宽，Playground 夹具继续留在候选层。
 
 - Chat 与侧边栏采用已确认样张：控件沿基础 10px token；顶部仅保留侧栏展开、角色提醒与常驻工作区按钮，不重复显示会话标题。侧栏收起完成后才显示展开入口，展开时先隐藏入口再恢复侧栏；保留真实会话、焦点交接、`inert` 与减少动效处理。正文 / 输入显式引用 chat 布局 profile，保持真实会话与窗口拖宽偏好。无项目也能展开工作区查看真实空态，折叠仍保留实例；真实 reasoning chunks 显式采用 stable 展开与减少动效。图片附件 / 生成结果复用基础预览，生图按钮只填可编辑草稿，发送、停止、审批和受控读取链不变。
 
@@ -635,7 +635,7 @@ MCP 已启用配置由主进程启动恢复，连接失败不阻塞窗口；意�
 | SubAgent 角色生产资产 | 已落地 | `agent/subagent-asset-registry.ts`；Debug 资产目录登记三个内置角色，真实运行通过 `subagent-role` usage evidence 关联 |
 | MCP Client（stdio / SSE / Streamable HTTP） | 协议与异常断开 UI 已落地，OAuth 待回流 | `mcp/` · 设置页 |
 | 多 Provider LLM + Failover | 已落地 | `llm/`；OpenAI Compatible / Anthropic / Gemini；配置唯一经 `loadMainLLMConfig` / `loadAuxLLMConfig` |
-| Provider 能力生产资产 | 已落地 | `provider-presets.ts` 唯一预设源；依据 Alice 本地 Provider 清单登记海外直连、国内服务商、编程套餐、聚合与代理、本地 / 自定义五组共 24 个 Provider 入口；模型 ID 不写入入口预设，由用户按账户实际可用列表填写；`provider-asset-registry.ts` 派生 Provider 资产，Debug「提示词管理器 → 模型 Provider」只读展示；ListenHub / CLIProxy 不冒充普通聊天入口 |
+| Provider 能力生产资产 | 已落地 | `provider-presets.ts` 唯一预设源；依据 桌面 Agent 实践 本地 Provider 清单登记海外直连、国内服务商、编程套餐、聚合与代理、本地 / 自定义五组共 24 个 Provider 入口；模型 ID 不写入入口预设，由用户按账户实际可用列表填写；`provider-asset-registry.ts` 派生 Provider 资产，Debug「提示词管理器 → 模型 Provider」只读展示；ListenHub / CLIProxy 不冒充普通聊天入口 |
 | 首次模型配置旅程 | 已落地 | 无 Key 自动进入设置「模型」；Provider / Key / Base URL / 模型修改后防抖自动保存，当前配置可独立测试连接；未修改 API Key 不会用空值覆盖安全存储 |
 | 设置离开保存门控 | 已落地 | 返回按钮与全局离开快捷键共用 SettingsPanel 增量保存队列；保存失败留页并保留草稿，成功才切页或新建会话，并刷新外层模型 / 伙伴 / 开发者模式状态；处理中重复快捷键不重复执行。不涵盖窗口强制退出及独立编辑器草稿 |
 | 正式模型发现 | 已落地 | `settings:fetch-models` 只走主进程；OpenAI Compatible / Anthropic 读 `/v1/models`，Gemini 明确不支持。无 Key 不发请求；已存 Key 按 `connectionId` 注入，草稿 Key 不读已存密钥。成功列表点选后才写入连接清单，手动添加去重；有清单时路由只选已启用模型 |
@@ -645,7 +645,7 @@ MCP 已启用配置由主进程启动恢复，连接失败不阻塞窗口；意�
 | Chat Callback 三通道 UI | 已落地 | `src/components/chat/callbacks/` |
 | Chat 页面组合基线 | 已落地 | Sidebar 默认 248px、开发入口固定在底部产品区上方、底栏只保留外层分界；搜索与消息输入复用 TextField embedded，无内框、外层承载焦点。Chat 专属 52px 会话顶栏、居中欢迎区、引用式主角提示与紧凑输入卡；Playground 复用正式组件验收标准 / 窄宽，搜索关闭与消息草稿不丢失 |
 | Chat 右侧工作坞正式 Tab | 部分 | `ChatRightDock`；正式文件工具已收进 `WorkspaceFilesPanel`，内部左树右多预览；审阅 / 终端保持真实面板与 IPC，终端事件按实例 runId 过滤并在终止／卸载时清理 |
-| 工具卡行内附着 assistant（Alice Phase B） | 已落地 | `resolve-tools-for-message.ts` · 历史 `toolCalls`+`role=tool`；进行中挂 live host |
+| 工具卡行内附着 assistant（桌面 Agent 实践 Phase B） | 已落地 | `resolve-tools-for-message.ts` · 历史 `toolCalls`+`role=tool`；进行中挂 live host |
 | Dev Playground（无 Assemble 试跑） | 已落地 | PlaygroundPage · `debug:playground-run` |
 | Debug / Playground 独立全页 | 已落地 | 入口固定在 Primary Sidebar 底部开发区；各自页面壳直接占满主区，不继承 Chat 顶栏；非双 tab / 非抽屉；记忆与 Skills 不再通过 SecondaryNav 进入 |
 | 开发者模式门控 | 已落地 | 正式关于页与 Playground 共用 `AboutSettingsContent` / `SettingSwitch`；`settings.developerMode` 真实持久化；普通模式隐藏侧栏 Debug / Playground 整组入口和 Chat 顶栏 Debug 按钮；关闭只收回入口，不删除诊断数据。UI E2E 的 `ui-e2e` 模式仍显式保留开发入口 |
@@ -660,7 +660,7 @@ MCP 已启用配置由主进程启动恢复，连接失败不阻塞窗口；意�
 | 全局 Debug 诊断 | 已落地 | `DevPanel` 全页工作区；七组 26 入口，默认提示词管理器；运行概览融入系统状态，Skill 与人格验收分别进入；Chat 不再叠加 Debug 半屏 |
 | 项目文件预览 | 已落地 | `FileBrowser` + `chat/right-dock/preview/*` · text/image/spreadsheet/docx/pdf/pptx/unsupported；Excel/CSV（`exceljs` 还原合并单元格/列宽/样式 + 双击/Enter 轻编辑 + 公式保护 + 原地原子写回 + 框选批注）、Word（`docx-preview` 秒开高保真 + 可选本机原版 PDF 视图 + 划词批注）、PDF（`pdfjs-dist` Canvas 高清渲染 + 透明文字层划词/按页批注）、PPT（优先本机静默转 PDF 高保真 + 降级大纲卡片与备注）、HTML 沙箱零刷新选元素批注与蓝色编号图钉，并配 Codex 风格就地轻胶囊评论、底部深色悬浮批注胶囊（编号 Popover 预览/编辑/引用/直发）、左侧 Chat `N 条注释` 自动引用芯片与全场景未保存三态防丢保护 |
 | Chat 右侧能力坞 | 部分 | `ChatRightDock` · 五入口顺序为审阅/浏览器/文件/终端/侧边聊天；五工具已有真实 IPC；侧聊支持受控上下文、确认隔离、创建/发送失败重试及父会话切换清理；四主题/Mermaid 与 Foundation 全量复用仍待验收，浏览器受限只读、终端非 PTY |
-| Agent 生产资产目录与运行证据链 | 已落地 | Debug「提示词管理器」聚合 Prompt / 伙伴人格 / 记忆策略 / 权限与沙箱 / Tool schema / Skill / Eval Case 与 Grader / Eval Judge / 模型 Provider / MCP；真实 LLM / Tool / Memory / Permission 运行通过稳定 key 写入脱敏证据，支持调用级分组、资产最近使用、跨面板跳转与 JSON / JSONL 导出；前端按 Alice 参考收口为生产证据页头、资产摘要、分类计数和左右分栏详情 |
+| Agent 生产资产目录与运行证据链 | 已落地 | Debug「提示词管理器」聚合 Prompt / 伙伴人格 / 记忆策略 / 权限与沙箱 / Tool schema / Skill / Eval Case 与 Grader / Eval Judge / 模型 Provider / MCP；真实 LLM / Tool / Memory / Permission 运行通过稳定 key 写入脱敏证据，支持调用级分组、资产最近使用、跨面板跳转与 JSON / JSONL 导出；前端按 桌面 Agent 实践 参考收口为生产证据页头、资产摘要、分类计数和左右分栏详情 |
 | GitHub Actions 质量门禁 | 已落地 | Docs / Asset 工作流；Unit 在无界面 Runner 使用 Electron external 占位路径，不下载桌面二进制；官方 Actions 使用 v7 |
 | Skills 管理 | 已落地 | 正式 Settings 与 Playground 共用 `settings/SkillViews.tsx` 的列表 / 独立详情 / 限高全文；内置正文只读，用户正文校验保存、取消与页内确认删除，失败可重试，离页迟到响应不覆盖新页面。`skills:set-enabled` 经 registry 串行持久化到 `skill-state-store`；停用从新摘要和工具注册移除，旧工具引用执行前再次校验。版本 / 回滚 / 隔离试跑后端仍供其既有调用者使用，不再是正式 Skills 页入口 |
 | Skill Eval 证据闭环 | 已落地 | `npm run eval:skill`；S01–S03 覆盖应触发 / 不触发 / `allowed_tools`；JSON + Markdown 报告；Debug「Skill 验收」展示输入、Trace、工具、回复与四类 Grader |

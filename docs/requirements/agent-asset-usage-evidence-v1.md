@@ -28,7 +28,7 @@ My Agent 已经把 Prompt、伙伴与人格、记忆策略、权限与沙箱、T
 先研究现有参考，再决定本项目方案：
 
 - Claude Code SDK 使用 `agentId`、`requestId`、`tool_use_id` 和 usage 统计维持稳定执行身份；值得学习的是“每个运行节点都有可引用 ID”，不是复制它的产品 UI。
-- Alice 可观测性把一次交互拆为 LLM、Tool、压缩和子 Agent Span，并强调 `blocked_on_user` 与 `execution` 分离；权限系统要求每个决策可审计，同时默认不记录 Prompt、工具参数等敏感正文。
+- 桌面 Agent 实践 可观测性把一次交互拆为 LLM、Tool、压缩和子 Agent Span，并强调 `blocked_on_user` 与 `execution` 分离；权限系统要求每个决策可审计，同时默认不记录 Prompt、工具参数等敏感正文。
 - My Agent 已经具备 Span ID、LLM Debug 持久化和生产资产稳定 key，因此不引入完整 OpenTelemetry SDK，也不重写现有 Debug Store；只补关联证据和反向查询。
 
 ## 2. 功能目标（What）

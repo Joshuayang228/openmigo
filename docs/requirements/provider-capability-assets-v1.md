@@ -59,7 +59,7 @@ src/shared/provider-presets.ts
 
 `model` 不属于注册表。Settings 的主模型 / 辅助模型是用户针对当前 Provider 的独立配置；连接测试仍要求用户填写模型 ID。
 
-按 Alice 本地 Provider 清单收敛为五组共 24 个入口：
+按 桌面 Agent 实践 本地 Provider 清单收敛为五组共 24 个入口：
 
 ```text
 海外直连：OpenAI、Anthropic、Google Gemini、xAI
@@ -83,14 +83,14 @@ provider-preset:local:ollama
 ```
 
 
-### 3.1.1 Alice 对照与纳入边界（2026-08-29）
+### 3.1.1 桌面 Agent 实践 对照与纳入边界（2026-08-29）
 
-本轮先读取仓库内 Alice 构建产物 `_reference/framework-harness/repos/alice-source/main-chunks/providers-C3aFiGCn.js` 的 `BUILTIN_PROVIDERS`，确认入口、协议和默认模型，再映射到 My Agent。不会把 Alice 的 Provider 定义复制到运行时代码，也不会把厂商实时规格当作本项目能力保证。
+本轮先读取仓库内 桌面 Agent 实践 构建产物 `工程设计参考` 的 `BUILTIN_PROVIDERS`，确认入口、协议和默认模型，再映射到 My Agent。不会把 桌面 Agent 实践 的 Provider 定义复制到运行时代码，也不会把厂商实时规格当作本项目能力保证。
 
 - 纳入普通聊天选择：官方直连、国内服务商、聚合服务和本地 OpenAI Compatible 入口。
 - 单列编程套餐：Coding Plan 的计费 / 模型开放范围与普通聊天入口不同，保留独立分组。
 - 不纳入普通聊天预设：ListenHub（TTS）和 CLIProxy（本地代理账号）；前者不是聊天模型，后者需要单独的本地运行条件。
-- 适配边界：除 Anthropic / Gemini 官方协议外，其他 Alice 入口先按 OpenAI Compatible 发送；MiniMax Token Plan 通过端点路径识别 Anthropic。未知自定义地址继续保守回退 OpenAI Compatible。
+- 适配边界：除 Anthropic / Gemini 官方协议外，其他 桌面 Agent 实践 入口先按 OpenAI Compatible 发送；MiniMax Token Plan 通过端点路径识别 Anthropic。未知自定义地址继续保守回退 OpenAI Compatible。
 - 地址归一化：Anthropic / Gemini builder 会消除重复的 `/v1` 或 `/v1beta`，兼容旧配置和共享入口。
 
 ### 3.2 Provider 路由与协议能力

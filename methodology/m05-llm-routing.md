@@ -56,7 +56,7 @@ chatComplete()  ——消费到底——>  streamChat()  ——流式——>  Pr
 
 `chatComplete` 内部就是一个 `while (!done) gen.next()` 循环，把事件流 drain 干净，返回累积好的完整文本。它复用了 streamChat 的**整条**能力——多 Provider、failover、Vision 降级、usage 解析——一行都不用重写。
 
-这个设计我们后来在两个成熟框架（CC 的 `queryModelWithoutStreaming`、Alice 的单一流式接口）里都验证到了：**两家都不为非流式单独发请求，都是"单一流式管线 + 外层 drain"。** 甚至 CC 连"真正的 `stream: false` 请求"都只当作流式失败后的降级 fallback，而不是辅助调用的一等路径。
+这个设计我们后来在两个成熟框架（CC 的 `queryModelWithoutStreaming`等主流框架的单一流式接口）里都验证到了：**两家都不为非流式单独发请求，都是"单一流式管线 + 外层 drain"。** 甚至 CC 连"真正的 `stream: false` 请求"都只当作流式失败后的降级 fallback，而不是辅助调用的一等路径。
 
 判据一句话：**输出形态的差异（流式 / 非流式）用"消费方式"区分，不用"请求路径"区分。** 请求永远只有一种。
 
@@ -117,7 +117,7 @@ usage（token 消耗）看起来是个无关紧要的旁路统计，但它在流
 
 ## M3 阶段做了什么
 
-进入 M3 之前，我们对照 Alice 方法论和 CC 源码，给 LLM 层列了一串"gap"。深啃过程分两批落地、一个评估关闭：
+进入 M3 之前，我们对照生产级 Agent 工程范式与开源实践，给 LLM 层列了一串"gap"。深啃过程分两批落地、一个评估关闭：
 
 **第一批（G1）——辅助调用统一收进路由层**
 

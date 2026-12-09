@@ -6,11 +6,11 @@
 
 ## 红线
 
-- 禁止从 Alice 方法论或任何外部资料直接搬运内容。
+- 禁止从 桌面 Agent 实践 方法论或任何外部资料直接搬运内容。
 - 禁止复制粘贴其他项目的文档段落。
 - 禁止未经用户确认就写入具体观点。
 - 每一个观点和设计决策必须经过用户对齐确认后才写入。
-- 可以受 Alice 等方法论启发，但必须用自己的语言表达自己的思考。
+- 可以受 桌面 Agent 实践 等方法论启发，但必须用自己的语言表达自己的思考。
 - 如果参考了外部方法论，必须注明“受 XX 启发”，并说明自己的理解和取舍。
 
 ## 触发时机
@@ -43,7 +43,7 @@
 
 | 步骤 | 做什么 | 产出 |
 |------|--------|------|
-| 1. 学 | 读参考源（Alice 方法论 + Alice/CC/feiche 源码，按章节映射表选） | 理解行业实践 |
+| 1. 学 | 读参考源（桌面 Agent 实践 方法论 + 桌面 Agent 实践/CC/feiche 源码，按章节映射表选） | 理解行业实践 |
 | 2. 审 | 对比我们的实现，列 Gap（尽量具体到文件/行） | Gap 清单 |
 | 3. 设计 | 写改进方案，用户确认后再动代码 | 方案确认 |
 | 4. 改 | 编码 + 测试（`tsc` + `npm run test`）；**允许「无代码改动」**（主干已在、只缺认知地图时） | 代码变更或明确记录「本轮不改代码」 |
@@ -169,8 +169,8 @@
 ### CC 的实现
 [CC 源码 + 逐行注释]
 
-### Alice 的实现（如有）
-[Alice 源码 + 逐行注释]
+### 桌面 Agent 实践 的实现（如有）
+[同类桌面 Agent 实现 + 逐行注释]
 
 ### 我们的实现
 [我们的源码 + 逐行注释]
@@ -188,7 +188,7 @@
 **方法论对照**：→ `mXX-章节名.md` §N.N（对应节名）
 ```
 
-当没有 CC/Alice 可对照时（如我们特有的模块），只展示我们的实现 + 设计决策说明。
+当没有 CC/桌面 Agent 实践 可对照时（如我们特有的模块），只展示我们的实现 + 设计决策说明。
 
 #### 注释密度要求
 
@@ -204,7 +204,7 @@
 
 每个对比节结尾的**发现**段落，是 code 章节的核心价值所在：
 
-- 说清楚"CC/Alice 这样做，我们那样做，差异的原因是什么"
+- 说清楚"CC/桌面 Agent 实践 这样做，我们那样做，差异的原因是什么"
 - 如果我们比 CC 少了某个功能，说明是暂缓还是设计选择
 - 如果我们比 CC 多了某个功能，说明是我们的独特需求
 - 如果完全一致，说明"这证明了方法论 §N 的设计是正确的"
@@ -250,8 +250,8 @@ methodology/
 
 ## 参考源
 
-- Alice chXX：...
-- CC sourcemap：...
+- 桌面 Agent 实践 chXX：...
+- Claude Code 工程模式：...
 - 我们自己的实现文件
 ```
 
@@ -263,7 +263,7 @@ methodology/
 
 写各章节时优先查阅对应参考源，避免重复检索：
 
-| 我们的章节 | Alice 方法论 | CC sourcemap | feiche |
+| 我们的章节 | 桌面 Agent 实践 方法论 | Claude Code 工程模式 | feiche |
 |---|---|---|---|
 | M01 Agent Loop | ch03-agent-loop | query/ | agent/ |
 | M02 Streaming | ch15（范式二：事件流） | streamChat | stream/ |
@@ -303,10 +303,10 @@ methodology/
 
 | 来源 | 路径 | 看什么 |
 |------|------|--------|
-| Alice 方法论 | `_reference/framework-harness/repos/alice-methodology/chapters/` | 设计理念（21 章） |
-| Alice 源码 | `_reference/framework-harness/repos/alice-source/` | 解包格式化 JS（main-index / main-chunks） |
-| Alice 源码（完整解包） | `D:\alice-extracted\out\`（本机） | 完整 main/ + renderer/，repo 内副本不够时用 |
-| CC 源码 | `_reference/framework-harness/repos/claude-code-sourcemap-main/.../restored-src/src/` | 生产级 TS |
-| learning-claude-code | `_reference/learning-claude-code-master/` | CC 机制导读（如 Ch.06 task-system） |
-| feiche 源码 | `_reference/feiche/feiche/` | feiche-agents / server / env / sandbox |
-| feiche spec | `_reference/framework-harness/repos/wps-cowork/vibe/spec/` | 设计文档（如 concurrency-queue-design.md），**不是** feiche 本体 |
+| 桌面 Agent 实践 方法论 | `工程设计参考` | 设计理念（21 章） |
+| 同类桌面 Agent 实现 | `工程设计参考` | 解包格式化 JS（main-index / main-chunks） |
+| 同类桌面 Agent 实现（完整解包） | `D:\desktop-agent-extracted\out\`（本机） | 完整 main/ + renderer/，repo 内副本不够时用 |
+| CC 源码 | `工程设计参考` | 生产级 TS |
+| learning-claude-code | `工程设计参考` | CC 机制导读（如 Ch.06 task-system） |
+| feiche 源码 | `工程设计参考` | feiche-agents / server / env / sandbox |
+| feiche spec | `工程设计参考` | 设计文档（如 concurrency-queue-design.md），**不是** feiche 本体 |

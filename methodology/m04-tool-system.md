@@ -141,7 +141,7 @@ buildTool({
 
 ## M2 阶段做了什么
 
-这次 M2 工具系统深啃，对照 Alice 方法论 Ch.04 和 Claude Code 的 `Tool.ts` / `toolOrchestration.ts`，审计出 7 个差距，落地了其中 4 个：
+这次 M2 工具系统深啃，对照生产级 Agent 工程范式与 Claude Code 的 `Tool.ts` / `toolOrchestration.ts`，审计出 7 个差距，落地了其中 4 个：
 
 | 改动 | 内容 | 优先级 |
 |------|------|--------|

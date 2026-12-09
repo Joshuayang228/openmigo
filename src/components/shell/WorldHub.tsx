@@ -1,5 +1,5 @@
 /**
- * 人物世界口袋 — 对齐 Alice `/moments`：一页多 tab，侧栏只留一个入口。
+ * 人物世界口袋 — 保持统一交互规范，侧栏只留一个入口。
  */
 
 import { useState, useEffect, createElement, type ReactNode } from 'react'
@@ -81,7 +81,7 @@ export function WorldHub({
   recentByRole: Record<string, { sessionId: string; title: string; updatedAt: number }>
   /** Playground / 测试专用只读朋友圈样张。 */
   momentsPreview?: MomentsPreviewData
-  /** 正式页默认 Alice 流；Playground 可显式覆盖。 */
+  /** 正式页默认 桌面 Agent 实践 流；Playground 可显式覆盖。 */
   momentsAppearance?: 'default' | 'social-feed' | 'alice-feed'
   /** WorldHub 已有标题时隐藏 Moments 重复标题行。 */
   hideMomentsHeader?: boolean

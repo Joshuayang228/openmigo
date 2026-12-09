@@ -4,7 +4,7 @@
 > 前半部分是**认知框架**——MCP 在产品里站哪、怎么进工具表、为何默认不可信。
 > 后半部分是**实战记录**——现状、本轮纠偏、刻意不做。
 >
-> 对照源：Alice Ch.08 × learning-claude-code Ch.08 × wps-cowork MCP / 元工具设计 × 我们的 `mcp/client.ts` + `bridge.ts`
+> 对照源：桌面 Agent 工程实践 × learning-claude-code Ch.08 × wps-cowork MCP / 元工具设计 × 我们的 `mcp/client.ts` + `bridge.ts`
 > 沉淀时间：2026-07-26
 >
 > **纠偏先写在前面**：占位稿曾写「功能尚未实现」——**过时**。工程侧已有 Client + Bridge + 设置页 + 启动恢复；本章补认知地图，并纠偏「外部工具元数据过于乐观」。
@@ -55,7 +55,7 @@ M11 已定：伙伴产品的用户扩展走 Skill / MCP / 人格 / 设置，不�
 
 ## 三、Bridge：对 LLM 与本地工具同构
 
-工作模型（受 Alice 启发，非照搬命名）：
+工作模型（受 桌面 Agent 实践 启发，非照搬命名）：
 
 ```
 MCP Server listTools
@@ -77,7 +77,7 @@ mcp:{serverId}:{toolName}
 - 权限规则可写前缀（如 `mcp:notes:*`，视匹配器支持）
 - Skill `allowed_tools` 需写全名（精确匹配，不自动放行 `mcp:`）
 
-与 CC `mcp__server__tool` / Alice `mcp_server_tool` 语义相同，分隔符不同——桌面栈里冒号可读性更好；若某 Provider 对 function name 字符集过敏，再做规范化层（暂缓）。
+与 CC `mcp__server__tool` / 桌面 Agent 实践 `mcp_server_tool` 语义相同，分隔符不同——桌面栈里冒号可读性更好；若某 Provider 对 function name 字符集过敏，再做规范化层（暂缓）。
 
 ---
 
@@ -92,7 +92,7 @@ mcp:{serverId}:{toolName}
 | 字段 | MCP 默认 | 为什么 |
 |------|----------|--------|
 | `isReadOnly` | `false` | 不假设只读 |
-| `isDestructive` | `true` | auto / plan-first 走确认（对齐 Alice `requiresPermission`） |
+| `isDestructive` | `true` | auto / plan-first 走确认（对齐 桌面 Agent 实践 `requiresPermission`） |
 | `isConcurrencySafe` | `false` | 未知副作用不并行 |
 
 放行不是改默认，而是：
@@ -160,7 +160,7 @@ OpenAPI 生成的工具描述可达十几～几十 KB。我们截断 **2048** �
 
 ## 学 / 审（2026-07-26）
 
-- Alice：懒连接、命名空间、2048 截断、权限保守默认
+- 桌面 Agent 实践：懒连接、命名空间、2048 截断、权限保守默认
 - learning-claude-code：六传输、连接态机、Elicitation、配置原子写——完整但超出当前产品需要
 - wps-cowork：元工具收敛解决工具爆炸——规模策略参考
 - 我们：骨架齐全；元数据偏乐观；无重连 / Elicitation / MCP 单测；占位文案过时

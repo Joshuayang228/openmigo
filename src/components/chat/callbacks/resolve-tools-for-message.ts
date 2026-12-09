@@ -1,5 +1,5 @@
 /**
- * 把「某条 assistant 发起的工具」解析成 ToolCallback 列表（Alice：tool 跟在 assistant 后）。
+ * 把「某条 assistant 发起的工具」解析成 ToolCallback 列表。
  *
  * 背景：旧 UI 把 activeTools 挂在消息流最底部，done 后清空 → 工具像蒸发，位置也怪。
  * 历史回合：用 assistant.toolCalls + 紧随其后的 role=tool 消息还原。

@@ -1,7 +1,7 @@
 /**
  * 反思运行日志（按 role 分桶）
  *
- * 对照 Alice persona-reflection.json：lastRunAt + runs[]（保留最近 30 条）。
+ * 采用分层工程实现。
  */
 
 import { getDatabase, persist } from '../../storage/database'

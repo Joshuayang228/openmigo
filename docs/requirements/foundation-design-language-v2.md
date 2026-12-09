@@ -40,7 +40,7 @@ Playground 内基础 TabStrip 的 surface 分类标签统一常驻 1px 语义边
 - Material 3：主题不止是主色，还要协调 surface、on-surface、outline、形状、排版和 elevation。
 - Apple Human Interface Guidelines：材质、模糊、层级和留白要服务内容与空间关系；半透明不应成为默认皮肤。
 - shadcn/ui / Radix Primitive：拥有可审阅的组件实现和明确的状态契约，比安装一整套外部皮肤更适合本项目。
-- Alice 参考实现：重点学习页面骨架、内容密度、伙伴气质和“先看真实样张再看实现证据”的顺序，不复制其品牌资产或产品语义。
+- 桌面 Agent 实践 参考实现：重点学习页面骨架、内容密度、伙伴气质和“先看真实样张再看实现证据”的顺序，不复制其品牌资产或产品语义。
 
 ### 2.1 “高级感”的判断标准
 
@@ -201,7 +201,7 @@ Playground 内基础 TabStrip 的 surface 分类标签统一常驻 1px 语义边
 
 ### Phase 0：研究与合同
 
-1. [x] 读取项目方法论、Alice 参考、现有视觉规范和 Playground 实现。
+1. [x] 读取项目方法论、桌面 Agent 实践 参考、现有视觉规范和 Playground 实现。
 2. [x] 对照 Radix Colors、Ant Design、Primer、Carbon、Material 3、Apple HIG、shadcn / Radix 的方法。
 3. [x] 将“高级感”转译为颜色、样式、圆角、材质、蒙版、阴影、动效和密度规则。
 4. [x] 重写本施工合同，明确 TODO、文件边界和验收条件。
@@ -250,7 +250,7 @@ Playground 内基础 TabStrip 的 surface 分类标签统一常驻 1px 语义边
 - Primer Foundations：`https://primer.style/product/getting-started/foundations/`
 - Primer Primitives：`https://github.com/primer/primitives`
 - shadcn/ui：`https://ui.shadcn.com/`
-- Alice 参考：`_reference/framework-harness/repos/alice-source/`
+- 桌面 Agent 实践 参考：`工程设计参考`
 
 ## 10. 确认闸
 

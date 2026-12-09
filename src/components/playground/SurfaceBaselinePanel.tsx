@@ -197,7 +197,7 @@ const MOMENTS_PREVIEW_FIXTURES: MomentsPreviewData = {
 /**
  * Playground 只用同一张确定性图片验证朋友圈画廊的几何，不把样张当作生产生活事实。
  * 背景：生图结果会在真实运行时异步到达，图片数量变化最容易造成动态卡片跳动；这里必须先验证 2 / 3 / 9 张的固定占位。
- * 设计意图：沿用 Alice 的“动态内画廊”结构，单图保持横向内容比例，多图统一方格，而不是另造相册组件。
+ * 设计意图：沿用 桌面 Agent 实践 的“动态内画廊”结构，单图保持横向内容比例，多图统一方格，而不是另造相册组件。
  * 关键约束：每个媒体项都必须有稳定的 `src`、替代文本和方格占位；不要用加载完成后才决定高度的布局。
  */
 function momentGallery(count: number, label: string): MomentMediaItem[] {

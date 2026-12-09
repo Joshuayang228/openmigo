@@ -939,7 +939,7 @@ export interface LLMConfig {
   /**
    * OpenAI 兼容请求体上的 thinking 开关（DeepSeek V4 / Kimi 等）。
    * undefined = 不传，走厂商默认；辅助调用经能力探测或启发式后常设为 disabled。
-   * 对照 Alice provider `extraParams.thinking`。
+   * 采用分层工程实现。
    */
   thinking?: { type: 'enabled' | 'disabled' }
   /** Provider 类型（auto = 根据 baseUrl 自动检测） */

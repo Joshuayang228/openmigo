@@ -1,7 +1,7 @@
 # 注册与管理：让 Agent 生产资产可追踪、可验证
 
 > 本章是 My Agent 的独立方法论沉淀。
-> 受 Alice 的结构化 Prompt 注册思路启发，但不复制外部项目的资产语义；以下规则来自本项目在 Prompt、Skill、伙伴资产、记忆策略、权限 / 沙箱策略、Eval Case / Grader 和模型 Provider 上的实际取舍。
+> 结合结构化 Prompt 注册工程实践，但不复制外部项目的资产语义；以下规则来自本项目在 Prompt、Skill、伙伴资产、记忆策略、权限 / 沙箱策略、Eval Case / Grader 和模型 Provider 上的实际取舍。
 
 ## 1. 我们为什么需要注册表
 
@@ -420,7 +420,7 @@ adopted
 deprecated / archived
 ```
 
-- `reference-only`：只学习 Alice、Radix、shadcn 等外部方案，不进入生产。
+- `reference-only`：只参考 Radix、shadcn 等成熟前端设计方案，不进入生产。
 - `candidate`：已经确认可能适用，但没有安装、实现或正式故事。
 - `playground`：已经建立默认态和边缘态故事，可以做视觉与交互验收。
 - `adopted`：已经进入正式产品调用链。
@@ -433,7 +433,7 @@ deprecated / archived
 外部组件库只能提供某一层能力：
 
 ```text
-Alice   → 布局、信息层级和气质参考
+参考样张 → 布局、信息层级和气质参考
 Radix   → 复杂行为与无障碍 Primitive 候选
 shadcn  → 组件源码组织参考
 Lucide  → 当前生产图标唯一来源

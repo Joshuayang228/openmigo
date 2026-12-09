@@ -3,7 +3,7 @@
 > 状态：**已落地**（Phase 1–3，2026-08-04）  
 > 生命周期：已完成施工快照（冻结）；当前能力与行为以代码、模块卡、Architecture、Quality 和 Decisions 为准。
 > 日期：2026-08-04  
-> 参考：Alice 方法论 Ch.19《UI/UX 设计哲学》；Alice 设置 / Chat 截图；既有 [frontend-companion-surfaces.md](./frontend-companion-surfaces.md)、DEC-018  
+> 参考：桌面 Agent 实践 方法论 Ch.19《UI/UX 设计哲学》；桌面 Agent 实践 设置 / Chat 截图；既有 [frontend-companion-surfaces.md](./frontend-companion-surfaces.md)、DEC-018  
 > 路线（已锁定）：**C** — 同一合同，分 Phase 实现：语言骨架 → 设置 IA → Chat 气质
 
 ---
@@ -13,10 +13,10 @@
 公开 alpha 基建（伙伴世界、权限、可观测）已通，但渲染层仍偏「工具堆砌」：
 
 - Chat 首屏缺少伙伴身份与问候重心，输入区/侧栏信息密度高、留白弱
-- 设置仅 7 栏，大量已有能力挤在「通用 / 模型」；对照 Alice 的「基础 / 高级」分层明显不足
+- 设置仅 7 栏，大量已有能力挤在「通用 / 模型」；对照业界「基础 / 高级」分层明显不足
 - CSS token 有主题与少量 `--companion-*`，但**没有成文的前端语言**，迭代易再漂移（多套相近色、硬切、贴标签竖线）
 
-目标不是抄 Alice 插画与模块全家桶，而是借其**克制原则 + IA 分层**，让 My Agent 看起来像「数字伙伴桌面端」，而不是深色 DevTools。
+目标不是抄 桌面 Agent 实践 插画与模块全家桶，而是借其**克制原则 + IA 分层**，让 My Agent 看起来像「数字伙伴桌面端」，而不是深色 DevTools。
 
 ---
 
@@ -24,7 +24,7 @@
 
 ### 2.1 前端语言（Design System Lite）
 
-落地一份可执行规范（写入 `docs/agent-skills/frontend-guidelines.md`，CSS 在 `src/index.css`），核心采纳 Alice Ch.19 七公理，并写明**我方例外**：
+落地一份可执行规范（写入 `docs/agent-skills/frontend-guidelines.md`，CSS 在 `src/index.css`），核心采纳 桌面 Agent 工程实践 七公理，并写明**我方例外**：
 
 | 公理 | 我方落地 |
 |------|----------|
@@ -40,18 +40,18 @@
 
 - 全局：`--bg-*` / `--text-*` / `--accent-*` / `--radius-*` / `--motion-*`（补齐 radius / motion）
 - 生活面：沿用 `--companion-*`（与 [frontend-companion-surfaces](./frontend-companion-surfaces.md) 一致）
-- 默认气质：**浅色纸感优先**（`light` / `mist` / `golden` 对齐 Alice 纸白+暖金语义）；`dark` 等深色保留给工具向用户，不删
+- 默认气质：**浅色纸感优先**（`light` / `mist` / `golden` 对齐 桌面 Agent 实践 纸白+暖金语义）；`dark` 等深色保留给工具向用户，不删
 
 **字体**：
 
 - UI 正文：系统栈（PingFang / Segoe UI / sans）
 - 问候 / 空态标题：允许一种衬线展示字体（web-safe 或本地 `serif` fallback），**仅用于 Chat 空态与伙伴身份位**，不污染设置表单
 
-**不做（本轮）**：主题全家桶扩到 Alice 级诗意卡文案库；系统级毛玻璃依赖；整站插画；账号登录；Wiki / 待办 / 日历产品模块。
+**不做（本轮）**：主题全家桶扩到 桌面 Agent 实践 级诗意卡文案库；系统级毛玻璃依赖；整站插画；账号登录；Wiki / 待办 / 日历产品模块。
 
 ### 2.2 设置信息架构
 
-三栏布局（对齐 Alice，适配现有全屏 Settings）：
+三栏布局（对齐 桌面 Agent 实践，适配现有全屏 Settings）：
 
 ```text
 [ 应用侧栏 ] → [ 设置分类列 ] → [ 详情区 ]
@@ -107,7 +107,7 @@
 ### 3.3 依赖
 
 - 不新增 UI 框架；继续 React + Tailwind + Lucide
-- 不引入 Alice 私有资产
+- 不引入 桌面 Agent 实践 私有资产
 
 ---
 
@@ -155,11 +155,11 @@
 | 风险 | 缓解 |
 |------|------|
 | 一次改全站失控 | 严格 Phase；Phase 1 先 token/规范不换布局 |
-| 抄 Alice 过界（账号/Wiki） | 假入口纪律；wishlist 单列 |
+| 抄 桌面 Agent 实践 过界（账号/Wiki） | 假入口纪律；wishlist 单列 |
 | 深色用户不适 | 保留 dark；默认不强制改用户已选主题 |
 | Settings 巨型文件 | 拆 `settings/*`，单文件职责 |
 
-与 DEC-018：**不推翻**「居中输入 + 侧栏 View」；本轮是把混合风格里的 **Alice 伙伴权重拉高**，Codex 终端感降权。
+与 DEC-018：**不推翻**「居中输入 + 侧栏 View」；本轮是把混合风格里的 **桌面 Agent 实践 伙伴权重拉高**，Codex 终端感降权。
 
 ---
 

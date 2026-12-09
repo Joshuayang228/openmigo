@@ -1,5 +1,5 @@
 /**
- * 项目文件浏览器 + 预览（对齐 Alice 右栏：树上、预览下）
+ * 项目文件浏览器 + 预览
  *
  * 背景：原先只把任意文件当 UTF-8 文本塞进 <pre>，图片会乱码，Office 也硬读。
  * 设计意图：按扩展名分流 text / image / unsupported；html 用沙箱 iframe 预览；docx/pdf 等太重则外开。
@@ -277,7 +277,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
             )}
           </div>}
 
-          {/* Alice 式：树上、预览下；中间可拖 */}
+          {/* 桌面 Agent 实践 式：树上、预览下；中间可拖 */}
           <div ref={splitRef} className="flex min-h-0 flex-1 flex-col">
             {showTree && <div
               className={`min-h-0 overflow-y-auto px-2 py-1.5 scrollbar-hover ${showPreview && preview ? 'shrink-0 space-y-0.5' : 'flex flex-1 flex-col gap-0.5'}`}

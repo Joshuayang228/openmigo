@@ -4,7 +4,7 @@
 > 前半是**认知框架**——世界状态怎么建模、谁在推进、暂停与追赶。
 > 后半是**实战记录**——LifeEngine / tick / Catch-up 怎么落地。
 >
-> 对照源：Alice day_scripts / worldTick / ensureDayScriptsForDateRange × 我们的 `companion/life/`
+> 对照源：离线补叙与日程节拍模型 × 我们的 `companion/life/`
 > 上位契约：`docs/requirements/companion-architecture.md` · `companion-tech-spec.md` W2–W3
 > 沉淀时间：2026-08-02
 > **状态**：✅ 理念已沉淀（代码主线已通；剧本生成仍为确定性 mock，见 Gap）

@@ -4,7 +4,7 @@
 > 前半部分是**认知框架**——多 Agent 该怎么设计、为什么。
 > 后半部分是**实战记录**——我们做了什么改动、踩了什么坑。
 >
-> 对照源：Alice Ch.6（三种模式 + isReadOnly 并发控制）× CC coordinatorMode.ts（Coordinator 系统提示原则）× 我们的 subagent.ts + delegate_task
+> 对照源：工程实践（三种模式 + isReadOnly 并发控制）× CC coordinatorMode.ts（Coordinator 系统提示原则）× 我们的 subagent.ts + delegate_task
 > 沉淀时间：2026-07-04
 
 ---
@@ -42,7 +42,7 @@
 
 ## 二、信息积累型 vs 并发执行型：任务性质决定 Agent 数量
 
-Alice Ch.6 核心判据：**先判断任务是"信息积累型"还是"并发执行型"，再决定用单 Agent 还是多 Agent。**
+桌面 Agent 工程实践 核心判据：**先判断任务是"信息积累型"还是"并发执行型"，再决定用单 Agent 还是多 Agent。**
 
 | 任务类型 | 特征 | 最优方案 | 原因 |
 |---------|------|---------|------|
@@ -67,7 +67,7 @@ Alice Ch.6 核心判据：**先判断任务是"信息积累型"还是"并发执�
 
 ## 三、三种协作模式：不同场景的最优解各不相同
 
-Alice Ch.6 提出三种模式，背后是"任务的分解方式"不同：
+桌面 Agent 工程实践 提出三种模式，背后是"任务的分解方式"不同：
 
 | 模式 | 适用场景 | 关键机制 | 代价 |
 |------|---------|---------|------|
@@ -129,7 +129,7 @@ Alice Ch.6 提出三种模式，背后是"任务的分解方式"不同：
 
 子 Agent 的权限模式应该继承或降级父 Agent 的权限，不能升级。
 
-**Alice Ch.6 原则**：创建子 Agent 时，把当前的 `permissionMode` 传递给子 Agent。子 Agent 只能继承或降级（如 `auto` → `confirm-all`），不能升级（如 `confirm-all` → `auto`）。
+**桌面 Agent 工程实践 原则**：创建子 Agent 时，把当前的 `permissionMode` 传递给子 Agent。子 Agent 只能继承或降级（如 `auto` → `confirm-all`），不能升级（如 `confirm-all` → `auto`）。
 
 **我们的实现（G4，2026-07-05 补做）**：`delegate_task` 从 toolContext 读父 Agent 的 executionMode，传给子 Agent。`resolveChildExecutionMode` 实现"只降不升"——定义模式严格度序 `auto(0) < confirm-all(1) < plan-first(2)`，子 Agent 默认想用 auto（省确认），但若父级更严则必须继承父级严格度，**不能逃逸到更宽松**。这是纯函数，单测覆盖四种父模式。
 
@@ -209,7 +209,7 @@ CC coordinatorMode.ts 的决策框架：**子 Agent 完成研究后，下一步�
 
 ## M8 阶段做了什么
 
-对照 Alice Ch.6 + CC coordinatorMode.ts 审计当前实现，发现**一个 P0 功能性破损 bug** + 三个 P1/P2 gap。
+对照 桌面 Agent 工程实践 + CC coordinatorMode.ts 审计当前实现，发现**一个 P0 功能性破损 bug** + 三个 P1/P2 gap。
 
 ### P0 破损 bug：delegate_task 完全不可用
 
@@ -240,7 +240,7 @@ CC coordinatorMode.ts 的决策框架：**子 Agent 完成研究后，下一步�
 
 ### G3：description 没有指导何时用子 Agent
 
-**症状**：工具描述太通用，没有体现 Alice 核心判据："信息积累型用单 Agent，并发执行型才用多 Agent"。
+**症状**：工具描述太通用，没有体现 桌面 Agent 实践 核心判据："信息积累型用单 Agent，并发执行型才用多 Agent"。
 
 **修复**：重写 description，加入"When to use"和"When NOT to use"两个段落，明确判据和典型场景。
 
@@ -272,7 +272,7 @@ CC coordinatorMode.ts 的决策框架：**子 Agent 完成研究后，下一步�
 
 ## 仍暂缓
 
-- **Swarm 模式**：去中心化 SQLite 任务队列 + 依赖 DAG。Alice Ch.6 第三种模式，适合跨会话持久化、任务动态产生的场景。独立大工程，产品需求不明确时不引入，认知框架已在 §三 写全。
+- **Swarm 模式**：去中心化 SQLite 任务队列 + 依赖 DAG。桌面 Agent 工程实践 第三种模式，适合跨会话持久化、任务动态产生的场景。独立大工程，产品需求不明确时不引入，认知框架已在 §三 写全。
 
 ## 沉淀：多 Agent 的设计检查清单
 

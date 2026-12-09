@@ -44,7 +44,7 @@ Orchestrator ──门控──► activeRoleId / 完整切换 / Catch-up 触发
 
 ## 3. LifeEngine 子模块
 
-| 子模块 | 职责 | Alice 对照 |
+| 子模块 | 职责 | 桌面 Agent 实践 对照 |
 |--------|------|------------|
 | Clock/Pause | `pausedAt`；非活跃不 tick | （我们加强） |
 | Script Planner | 按日剧本；缺则生成 | `generateDayScript` / `ensureDayScriptsForDateRange` |
@@ -104,7 +104,7 @@ ipc: companion.*
 ## 8. 非目标（本阶段）
 
 - 会话中途换角；多角色并行刷朋友圈  
-- 非活跃后台养成；完整复刻 Alice 朋友圈驱动力回复（可后置）  
+- 非活跃后台养成；完整复刻 桌面 Agent 实践 朋友圈驱动力回复（可后置）  
 - 多宇宙并行（先 1 个宇宙）  
 
 ## 9. 落地后文档收敛

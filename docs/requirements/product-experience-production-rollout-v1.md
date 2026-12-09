@@ -156,7 +156,7 @@ S2 空间隔离边界：embeddings 的生产函数生成请求空间指纹及返
 
 S2 RAG 查询修复：真实库验证旧 queryItems(vector, topK) 在已导入数据时返回空数组，改为当前三参数调用；rag_search 的无 Key 拒绝与导入入口同步替换为端点 / 模型校验。只修改上述两处行为，不改 UI、权限、索引格式或默认嵌入模型。真实 Vectra / SQLite 的 4 条测试先红后绿，覆盖导入、topK、磁盘重开和工具查询；全量 Unit 1210、根 tsc / build 通过。此项不是独立嵌入配置、外部服务或 S6 正式入口验收。
 
-S2 本批修复边界（2026-09-20）：仅替换 embeddings 的全局永久熔断、index-sync 与 RAG 导入的空 Key 门控，保留配置工厂、默认模型、SQLite / Vectra 格式和调用方重试边界；删除的全局标志会错误封禁其他连接，失败仍向上传递，不转成假成功。参考 Alice 的依赖故障不应令整个记忆不可用原则，但不引入其云端 / 本地 / 字符特征降级链；本项目已有索引 worker 退避重试，无需新增调度器。旧逻辑 5 条红测；修复后 Unit 1206、Electron 有 Key / 无 Key恢复 2 项、Eval 23 + 1、根 tsc / build 通过。不关闭 S2：嵌入模型仍固定默认值，向量元数据尚无端点 / 模型身份，后续必须验证切换不会混用不同向量空间。
+S2 本批修复边界（2026-09-20）：仅替换 embeddings 的全局永久熔断、index-sync 与 RAG 导入的空 Key 门控，保留配置工厂、默认模型、SQLite / Vectra 格式和调用方重试边界；删除的全局标志会错误封禁其他连接，失败仍向上传递，不转成假成功。参考 桌面 Agent 实践 的依赖故障不应令整个记忆不可用原则，但不引入其云端 / 本地 / 字符特征降级链；本项目已有索引 worker 退避重试，无需新增调度器。旧逻辑 5 条红测；修复后 Unit 1206、Electron 有 Key / 无 Key恢复 2 项、Eval 23 + 1、根 tsc / build 通过。不关闭 S2：嵌入模型仍固定默认值，向量元数据尚无端点 / 模型身份，后续必须验证切换不会混用不同向量空间。
 
 - OAuth 刷新、跨重启登录恢复、账户管理与 SSE OAuth 已由用户后置，遵循 DEC-043。
 - 完整 PTY、地图、操作系统控制、浏览器脚本登录、云同步及新人物设定不在本合同授权内。
@@ -166,7 +166,7 @@ S2 本批修复边界（2026-09-20）：仅替换 embeddings 的全局永久熔�
 
 执行顺序：S1 → S2 → S3 → S4 → S5 → S6。前五包修改时只增补能证明具体缺口关闭的测试；最终回归用于确认整体未退化，不用于替代功能完成，也不因为一次重跑通过就抹去已知失败。
 
-S1 实施边界与结果：SQLite 为唯一结构化记忆源，启动与成功提交后串行核对 Vectra 镜像；缺失 / 旧内容重建，删除与重复镜像清理，失败保留源数据并定时重试。采用持久源差异恢复而非第二份待办表，不改 schema / IPC / 备份格式。存储仅发提交通知，由 memory 层加载配置并执行索引，避免 storage 反向依赖 LLM。`memory-store`、`vector-store`、`memory/index-sync`、`embeddings` 的可取消请求参数、主进程启动 / 退出接线及恢复测试已完成；旧并发双写分支移除，分类 / 角色保留，写盘失败补偿内存。Vectra 查询缺 query 参数和首次冷读覆盖新索引均由真实测试复现并修复；原子存储适配器避免默认截断覆盖。Unit 9 条定向、全量 Unit 180 文件 / 1200 项、独立 Electron 1 项、完整 Electron 27 通过 / 4 外部模型条件跳过、Eval 23 + 1、assets / docs 门禁待本批收尾。参考 CC memoryScan 的事实源扫描、Alice 记忆分层及本项目 task-queue；S2 的嵌入配置 / 连接失败隔离仍另行收口。
+S1 实施边界与结果：SQLite 为唯一结构化记忆源，启动与成功提交后串行核对 Vectra 镜像；缺失 / 旧内容重建，删除与重复镜像清理，失败保留源数据并定时重试。采用持久源差异恢复而非第二份待办表，不改 schema / IPC / 备份格式。存储仅发提交通知，由 memory 层加载配置并执行索引，避免 storage 反向依赖 LLM。`memory-store`、`vector-store`、`memory/index-sync`、`embeddings` 的可取消请求参数、主进程启动 / 退出接线及恢复测试已完成；旧并发双写分支移除，分类 / 角色保留，写盘失败补偿内存。Vectra 查询缺 query 参数和首次冷读覆盖新索引均由真实测试复现并修复；原子存储适配器避免默认截断覆盖。Unit 9 条定向、全量 Unit 180 文件 / 1200 项、独立 Electron 1 项、完整 Electron 27 通过 / 4 外部模型条件跳过、Eval 23 + 1、assets / docs 门禁待本批收尾。参考 CC memoryScan 的事实源扫描、桌面 Agent 实践 记忆分层及本项目 task-queue；S2 的嵌入配置 / 连接失败隔离仍另行收口。
 
 ## 1. 背景与目标（Why / What）
 
@@ -374,7 +374,7 @@ R12 必须拆成六个独立验收面：
 - 本批边界：正式模型页的「获取已有模型」走主进程 `settings:fetch-models`，Renderer 不直连供应商、不读回已存密钥。OpenAI Compatible / Anthropic 用 `appendApiPath(baseUrl, 'v1/models')`；Gemini 明确不支持并提示手动添加。成功列表需要用户点选后才写入连接清单；手动添加走同一清单并去重。认证失败可重试，404 / 不支持不假装成可重试网络错误。
 - 密钥契约：草稿 Key 优先；`useStoredApiKey` 只按 `connectionId` 取已存连接密钥，不再用全局 `llmApiKey` 冒充。读取连接时去密钥并加 `hasApiKey`；保存时丢掉 `hasApiKey` 并归一 `models[]`。有清单时路由只能选已启用模型；空清单仍兼容旧单 `model` 字段。
 - 允许修改：共享校验 / 清单纯函数、主进程发现、settings IPC / preload / Renderer 声明、正式 `ModelRoutingSettings` / `SettingsPanel`、路由工厂，以及对应 Unit / E2E 和本合同 / 运行时模块卡 / 质量 / 账本。
-- 明确不碰：Playground 获取仍是隔离延时夹具；MCP OAuth / 异常断开、完整 PTY、新编人物故事、Alice TokenDance / MiniMax 硬编码清单、全产品 adopted、`src/App.tsx` 无关脏改动。
+- 明确不碰：Playground 获取仍是隔离延时夹具；MCP OAuth / 异常断开、完整 PTY、新编人物故事、桌面 Agent 实践 TokenDance / MiniMax 硬编码清单、全产品 adopted、`src/App.tsx` 无关脏改动。
 - 验收：Unit 覆盖输入校验、远程列表解析、Gemini 不支持、401 不泄密、空列表、无 Key 不发请求、已存 Key 按连接注入、草稿 Key 不读已存密钥、清单存在时停用模型不能被路由选中。Renderer 正式页文案改为「连接与模型清单」。该证据不把编程套餐真实调用或全产品标为 adopted。
 
 ### R11 关于页开发者模式门控（2026-09-17）
@@ -591,15 +591,15 @@ R05 整页回流施工范围：正式 `MemoryPanel` 与 `SurfaceBaselinePanel` �
 
 施工记录：已注册 `image_generate` 并统一两处用途定义；附图继续走主对话，生图只用独立配置。共享图片展示已接正式 App、侧边聊天与隔离故事；四主题宽窄、迟到读取 / 定位、重试和侧聊天生命周期共 13 项 UI 专项通过。独立 Electron 已从正式连接与用途设置到审批、一次生成请求、真实 PNG 文件、会话持久化和完整重启图片恢复通过，并覆盖主 / 侧聊天定位与关闭侧聊天后保留项目文件；这是本地协议证据，不是外部模型质量验收。付费请求前权限复核和连续工具批次索引覆盖修复均有先红后绿证据。定位复用读取校验，主框架异步等待期间销毁 / 导航 / 脱离会拒绝唤起系统文件管理器；相关 Unit 覆盖拒绝与失败重试。备份媒体恢复和安装包 native 验收仍未完成，不冻结本合同。
 
-用户明确要求“生图是真的生图，可以看看 Alice 是怎么干的”。此项是既有回流目标的后端缺口，不以图片理解、图片输入或候选状态演示替代。当前状态为生产改造前审计已完成、实现未完成，不能标记 adopted。
+用户明确要求“生图是真的生图，可以看看 桌面 Agent 实践 是怎么干的”。此项是既有回流目标的后端缺口，不以图片理解、图片输入或候选状态演示替代。当前状态为生产改造前审计已完成、实现未完成，不能标记 adopted。
 
 #### 开工时证据与参考边界（变更前快照）
 
 - `src/components/settings/ModelRoutingSettings.tsx` 的 image 用途仍是图片理解；`electron/main/llm/aux-config.ts` 的 `loadImageLLMConfig` 选择 image 路由，`electron/main/agent/runtime.ts` 只在用户消息携带图片时调用它。因而现有 image 路由真实作用是看图，不是图片输出。
 - `src/shared/types.ts` 中 `ToolDefinition.execute` 返回 `Promise<string>`，`ToolResult` 只有文本，`tool_end` 也只有文本。仅增加请求工具或把 base64 塞进文本都不能形成可验收的结果展示与重启恢复链路。
 - `electron/main/tools/builtins/index.ts` 当前没有生图工具注册。注册表存在 image 用途或模型名不能作为生图能力证据。
-- 本地 Alice 0.3.168 的 `main-chunks/query-B_tFgAOJ.js` 约 6170–6440 行包含图片 generations / edits 请求、base64 或 URL 结果读取；约 6390 行起的 image_gen 工具有参考图参数、对话展示和工作目录 images 落盘契约。借鉴配置驱动、真实结果与文件关联，不复制 Alice 人设、供应商价格、默认模型清单或私有代理。
-- Alice 将 image_gen 声明为只读且免确认，但其工具说明同时承诺写文件；本项目不能据此跳过费用、文件写入及外发图片的权限边界。参考图编辑失败也不得静默改成纯文生图，否则返回的是另一项用户任务。
+- 本地 桌面 Agent 实践 0.3.168 的 `main-chunks/query-B_tFgAOJ.js` 约 6170–6440 行包含图片 generations / edits 请求、base64 或 URL 结果读取；约 6390 行起的 image_gen 工具有参考图参数、对话展示和工作目录 images 落盘契约。借鉴配置驱动、真实结果与文件关联，不复制 桌面 Agent 实践 人设、供应商价格、默认模型清单或私有代理。
+- 桌面 Agent 实践 将 image_gen 声明为只读且免确认，但其工具说明同时承诺写文件；本项目不能据此跳过费用、文件写入及外发图片的权限边界。参考图编辑失败也不得静默改成纯文生图，否则返回的是另一项用户任务。
 
 #### 完整交付边界
 
@@ -632,11 +632,11 @@ R05 整页回流施工范围：正式 `MemoryPanel` 与 `SurfaceBaselinePanel` �
 
 后续独立计划：跨重启凭据安全持久化、自动刷新与刷新竞争控制、多服务账户管理、更多供应商注册互操作、SSE OAuth；登记 WISH-045，须按实际服务需求再开工。本次支持 SDK 可用的动态注册及显式配置的公共客户端身份；不支持的注册方式给出明确错误，不伪造连接成功。真实第三方账户授权由用户自行完成；开发测试使用本地协议服务，不代表第三方互操作验收。
 
-Alice 参考结论：本地 alice-source/package.json 为 0.3.168；query-B_tFgAOJ.js 的 image_gen 具备真实生成 / 参考图编辑 / 结果事件与文件保存，但 client-Dfz_cafu.js 的 MCP transport 仅传 headers，没有 authProvider。main-index.js 的 cliproxy:startOAuth 属于代理账户登录，不作 MCP OAuth 证据。首次登录实现参考本地 Claude Code services/mcp/auth.ts 与已安装 SDK OAuthClientProvider / finishAuth；在线规范读取未返回可用正文，未声称已核验最新规范。
+桌面 Agent 实践 参考结论：本地 参考设计 为 0.3.168；query-B_tFgAOJ.js 的 image_gen 具备真实生成 / 参考图编辑 / 结果事件与文件保存，但 client-Dfz_cafu.js 的 MCP transport 仅传 headers，没有 authProvider。main-index.js 的 cliproxy:startOAuth 属于代理账户登录，不作 MCP OAuth 证据。首次登录实现参考本地 Claude Code services/mcp/auth.ts 与已安装 SDK OAuthClientProvider / finishAuth；在线规范读取未返回可用正文，未声称已核验最新规范。
 
 以下执行约束已按首次登录范围更新；后续生命周期以 WISH-045 为准：
 
-开工前依据：共享表单仅有 none / bearer，候选待登录没有真实动作。现已接入共享 OAuth 入口、auth 状态、真实浏览器回调及主进程连接，本地协议与正式 Electron 已有证据。Bearer 完整重启证据不覆盖 OAuth。参考本地 CC `services/mcp/auth.ts`、`services/oauth/auth-code-listener.ts` 与已安装 MCP SDK 的 `OAuthClientProvider`；Alice 的 MCP 章节不能证明其登录生命周期。本轮外部规范页面未返回可用内容，不据此宣称已完成最新规范复核。
+开工前依据：共享表单仅有 none / bearer，候选待登录没有真实动作。现已接入共享 OAuth 入口、auth 状态、真实浏览器回调及主进程连接，本地协议与正式 Electron 已有证据。Bearer 完整重启证据不覆盖 OAuth。参考本地 CC `services/mcp/auth.ts`、`services/oauth/auth-code-listener.ts` 与已安装 MCP SDK 的 `OAuthClientProvider`；桌面 Agent 实践 的 MCP 章节不能证明其登录生命周期。本轮外部规范页面未返回可用内容，不据此宣称已完成最新规范复核。
 
 原研究目标为登录、取消、保存、重新登录和重启恢复的完整生命周期；现按用户缩小范围，只实现首次登录闭环。复用 SDK 的发现、PKCE 与授权码交换，不自行编写 OAuth 协议。R10 首次登录已经实现，后续生命周期不再阻塞本次回流验收。
 

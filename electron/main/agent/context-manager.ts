@@ -164,7 +164,7 @@ export function pruneHistoricalToolResults(messages: ChatMessage[]): ChatMessage
 }
 
 /**
- * 上下文压缩入口 — 四层分级策略（Alice 方法论 Ch.5）。
+ * 上下文压缩入口 — 四层分级策略。
  *
  * L1 Snip（零成本）→ L2 MicroCompact（零成本）→ L3 Collapse（LLM 摘要）→ L4 AutoCompact（全量重写）
  *

@@ -10,10 +10,10 @@
 
 - 切换会话或重启应用后，调用链消失；
 - 侧栏无法恢复历史 LLM 调用；
-- 只有事件摘要，没有 Alice Debug 中可按需展开的完整请求、工具、响应和错误；
+- 只有事件摘要，没有 桌面 Agent 实践 Debug 中可按需展开的完整请求、工具、响应和错误；
 - 全页 Debug Console 的事件流与对话侧栏的调用记录没有持久化边界。
 
-Alice 的做法不是把聊天消息存储整体重做，而是单独维护一层 LLM Debug Logger：主进程将每次真实 LLM 请求写入 `llm_logs`，通过 `startRequest` / `endRequest` 记录生命周期，再通过 IPC 将实时事件和历史查询结果同步到 renderer。
+安全写入与版本备份做法不是把聊天消息存储整体重做，而是单独维护一层 LLM Debug Logger：主进程将每次真实 LLM 请求写入 `llm_logs`，通过 `startRequest` / `endRequest` 记录生命周期，再通过 IPC 将实时事件和历史查询结果同步到 renderer。
 
 ## 功能目标（What）
 
@@ -34,7 +34,7 @@ Alice 的做法不是把聊天消息存储整体重做，而是单独维护一�
    - 展开时显示元数据；
    - 用户显式操作时再读取完整请求 / 响应；
    - 支持复制单条 JSON、导出当前会话 Debug JSONL、清空 Debug 记录。
-6. 支持 Alice 的子 Agent Debug 关系：子 Agent 的 LLM 记录独立归属子会话，同时能按主会话查询出来。
+6. 支持 桌面 Agent 实践 的子 Agent Debug 关系：子 Agent 的 LLM 记录独立归属子会话，同时能按主会话查询出来。
 7. Debug 存储失败不得阻断正常 LLM 请求；错误只进入主进程日志并让本条记录降级。
 
 ### 明确不做
@@ -61,7 +61,7 @@ Debug 记录落在现有 `my-agent.db` 中的专用表，而不是独立数据�
 - `llm_debug_logs`：一行对应一个现有 `llm_request` Span；
 - `llm_debug_subagent_sessions`：记录 `subagentSessionId → mainSessionId` 关系，支持主会话聚合查询。
 
-这样既保留 Alice 的「Debug 记录可持久化、可单独清空」语义，又遵守项目当前 `database.ts` 的单库、schema migration、`sql.js` 和原子写盘约束。
+这样既保留 桌面 Agent 实践 的「Debug 记录可持久化、可单独清空」语义，又遵守项目当前 `database.ts` 的单库、schema migration、`sql.js` 和原子写盘约束。
 
 请求和响应正文等敏感字段沿用项目 `safeStorage` 能力：可用时加密存储与解密读取；不记录请求头和凭据。
 
@@ -84,7 +84,7 @@ Debug 记录落在现有 `my-agent.db` 中的专用表，而不是独立数据�
 
 ### 3. 主进程 IPC：作为现有 Debug IPC 的扩展
 
-在现有 Debug IPC 体系中补齐 Alice 对应能力：
+在现有 Debug IPC 体系中补齐 桌面 Agent 实践 对应能力：
 
 - 查询会话 / 子会话 / 单条 `logId`；
 - 订阅实时 `start` / `end` call event；
@@ -189,9 +189,9 @@ IPC 接口同步四处：
 
 ## 风险与权衡
 
-### Alice 独立日志库 vs. 我们的现有 database
+### 桌面 Agent 实践 独立日志库 vs. 我们的现有 database
 
-Alice 使用独立 `better-sqlite3` + WAL；本项目已经有统一 `database.ts`，并通过 schema migration、`sql.js`、脏标记 coalesce 和原子写盘保证本地数据安全。若再建一套数据库初始化和生命周期，会把 Debug 变成与现有 log/tracer 不匹配的平行基础设施。因此本次只新增专用 Debug 表和 tracer sink，物理库不同不是目标，行为语义对齐才是目标。
+桌面 Agent 实践 使用独立 `better-sqlite3` + WAL；本项目已经有统一 `database.ts`，并通过 schema migration、`sql.js`、脏标记 coalesce 和原子写盘保证本地数据安全。若再建一套数据库初始化和生命周期，会把 Debug 变成与现有 log/tracer 不匹配的平行基础设施。因此本次只新增专用 Debug 表和 tracer sink，物理库不同不是目标，行为语义对齐才是目标。
 
 ### 完整 Prompt / 响应的隐私风险
 
@@ -203,7 +203,7 @@ Debug 记录可能包含用户私密内容。实现中不保存凭据，并使�
 
 ### 子 Agent 会话聚合
 
-若只记录主会话 ID，会丢失 Alice 的调用链归属。实现需要给子 Agent 分配独立 Debug session，并维护父子映射；这会触及子 Agent 生命周期，但不改变子 Agent 的业务会话消息模型。
+若只记录主会话 ID，会丢失 桌面 Agent 实践 的调用链归属。实现需要给子 Agent 分配独立 Debug session，并维护父子映射；这会触及子 Agent 生命周期，但不改变子 Agent 的业务会话消息模型。
 
 ## 验收结论
 

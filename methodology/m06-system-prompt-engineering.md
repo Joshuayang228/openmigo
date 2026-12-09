@@ -1,7 +1,7 @@
 # M06 System Prompt 工程化
 
 > **所属**：Part II 上下文与记忆
-> **参考源**：`electron/main/agent/prompt-builder.ts` · Alice ch14 · Anthropic Context Engineering
+> **参考源**：`electron/main/agent/prompt-builder.ts` · 桌面 Agent 工程实践 · Anthropic Context Engineering
 
 ---
 
@@ -67,7 +67,7 @@ KV Cache 是 LLM 推理的关键优化：如果这次调用的前 N 个 token �
 
 **变化的内容放后面**（L3/L4）：用户画像每次召回的内容可能不同，当前时间每次必然不同。把它们放在末尾，确保 L1/L2 的缓存不被它们的变化所破坏。
 
-**一个具体的反例**：如果把当前时间放在 system prompt 第一行（`当前时间：2026-07-25 16:30:00`），每次调用时间都变，整个 system prompt 的缓存永远无法命中。Alice ch14 明确指出这是高频错误，修复方式就是把动态内容移到末尾。
+**一个具体的反例**：如果把当前时间放在 system prompt 第一行（`当前时间：2026-07-25 16:30:00`），每次调用时间都变，整个 system prompt 的缓存永远无法命中。桌面 Agent 工程实践 明确指出这是高频错误，修复方式就是把动态内容移到末尾。
 
 ---
 

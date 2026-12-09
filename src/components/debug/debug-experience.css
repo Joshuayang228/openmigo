@@ -1,6 +1,6 @@
 @import './debug-workspace.css';
 
-/* 背景：提示词候选需要比较 Alice 的阅读比例与当前小字导航。
+/* 背景：提示词候选需要比较 桌面 Agent 实践 的阅读比例与当前小字导航。
    意图：用隔离的文字角色检验比例，并随现有全局字号一起缩放。
    约束：这里只是 P0 profile；仅已逐页施工的 assets / schedule / recent / activity / now / character / location / residence / footprints / growth / moments / relations / proactive / wardrobe / items / links / context 样张生效，不能影响正式控件或未施工视角。
    标准字号为 15px 时依次呈现标题 15、正文 14、控件 13、说明 12、技术标识 11；确认后归入基础定义。 */

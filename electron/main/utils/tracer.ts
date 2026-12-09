@@ -1,7 +1,7 @@
 /**
  * 结构化 Tracing — 轻量级 Span 追踪系统。
  *
- * Alice 方法论 Ch.13：OTel Traces + caller 分类 + blocked_on_user vs execution 分离。
+ * 架构设计原则：OTel Traces + caller 分类 + blocked_on_user vs execution 分离。
  * CC 参考：sessionTracing.ts 五种 SpanType + cost-tracker 按模型累计。
  *
  * 不引入完整 OTel SDK，实现兼容的 Span 模型：
@@ -26,7 +26,7 @@ export type SpanCaller = 'main' | 'compact' | 'memory' | 'title' | 'subagent' | 
 
 /**
  * Span 类型 — 对照 CC sessionTracing.ts 的 SpanType。
- * blocked_on_user vs execution 分离是 Alice Ch.13 的核心要求。
+ * blocked_on_user vs execution 分离是 工程原则 的核心要求。
  */
 export type SpanType =
   | 'interaction'      // 一次完整的用户对话
@@ -108,7 +108,7 @@ export interface LLMTraceSink {
   onLLMEnd(spanId: string, response: LLMTraceResponse): void | Promise<void>
 }
 
-/** 启动性能打点 — Alice Ch.13 startup marks */
+/** 启动性能打点 — 工程原则 startup marks */
 export interface StartupMark {
   name: string
   timestamp: number
@@ -350,7 +350,7 @@ export class SpanHandle {
 // ── 启动性能 Mark ──
 
 /**
- * 记录启动性能打点 — Alice Ch.13 startup marks。
+ * 记录启动性能打点 — 工程原则 startup marks。
  * 在关键初始化节点调用，记录相对进程启动的耗时。
  */
 export function mark(name: string): void {

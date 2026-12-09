@@ -68,7 +68,7 @@ function parseToolName(detail: string): string {
 }
 
 /**
- * 将已有 AgentStreamEvent 日志压缩为 Alice 风格的 LLM 调用链。
+ * 将已有 AgentStreamEvent 日志压缩为 桌面 Agent 实践 风格的 LLM 调用链。
  *
  * 背景：对话侧栏需要帮助用户判断一次请求调用了几轮模型，而不是重复展示
  *       text/thinking 等高频流式事件；全量事件仍由全页 Debug Console 保留。

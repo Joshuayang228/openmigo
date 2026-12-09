@@ -25,10 +25,10 @@
 - **状态**：已决定
 - **背景**：需要一个跨平台桌面应用框架
 - **选项**：
-  - A：Electron — 生态成熟，TypeScript 全栈，Alice 验证过
+  - A：Electron — 生态成熟，TypeScript 全栈，桌面 Agent 实践 验证过
   - B：Tauri — 更轻量，但 Rust 学习成本高
   - C：Flutter Desktop — Dart 语言，生态偏移动端
-- **决定**：Electron。理由：复刻 Alice 技术栈，TypeScript 全栈共享类型，社区资源丰富
+- **决定**：Electron。理由：复刻 桌面 Agent 实践 技术栈，TypeScript 全栈共享类型，社区资源丰富
 - **影响**：整个项目架构（主进程 + 渲染进程模式）
 
 ### DEC-002：全栈使用 TypeScript
@@ -39,7 +39,7 @@
 - **选项**：
   - A：TypeScript 全栈 — 主进程和渲染进程共享类型定义
   - B：主进程 Python + 渲染进程 TypeScript — 需要跨语言类型同步
-- **决定**：TypeScript 全栈。理由：Alice 方案验证过，类型共享减少接口不一致
+- **决定**：TypeScript 全栈。理由：桌面 Agent 实践 方案验证过，类型共享减少接口不一致
 - **影响**：所有代码文件、构建工具链、测试框架选择
 
 ### DEC-003：前端框架选择 React + TailwindCSS
@@ -48,8 +48,8 @@
 - **状态**：已决定
 - **背景**：渲染进程的 UI 框架选择
 - **选项**：
-  - A：React + TailwindCSS — Alice 验证过，生态丰富
-  - B：Vue + Tailwind — 也成熟，但 Alice 用的 React
+  - A：React + TailwindCSS — 桌面 Agent 实践 验证过，生态丰富
+  - B：Vue + Tailwind — 也成熟，但 桌面 Agent 实践 用的 React
   - C：Svelte — 更新，但社区较小
 - **决定**：React + TailwindCSS + Lucide Icons
 - **影响**：前端所有组件、样式方案
@@ -72,10 +72,10 @@
 - **状态**：已决定
 - **背景**：Agent Loop 需要流式输出事件
 - **选项**：
-  - A：AsyncGenerator — 自然的异步流，Alice 验证过
+  - A：AsyncGenerator — 自然的异步流，桌面 Agent 实践 验证过
   - B：EventEmitter — Node.js 原生，但类型安全较弱
   - C：RxJS Observable — 功能强大但学习曲线陡
-- **决定**：AsyncGenerator。理由：Alice 验证过，TypeScript 原生支持，代码直观
+- **决定**：AsyncGenerator。理由：桌面 Agent 实践 验证过，TypeScript 原生支持，代码直观
 - **影响**：Agent Loop 核心实现、LLM 调用接口、IPC 事件传输
 
 ### DEC-006：产品定位为人格化 Agent
@@ -85,9 +85,9 @@
 - **背景**：需要明确项目的核心差异化定位，是做一个通用工具还是有特色的产品
 - **选项**：
   - A：通用 AI 助手 — 功能全面但无差异化，市场同质化严重
-  - B：人格化 AI Agent（类似 Alice）— 有性格、有记忆、能成长的数字伙伴
+  - B：人格化 AI Agent（类似 桌面 Agent 实践）— 有性格、有记忆、能成长的数字伙伴
   - C：垂直领域工具 — 只聚焦某一场景（如编程助手）
-- **决定**：人格化 AI Agent。理由：Alice 方法论已验证该方向可行，人格化是 Agent 与普通 ChatBot 的核心区分点，持久记忆 + 主动协作能带来真正的用户粘性
+- **决定**：人格化 AI Agent。理由：桌面 Agent 实践 方法论已验证该方向可行，人格化是 Agent 与普通 ChatBot 的核心区分点，持久记忆 + 主动协作能带来真正的用户粘性
 - **影响**：记忆系统设计（五层记忆）、系统提示设计（需包含人格设定）、交互风格（不是纯工具调用）、UI 设计（需传达"伙伴感"）
 
 ### DEC-007：向量数据库选择 Vectra
@@ -233,16 +233,16 @@
   8. Skill 路由表从 7 项精简为 5 项参考表
 - **影响**：dev-workflow.mdc、core.mdc、7 个 Skill 文件、rules-feedback.md
 
-### DEC-018：UI V2 采用 Codex + Alice 混合风格
+### DEC-018：UI V2 采用 Codex + 桌面 Agent 实践 混合风格
 
 - **日期**：2026-06-19
 - **状态**：已决定
 - **背景**：UI V1 功能堆砌、视觉层级不清晰，需要统一设计语言
 - **选项**：
   - A：Codex 极简风 — 纯终端感，输入居中，功能通过命令/快捷键触发
-  - B：Alice 伙伴风 — 侧栏导航，多面板，拟人化强
-  - C：融合方案 — Codex 的输入布局 + Alice 的侧栏/面板/多主题
-- **决定**：C。理由：Codex 的居中输入卡 + 底部输入框 体验简洁；Alice 的侧栏 + 全屏 activeView 管理复杂功能不侵占聊天区
+  - B：桌面 Agent 实践 伙伴风 — 侧栏导航，多面板，拟人化强
+  - C：融合方案 — Codex 的输入布局 + 桌面 Agent 实践 的侧栏/面板/多主题
+- **决定**：C。理由：Codex 的居中输入卡 + 底部输入框 体验简洁；桌面 Agent 实践 的侧栏 + 全屏 activeView 管理复杂功能不侵占聊天区
 - **影响**：App.tsx 整体布局、SettingsPanel 全屏化、7 个命名主题、Lucide 图标统一、code-frontend.mdc 重写
 
 ### DEC-019：打包工具选择 electron-builder
@@ -315,7 +315,7 @@
 
 - **日期**：2026-06-19
 - **状态**：已决定
-- **背景**：获取 Claude Code 2.1.88 源码还原版（1884 个 TS 文件），同时学习 Alice 方法论
+- **背景**：获取 Claude Code 2.1.88 源码还原版（1884 个 TS 文件），同时学习 桌面 Agent 实践 方法论
 - **原则**：
   1. 基础设施层（Agent Loop、上下文压缩、工具系统）对齐 Claude Code 的生产验证方案
   2. 差异化放在人格化伙伴体验（关系型 AI、情感记忆、人设系统）
@@ -434,7 +434,7 @@
 
 - **日期**：2026-06-20
 - **状态**：已决定
-- **背景**：模型响应可能因输出 token 限制被截断（stopReason=max_tokens/length），Alice 和 CC 都有续写机制
+- **背景**：模型响应可能因输出 token 限制被截断（stopReason=max_tokens/length），桌面 Agent 实践 和 CC 都有续写机制
 - **决定**：检测到截断后注入 `[System] continue from where you left off` 续写提示，最多恢复 2 次
 - **影响**：`agent/loop.ts` 新增 max_output_recovery 逻辑；`llm/index.ts` 三个适配器新增 stopReason 提取
 
@@ -464,13 +464,13 @@
 
 - **日期**：2026-08-11
 - **状态**：已决定
-- **背景**：现有 Role Pack 能表达核心人格和 voice，但人物履历、居住细节与“热度”缺少结构化归属；Alice 源码使用静态人设、character state、home profile、world facts 和时间线分层。
+- **背景**：现有 Role Pack 能表达核心人格和 voice，但人物履历、居住细节与“热度”缺少结构化归属；同类桌面 Agent 实现使用静态人设、character state、home profile、world facts 和时间线分层。
 - **选项**：
   - A：继续把年龄、职业、住所和表达强度写进 `protected.md` / `voice.md` — 简单，但 Prompt 膨胀且稳定事实与动态状态混杂
   - B：增加 `profile.json` 与 `world.default.json`，运行时状态继续由 `world_json` 持有 — 多一层资产，但真相边界清晰
 - **决定**：选择 B。表达不采用单一热度参数，而使用五维人格基线 + 本轮 tone-control + 关系阶段；LLM `temperature` 只负责采样随机性。
 - **补充决定**：当前只施工主角候选小航；平台支持可选 `profile/world` 资产，但不扩写其他角色。先确认行为人格，再设计人物故事；姓名不得自动推导主题、职业或世界观。旧三字段 `world_json` 全局不兼容、不迁移，读取时按各角色当前默认值重置；这不代表扩写其他角色内容。
-- **影响**：小航 Role Pack、Playground 人格验收、Persona Eval、identity loader、Prompt L1、世界初始化、日剧本与 Debug 世界态；其他角色保持原状。参考审计在 `_reference/alice-persona-world-source-analysis.md`。
+- **影响**：小航 Role Pack、Playground 人格验收、Persona Eval、identity loader、Prompt L1、世界初始化、日剧本与 Debug 世界态；其他角色保持原状。参考审计在 `工程设计参考`。
 
 ---
 
@@ -496,15 +496,15 @@
 - **背景**：Tool / Skill / MCP 等运行时能力可以由 loader 自动发现；Prompt、Provider、SubAgent 角色、Theme 等静态资产若只靠目录扫描无法可靠推导稳定语义 key，容易出现 Debug 漏登和第二事实源。
 - **决定**：动态家族明确标记 runtime auto-discovered；静态家族必须由生产注册表登记；`scripts/asset-governance.mjs` 维护治理元数据，`npm run assets:check` 校验来源、类型覆盖、单一来源和 staged 同步，失败即阻断。机器报告只做 dated snapshot，不参与产品运行。
 - **影响**：新增静态资产必须同步注册表和测试；主题只在 `design-asset-registry.ts` 登记；SubAgent 执行器与 Debug 共享 `subagent-asset-registry.ts`；图标 / UI / Design 不进入 ModelContext 或 Agent 运行证据。
-### DEC-039: Provider 预设按 Alice 入口分组，协议能力仍由本项目路由事实决定
+### DEC-039: Provider 预设按 桌面 Agent 实践 入口分组，协议能力仍由本项目路由事实决定
 
 - **日期**：2026-08-29
 - **状态**：已决定
-- **背景**：Alice 当前 Provider 清单覆盖官方直连、国内服务商、聚合入口、Coding Plan 和本地服务；若全部平铺，用户会把不同计费和协议入口误认为同一种模型。
+- **背景**：桌面 Agent 实践 当前 Provider 清单覆盖官方直连、国内服务商、聚合入口、Coding Plan 和本地服务；若全部平铺，用户会把不同计费和协议入口误认为同一种模型。
 - **选项**：
-  - A：只保留少数手写模型 — 页面简单，但与 Alice 支持范围脱节，且设置 / Chat 容易再次分叉
-  - B：复制 Alice 全部 Provider 定义 — 覆盖广，但会把 TTS、订阅代理和厂商声明直接伪装成 My Agent 的真实能力
-  - C：映射 Alice 的可用聊天入口到共享预设，按入口类型分组，协议能力继续由本项目 router 决定 — 覆盖广且不越过本项目真实边界
+  - A：只保留少数手写模型 — 页面简单，但与 桌面 Agent 实践 支持范围脱节，且设置 / Chat 容易再次分叉
+  - B：复制 桌面 Agent 实践 全部 Provider 定义 — 覆盖广，但会把 TTS、订阅代理和厂商声明直接伪装成 My Agent 的真实能力
+  - C：映射 桌面 Agent 实践 的可用聊天入口到共享预设，按入口类型分组，协议能力继续由本项目 router 决定 — 覆盖广且不越过本项目真实边界
 - **决定**：C。共享 `src/shared/provider-presets.ts` 纳入 24 个 Provider 入口，分为海外直连、国内服务商、编程套餐、聚合与代理、本地 / 自定义；模型 ID 不属于入口预设，Settings 由用户按账户实际可用列表填写；ListenHub（TTS）和 CLIProxy（本地订阅代理）不作为普通聊天入口。
 - **影响**：Settings、Chat 快切、Debug Provider 资产统一读取共享预设；Anthropic / Gemini 请求 builder 归一化版本路径，未知自定义端点仍回退 OpenAI Compatible。
 

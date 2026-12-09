@@ -49,7 +49,7 @@
 
 保留并继续复用 FileBrowser、PermissionConfirmCard、ToastPreview、ResizeHandle 等已有实现；WorldHub、MemoryPanel、PrimarySidebar 属于业务或产品组合，不为了增加基础目录数量而拆成“基础组件”。
 
-已查项目 Foundation 故事、生产组件和 Alice 本地参考。Alice 的 code-block.css 将背景交给容器并清除高亮库内部背景，可用于验证当前白条的成因；不直接复制其品牌样式。现有基础故事不足以作为产品可 import 的组件，必须提取真实实现。
+已查项目 Foundation 故事、生产组件和 桌面 Agent 实践 本地参考。桌面 Agent 实践 的 code-block.css 将背景交给容器并清除高亮库内部背景，可用于验证当前白条的成因；不直接复制其品牌样式。现有基础故事不足以作为产品可 import 的组件，必须提取真实实现。
 
 ## 3. 完整施工边界
 

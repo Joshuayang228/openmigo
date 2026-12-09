@@ -1,21 +1,21 @@
-# 施工合同：前端壳层对齐 Alice 布局（大气改造 Phase A）
+# 施工合同：前端壳层对齐 桌面 Agent 实践 布局（大气改造 Phase A）
 
 > 状态：**已落地 Phase A + Phase B**（Chat 大气化 + 工具调用行内附着）  
 > 生命周期：已完成施工快照（冻结）；当前能力与行为以代码、模块卡、Architecture、Quality 和 Decisions 为准。
 > 日期：2026-08-05  
 > 上位：[`frontend-visual-language.md`](./frontend-visual-language.md)（已落地语言骨架）· [`frontend-companion-surfaces.md`](./frontend-companion-surfaces.md)  
-> 参考：Alice 侧栏截图 + `_extract`（`tool_call` 跟在 assistant 后组成 agent_group）· DEC-018  
-> 路线：**先抄布局骨架与气质，不抄 Alice 产品模块全家桶**
+> 参考：桌面 Agent 实践 侧栏截图 + `_extract`（`tool_call` 跟在 assistant 后组成 agent_group）· DEC-018  
+> 路线：**先抄布局骨架与气质，不抄 桌面 Agent 实践 产品模块全家桶**
 
 ### 已锁定决策（2026-08-05）
 
 | 项 | 决定 |
 |----|------|
 | 默认主题 | 无本地记录时默认 `mist`（纸感）；有记录则保持用户上次选择 |
-| Skills | **不进底栏宫格**；放 Secondary「工具」+ 设置里已有入口。Alice 有 Skills（设置页 / Playground 可见），但底栏不强调 |
+| Skills | **不进底栏宫格**；放 Secondary「工具」+ 设置里已有入口。桌面 Agent 实践 有 Skills（设置页 / Playground 可见），但底栏不强调 |
 | 设置 | **继续独立全屏** |
 | 其余 Phase A | 已执行 |
-| Phase B 工具 | 工具卡**附着在发起调用的 assistant 回合内**（Alice `assistant → tool_call*`）；产品态默认折叠保留；不再只挂消息流底部并在 done 时蒸发 |
+| Phase B 工具 | 工具卡**附着在发起调用的 assistant 回合内**（桌面 Agent 实践 `assistant → tool_call*`）；产品态默认折叠保留；不再只挂消息流底部并在 done 时蒸发 |
 
 ---
 
@@ -23,10 +23,10 @@
 
 视觉语言 Phase 1–3 已补 token / 设置 IA / Chat 轻气质，但**壳层信息架构仍偏工具条拼装**：
 
-- 侧栏顶部身份条 + 小按钮堆叠，缺少 Alice 那种「大号新话题 CTA + 品牌区」重心  
+- 侧栏顶部身份条 + 小按钮堆叠，缺少 桌面 Agent 实践 那种「大号新话题 CTA + 品牌区」重心  
 - 会话行只有标题，无时间戳 / 摘要，列表「挤」且不大气  
-- 底栏生活入口是一排小图标，开发入口挤在同一行，不像 Alice 底栏「双入口 + 宫格」  
-- 全页 Debug / Moments 等与 Chat 共用「单栏主区」，没有 Alice 在 Console 页那种**二级导航列**，主内容缺少呼吸感  
+- 底栏生活入口是一排小图标，开发入口挤在同一行，不像 桌面 Agent 实践 底栏「双入口 + 宫格」  
+- 全页 Debug / Moments 等与 Chat 共用「单栏主区」，没有 桌面 Agent 实践 在 Console 页那种**二级导航列**，主内容缺少呼吸感  
 
 目标：让桌面壳**第一眼像伙伴产品**（留白、层级、入口清晰），而不是深色聊天工具。
 
@@ -34,7 +34,7 @@
 
 ## 2. 功能目标（What）— Phase A（本轮）
 
-### 2.1 抄什么（Alice 壳）
+### 2.1 抄什么（桌面三栏工作台壳）
 
 ```text
 ┌────────────┬──────────────────┬────────────────────────────┐
@@ -48,7 +48,7 @@
 └────────────┴──────────────────┴────────────────────────────┘
 ```
 
-| Alice | 我方映射 | Phase A |
+| 桌面 Agent 实践 | 我方映射 | Phase A |
 |-------|----------|---------|
 | 顶栏头像 + 名 + 一句 tagline | 活跃主角头像字 / 名 / `companionBlurb` 或固定 slogan | ✅ |
 | 大号「+ 新话题」主按钮 | 「+ 新对话」主 CTA（占满宽，带强调底） | ✅ |
@@ -60,7 +60,7 @@
 
 ### 2.2 不抄什么
 
-- Alice Wiki / 待办 / 定时 / 邮件 / 狼人杀 / 完整生活树 tab  
+- 桌面 Agent 实践 Wiki / 待办 / 定时 / 邮件 / 狼人杀 / 完整生活树 tab  
 - 插画、账号体系、毛玻璃重度依赖  
 - 把 Chat 改成三栏（聊天时仍是 **Primary + Main**，Secondary 收起）  
 - 推翻 DEC-018「居中输入卡片」——本轮只动壳与侧栏，输入区可同步加大 `max-w` / 留白，不重做气泡协议  
@@ -125,7 +125,7 @@ Chat 时 Secondary **不渲染**（或宽度 0），避免三栏挤对话。
 | 风险 | 缓解 |
 |------|------|
 | App.tsx 大搬家回归 | 分步：先抽 PrimarySidebar 行为不变 → 再加 Secondary → 再调间距 |
-| 深色主题突然变「假 Alice」 | 结构抄 Alice，颜色仍走现有 CSS 变量；不强制删 dark |
+| 深色主题突然变「假 桌面 Agent 实践」 | 结构抄 桌面 Agent 实践，颜色仍走现有 CSS 变量；不强制删 dark |
 | 用户要「更像」插画 | 记 wishlist，本轮不做 |
 
 ---
@@ -147,7 +147,7 @@ Chat 时 Secondary **不渲染**（或宽度 0），避免三栏挤对话。
 | Phase | 内容 | 状态 |
 |-------|------|------|
 | B | Chat 消息区大气化 + **工具调用行内附着** | ✅ 已落地 |
-| C | 生活面（Moments/衣柜）卡片节奏对齐 Alice 时间线密度 | 暂缓 |
+| C | 生活面（Moments/衣柜）卡片节奏对齐 桌面 Agent 实践 时间线密度 | 暂缓 |
 | D | 可选：主题诗意文案 / 轻纹理背景（有资产再上） | 暂缓 |
 
 ### Phase B 验收（工具）

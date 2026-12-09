@@ -2,7 +2,7 @@
 
 > 状态：**已落地**（2026-08-02）。索引见 [README.md](./README.md)。  
 > 生命周期：已完成施工快照（冻结）；当前能力与行为以代码、模块卡、Architecture、Quality 和 Decisions 为准。
-> 对照 Alice `PersonaReflectionService` + `runPersonaReflection`，自研落地。
+> 按生产级门控策略 + `runPersonaReflection`，自研落地。
 
 ## Why
 
@@ -24,7 +24,7 @@ MUTABLE 已有存储/版本/手动 UI，但缺少「低频从互动里固化默�
 
 - 不自动改 PROTECTED  
 - 不写完整方法论章（另开对齐）  
-- 不接 Alice worldFacts / day_scripts **全量**；G4 只吃薄切片  
+- 不接 桌面 Agent 实践 worldFacts / day_scripts **全量**；G4 只吃薄切片  
 
 ## 验收
 

@@ -84,9 +84,9 @@ export function parseMcpToolName(fullName: string): { serverId: string; toolName
  * 背景：MCP 工具来自不可信外部 Server，宿主无法先验知道副作用。
  * 旧默认 isDestructive:false + isConcurrencySafe:true 会在 auto 下默默并行执行。
  *
- * 策略（受 Alice Ch.08「权限保守默认」启发）：
+ * 策略（受 工程原则 「权限保守默认」启发）：
  * - isReadOnly: false — 不假设只读
- * - isDestructive: true — auto / plan-first 走 confirmTool（对齐 Alice requiresPermission）
+ * - isDestructive: true — auto / plan-first 走 confirmTool
  * - isConcurrencySafe: false — 未知副作用不并行（对齐 buildTool fail-closed）
  *
  * 放行路径：用户可在 permissionRules 里对 `mcp:serverId:*` 配 allow；或改执行模式。

@@ -4,7 +4,7 @@
 > 生命周期：已完成施工快照（冻结）；保留当时 Why/What/How 与施工时证据；当前能力事实源见伙伴模块卡 [docs/modules/companion.md](../modules/companion.md)、架构与质量总控，不再承担当前能力真相。
 > 创建日期：2026-10-01
 > 上位文档：[`companion-world-model-v1.md`](./companion-world-model-v1.md) · [`playground-world-living-dimensions-v1.md`](./playground-world-living-dimensions-v1.md)
-> 参考实现：本地 Alice 源码快照与 `_reference/framework-harness/repos/alice-methodology/chapters/18-moments-social.md`（本地参考目录，不入库）
+> 参考实现：本地 同类桌面 Agent 实现快照与 `工程设计参考`（本地参考目录，不入库）
 
 ## 1. 需求背景（Why）
 
@@ -17,9 +17,9 @@
 3. 衣物库存第一版只展示图片和名称，避免把统计信息、颜色和场合说明堆到用户面前。
 4. `换上` 是第一版真实可操作能力，不能只做一个静态样张按钮。
 5. 底层 Schema 需要完整保留后续推荐、生图一致性、生活事件和回顾所需的数据，即使第一版 UI 不展示这些字段。
-6. 上衣、裤子、鞋子等单件衣物与一套穿搭不是同一层概念，需要避免沿用 Alice 的单一 `isWearing` 模型造成数据表达不足。
+6. 上衣、裤子、鞋子等单件衣物与一套穿搭不是同一层概念，需要避免沿用 桌面 Agent 实践 的单一 `isWearing` 模型造成数据表达不足。
 
-Alice 的实现验证了几条重要原则：衣物是长期资产；朋友圈动态过期不影响衣物资产；图片既是展示图，也是后续生活生图的参考资产；Agent 可以浏览衣柜、执行换衣和选择每日穿搭。但 Alice 的核心运行态更接近“当前穿着一件衣物”，其分类也没有完整表达上装、下装、鞋履组成的穿搭组合。因此本合同吸收 Alice 的资产链和视觉经验，按 My Agent 的人物世界模型升级穿搭结构。
+桌面 Agent 实践 的实现验证了几条重要原则：衣物是长期资产；朋友圈动态过期不影响衣物资产；图片既是展示图，也是后续生活生图的参考资产；Agent 可以浏览衣柜、执行换衣和选择每日穿搭。但 桌面 Agent 实践 的核心运行态更接近“当前穿着一件衣物”，其分类也没有完整表达上装、下装、鞋履组成的穿搭组合。因此本合同吸收 桌面 Agent 实践 的资产链和视觉经验，按 My Agent 的人物世界模型升级穿搭结构。
 
 ## 2. 产品目标（What）
 
@@ -118,9 +118,9 @@ Alice 的实现验证了几条重要原则：衣物是长期资产；朋友圈�
 
 淘汰使用 `lifecycle: 'gone'` 与 `wearState: 'retired'`，保留资产身份和穿着历史，不物理删除历史。正在穿着的衣物被淘汰时，同事务清除对应槽位、结束穿着记录并写入事件；其他槽位不受影响。
 
-这不是仅隐藏按钮：主进程入口必须限制允许的动作，普通 Renderer 不得通过通用资产编辑 IPC 绕过衣柜边界。Agent 也不是任意写库权限，只能通过受校验的领域动作写入；Debug 保持证据读取，不照搬 Alice 的 `worldDebug` 写入路径。
+这不是仅隐藏按钮：主进程入口必须限制允许的动作，普通 Renderer 不得通过通用资产编辑 IPC 绕过衣柜边界。Agent 也不是任意写库权限，只能通过受校验的领域动作写入；Debug 保持证据读取，不照搬 桌面 Agent 实践 的 `worldDebug` 写入路径。
 
-## 3. 参考 Alice 与我方取舍
+## 3. 参考 桌面 Agent 实践 与我方取舍
 
 ### 已确认补充：穿搭主图与角色初始数据（2026-10-06）
 
@@ -136,7 +136,7 @@ Alice 的实现验证了几条重要原则：衣物是长期资产；朋友圈�
 
 第一批先完成 Playground：三套隔离初始组合、无维护入口、全身主图或准确占位、生成中 / 失败 / 缓存恢复和几何稳定性。第二批在 Phase 2 实现上述 Role Pack 播种、真实换装与生成服务；未通过真实链路验证不宣称生产已完成。
 
-### 3.1 吸收的 Alice 设计
+### 3.1 吸收的 桌面 Agent 实践 设计
 
 本合同吸收以下经过源码和方法论确认的做法：
 
@@ -148,28 +148,28 @@ Alice 的实现验证了几条重要原则：衣物是长期资产；朋友圈�
 6. **生图失败可恢复**：生成中、失败和重新生成是明确状态，不用错误图片冒充衣物图。
 7. **Debug 渐进披露**：来源、AI 描述、花费、穿着统计和生成诊断属于 Debug / 详情能力，不抢第一版用户主视觉。
 
-### 3.2 不直接复制的 Alice 设计
+### 3.2 不直接复制的 桌面 Agent 实践 设计
 
-操作权限补核对（2026-10-06）：Alice 的网格没有字段编辑入口，但 `_extract/index-ppRSWnkN.js` 的衣物详情包含重新拍照、带理由淘汰和永久删除，分别调用 `worldDebug` 的 `enrichFact`、`retireFact`、`deleteFact`。因此不能将 Alice 描述为完全只读。My Agent 吸收 Agent 主导的资产维护方式，但不复制普通详情中的删除入口或 Debug 写入通道；保留已确认的用户 `换上`。
+操作权限补核对（2026-10-06）：桌面 Agent 实践 的网格没有字段编辑入口，但 `_extract/index-ppRSWnkN.js` 的衣物详情包含重新拍照、带理由淘汰和永久删除，分别调用 `worldDebug` 的 `enrichFact`、`retireFact`、`deleteFact`。因此不能将 桌面 Agent 实践 描述为完全只读。My Agent 吸收 Agent 主导的资产维护方式，但不复制普通详情中的删除入口或 Debug 写入通道；保留已确认的用户 `换上`。
 
-本地源码补核对（2026-10-06）：`query-B_tFgAOJ.js` 的生活图片链读取 `getCurrentOutfit`，将 imagePath 传入 `prepareAliceImageGen.currentOutfitPath`，同时将名称、描述和颜色组织成穿着描述。这里验证了图片参考与文本约束并用；不代表所有 Provider 都接受相同参考格式。其天气检查会触发自动换衣或购买，我方本版不采用该自动机制。`setFactWearing` 会清除其他衣物状态并更新统计；我方采用独立槽位和事务事件，不能复制其单件模型或将所有换衣都解释为已发布朋友圈。
+本地源码补核对（2026-10-06）：`query-B_tFgAOJ.js` 的生活图片链读取 `getCurrentOutfit`，将 imagePath 传入 `prepare桌面 Agent 实践ImageGen.currentOutfitPath`，同时将名称、描述和颜色组织成穿着描述。这里验证了图片参考与文本约束并用；不代表所有 Provider 都接受相同参考格式。其天气检查会触发自动换衣或购买，我方本版不采用该自动机制。`setFactWearing` 会清除其他衣物状态并更新统计；我方采用独立槽位和事务事件，不能复制其单件模型或将所有换衣都解释为已发布朋友圈。
 
 以下内容不作为我方第一版默认行为：
 
-- 不复制 Alice 的团建经费、消费引擎和自动购买机制；
-- 不把 Alice 的人物事实、分类命名和虚构生活事件带入 My Agent；
+- 不复制 桌面 Agent 实践 的团建经费、消费引擎和自动购买机制；
+- 不把 桌面 Agent 实践 的人物事实、分类命名和虚构生活事件带入 My Agent；
 - 不把所有衣物统一成单一 `isWearing`，以免无法表达上装、下装、外套和鞋履并存；
 - 不把配饰、包、相机、雨伞都归入衣柜；
 - 不在首屏展示花费、穿过次数和最近穿着；
-- 不因为 Alice 有“整套搭配”标签，就直接制造一个没有真实数据和编辑流程的套装入口；
+- 不因为 桌面 Agent 实践 有“整套搭配”标签，就直接制造一个没有真实数据和编辑流程的套装入口；
 - 不让打开衣柜自动触发高成本生图；
-- 不把 Playground fixture 或 Alice 样张写入正式数据库。
+- 不把 Playground fixture 或 桌面 Agent 实践 样张写入正式数据库。
 
 ## 4. 数据模型（How：Schema）
 
 ### 4.1 衣物资产
 
-衣物资产属于长期 `companion_assets`，资产类型为穿着类衣物。字段设计以 Alice 已验证的 `name`、`category`、`imagePath`、`thumbnailPath`、`extraImages`、`description`、`color`、`aiDescription`、`isWearing`、`wearCount`、`lastWornAt`、`cost`、`transactionId`、`acquiredAt` 为基础，但不把这些字段全部塞进 UI 或单一 JSON。建议把稳定身份、展示信息、视觉资产、穿着统计、来源审计和生成状态分组维护。
+衣物资产属于长期 `companion_assets`，资产类型为穿着类衣物。字段设计以 桌面 Agent 实践 已验证的 `name`、`category`、`imagePath`、`thumbnailPath`、`extraImages`、`description`、`color`、`aiDescription`、`isWearing`、`wearCount`、`lastWornAt`、`cost`、`transactionId`、`acquiredAt` 为基础，但不把这些字段全部塞进 UI 或单一 JSON。建议把稳定身份、展示信息、视觉资产、穿着统计、来源审计和生成状态分组维护。
 
 ```ts
 type WardrobeItemCategory =
@@ -435,9 +435,9 @@ type WardrobeAcquisitionSource =
 
 换上必须在一个事务中完成槽位替换、结束旧记录、开始新记录、更新统计和记录事件。重复换上同一槽位同一衣物是幂等成功，不增加 wearCount、不更新时间、不追加事件。切换 A → B → A 算 A 的第二次穿着；读页面、模型推荐、生图和失败请求均不计数。历史、状态和统计冲突时以已提交事件重建，不能凭 UI 状态修补数据库。
 
-### 4.1.6 Alice 字段与我方字段的对应关系
+### 4.1.6 桌面 Agent 实践 字段与我方字段的对应关系
 
-| Alice 参考字段 / 语义 | 我方处理 |
+| 桌面 Agent 实践 参考字段 / 语义 | 我方处理 |
 |------|------|
 | `name` | 保留为稳定用户可见名称 |
 | `category` | 保留，但分类值升级为上装 / 下装 / 外套 / 鞋履等可映射槽位 |
@@ -620,7 +620,7 @@ Playground 至少覆盖：
 - 衣物创建、字段更新与淘汰提供 Agent 可调用的领域动作，走世界服务，不暴露普通 Renderer 通用写入；这些能力属于本版，不是仅取消按钮后留空的后续能力。
 - 写入统一经过角色归属、动作权限、字段白名单、类别、来源关联和重复请求校验；用户换上与 Agent 换上共用事务服务。
 - Agent 写入保存请求 ID、执行来源、意图来源、理由与关联事件；失败不返回成功结果。淘汰正在穿着的衣物同事务结束穿着并清除槽位，保留历史。
-- Agent 工具进入现有 ToolRegistry、权限与生产资产注册链；不直接沿用 Alice 的免审批声明，不新增绕过权限的 Debug 写入入口。
+- Agent 工具进入现有 ToolRegistry、权限与生产资产注册链；不直接沿用 桌面 Agent 实践 的免审批声明，不新增绕过权限的 Debug 写入入口。
 - 创建与生图分别记录状态，生图失败不能重复创建衣物；同一请求重试不能重复创建、淘汰或累计穿着次数。
 
 ### 7.2 后续预留但本合同不交付
@@ -641,7 +641,7 @@ Playground 至少覆盖：
 
 - [x] 用户确认本合同的衣物边界、当前穿着模型和第一版展示范围。
 - [ ] 复核现有 `companion_assets`、图片资产和角色隔离契约。
-- [ ] 明确不迁移旧 Alice 资产，不把 Playground fixture 写入生产。
+- [ ] 明确不迁移旧 桌面 Agent 实践 资产，不把 Playground fixture 写入生产。
 
 验收：合同中的 Schema、非目标和回流门槛被用户确认；没有未决的产品级歧义。
 

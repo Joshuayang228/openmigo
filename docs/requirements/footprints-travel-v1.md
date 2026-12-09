@@ -9,7 +9,7 @@
 
 人物世界保持六个 Tab，不新增日常 Tab。完整每日计划与执行记录属于底层生活机制和 Debug；设置只管理机制配置。此合同不顺带开发日程 Debug 页面。
 
-Alice 参考：`_reference/framework-harness/repos/alice-source/main-chunks/query-B_tFgAOJ.js` 的 `alice_trips` 保存出发地、目的地、起止日期与状态，`day_scripts.trip_id` 关联活动；`alice-source/_extract/index-ppRSWnkN.js` 的 `/debug` 展示日记、每日剧本与位置诊断。参考其旅行容器与活动关联，不把诊断直接搬进产品，不声称 Alice 已有本合同的旅行相册 UI。
+桌面 Agent 实践 参考：`工程设计参考` 的 `desktop-agent_trips` 保存出发地、目的地、起止日期与状态，`day_scripts.trip_id` 关联活动；`参考设计` 的 `/debug` 展示日记、每日剧本与位置诊断。参考其旅行容器与活动关联，不把诊断直接搬进产品，不声称 桌面 Agent 实践 已有本合同的旅行相册 UI。
 
 ## 2. 已确认范围
 

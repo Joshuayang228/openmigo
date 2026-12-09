@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-10 复核：仅清理 `sandbox/permission-engine.ts` 文件头注释中的外部参考措辞，权限与沙箱运行时逻辑无变更。
+
 2026-12-04 复核（二）：`url-fetch.ts` 撤销独立 `fetch()` 调用，统一并入 `utils/restricted-fetch.ts` 固定 DNS 解析 IP 连接并消费 `ToolContext.signal`（消除 DNS 重绑定 TOCTOU 窗口）；`file-write.ts` 与 `ToolRegistry` 统一输出结构化 `isError: true` + `ToolErrorCode`（`sandbox_blocked` / `permission_denied` / `invalid_args` 等）。
 
 2026-12-04 复核：权限事实源与子 Agent 隔离收口——`agent/loop.ts` 对 `needsConfirm && !confirmTool` 实施 Fail-Closed 拒绝并对 `toolContext.readOnly` 做执行期动态元数据复验；`agent/subagent.ts` 只读白名单收紧至 `isReadOnly === true`；`agent/subagent-registry.ts` 强校验 `continueSubAgent` 调用方 `sessionId` 归属与只降不升权限收敛；`sandbox/effective-sandbox.ts` 新增 `resolveToolSandboxMode(ctx)` 作为 `ToolRegistry` 与 8 个内置工具的唯一沙箱来源（`no-global-sandbox-in-tools.yml` AST 门禁护航）。

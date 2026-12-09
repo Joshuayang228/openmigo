@@ -359,7 +359,7 @@ export async function getCastAvailability(
 /**
  * 开启召唤子会话：绑定目标 Role Pack（含 protected），不改 activeRoleId，不 resume 对方生活。
  * 若目标就是当前活跃主角，退化为普通主线会话。
- * 默认走可用性检查（Alice checkFriendAvailability）；force=true 可强开。
+ * 默认走可用性检查；force=true 可强开。
  */
 export async function startSummonSession(
   roleId: string,

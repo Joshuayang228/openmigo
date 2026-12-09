@@ -187,7 +187,7 @@ finally {
 
 ## Cursor Glob/Grep 工具搜索不到 _reference 目录
 
-**问题**：使用 Cursor IDE 内置的 Glob/Grep 工具搜索 `_reference/**/*.md` 返回 0 结果，但目录实际存在且包含大量文件（Alice 方法论 20 章 + harness 工程指南 + wps-cowork 项目等）
+**问题**：使用 Cursor IDE 内置的 Glob/Grep 工具搜索 `工程设计参考` 返回 0 结果，但目录实际存在且包含大量文件（桌面 Agent 实践 方法论 20 章 + harness 工程指南 + wps-cowork 项目等）
 
 **原因**：Cursor 的 Glob/Grep 工具可能受 `.gitignore` 或工具自身搜索范围限制，跳过了 `_reference` 目录（该目录可能被 gitignore 或被视为外部依赖）
 

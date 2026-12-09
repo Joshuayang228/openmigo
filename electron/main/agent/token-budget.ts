@@ -1,7 +1,7 @@
 /**
  * Token 预算控制 — 会话级 + 日级限额。
  *
- * Alice/wps-cowork：任务级 + 每日级 token 限额，超限自动终止。
+ * 桌面 Agent 实践/wps-cowork：任务级 + 每日级 token 限额，超限自动终止。
  *
  * 日级限额使用内存中的计数器（每日重置），会话级通过 SQLite 累积 token 值检查。
  */

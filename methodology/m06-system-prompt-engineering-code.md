@@ -1,28 +1,27 @@
 # M06 System Prompt 工程化 — 代码走读
 
-> 对照 `m06-system-prompt-engineering.md` 的各章节，展示 Alice 和我们的真实实现。
+> 对照 `m06-system-prompt-engineering.md` 的各章节，展示四层 System Prompt 设计与我们的真实实现。
 >
-> Alice 参考：`_reference/framework-harness/repos/alice-methodology/chapters/14-prompts.md`
 > 我们的实现：`electron/main/agent/prompt-builder.ts`
 
 ---
 
 ## §2 对照：四层结构
 
-### Alice 的四层定义（ch14-prompts.md）
+### 四层抽象模型
 
 ```
 层 1：人格定义（稳定，很少变化）
-    Alice 的核心身份、价值观、基本行为规范
+    角色的核心身份、价值观、基本行为规范
 
 层 2：能力边界（中等频率变化）
     可用工具的说明、工具使用的最佳实践
 
 层 3：上下文注入（每次对话重新构建）
-    项目记忆（ALICE.md）/ 用户画像 / 当前激活 Skills
+    项目记忆 / 用户画像 / 当前激活 Skills
 
 层 4：动态追加（每轮迭代更新）
-    当前日期时间 / 本次会话的拒绝摘要 / 渠道特定前缀指令
+    当前日期 / 本次会话状态 / 尾锚点指令
 ```
 
 ### 我们的实现
@@ -76,7 +75,7 @@ export function buildSystemPrompt(ctx: PromptContext): string {
 }
 ```
 
-**发现**：Alice 的四层结构仍是我们的骨架，但当前实现已经形成 L2.4 / L2.5 等细分插槽：回复立场、语气控制、关系阶段、里程碑、专家度和 Skill 都位于能力边界之后；L3 还包含世界状态、近期 Moment、书架和卡司薄片；L4 只注入日期并放置中文人格尾锚点。
+**发现**：四层结构仍是我们的核心骨架，当前实现已经细化出 L2.4 / L2.5 等细分插槽：回复立场、语气控制、关系阶段、里程碑、专家度和 Skill 都位于能力边界之后；L3 还包含世界状态、近期 Moment、书架和卡司薄片；L4 只注入日期并放置中文人格尾锚点。
 
 **方法论对照**：→ `m06-system-prompt-engineering.md` §2（四层结构的设计逻辑）
 
@@ -84,19 +83,17 @@ export function buildSystemPrompt(ctx: PromptContext): string {
 
 ## §3 对照：KV Cache 优化——动态内容放末尾
 
-### Alice 的示例（ch14-prompts.md）
+### 正反示例对比
 
 ```
-// Alice 明确给出了"反面示例"：
-
 // ❌ 错误做法：时间放开头，每次调用前缀都变，整个 prompt 无法缓存
 "当前时间：2026-04-20 10:30:15 (UTC+8)
- 你是 Alice，一款 AI 助手..."
+ 你是 OpenMigo，一款桌面 AI 伙伴..."
 
 // ✅ 正确做法：稳定内容在前，动态内容在末尾追加
-"你是 Alice，一款 AI 助手..."   ← 这段稳定，KV Cache 可以命中
-                                  ← ...中间的 L2/L3 内容
-"[动态上下文]              ← L4 动态内容放末尾，只这一段每次变
+"你是 OpenMigo，一款桌面 AI 伙伴..." ← 这段稳定，KV Cache 可以命中
+                                      ← ...中间的 L2/L3 内容
+"[动态上下文]                          ← L4 动态内容放末尾，只这一段每次变
  今天的日期：2026-04-20（精确时间由 Loop 临时追加到本轮 user message）"
 ```
 
@@ -239,13 +236,13 @@ if (persona.aside_style) {
 
 ---
 
-## 关键设计对比
+## 关键设计总结
 
-| 设计维度 | Alice ch14 | 我们的实现 | 差异 |
+| 设计维度 | 工程原则 | 我们的实现 | 落地亮点 |
 |---|---|---|---|
-| 四层结构 | L1-L4 明确分层 | L1-L4 + L2.5 | 增加了 L2.5 Skill |
-| KV Cache 策略 | 动态内容放末尾 | 相同（时间在 L4） | 完全对齐 |
-| 人格分区 | PROTECTED/MUTABLE | 相同 | 直接参照 Alice |
-| 防注入 | 策略说明 | G2 英文声明 | 我们用英文提升效果 |
-| 近因效应 | 提及了双锚点策略 | G1 末尾锚点实现 | 落地了 Alice 的设计 |
-| aside 模型 | 两空间模型（对话正文 + 旁白）| `<aside>` 标签 | 相同思路，我们用标签实现 |
+| 四层结构 | L1-L4 按变化频率分层 | L1-L4 + L2.5 | 增加了 L2.5 Skill 按需注入 |
+| KV Cache 策略 | 动态内容放末尾 | L4 仅放日期，精确时间放本轮 user message | 最大化前缀缓存命中 |
+| 人格分区 | PROTECTED/MUTABLE 隔离 | Role Pack 双区隔离 | 核心身份永久受保护 |
+| 防注入 | 边界声明不可覆盖 | G2 紧跟 PROTECTED 区声明 | 抵御角色劫持 |
+| 近因效应 | 首尾双锚点策略 | G1 末尾人格重申锚点 | 长对话不丢人设 |
+| aside 模型 | 两空间模型（正文 + 旁白）| `<aside>` 标签独立解析 | 正式办事与情感表达不互相污染 |

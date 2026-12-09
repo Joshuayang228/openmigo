@@ -1,7 +1,7 @@
 /**
  * LLM Provider 路由 — 根据 baseUrl 或显式配置自动路由到不同适配器。
  *
- * Alice 方法论 Ch.7：LLM Adapter 抽象；多模型支持；统一 yield 接口。
+ * 架构设计原则：LLM Adapter 抽象；多模型支持；统一 yield 接口。
  *
  * 路由逻辑：
  * 1. 如果 config.provider 显式指定，直接使用
@@ -17,7 +17,7 @@ export { PROVIDER_DETECTION_RULES, detectProviderFromBaseUrl } from '../../../sr
 const log = createLogger('ProviderRouter')
 
 /**
- * 将协议路径拼到 Base URL；Alice 清单有时带版本前缀，而本项目旧配置有时不带。
+ * 将协议路径拼到 Base URL；桌面 Agent 实践 清单有时带版本前缀，而本项目旧配置有时不带。
  * 统一在这里消除重复的 /v1 或 /v1beta，避免一键套用预设后请求变成 /v1/v1/*。
  */
 export function appendApiPath(baseUrl: string, path: string): string {

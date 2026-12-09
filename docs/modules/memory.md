@@ -68,7 +68,7 @@ Memory 写入现在持久化 `provenance_json`。用户 IPC、人物 Tool、画�
 
 ## 提炼覆盖边界（2026-10-27 核对）
 
-自动提炼为 profile-extraction 指令与 profile-extraction-input 包装，支持六类长期信息；召回注入、Embedding、对话压缩及六类记忆策略分别归源。去重 / 分桶 / 纠错并非都由模型执行，不能将其数量当作提炼 Prompt 数；尚未实现 Alice 同等的项目记忆 ReAct 子代理、独立情感提炼及迁移 / 重整全流程。完整缺口见 [施工合同](../requirements/prompt-coverage-and-review-v2.md)。
+自动提炼为 profile-extraction 指令与 profile-extraction-input 包装，支持六类长期信息；召回注入、Embedding、对话压缩及六类记忆策略分别归源。去重 / 分桶 / 纠错并非都由模型执行，不能将其数量当作提炼 Prompt 数；尚未实现 桌面 Agent 实践 同等的项目记忆 ReAct 子代理、独立情感提炼及迁移 / 重整全流程。完整缺口见 [施工合同](../requirements/prompt-coverage-and-review-v2.md)。
 
 ## 已落地能力：后台调用的历史元数据边界
 

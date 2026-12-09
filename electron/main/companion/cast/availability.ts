@@ -1,7 +1,7 @@
 /**
- * 卡司可用性（对照 Alice checkFriendAvailability）
+ * 卡司可用性
  *
- * 背景：Alice 召唤朋友前会按 busyHours/busyDays + declineRate 婉拒并给改约建议。
+ * 背景：桌面 Agent 实践 召唤朋友前会按 busyHours/busyDays + declineRate 婉拒并给改约建议。
  * 意图：召唤开聊前可 soft-block；仍允许 force。日程槽位优先于静态忙闲表。
  * 约束：不 resume / 不 tick 对方生活；纯查询。单测可注入 now / random。
  */
@@ -15,7 +15,7 @@ export interface BusyProfile {
   busyHours: number[]
   /** 0=周日 … 6=周六 */
   busyDays: number[]
-  /** 0–1，非忙时段的随机婉拒概率基数（Alice 用 0.5 * declineRate） */
+  /** 0–1，非忙时段的随机婉拒概率基数 */
   declineRate: number
 }
 
@@ -137,7 +137,7 @@ function isBusyActivity(text: string): boolean {
 }
 
 /**
- * 召唤前可用性检查。受 Alice `checkFriendAvailability` 启发，逻辑自研。
+ * 召唤前可用性检查。基于工程最佳实践，逻辑自研。
  */
 export async function checkCastAvailability(
   roleId: string,

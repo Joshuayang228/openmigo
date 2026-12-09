@@ -7,7 +7,7 @@ import type { SkillDefinition, SkillFrontmatter, SkillValidationIssue, SkillVali
 
 const log = createLogger('SkillLoader')
 
-/** 每个 Skill 最多保留的历史版本数（对齐 Alice Ch.10 的「保留最近 10 版」） */
+/** 每个 Skill 最多保留的历史版本数 */
 const MAX_SKILL_VERSIONS = 10
 export const MAX_SKILL_CONTENT_LENGTH = 1_000_000
 const SKILL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/

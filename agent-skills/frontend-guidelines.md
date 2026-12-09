@@ -1,8 +1,8 @@
 # Frontend Guidelines
 
 > 施工合同：`docs/requirements/frontend-visual-language.md`  
-> 理念来源：Alice 方法论 Ch.19《UI/UX 设计哲学》（有信仰的克制）  
-> 布局决策：DEC-018（Codex 居中输入 + Alice 侧栏 / 多 View）
+> 理念来源：桌面 Agent 实践 方法论 Ch.19《UI/UX 设计哲学》（有信仰的克制）  
+> 布局决策：DEC-018（Codex 居中输入 + 桌面 Agent 实践 侧栏 / 多 View）
 
 ## 技术栈
 
@@ -67,7 +67,7 @@
 ```text
 PrimarySidebar(260px) + Main Area
 
-Primary（对齐 Alice 侧栏）:
+Primary（对齐 桌面 Agent 实践 侧栏）:
 - 品牌/主角区 + 大号「新对话」CTA
 - 会话列表（标题 + 时间戳 + 摘要）
 - 底栏：Playground/Debug 字钮 + 生活宫格（人物世界/设置）
@@ -81,7 +81,7 @@ Main Area:
 - settings: 独立全屏（无 Secondary）
 ```
 
-### Chat 工具卡放置（Alice Phase B）
+### Chat 工具卡放置（桌面 Agent 实践 Phase B）
 
 - 工具卡**挂在发起调用的 assistant 回合内**（正文后），解析见 `resolve-tools-for-message.ts`
 - 历史：`assistant.toolCalls` + 紧随 `role=tool`；进行中：`activeTools` 挂 `findLiveToolHostId`
@@ -113,7 +113,7 @@ Main Area:
 - **Playground 回流**：候选确认后只把可服务真实流程的 token、组件组合和交互回流正式 UI；来源路径、采用证据、目录、调试控件、fixture 和隔离占位留在 Playground。文件 / 预览拆成正式 Tab 时，选中文件必须由共同容器持有，切换 Tab 不得丢失；审阅 / 终端必须继续走真实数据和 IPC。详细步骤见 `.agents/skills/playground-to-production/SKILL.md`。
 - **布局收口**：Playground 由壳统一提供页面标题、工作域、目的说明和 `max-w-6xl` 内容边界；面板不得各自再造页面级标题或使用互相冲突的 max-width。故事筛选在数据层保留“基础控件 / 状态反馈 / 开发基础”等分组归类，但界面只呈现一条无分组标题的可横向滚动状态切换行，不升级为二级页面；基础组件页优先展示可交互预览，完整资产登记由注册表 / Debug 承担；开发证据采用紧凑摘要或可展开区，不抢故事预览主层级；相近 Foundation story 可以按任务合并导航入口，但不能删除底层 story、assetKey、renderer 或可见预览，分组必须从 Foundation story 注册表派生。
 - **Foundation 补齐门**：基础组件页优先覆盖真实已用控件（Select、Form Field、Checkbox、Switch、Diff Viewer）；经确认的候选交互（Dialog、Popover、Dropdown Menu、Combobox、Command、Context Menu、Scroll Area、Tooltip、Skeleton、Progress）可以先以隔离故事进入 Playground，但必须保留 candidate 生命周期，不得把样张当成生产采用。补齐后先进入统一样式验收，除非出现新的真实场景，不继续为了目录数量扩张。
-- **参考组件边界**：对照 Alice 或其他参考 Playground 时，只迁移与当前产品有真实契约、且可脱离业务复用的基础能力；本轮 Foundation 已补 IconButton、Card、Badge、Tag、Divider，暂不因参考项目存在就引入 ToggleRow、NavItem、ThemePicker、划词工具条或 Kbd。补齐完成后转入统一样式验收，新增组件必须由真实场景触发。
+- **参考组件边界**：对照业界或其他参考 Playground 时，只迁移与当前产品有真实契约、且可脱离业务复用的基础能力；本轮 Foundation 已补 IconButton、Card、Badge、Tag、Divider，暂不因参考项目存在就引入 ToggleRow、NavItem、ThemePicker、划词工具条或 Kbd。补齐完成后转入统一样式验收，新增组件必须由真实场景触发。
 - **纪律**：新交互/动效先建场 → 同轮同步更新 → catalog **只增不删**（可 `archived`）
 - **硬禁**：不装 `@storybook/*`，不以 `npm run storybook` / :6006 为验收
 
@@ -123,9 +123,9 @@ Main Area:
 - Debug 可搜索、筛选、复制和刷新真实数据，但不在此直接改生产配置。
 - Playground 不复制 Debug 的生产资产目录；需要试验时显式载入为隔离草稿。
 
-### 排版与信息呈现规范（吸收 Alice 的设计经验）
+### 排版与信息呈现规范（吸收 桌面 Agent 实践 的设计经验）
 
-本节沉淀从 Alice 吸收的通用设计规则。参考证据来自 Alice 的 `styles/base/tokens.css`、`styles/components/code-block.css` 与实际 Debug 页面实现；学习其语义层级、密度和阅读组织，不照搬业务模块、主题颜色或平台字体。
+本节沉淀从 桌面 Agent 实践 吸收的通用设计规则。参考证据来自 桌面 Agent 实践 的 `styles/base/tokens.css`、`styles/components/code-block.css` 与实际 Debug 页面实现；学习其语义层级、密度和阅读组织，不照搬业务模块、主题颜色或平台字体。
 
 #### 字体与文字层级
 
@@ -195,7 +195,7 @@ Main Area:
 
 1. 气泡对话：用户右对齐圆角气泡，AI 左对齐 Markdown。
 2. activeView 全屏：设置、Playground、技能、记忆和生活面进入独立工作区；DevPanel 可侧推。
-3. 输入区卡片：居中 `max-w-3xl`（Alice 壳 Phase A）；克制工具条。
+3. 输入区卡片：居中 `max-w-3xl`（桌面三栏工作台壳 Phase A）；克制工具条。
 4. 生活面 / 工具面分离：侧栏偏工具；朋友圈、衣柜、名册、角色架走专用 View + 状态条入口，禁止首屏仪表盘。
 5. hover 显辅助：消息操作、Token 等低频信息。
 6. IME：`event.isComposing` 时不提交。
@@ -237,7 +237,7 @@ Main Area:
 
 ### 浅色纸感（Phase 1）
 
-`light` / `mist` / `golden` 对齐 Alice 纸白暖底；`dark` / `night-feast` / `blue-pool` 保留工具向深色。不强制改用户已选主题。
+`light` / `mist` / `golden` 对齐 桌面 Agent 实践 纸白暖底；`dark` / `night-feast` / `blue-pool` 保留工具向深色。不强制改用户已选主题。
 
 ### 画布框与设置
 

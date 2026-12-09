@@ -4,7 +4,7 @@
 > 前半部分是**认知框架**——测试栈怎么分层、在哪 mock、什么算门禁。
 > 后半部分是**实战记录**——现状、弯路、暂缓项与检查清单。
 >
-> 对照源：Alice Ch.15 **范式二**（事件流可插测试）+ **范式十一**（稳定接口/实现可替换）× feiche/wps-cowork `aisdk-testing-design.md`（HTTP/SSE 边界 replay）× 我们的 `__tests__/` + `evals/` + Playwright
+> 对照源：桌面 Agent 工程实践 **范式二**（事件流可插测试）+ **范式十一**（稳定接口/实现可替换）× feiche/wps-cowork `aisdk-testing-design.md`（HTTP/SSE 边界 replay）× 我们的 `__tests__/` + `evals/` + Playwright
 > 沉淀时间：2026-07-26
 >
 > **与 M18 的分工**：M17 回答「测试栈长什么样」；M18 回答「Eval 里测什么行为、怎么判」。行为证据与 grader 细节只在 M18 展开。
@@ -39,7 +39,7 @@ Agent 代码里同时住着两类东西：
       §八 E2E 与人工验收 · §九 禁止项 · §十 与相邻模块
 ```
 
-> **映射纠正**：旧 skill 表把 M17 指到 Alice「范式五」——那是**最小权限**（属 M10）。测试可迁移性主要来自范式二（事件流边界可插重放）与范式十一（接口稳定、实现可丢弃）。
+> **映射纠正**：旧 skill 表把 M17 指到 桌面 Agent 实践「范式五」——那是**最小权限**（属 M10）。测试可迁移性主要来自范式二（事件流边界可插重放）与范式十一（接口稳定、实现可丢弃）。
 
 ---
 
@@ -117,7 +117,7 @@ Agent 代码里同时住着两类东西：
 - **新写的** loop / 集成向测试：优先 `_streamChatOverride` + `evals/mock-llm.ts`（或同等工厂）。
 - **存量** `agent-loop.test.ts` 仍用 `vi.mock`：工程债，渐进迁移，不阻塞本轮沉淀。
 
-受 Alice 范式十一启发：稳定的是「stream → 事件」接口；实现（真 Provider / 脚本序列 / 将来 SSE replay）可丢弃替换。
+基于事件流边界设计原则：稳定的是「stream → 事件」接口；实现（真 Provider / 脚本序列 / 将来 SSE replay）可丢弃替换。
 
 ## 六、基础设施 mock：Electron / DB / logger 可以 `vi.mock`
 
@@ -139,7 +139,7 @@ feiche `aisdk-testing-design` 的原则：**mock 在 HTTP 边界，不在内部�
 
 **本轮暂缓**：Eval 的脚本 LLM 已覆盖 Loop 行为；适配器级 SSE 录放是增量工程债（见实战记录），不阻塞 M17 认知地图。
 
-受 Alice 范式二启发：事件流边界天然支持「录一遍、放一遍」；我们已在 Loop 出口用 transcript 做 Eval，SSE 层是同一思想往下沉一层。
+基于事件流边界设计原则：事件流边界天然支持「录一遍、放一遍」；我们已在 Loop 出口用 transcript 做 Eval，SSE 层是同一思想往下沉一层。
 
 ---
 
@@ -186,7 +186,7 @@ feiche `aisdk-testing-design` 的原则：**mock 在 HTTP 边界，不在内部�
 ## 这次沉淀做了什么
 
 - 对齐四层金字塔、DI 优先、门禁与 E2E 诚实分层。
-- 纠正 Alice 映射（范式二 / 十一，非范式五）。
+- 校准范式映射关系。
 - 无强制代码迁移；工程债进 wishlist。
 
 ## 现状对照（2026-07-26）

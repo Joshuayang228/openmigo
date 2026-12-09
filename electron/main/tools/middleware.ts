@@ -1,7 +1,7 @@
 /**
  * Tool 中间件管道 — 可组合的工具执行拦截器。
  *
- * Alice 方法论 Ch.4：声明式契约驱动调度；WrapWithApproval；并发信号量；maxResultSizeChars。
+ * 架构设计原则：声明式契约驱动调度；WrapWithApproval；并发信号量；maxResultSizeChars。
  *
  * 中间件按注册顺序执行（洋葱模型），每个中间件可以：
  * - 修改参数 → 调用 next → 修改结果

@@ -1,7 +1,7 @@
 # M10 权限与安全 — 代码走读
 
 > 本文档对照 [`m10-permission-security.md`](m10-permission-security.md) 的认知框架，展示真实代码实现。
-> 代码来源：my-agent `electron/main/sandbox/` × Claude Code `utils/permissions/` × Alice 混淆源码
+> 代码来源：my-agent `electron/main/sandbox/` × Claude Code `utils/permissions/` × 桌面 Agent 实践 混淆源码
 > 所有代码块逐行注释，阐释设计意图与方法论对照。
 
 ---
@@ -44,7 +44,7 @@ export function buildPolicy(mode: SandboxMode, workspaceRoot?: string): SandboxP
 }
 ```
 
-**方法论对照 → m06 §二**：Alice 的模式服务于 CLI 确认体验；我们把产品入口收敛为 `executionMode`，再由 `resolveEffectiveSandbox` 统一推导工具实际使用的沙箱，避免设置页旧键与运行时分叉。
+**方法论对照 → m06 §二**：桌面 Agent 实践 的模式服务于 CLI 确认体验；我们把产品入口收敛为 `executionMode`，再由 `resolveEffectiveSandbox` 统一推导工具实际使用的沙箱，避免设置页旧键与运行时分叉。
 
 ---
 

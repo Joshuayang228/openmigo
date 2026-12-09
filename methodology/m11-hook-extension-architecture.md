@@ -4,7 +4,7 @@
 > 前半部分是**认知框架**——扩展点该怎么分层、为谁服务、为什么不做用户 Hook。
 > 后半部分是**实战记录**——对照三源学了什么、我们现状如何、刻意不做哪些事。
 >
-> 对照源：CC `utils/hooks.ts`（生命周期控制面）× feiche `observability/observer.go`（观测面）× Alice Ch.15 范式一（工具声明式契约，**不是 Hook**）× 我们现有 Middleware / Event / Tracer / Permission
+> 对照源：CC `utils/hooks.ts`（生命周期控制面）× feiche `observability/observer.go`（观测面）× 桌面 Agent 工程实践 范式一（工具声明式契约，**不是 Hook**）× 我们现有 Middleware / Event / Tracer / Permission
 > 沉淀时间：2026-07-26
 >
 > **产品结论先写在前面**：伙伴产品的用户扩展走 Skill / MCP / 人格 / 设置；生命周期 Hook 不为终端用户开放。扩展点首先服务运行时正确性与可演进。
@@ -38,7 +38,7 @@
       §七 什么该做成扩展点、什么该改框架 · §八 用户通道 · §九 刻意不做
 ```
 
-> **纠正一个误读**：Alice Ch.15「范式一：声明式契约」讲的是工具元数据（`isReadOnly` / `isConcurrencySafe`），让宿主自动决策调度与权限——**不是生命周期 Hook**。它归属 M04 工具系统。M11 占位稿曾误引范式一，这里改正。
+> **纠正一个误读**：桌面 Agent 工程实践「范式一：声明式契约」讲的是工具元数据（`isReadOnly` / `isConcurrencySafe`），让宿主自动决策调度与权限——**不是生命周期 Hook**。它归属 M04 工具系统。M11 占位稿曾误引范式一，这里改正。
 
 ---
 
@@ -153,7 +153,7 @@ CC 的纪律：PreToolUse 的 `allow` **不能绕过** settings 里的 deny/ask�
 2. **不把 Observer 做成可拦截接口**——观测与控制必须拆开（受 feiche 启发）。
 3. **不把 AgentStreamEvent 消费者升级成插件市场**——事件是通知面。
 4. **不在本轮实现「通用内部 Hook 总线」**——现有 Middleware + Permission + filterTools 已覆盖主路径；真出现第三个内部调用方再抽，避免过设计。
-5. **Alice 范式一不进本章**——进 M04。
+5. **事件流范式一不进本章**——进 M04。
 
 若未来极客用户强烈要求「后门」，只能作为**隐藏高级能力**单独立项，默认关闭，且仍不得越过权限引擎——不是 M11 的默认交付。
 
@@ -199,7 +199,7 @@ CC 的纪律：PreToolUse 的 `allow` **不能绕过** settings 里的 deny/ask�
 3. 它若能阻断，阻断信号是否结构化、是否可审计？
 4. 它能否绕过权限引擎或沙箱？若能——设计错误。
 5. 用户想多一种能力时，引导的是 Skill/MCP，还是 lifecycle Hook？后者应拒绝或降级为隐藏高级选项。
-6. 是否误把 Alice「声明式契约」当成 Hook 需求？
+6. 是否误把 桌面 Agent 实践「声明式契约」当成 Hook 需求？
 
 ## 决策记录
 
@@ -207,7 +207,7 @@ CC 的纪律：PreToolUse 的 `allow` **不能绕过** settings 里的 deny/ask�
 |------|------|------|
 | 用户 lifecycle Hook | **不做** | 伙伴产品用户扩展通道已是 Skill/MCP/人格 |
 | 本轮是否写 Hook 运行时 | **不写** | 认知地图优先；避免过设计 |
-| 三源怎么用 | CC 学纪律、feiche 学观测边界、Alice 范式一归 M04 | 三者不是同一问题 |
+| 三源怎么用 | CC 学纪律、feiche 学观测边界、事件流范式一归 M04 | 三者不是同一问题 |
 | P0 权限接线 | **不并进本轮** | 安全债单独立项，避免 M11 变杂烩 |
 
 

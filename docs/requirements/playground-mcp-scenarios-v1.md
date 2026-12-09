@@ -23,7 +23,7 @@
 ## 研究依据
 
 - [MCP Architecture](https://modelcontextprotocol.io/docs/learn/architecture)：Host 为每个 Server 建立独立 Client；MCP 使用 JSON-RPC，能力包括 tools、resources、prompts。标准传输为 stdio 与 Streamable HTTP；因此无工具不等于服务失败。
-- Alice：本地 `alice-methodology/chapters/08-mcp.md` 与 `alice-source/_extract/page-settings-B6VzAHzq.js`。可核对服务器列表、传输类型、测试、工具计数、手动填写与 JSON 导入；本轮借鉴服务/工具分层，不复制其所有配置入口。
+- 桌面 Agent 实践：本地 `方法论参考` 与 `参考设计`。可核对服务器列表、传输类型、测试、工具计数、手动填写与 JSON 导入；本轮借鉴服务/工具分层，不复制其所有配置入口。
 - [OpenClaw MCP Settings](https://docs.openclaw.ai/cli/mcp/control-ui) 与 [Connect MCP servers](https://docs.openclaw.ai/tools/mcp)：独立服务条目、启停、配置与实际探测分离；登录和工具发现是不同状态。其运维统计与配置编辑器不进入本轮候选。
 - Codex 官方 `developers.openai.com/codex/mcp/` 及 Markdown 地址本次访问返回 403，未取得页面证据，不据此声称已复刻 Codex 前端。
 

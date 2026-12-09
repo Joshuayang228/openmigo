@@ -4,7 +4,7 @@
 > 前半部分是**认知框架**——谁能并行、数据住哪一层、写盘如何不把自己写坏。
 > 后半部分是**实战记录**——本轮 G1/G2/G3/G9 改了什么、刻意不做哪些。
 >
-> 对照源：Alice Ch.15 读写分离并发 × CC `StreamingToolExecutor` / `isConcurrencySafe` × wps-cowork Sandbox FIFO 排队（借思想不借 Redis）× 我们的 `registry.executeAll` / `database.persist` / `task-queue`
+> 对照源：桌面 Agent 工程实践 读写分离并发 × CC `StreamingToolExecutor` / `isConcurrencySafe` × wps-cowork Sandbox FIFO 排队（借思想不借 Redis）× 我们的 `registry.executeAll` / `database.persist` / `task-queue`
 > 沉淀时间：2026-07-26
 >
 > **边界先写在前面**：工具分批并发的细节在 M04；任务五态在 M09；「状态住内存还是盘」的选型纪律在 M15 §五。本章回答的是横切问题——**并发模型与存储分工如何合成一套不会自我竞态的架构**。
@@ -52,7 +52,7 @@
 
 ## 三、工具执行：声明式分批，默认不并发
 
-受 Alice「读写分离并发」与 CC `isConcurrencySafe` 启发（注明：启发自调度哲学，非照搬 StreamingToolExecutor）：
+受 桌面 Agent 实践「读写分离并发」与 CC `isConcurrencySafe` 启发（注明：启发自调度哲学，非照搬 StreamingToolExecutor）：
 
 | 元数据 | 调度含义 |
 |--------|----------|
@@ -148,7 +148,7 @@ M15 §五已经给出「必须落盘 vs 只活内存」的红线。M16 补上**�
 
 ### 学 / 审
 
-1. **Alice Ch.15**：声明式并发 + 分层记忆生命周期。
+1. **桌面 Agent 工程实践**：声明式并发 + 分层记忆生命周期。
 2. **CC**：`Tool.isConcurrencySafe`、流式工具执行器、大结果落盘。
 3. **wps-cowork** `2026-04-03-sandbox-concurrency-queue-design.md`：FIFO / 配额转让 / 超时——确认与我们 task-queue **问题域不同**。
 4. **我们**：`executeAll` 已正确；缺口在 `persist` 直写、无 schema 版本、task upsert 全 fire-and-forget。

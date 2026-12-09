@@ -4,7 +4,7 @@
  * 对应 CC 的 SendMessage：不新建子 Agent，而是继续已有实例的上下文。
  * 场景：研究子 Agent 跑完→父 Agent 综合→给同一个子 Agent 下达实现指令（它已有研究上下文）。
  *
- * Alice Ch.6 continue vs spawn 判据：
+ * 工程原则 continue vs spawn 判据：
  * - 上下文重叠高（研究者已读过要改的文件）→ continue
  * - 上下文重叠低（全新方向 / 验证者不该带实现假设）→ 新 delegate_task
  */

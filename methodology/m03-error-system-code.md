@@ -2,7 +2,7 @@
 
 > 对照 `m03-error-system.md` 的各章节，展示 feiche 和我们的真实实现。
 >
-> feiche 参考：`_reference/feiche/feiche/feiche-agents/errs/` （Go 实现）
+> 参考实现：Go Agent 框架错误分级模式与 OpenMigo `electron/main/errs/index.ts` （Go 实现）
 > 我们的实现：`electron/main/errs/index.ts` + `electron/main/agent/loop.ts` + `src/App.tsx`
 
 ---

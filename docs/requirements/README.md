@@ -104,7 +104,7 @@ Debug 能力证据：[debug-capability-evidence-v1.md](./debug-capability-eviden
 
 Debug 正式回流复核：[debug-production-parity-v4.md](./debug-production-parity-v4.md)，七组 26 个入口逐页对齐及整套 / 真实接口回归完成；当前能力见 agent-runtime，验证边界见 quality。
 
-Debug 页面呈现：[debug-presentation-alice-v3.md](./debug-presentation-alice-v3.md)，Alice 对照候选已整批回流正式 Debug；当前能力见 agent-runtime 模块卡，验证与限制见 quality。
+Debug 页面呈现：[debug-presentation-v3.md](./debug-presentation-v3.md)，桌面 Agent 实践 对照候选已整批回流正式 Debug；当前能力见 agent-runtime 模块卡，验证与限制见 quality。
 
 Debug 阅读层级：[debug-foundation-reading-v2.md](./debug-foundation-reading-v2.md)，已确认候选回流正式页；当前能力见 agent-runtime 模块卡，验证与限制见 quality。
 
@@ -149,9 +149,9 @@ Debug 阅读层级：[debug-foundation-reading-v2.md](./debug-foundation-reading
 | [companion-character-profile-world.md](./companion-character-profile-world.md) | 小航候选：档案/世界结构已接入，人物故事内容待定；旧状态不迁移 |
 | [chat-right-dock.md](./chat-right-dock.md) | Chat 右侧能力坞 Phase 1：文件 / 审阅 / 终端；Debug 覆盖；命令控制台 |
 | [terminal-pty-v1.md](./terminal-pty-v1.md) | 已冻结：完整 PTY 暂缓，保留未来重新开工条件与 IPC 草案 |
-| [debug-llm-call-storage.md](./debug-llm-call-storage.md) | 对齐 Alice 的 LLM Debug 调用记录存储、IPC 同步与侧栏恢复 |
-| [playground-component-fitting-room.md](./playground-component-fitting-room.md) | Playground：Alice 壳 + Storybook 思路（Phase 0） |
-| [frontend-alice-shell.md](./frontend-alice-shell.md) | 前端壳层对齐 Alice 布局（大气改造 Phase A） |
+| [debug-llm-call-storage.md](./debug-llm-call-storage.md) | 对齐 桌面 Agent 实践 的 LLM Debug 调用记录存储、IPC 同步与侧栏恢复 |
+| [playground-component-fitting-room.md](./playground-component-fitting-room.md) | Playground：桌面三栏工作台壳 + Storybook 思路（Phase 0） |
+| [frontend-desktop-shell.md](./frontend-desktop-shell.md) | 前端壳层对齐 桌面 Agent 实践 布局（大气改造 Phase A） |
 | [experience-debug-playground.md](./experience-debug-playground.md) | 体验调试 Phase 0：DevPanel 两面 + 工具手测 + Prompt 会话覆盖 |
 | [frontend-visual-language.md](./frontend-visual-language.md) | 前端视觉语言 + 设置 IA + Chat 气质（Phase1–3） |
 | [companion-world-framework.md](./companion-world-framework.md) | 产品终局：三槽、单活跃、Catch-up、生活世界 |
@@ -169,10 +169,10 @@ Debug 阅读层级：[debug-foundation-reading-v2.md](./debug-foundation-reading
 | [permission-sandbox-assets-v1.md](./permission-sandbox-assets-v1.md) | 已落地：权限责任链、沙箱档位、命令分级、路径边界、审批生命周期与有效沙箱策略注册 |
 | [eval-case-grader-assets-v1.md](./eval-case-grader-assets-v1.md) | 已落地：普通 / Skill Eval Case、结构化 Grader 判据和统一 Scenario 注册表 |
 
-| [frontend-companion-surfaces.md](./frontend-companion-surfaces.md) | Alice 对照前端表面：生活/工具 IA、P0–P2 验收 |
+| [frontend-companion-surfaces.md](./frontend-companion-surfaces.md) | 桌面 Agent 实践 对照前端表面：生活/工具 IA、P0–P2 验收 |
 | [first-run-and-ui-e2e.md](./first-run-and-ui-e2e.md) | 首次配置旅程与 UI E2E 稳定门禁 |
 | [persona-human-review.md](./persona-human-review.md) | 已落地：Persona Eval Trial 的独立人工审阅闭环 |
-| [provider-capability-assets-v1.md](./provider-capability-assets-v1.md) | 已落地：依据 Alice Provider 清单扩充共享预设、路由归一化与设置展示 |
+| [provider-capability-assets-v1.md](./provider-capability-assets-v1.md) | 已落地：依据 桌面 Agent 实践 Provider 清单扩充共享预设、路由归一化与设置展示 |
 
 ---
 

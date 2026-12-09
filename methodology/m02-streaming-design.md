@@ -1,7 +1,7 @@
 # M02 Streaming 设计范式
 
 > **所属**：Part I 核心运行时
-> **参考源**：CC sourcemap agentLoop / streamChat · Alice ch15 范式二
+> **参考源**：Claude Code 工程模式 agentLoop / streamChat · 事件流工程范式
 
 ---
 

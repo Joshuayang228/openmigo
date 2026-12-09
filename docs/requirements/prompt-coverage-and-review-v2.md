@@ -12,7 +12,7 @@
 
 “全部”以当前六条用户旅程、人物世界六面、模型 / 工具出口和本合同已经发现的生成缺口为边界。已有功能需要生成但没有 Prompt 的必须补齐；缺消费链的同时补齐必要的触发、事实输入、输出校验、保存和失败处理。新增模板不能停在未消费状态。通用能力完成后，人物专属事实和风格仍由用户共创决定。
 
-本轮沿用现有模型工厂、注册表、签发体系、生活事件、图片安全保存和防打扰机制；不更换技术栈，不新建另一套 YAML 引擎。Alice 的统一来源、按用途分组、模板变量发现和人物映射可复用；其多语言、可编辑 Debug 和全部独立子代理不直接移植。已核 DEC-034 / DEC-036 / DEC-038 / DEC-040，保留单活跃主角、身份 / 世界 / 表达分工、显式注册与全页只读 Debug。
+本轮沿用现有模型工厂、注册表、签发体系、生活事件、图片安全保存和防打扰机制；不更换技术栈，不新建另一套 YAML 引擎。桌面 Agent 实践 的统一来源、按用途分组、模板变量发现和人物映射可复用；其多语言、可编辑 Debug 和全部独立子代理不直接移植。已核 DEC-034 / DEC-036 / DEC-038 / DEC-040，保留单活跃主角、身份 / 世界 / 表达分工、显式注册与全页只读 Debug。
 
 ### 工作一：注册与消费统一收口
 
@@ -82,12 +82,12 @@
 ### 风险与明确不做项
 
 - 视觉、自动回复和记忆整理涉及费用、并发、归属及持久化，复杂度高于写模板；本轮按完整闭环施工，不以固定假结果或 TODO 交付。
-- 范围不包含把 Alice 全部独立子代理照搬进来、群聊 / 多主角同时生活、新的旅行系统或多语言 Prompt 引擎；这些是独立产品 / 架构目标。当前旅程所需记忆能力在已有服务边界内补齐。
+- 范围不包含把 桌面 Agent 实践 全部独立子代理照搬进来、群聊 / 多主角同时生活、新的旅行系统或多语言 Prompt 引擎；这些是独立产品 / 架构目标。当前旅程所需记忆能力在已有服务边界内补齐。
 - 既有 Node 工程类型债与其他未提交修复不伪装成本目标完成成果；本轮新错误必须消除。
 
 ## 背景与授权边界
 
-用户最初要求“把所有的提示词，包括记忆提炼那些都梳理清楚，看看 Alice 梳理了哪些，是怎么做注册的”。最初盘点阶段只读；其后用户明确授权按旅程补齐，当前生产施工边界与结果以下文“旅程补齐授权与施工边界”为准。提示词管理器已回流，不代表全部输入来源及语义质量已闭环。
+用户最初要求“把所有的提示词，包括记忆提炼那些都梳理清楚，看看 桌面 Agent 实践 梳理了哪些，是怎么做注册的”。最初盘点阶段只读；其后用户明确授权按旅程补齐，当前生产施工边界与结果以下文“旅程补齐授权与施工边界”为准。提示词管理器已回流，不代表全部输入来源及语义质量已闭环。
 
 以当前工作区为证据，基准提交 a481be60；既有 memory-store、工具权限、运行时等无关未提交修改保持原状，不属于本次变更。数量均为本次快照，不作为运行时永久常量。工具、用户 Skill 与 MCP 数量随加载变化，本轮不启动它们来补数。
 
@@ -150,7 +150,7 @@ Eval Judge 为单独 eval-judge 类型，不混入 63。伙伴结构、场景、
 - 显式记忆：remember / recall / forget 等工具及其 schema 从真实 ToolRegistry 进入目录；显式工具操作不等于后台自动采集。
 - 六个策略 key：profile-extraction、semantic-deduplication、feedback-bucket、vector-recall、vector-lifecycle、citation-correction（均以 memory-strategy: 为前缀）。它们来源于真实代码，不都是 LLM Prompt：当前去重是文本相似度规则，纠错也有确定性计划。
 - 召回：向量输入 / 索引 / 阈值属于数据与策略；给主对话的固定包装才是 Prompt。对话压缩服务上下文窗口，不自动等价于长期记忆写入。
-- 与 Alice 不同：尚不能把“已有自动画像”说成“已有完整项目记忆子代理、情感提炼、记忆重整与迁移能力”。是否增加这些能力须按我们的旅程与数据边界决定。
+- 与 桌面 Agent 实践 不同：尚不能把“已有自动画像”说成“已有完整项目记忆子代理、情感提炼、记忆重整与迁移能力”。是否增加这些能力须按我们的旅程与数据边界决定。
 
 ### 生图、朋友圈和其他输入
 
@@ -163,19 +163,19 @@ Eval Judge 为单独 eval-judge 类型，不混入 63。伙伴结构、场景、
 | 朋友圈评论 | moment-interactions.ts 的确定性短句池 / 社交规则 | 当前不是独立评论 LLM，不能假装存在相应 Prompt |
 | 朋友圈图片 | moment-images.ts 读取事件明确关联的受控图片 | 不等于自主策划配图、生成、识图回写、发布的完整闭环 |
 | 主动问候 | proactive-greeting 对已有 Moment 做短预览；companion:policy:proactive-delivery 已登记投递策略 | 当前是确定性提醒，不存在独立问候 LLM Prompt，不推断用户已读 |
-| 看图理解 | 附件随主对话走聊天模型管线 | 图片是运行时多模态输入；不因为没有独立识图 key 就判作漏登记，也不等于具有 Alice 式配图识图回写能力 |
+| 看图理解 | 附件随主对话走聊天模型管线 | 图片是运行时多模态输入；不因为没有独立识图 key 就判作漏登记，也不等于具有 桌面 Agent 实践 式配图识图回写能力 |
 | 定时任务 | scheduler 保存用户 task.prompt，runtime.runHeadless 使用它 | 用户任务文本是用户输入；固定后台包装由现有编译路径负责，不逐条注册用户任务正文 |
 | 工具 / Skill / MCP | 实际 schema、激活正文、外部描述经生产聚合器展示 | 来源随加载变化；Agent 编码技能 / 测试夹具不自动成为产品内置 Skill |
 
-## Alice 本地源码核对
+## 桌面 Agent 实践 本地源码核对
 
-证据为本地提取版本，不代表厂商最新状态；未启动 Alice、未运行它的脚本或数据库初始化。对内嵌字面量做 AST 静态读取，未执行参考代码。
+证据为本地提取版本，不代表厂商最新状态；未启动 桌面 Agent 实践、未运行它的脚本或数据库初始化。对内嵌字面量做 AST 静态读取，未执行参考代码。
 
 ### 覆盖了什么
 
 内嵌快照含 17 组、1389 个唯一 key。不是 1389 次模型调用：包含固定短句、结构记录、工具说明、旧版本提取指令等。类型为 constant 1134、template 233、record 15、array 5、record_of_arrays 2；其统计函数另列 total，不能把前三类小计当作全量。
 
-| Alice 来源分组 | 条目数 |
+| 桌面 Agent 实践 来源分组 | 条目数 |
 |---|---:|
 | prompts-channel | 3 |
 | prompts-env | 26 |
@@ -197,7 +197,7 @@ Eval Judge 为单独 eval-judge 类型，不混入 63。伙伴结构、场景、
 
 记忆 51 项覆盖：组合项目 / 用户记忆提取、事实提取、画像字段提炼、ReAct 记忆 Agent、门卫、语义去重（NEW / MERGE / CONFLICT / SKIP）、已有记忆包装、迁移 / 重整、情感提取 / 门控、主体校准、专用工具描述，以及上下文压缩占位。LEGACY 等 key 的存在不能证明这些路径同时活跃。本轮实际核到 MemoryReactAgent 使用 MEMORY_REACT_SYSTEM_PROMPT_I18N、query 使用 COMBINED_SYSTEM_PROMPT_I18N。
 
-朋友圈 / 图片相关覆盖：buildMomentTextI18n、SPEND_MOMENT_SYSTEM、buildFriendCommentI18n、buildAliceReplyI18n；buildImageSystemPromptI18n + buildImageUserPromptI18n 让文本模型先编写图片描述，另有外貌、风格锚点、天气 / 场景、分场景 fallback、JSON 输出约束、封面、人物 / 动态识图、搬家场景生成等定义。实际 query 生图构造先组装人物 / 场景，调用 callLLMForJSON 取得 prompt / aspectRatio，格式错误进入 fallback；这比我们直接向图片模型传入 args.prompt 多了一层已实现的视觉描述策划。
+朋友圈 / 图片相关覆盖：buildMomentTextI18n、SPEND_MOMENT_SYSTEM、buildFriendCommentI18n、build桌面 Agent 实践ReplyI18n；buildImageSystemPromptI18n + buildImageUserPromptI18n 让文本模型先编写图片描述，另有外貌、风格锚点、天气 / 场景、分场景 fallback、JSON 输出约束、封面、人物 / 动态识图、搬家场景生成等定义。实际 query 生图构造先组装人物 / 场景，调用 callLLMForJSON 取得 prompt / aspectRatio，格式错误进入 fallback；这比我们直接向图片模型传入 args.prompt 多了一层已实现的视觉描述策划。
 
 ### 如何登记与消费
 
@@ -212,9 +212,9 @@ Eval Judge 为单独 eval-judge 类型，不混入 63。伙伴结构、场景、
 
 ### 可定位证据
 
-- Alice `_reference/framework-harness/repos/alice-source/main-chunks/prompts-novel-BnB59tzO.js`：237 起记忆，3006 附近图片，10260 引擎初始化，10424 目录，10492 重载，10528 附近更新。
-- Alice `main-index.js:19711`：persona:getAllPrompts；`main-chunks/role-prompt-map-hWtTzBdL.js:25`：人物映射。
-- Alice `main-chunks/MemoryReactAgent-Dr6d0JzY.js:129`、`query-B_tFgAOJ.js:38756`：记忆实际调用；同 query 的 20920 附近：图片描述策划与 fallback。
+- 桌面 Agent 实践 `工程设计参考`：237 起记忆，3006 附近图片，10260 引擎初始化，10424 目录，10492 重载，10528 附近更新。
+- 桌面 Agent 实践 `main-index.js:19711`：persona:getAllPrompts；`main-chunks/role-prompt-map-hWtTzBdL.js:25`：人物映射。
+- 桌面 Agent 实践 `main-chunks/MemoryReactAgent-Dr6d0JzY.js:129`、`query-B_tFgAOJ.js:38756`：记忆实际调用；同 query 的 20920 附近：图片描述策划与 fallback。
 - 本项目 `electron/main/prompts/registry.ts`、`registered-request.ts`、`electron/main/debug/model-context-assets.ts`：注册 / 签发 / 聚合。
 - 本项目 `electron/main/agent/profile-extractor.ts`、`prompts/profile-extraction.ts`、`memory/strategy-registry.ts`：提取 / 包装 / 策略。
 
@@ -227,7 +227,7 @@ Eval Judge 为单独 eval-judge 类型，不混入 63。伙伴结构、场景、
 | G3 | prompt-compiler 登记 6 组语义 slots，正文实际有 29 个不同占位符 | 区分语义输入与模板占位符；补显式映射 / 来自实际编译器的变量目录，标出缺失和未知；不自动编写变量含义 |
 | G4 | 现有门禁对 Prompt 命名、定义符号及注册配方有效，但不是任意字符串语义识别器 | 以调用出口 + 固定模板发现 + 输入来源三类证据共同验证；未知分支不能静默免检 |
 | G5 | compiler 的 task_plan 规则重复；reply-stance 的情绪信号可先于任务执行；关系阶段依赖代理指标 | 在独立场景中先验证冲突与结果，再修改共享规则；与人物写作分开，不能用人设补框架 |
-| G6 | 记忆有采集、去重、召回、反思等不同责任；尚无 Alice 式全套记忆 Agent | 先审用户 / 助手主体、原话依据、敏感内容、临时事实、人物分桶、纠正与冲突处理；新增提炼 / 记忆 Agent 属于能力决策，不以搬 Prompt 冒充落地 |
+| G6 | 记忆有采集、去重、召回、反思等不同责任；尚无 桌面 Agent 实践 式全套记忆 Agent | 先审用户 / 助手主体、原话依据、敏感内容、临时事实、人物分桶、纠正与冲突处理；新增提炼 / 记忆 Agent 属于能力决策，不以搬 Prompt 冒充落地 |
 | G7 | 人物外貌 / 风格 / 配图策划、独立评论 / 回复等不是已有完整能力 | 标明“未实现”与“未登记”区别；根据首个人物旅程选择要补的闭环，不为对齐数量全部复制 |
 
 ## How：盘点阶段提出的施工方案（实施情况见后文）
@@ -249,7 +249,7 @@ Eval Judge 为单独 eval-judge 类型，不混入 63。伙伴结构、场景、
 
 ## 盘点阶段验证与证据边界（历史记录）
 
-静态 AST 导出 Alice 1389 条内嵌元数据；真实生产纯函数导出本项目 63 项 Prompt 定义及相关目录元数据。导出不含用户记忆或凭据，不运行参考代码；工具 / 用户 Skill / MCP 未初始化，不对它们的运行时数量作保证。
+静态 AST 导出 桌面 Agent 实践 1389 条内嵌元数据；真实生产纯函数导出本项目 63 项 Prompt 定义及相关目录元数据。导出不含用户记忆或凭据，不运行参考代码；工具 / 用户 Skill / MCP 未初始化，不对它们的运行时数量作保证。
 
 现有定义防漏、Role Pack 文件、聊天签发正反例与只读盘点共 3 文件 / 10 项通过；盘点临时用例仅输出本地证据，完毕移除，不成为每次 Unit 写报告的副作用。此次测试通过只证明现有门禁范围，不证明 Renderer / 图片请求已经补齐。
 

@@ -182,7 +182,7 @@ function MermaidBlock({ code }: { code: string }) {
 
 /**
  * 背景：小声蛐蛐（内心独白）原位穿插在正文中：单独划选时允许复制，跨正文拖选复制时自动剔除。
- * 设计意图：对齐 Alice .ququ-line 方案——💭 前缀 + 行内 Markdown 渲染 + data-ququ 标记。
+ * 设计意图：保持统一交互规范。
  * 关键约束：data-ququ 必须保留，供 MarkdownRenderer onCopy 区分纯小声蛐蛐选区与跨正文选区。
  */
 function QuquLine({ text }: { text: string }) {

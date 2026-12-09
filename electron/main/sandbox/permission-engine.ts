@@ -1,7 +1,7 @@
 /**
  * 权限规则引擎 — 五模式责任链 + 可编辑规则
  *
- * Alice 方法论 Ch.12：sandbox-mode → tool-allow/deny → path-guard → rate-limit → user-override
+ * 架构设计原则：sandbox-mode → tool-allow/deny → path-guard → rate-limit → user-override
  *
  * 责任链执行顺序：
  * 0. 不可绕过边界（危险命令、越界 cwd、Shell 控制符、显式越界路径）

@@ -1758,7 +1758,7 @@ function App() {
       {chatBackdropEnabled && (activeView === 'chat' || isWorldView(activeView)) ? (
         <CompanionSceneBackdrop roleId={activeRoleId} bannerSrc={roleBanners[activeRoleId] ?? companionBanner} opacity={chatBackdropOpacity} />
       ) : null}
-      {/* ── Primary 侧栏（Alice 壳） ── */}
+      {/* ── Primary 侧栏 ── */}
       {/*
        * 侧栏保留在 DOM 中，只动画外层轨道的宽度和位移。
        * 这样展开 / 收起不会靠卸载造成硬切，同时 ResizeHandle 会和侧栏一起进退。
@@ -2196,7 +2196,7 @@ function App() {
               </div>
             )}
 
-            {/* 消息流 — Alice 壳 Phase B（多轮工具任务完成后默认折叠过程，只留最后一轮最终回复与外露生图） */}
+            {/* 消息流 — 桌面三栏壳 Phase B（多轮工具任务完成后默认折叠过程，只留最后一轮最终回复与外露生图） */}
             <div className={LAYOUT_CLASSES.section}>
               {groupVisibleMessages(visibleMessages).map((entry) => {
                 const isUser = entry.kind === 'user'

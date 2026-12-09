@@ -1,7 +1,7 @@
 /**
  * Sub-Agent 系统 — 支持父 Agent 委派任务给专职子 Agent。
  *
- * Alice 方法论 Ch.6 三种模式中的第一种：Subagent 工具模式。
+ * 架构设计原则：三种模式中的第一种：Subagent 工具模式。
  * - 子 Agent 作为 tool_call 执行，结果作为 tool_result 返回
  * - 独立上下文（不污染父 Agent 的消息历史）
  * - 受限工具集（只给子 Agent 需要的工具）
@@ -39,7 +39,7 @@ import type { SubAgentConfig, SubAgentResult } from '../tools/subagent-executor'
 export type { SubAgentConfig, SubAgentResult } from '../tools/subagent-executor'
 
 /**
- * 预设角色（Alice Ch.6 Agent 角色系统）。
+ * 预设角色。
  * 匹配到预设时，用其默认工具集和只读性；显式 allowedTools/readOnly 仍可覆盖。
  * 不匹配预设的 role 按自由字符串处理（向后兼容）。
  */

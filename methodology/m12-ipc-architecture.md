@@ -2,9 +2,9 @@
 
 > **所属**：Part III 安全与扩展
 > **状态**：✅
-> **参考源**：`electron/preload/index.ts` · `electron/main/ipc/` · `src/vite-env.d.ts` · feiche/wps-cowork `electron-client-design.md` · Alice preload/main（本机 `D:\alice-extracted\out`）
+> **参考源**：`electron/preload/index.ts` · `electron/main/ipc/` · `src/vite-env.d.ts` · feiche/wps-cowork `electron-client-design.md` · 桌面 Agent 实践 preload/main（本机 `D:\desktop-agent-extracted\out`）
 >
-> 说明：Alice 方法论目录里没有独立的「Electron IPC」章（skill 映射里的 ch13 实际是可观测性）；IPC 对照以 feiche Electron 薄壳 spec + Alice 解包源码为准。
+> 说明：桌面 Agent 实践 方法论目录里没有独立的「Electron IPC」章（skill 映射里的 ch13 实际是可观测性）；IPC 对照以 feiche Electron 薄壳 spec + 桌面 Agent 实践 解包源码为准。
 
 ---
 
@@ -66,7 +66,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 **这个设计的安全价值**：`contextBridge` 在暴露时会对 value 做深度克隆，确保渲染进程拿到的是一个"沙盒化"的对象，不是对主进程真实对象的引用。渲染进程无法通过这个桥接触到它没有被授权的任何能力。
 
-**信任边界要写在窗口创建上，不只写在 preload 里**（受 Alice / feiche 启发）：
+**信任边界要写在窗口创建上，不只写在 preload 里**（受 桌面 Agent 实践 / feiche 启发）：
 
 ```typescript
 webPreferences: {
@@ -228,7 +228,7 @@ const approved = await new Promise<boolean>((resolve) => {
 
 **动态频道名的价值**：如果用固定频道名，并发的多个确认请求会互相串扰（A 的确认被 B 收到）。用 `requestId` 作为频道名的一部分，每次确认有独立频道，互不干扰。`requestId` 用 UUID，不用裸 `Date.now()`（同毫秒碰撞）。
 
-**已知限制（C4）**：主进程侧频道已按 requestId 隔离，但渲染进程 UI 目前只有一个 `confirmDialog` 状态——若两个需确认的工具并发弹出，后到的请求会覆盖对话框，先到的那次主进程仍在等待。破坏性工具通常不标 concurrency-safe，实战里少见；若以后并行确认变常见，应学 Alice 的 `permission:request` / `askUser` **串行队列**（一次只展示一个，应答后再出下一个）。
+**已知限制（C4）**：主进程侧频道已按 requestId 隔离，但渲染进程 UI 目前只有一个 `confirmDialog` 状态——若两个需确认的工具并发弹出，后到的请求会覆盖对话框，先到的那次主进程仍在等待。破坏性工具通常不标 concurrency-safe，实战里少见；若以后并行确认变常见，应学 桌面 Agent 实践 的 `permission:request` / `askUser` **串行队列**（一次只展示一个，应答后再出下一个）。
 
 ---
 
@@ -271,7 +271,7 @@ IPC 代码是最难测试的部分——主进程的 IPC handler 直接依赖 El
 三路对照：
 
 1. **feiche Electron 薄壳**：`contextIsolation` + `nodeIntegration: false`；通用 `invoke` + `client_` 前缀白名单——我们不跟通用 invoke，保留显式方法面。
-2. **Alice preload/main**：显式 webPreferences；流事件在 listener 未就绪时缓冲；`stream-batch`；permission/askUser **串行队列**；固定 `permission:respond` + id，而非动态频道。
+2. **桌面 Agent 实践 preload/main**：显式 webPreferences；流事件在 listener 未就绪时缓冲；`stream-batch`；permission/askUser **串行队列**；固定 `permission:respond` + id，而非动态频道。
 3. **我们**：显式 bridge 命名空间；chat 用 invoke+on 双通道；confirm 用动态频道；`vite-env.d.ts` 已有完整 Window 类型（code 章旧表述过时）。
 
 本轮代码：显式 webPreferences（C1）；confirm 超时清理 + settled 标志（C2）；`randomUUID` requestId（C3）。C4 确认 UI 串行队列写入已知限制，不本轮实现。

@@ -1,13 +1,13 @@
-# 施工合同：Playground 对齐 Alice（组件场 + 运行时试验）
+# 施工合同：Playground 的经验取值依据（组件场 + 运行时试验）
 
 > 状态：**已落地 Phase 0 + Phase 1 + 页面基线**（矩阵加厚 + 多轮试验 + Shell / Surface 组合态；未装 Storybook）
 > 生命周期：已完成施工快照（冻结）；当前能力与行为以代码、模块卡、Architecture、Quality 和 Decisions 为准。
 > 日期：2026-08-06  
 > 上位：[`methodology/m32-experience-debug-playground.md`](../../methodology/m32-experience-debug-playground.md) · [`experience-debug-playground.md`](./experience-debug-playground.md)（G1–G7 已落地）  
-> **壳与目录对照**：`_reference/framework-harness/repos/alice-source/_extract/page-playground-DH91WfGW.js`  
+> **壳与目录对照**：`工程设计参考`  
 > **思路辅证**：Storybook 社区共识（隔离 / Props 驱动 / 边缘态故事 / 活文档）——**只学思路，不引入 Storybook 工程**  
-> 过程纪律：xs_vibe「先建场 · 同步更新 · 只增不删」（不冒充 Alice UI）  
-> 路线：**Alice 定壳与目录；Storybook 定组件故事怎么写；实现落在产品内轻量 Playground**  
+> 过程纪律：xs_vibe「先建场 · 同步更新 · 只增不删」（不冒充 桌面 Agent 实践 UI）  
+> 路线：**桌面 Agent 实践 定壳与目录；Storybook 定组件故事怎么写；实现落在产品内轻量 Playground**  
 > 落点：`src/components/playground/` · DevPanel `surface=playground` → `PlaygroundShell`
 
 ---
@@ -16,13 +16,13 @@
 
 | 来源 | 我们取什么 | 我们不取什么 |
 |------|------------|--------------|
-| **Alice Playground / Debug 源码** | Playground 取设计系统、UI **变体矩阵**与隔离试验；Debug 取 Prompt 管理器和真实数据 | 28 tab 博物馆、狼人杀/邮件等产品专属 |
+| **桌面 Agent 实践 Playground / Debug 源码** | Playground 取设计系统、UI **变体矩阵**与隔离试验；Debug 取 Prompt 管理器和真实数据 | 28 tab 博物馆、狼人杀/邮件等产品专属 |
 | **Storybook 思路**（知乎文一类） | **隔离性**、Props 驱动、一状态一故事、边缘案例也是故事、组件即文档、先核心后周边 | `npx storybook init`、独立 :6006 站点、CSF/addons/CI 静态站、完整插件生态 |
-| **xs_vibe 三条** | 动效先建场、需求同步更新、demo 只增不删 | 「左预览右滑条」冒充 Alice 主形态 |
+| **xs_vibe 三条** | 动效先建场、需求同步更新、demo 只增不删 | 「左预览右滑条」冒充 桌面 Agent 实践 主形态 |
 
-上一版误把「左预览 · 右参数」当 Alice 主形态——**与源码不符**（教学 demo / Storybook Controls 气质，不是 Alice `components` 页）。
+上一版误把「左预览 · 右参数」当 桌面 Agent 实践 主形态——**与源码不符**（教学 demo / Storybook Controls 气质，不是 桌面 Agent 实践 `components` 页）。
 
-### 0.1 Alice 壳（事实摘要）
+### 0.1 桌面三栏工作台壳（事实摘要）
 
 - 独立全页；**顶栏横向 tab**；内容默认 `max-w-2xl`  
 - 默认 tab：`design-system`  
@@ -51,7 +51,7 @@
 
 ### 0.3 我们刻意不抄
 
-Alice 产品专属 tab；Storybook 全套；Webhook 实验室等——M32「两周无人用即噪音」。
+桌面 Agent 实践 产品专属 tab；Storybook 全套；Webhook 实验室等——M32「两周无人用即噪音」。
 
 ---
 
@@ -59,7 +59,7 @@ Alice 产品专属 tab；Storybook 全套；Webhook 实验室等——M32「两�
 
 已有：Prompt Lab、工具手测、token 色板、精简夹具。缺口：
 
-1. IA 不像 Alice（缺设计系统 / UI 控件等实验室目录）
+1. IA 不像 桌面 Agent 实践（缺设计系统 / UI 控件等实验室目录）
 2. UI 场缺「正式组件 × 多状态故事矩阵」  
 3. Chat 专用件常要进真会话才看得见
 
@@ -71,7 +71,7 @@ Alice 产品专属 tab；Storybook 全套；Webhook 实验室等——M32「两�
 
 ### 2.1 心智模型
 
-| 层 | 回答 | Alice | Storybook 思路 | 我们 |
+| 层 | 回答 | 桌面 Agent 实践 | Storybook 思路 | 我们 |
 |----|------|-------|----------------|------|
 | 设计系统 | token 是否可信？ | `design-system` | Design Tokens 场 | 升级 TokensTab |
 | UI 故事矩阵 | 各 props 态好不好看？ | `components` | Stories + 边缘态 | **新建**矩阵 |
@@ -101,7 +101,7 @@ Alice 产品专属 tab；Storybook 全套；Webhook 实验室等——M32「两�
 | **A3** | Prompt 边界 | 生产目录进 Debug；Playground 只保留隔离 Lab |
 | **A4** | 文档 | guidelines（含 SB 思路 / 禁 Storybook 工程）· M32 · changelog · progress · 模块卡 |
 
-**不做**：`@storybook/*`；DemoHost 主路径；Alice 产品 tab；G8 aside。
+**不做**：`@storybook/*`；DemoHost 主路径；桌面 Agent 实践 产品 tab；G8 aside。
 
 #### Phase 1 — 加厚
 
@@ -113,7 +113,7 @@ A8 单组件迷你 Controls（高变动效）· A9 M32-G8 aside。
 
 #### 页面基线 — 设计确认层（2026-08-09）
 
-在能力渐进披露之前，新增一层页面级组合态故事，用于先确认 Alice 对齐的壳层比例与视觉语言：
+在能力渐进披露之前，新增一层页面级组合态故事，用于先确认 桌面 Agent 实践 对齐的壳层比例与视觉语言：
 
 - Chat 壳：身份、状态条、消息流、输入区
 - Primary Sidebar：伙伴身份、会话列表、底栏入口
@@ -163,7 +163,7 @@ type UiStory = {
 
 ### 3.3 Prompt 边界
 
-对齐 Alice Debug：生产目录由 `electron/main/prompts/registry.ts` 运行时生成，静态正文直接引用生产常量，Role Pack 从 Identity loader 读取，动态组装项标记 `dynamic`；Debug 只读展示。Playground 的 Lab 仅保留会话级覆盖，文案：*仅当前 Playground 试验有效*。
+对齐 桌面 Agent 实践 Debug：生产目录由 `electron/main/prompts/registry.ts` 运行时生成，静态正文直接引用生产常量，Role Pack 从 Identity loader 读取，动态组装项标记 `dynamic`；Debug 只读展示。Playground 的 Lab 仅保留会话级覆盖，文案：*仅当前 Playground 试验有效*。
 
 ### 3.4 IA 映射
 
@@ -196,7 +196,7 @@ type UiStory = {
 
 | # | 问题 | 建议 |
 |---|------|------|
-| D1 | 按本版 Phase 0 开工（Alice 壳 + SB 思路；**不装 Storybook**）？ | **是** |
+| D1 | 按本版 Phase 0 开工（桌面三栏工作台壳 + SB 思路；**不装 Storybook**）？ | **是** |
 | D2 | Prompt 目录放哪？ | **Debug；Playground 只留试验** |
 | D3 | Skills/MCP 再开 Playground tab？ | **否** |
 | D4 | xs_vibe 纪律 +「禁 Storybook 工程」写入 guidelines？ | **是** |

@@ -59,7 +59,7 @@ Runtime 通过 `getLLMConfig()` / `getAuxLLMConfig()` 分别获取。二者必�
 
 ## Thinking / reasoning
 
-- OpenAI 兼容请求可带 `LLMConfig.thinking = { type: 'enabled' | 'disabled' }`（对照 Alice provider `extraParams.thinking`）。
+- OpenAI 兼容请求可带 `LLMConfig.thinking = { type: 'enabled' | 'disabled' }`。
 - DeepSeek V4 默认开 thinking，**reasoning 与 content 共用 `max_tokens`**；辅助调用（title/profile）若预算过小会只吐 reasoning。
 - Playground「模型测试」可烟测连通，并探测 `thinking.disabled` 是否生效；结果写入 settings `llmCapabilityCache`。
 - 探测优先级：`supported` → 辅助关 thinking；`unsupported` → 不传；`unknown` → 按 baseUrl/model 启发式。

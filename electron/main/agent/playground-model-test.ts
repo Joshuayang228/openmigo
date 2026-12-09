@@ -1,7 +1,7 @@
 /**
- * Playground「模型测试」— 对齐 Alice `模型测试` tab。
+ * Playground「模型测试」— 保持统一交互规范。
  *
- * 背景：Alice 用 `model-test-*` session 对当前已配模型做一句话烟测；
+ * 背景：桌面 Agent 实践 用 `model-test-*` session 对当前已配模型做一句话烟测；
  *       我们另加 thinking.disabled 能力探测，结果写入 settings 能力缓存。
  * 意图：烟测连通；探测是否可用 `thinking: { type: "disabled" }` 供辅助调用。
  * 约束：不写真会话；失败返回可读错误；探测会打真实 LLM。
@@ -95,7 +95,7 @@ async function consumeOnce(
 }
 
 /**
- * 烟测：当前设置模型一句自我介绍（对照 Alice model-test chat）。
+ * 烟测：当前设置模型一句自我介绍。
  * 默认带上 thinking.disabled（若启发式/缓存认为适用），避免 reasoning 吃光预算。
  */
 export async function runModelSmokeTest(opts?: {

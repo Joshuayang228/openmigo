@@ -10,7 +10,7 @@
  */
 
 export interface ProviderPreset {
-  /** Provider 在 Alice 清单中的稳定身份；多个协议入口可以拥有不同身份。 */
+  /** Provider 在 桌面 Agent 实践 清单中的稳定身份；多个协议入口可以拥有不同身份。 */
   providerId: string
   /** Provider 级资产 key；不包含模型名，避免模型更新造成入口身份漂移。 */
   key: string
@@ -55,7 +55,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     quickAccess: false,
   },
 
-  // 国内服务商：端点来自 Alice 当前 Provider 清单，不内置具体模型名。
+  // 国内服务商：端点来自 桌面 Agent 实践 当前 Provider 清单，不内置具体模型名。
   {
     providerId: 'deepseek',
     key: 'provider-preset:deepseek',
@@ -205,7 +205,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     quickAccess: false,
   },
 
-  // 本地：不把 Alice 固定的本地 API Key 带进注册表。
+  // 本地：不把 桌面 Agent 实践 固定的本地 API Key 带进注册表。
   {
     providerId: 'ollama',
     key: 'provider-preset:local:ollama',

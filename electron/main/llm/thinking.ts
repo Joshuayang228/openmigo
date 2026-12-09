@@ -4,7 +4,7 @@
  * 背景：DeepSeek V4 等默认开启 thinking，reasoning 与 content 共用 max_tokens；
  *       辅助调用（title/profile）若 max_tokens 偏小会只吐 reasoning、content 为空。
  * 意图：提供启发式 + Playground 探测缓存，辅助路径可稳定关闭 thinking。
- * 对照：Alice settings 里 deepseek/moonshot 的 `extraParams: { thinking: { type: "disabled" } }`。
+ * 对照：桌面 Agent 实践 settings 里 deepseek/moonshot 的 `extraParams: { thinking: { type: "disabled" } }`。
  */
 
 import type { LLMConfig } from '../../../src/shared/types'

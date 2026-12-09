@@ -2,9 +2,9 @@
 
 > 这份文档沉淀我们对「怎么调体验」的设计思考。
 > 前半是**认知框架**——Debug / Playground / 对话内调试态如何分工。
-> 后半是**实战记录**——对照 Alice 源码与我们的 DevPanel，记下缺口与暂缓。
+> 后半是**实战记录**——结合 OpenMigo 的 DevPanel 演进，记下架构拆分、取舍与落地清单。
 >
-> 对照源：Alice renderer（`/debug` Console · `/playground` · `enableDebugMode`）× 分析笔记 `_reference/alice-debug-mode-analysis.md` × 我们 `DevPanel`
+> 对照源：OpenMigo `DevPanel` · `DebugConsole` · `Playground`
 > 上位：M14（系统如何解释自己）· M06（Prompt 分层）· M27（两空间 / aside）· 前端视觉语言
 > 观点对齐：2026-08-04
 > **状态**：✅ 理念首版；Phase 0 工程（G1–G3）已按施工合同落地
@@ -54,11 +54,11 @@
 | **Playground** | *改了*会怎样？好不好看？ | 会话级 Prompt 覆盖、工具手测、对话试跑、色板/控件/空态/错误卡、aside（蛐蛐）预览 | 直接改生产配置；或只有「单轮 LLM 文本框」却叫 Playground |
 | **主对话** | 伙伴感与办事 | 正常 Chat | 默认露出开发者内脏 |
 
-Alice 源码把这拆成两条路由（外加一个开关）：
+我们把这拆成两条清晰路由（外加一个会话级开关）：
 
-- `/debug` → **Debug Console**：按「内核 / 生活 / 社交 / 资产 / 用户 / 系统」分组透视世界态与运行时
-- `/playground` → **Playground**：图标、设计系统、UI 控件、对话/模型测试、工具、Skills、MCP、权限、错误卡、提示词编辑器、蛐蛐……
-- `enableDebugMode`（+ `debugActivated`）→ 解锁入口，并允许对话表面叠加调试信息
+- **Debug Console**：按「内核 / 生活 / 社交 / 资产 / 用户 / 系统」分组透视世界态与运行时真相
+- **Playground**：图标、设计系统、UI 控件、对话/模型测试、工具、Skills、MCP、权限、错误卡、提示词实验草稿、aside 预览
+- **调试开关（双重确认）**：解锁开发者入口，并允许对话表面按需叠加调试信息
 
 **判据**：一个面板若既要「看真相」又要「改了试跑」，默认标签必须说清当前处于哪一面；否则用户不知道自己有没有在污染真会话。
 
@@ -72,7 +72,7 @@ Alice 源码把这拆成两条路由（外加一个开关）：
 
 **不允许**的是：关掉调试态后，聊天还残留实验室布局；或未解锁就对普通用户露出 Debug Console。
 
-Alice 用 `enableDebugMode && debugActivated` 这类组合门控——我们认同「双重确认」的方向：设置里开能力 ≠ 当前会话一定处于调试叠加。
+我们采用「设置开关 + 会话激活」的双重确认门控：设置里开启开发者能力 ≠ 当前会话默认处于调试叠加态。
 
 **判据**：截一张「调试关」的聊天图，应仍能当产品宣传图用；「调试开」才允许工程师信息密度上升。
 
@@ -98,13 +98,13 @@ Playground 里改 Prompt、试工具、预览 aside：**默认只活在当前试
 
 生产路径（真会话、真 Pack、真记忆写入）保持干净，除非用户显式「应用到角色 / 写入设置」——且那一步应有确认。
 
-Alice 提示词编辑器文案写得很直白：*修改仅在当前 PlayGround 会话内有效*。我们应把这当成纪律，而不是 UI 文案装饰。
+提示词实验面板明确遵循这条纪律：**修改仅在当前 Playground 实验会话内有效**，绝不静默覆盖生产配置。
 
 **弯路预警**：DevPanel 若提供「一键覆盖 systemPrompt 全局设置」，会在调语气时毁掉用户已养成的关系；宁可多点一次确认。
 
 ## 六、先「真」后「全」
 
-Alice Playground 有二十多个 tab，Debug Console 又有一整棵生活世界树。我们若按清单抄全量，会先得到一个维护不动的博物馆。
+调试与实验面板很容易膨胀成二十多个 tab 和一整棵难以维护的世界树。若一开始就按大而全的清单铺开，只会先得到一个维护不动的博物馆。
 
 **优先序（对我们）**：
 
@@ -128,7 +128,7 @@ Playground 的设计系统 / UI 控件 tab，本质是**体验的单元测试夹
 
 ## 八、我们优先补什么（产品作者视角）
 
-站在「下周要调 Pack 与 Chat 气质」而不是「做一个 Alice 克隆」：
+站在「下周就能高效调 Role Pack 与 Chat 气质」的实用视角：
 
 | 优先级 | 能力 | 为什么 |
 |--------|------|--------|
@@ -144,16 +144,15 @@ Playground 的设计系统 / UI 控件 tab，本质是**体验的单元测试夹
 
 # 第二部分：实战记录
 
-## 学了什么（Alice 源码，非截图）
+## 架构拆解要点
 
-| 面 | 落点（本地） | 要点 |
-|----|--------------|------|
-| Playground | `_extract/page-playground-*.js`，路由 `/playground` | tab 含 icons / design-system / components / chat / tools / prompts / ququ… |
-| Debug Console | `_extract/index-*.js` 内 `ZM()`，路由 `/debug` | 分组：内核·生活·社交·资产·用户·系统 |
-| 调试开关 | 同主壳 store：`enableDebugMode` / `debugActivated` / `developerModeUnlocked` | 侧栏 Debug 入口与对话叠加信息门控 |
-| 主进程 | `alice-source/main-chunks`、`main-index.js` | 早先已解；负责数据面，不负责上述 UI 壳 |
+| 面 | 定位 | 要点 |
+|----|------|------|
+| Playground | 隔离实验场 | tab 覆盖 design-system / components / chat / tools / prompts / aside 等，默认不写生产态 |
+| Debug Console | 生产真相透视 | 按内核·生活·社交·资产·用户·系统分组只读观测，与 M14 Trace 对账 |
+| 调试开关 | 双重门控 | 侧栏开发者入口与对话内叠加信息独立控制，关闭后完全还原纯净伙伴体验 |
 
-分析笔记 `_reference/alice-debug-mode-analysis.md` 仍有用，但把 Debug 与 Playground 揉成「一个仪表盘」——源码事实是**两路由 + 一开关**。
+核心结论是**两面分离 + 一套门控**：不能把 Debug 与 Playground 揉成同一个杂糅仪表盘，必须从路由与心智上拆清「看生产真相」与「做隔离实验」。
 
 ## 我们有什么
 
@@ -168,7 +167,7 @@ Playground 的设计系统 / UI 控件 tab，本质是**体验的单元测试夹
 
 1. **只读分析文档就开写**——会把 Debug/Playground 说成同一个东西；必须以 renderer 路由为准。
 2. **想在主聊天里「顺便」做完所有调试**——违背 §三，伙伴感先死。
-3. **按 Alice 二十个 tab 开工**——违背 §六；先 P0。
+3. **一开始就铺二十个大而全的 tab**——违背 §六；先做高价值 P0。
 4. **本轮只沉淀认知、不改代码**——避免方法论与半成品工程缠车；实施另开施工合同。
 
 ## 设计检查清单
@@ -191,6 +190,6 @@ Playground 的设计系统 / UI 控件 tab，本质是**体验的单元测试夹
 | M32-G6 | 错误卡 / 空态 / 权限确认夹具 | ✅ 2026-08-05 精简版（非全家桶） |
 | M32-G7 | 对话内 debugMode 叠加策略（token 等） | ✅ 2026-08-05 |
 | M32-G8 | aside（蛐蛐）Playground 预览与行内渲染 | ✅ 2026-08-10；复用正式 MarkdownRenderer，覆盖默认与长文边缘态 |
-| M32-G9 | Playground 组件展厅（Alice 壳 + 轻量故事；不装 SB） | ✅ 2026-08-06 Phase 0 |
+| M32-G9 | Playground 组件展厅（轻量故事；不装 SB） | ✅ 2026-08-06 Phase 0 |
 
 代码走读见 `m32-experience-debug-playground-code.md`。

@@ -597,9 +597,7 @@ const TOOL_TIMEOUT_MS = 30_000       // 工具超时
 
 | 来源 | 给了我们什么 | 局限性 |
 |------|-------------|--------|
-| **Alice 方法论 Ch.03** | 设计哲学——丢弃伴随文字、四个终止条件、AsyncGenerator 选择 | 精心提炼的事后总结，不是实时开发记录 |
 | **Claude Code query.ts** | 实现参考——while(true) 状态机、ContinueReason、stopReason 恢复 | 代码量大，适合查特定功能而非通读 |
-| **Alice 源码** | 特定功能验证——搜索关键字定位实现 | minified JS，变量名丢失，不适合系统学习 |
 
 ### 我们自己的设计（不来自参考源）
 

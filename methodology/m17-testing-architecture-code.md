@@ -1,7 +1,7 @@
 # M17 测试架构 — 代码走读
 
 > 理念章：`m17-testing-architecture.md`
-> 对照源：feiche/wps-cowork aisdk-testing-design（边界 mock）× Alice Ch.15 范式二/十一 × 我们的 vitest / evals / Playwright
+> 对照源：feiche/wps-cowork aisdk-testing-design（边界 mock）× 桌面 Agent 工程实践 范式二/十一 × 我们的 vitest / evals / Playwright
 > 沉淀时间：2026-07-26
 
 ---

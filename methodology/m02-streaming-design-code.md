@@ -2,7 +2,7 @@
 
 > 对照 `m02-streaming-design.md` 的各章节，展示 CC（Claude Code）和我们的真实实现。
 >
-> CC 版本：`2.1.88`，源码路径：`_reference/.../claude-code-sourcemap-main/.../restored-src/src/`
+> 参考实现：主流 Agent Loop 工程模式与 OpenMigo 主进程实现
 > 我们的实现：`electron/main/agent/loop.ts`
 
 ---
