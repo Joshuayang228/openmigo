@@ -143,6 +143,15 @@ OpenMigo 不仅是一个可开箱即用的桌面软件，更在 [`methodology/`]
 
 ---
 
+## 作者与交流
+
+- **作者**：瓶盖先生（Joshua Yang）
+- **官网与在线方法论**：[aithoughts.cn](https://aithoughts.cn/projects/openmigo.html)
+- **社区讨论 & Role Pack 分享**：[GitHub Discussions](https://github.com/Joshuayang228/openmigo/discussions)
+- **联系邮箱**：[joshuayang228@gmail.com](mailto:joshuayang228@gmail.com)
+
+---
+
 ## 开源协议
 
 [MIT](./LICENSE) © OpenMigo Contributors

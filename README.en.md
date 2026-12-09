@@ -141,6 +141,15 @@ Beyond the desktop app itself, [`methodology/`](methodology/README.md) documents
 
 ---
 
+## Author & Contact
+
+- **Creator**: Joshua Yang (瓶盖先生)
+- **Website & Online Methodology**: [aithoughts.cn](https://aithoughts.cn/projects/openmigo.html)
+- **Community & Role Packs**: [GitHub Discussions](https://github.com/Joshuayang228/openmigo/discussions)
+- **Email**: [joshuayang228@gmail.com](mailto:joshuayang228@gmail.com)
+
+---
+
 ## License
 
 [MIT](./LICENSE) © OpenMigo Contributors
