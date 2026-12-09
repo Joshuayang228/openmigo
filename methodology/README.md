@@ -161,5 +161,5 @@ M01–M32 按**依赖层级**从底向上排列：底层基础设施决定上层
 - **触发写作**：告诉 AI「写方法论」或「沉淀一下 XX 的思考」
 - **写作规范 / 深啃五步**：`agent-skills/methodology-writing.md`
 - **配对结构**：每章通常包含理念章（`.md`）和代码走读章（`-code.md`）；代码走读是带“最近核对”日期的实现快照，不承担当前事实源
-- **参考源**：Alice 方法论（`_reference/framework-harness/repos/alice-methodology/`）、CC 源码（`_reference/framework-harness/repos/claude-code-sourcemap-main/`）、feiche（`_reference/feiche/`）
+- **参考来源**：行业公开生产级 Agent Harness 架构思路与人格化桌面 Agent 实战复盘（本地参考资料不随开源仓库分发）
 - **进度时间线**：`docs/progress.md`（本 README 只维护章节状态，不写实施流水账）
