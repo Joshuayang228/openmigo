@@ -139,3 +139,9 @@ persona-real
 - UI E2E 证明页面和交互，不证明真实 LLM 行为。
 
 这些缺口必须写入质量策略或 wishlist，不能靠增加一个绿色状态图标掩盖。
+
+## 十二、2026-12 演进补充：质量验收 2.0 统一声明式引擎与只读诊断
+
+- **确定性 Harness 不变量下沉 Vitest**：纯确定性能力（压缩恢复、权限边界、工具错误码、SSE 分片）统一收口至 `__tests__/unit/harness-eval-invariants.test.ts` 与 `audit:fuzz`，零模型成本且毫秒级回归。
+- **统一声明式 Eval 2.0（`evals/unified/`）**：支持声明式题库动态融合与原地 CRUD（`evals/custom/*.json`）、`AbortSignal` 可取消、`pass^k` 多轮稳定性评测、隔离 `EVAL_JUDGE_*` 独立裁判配置，以及外部 Agent 零 UI A2A 调度（见 `.agents/skills/eval-runner/SKILL.md`）。
+- **只读运行诊断入口（`scripts/debug-inspect.mjs`）**：供开发者与编码 Agent 直接查询本地脱敏运行诊断数据库（LLM Trace、Token 消耗、伙伴生活停滞、配置状态），彻底消除盲猜排障。

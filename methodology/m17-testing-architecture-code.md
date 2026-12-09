@@ -240,3 +240,11 @@ webServer: {
 - `npm run test:e2e` 当前只跑 `playwright.config.ts` 的 `ui` 项目和 `__tests__/e2e/chat.test.ts`，不是默认 Electron E2E。
 
 `evals/mock-llm.ts` 与 `_streamChatOverride` 仍是确定性行为测试边界；真实 Provider / HTTP/SSE replay 尚未成为普通门禁。当前证据以最新 Unit / 普通 Eval / Skill Eval / UI E2E 门禁输出为准；本轮未调用真实模型。
+
+## 2026-12 代码走读补充
+
+- `npm run audit:ast`（`sgconfig.yml` + `.ast-grep/rules/*.yml`）：结构化 AST 规则扫描；
+- `npm run audit:fuzz`（`property-invariants.test.ts` + `sqlite-roundtrip-invariants.test.ts`）：每次 `pre-commit` 自动执行；
+- `npm run arch:check`（`architecture-boundaries.test.ts` + `companion-surface-registry.test.ts`）：主/渲染双端架构防回流；
+- `npm run assets:check`（12 套注册表与 Foundation 门禁测试，134 项）；
+- `npm run audit:all` 与 `.github/workflows/codeql.yml`：全栈审计与云端安全扫描。

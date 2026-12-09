@@ -119,3 +119,9 @@ evals/skill/report.ts
 - 缺 Provider HTTP/SSE 原始 fixture replay；
 - Real Persona 费用和模型漂移决定它不能成为每次 commit 的默认门禁；
 - 人工审阅尚无多人标注一致性工具。
+
+## 十三、2026-12 代码走读补充
+
+- `evals/unified/engine.ts` & `evals/unified/declarative-loader.ts`：统一评测调度、`pass^k` 稳定性与声明式自定义题库加载；
+- `electron/main/debug/unified-eval-service.ts`：桌面 Debug 质量验收 2.0 IPC 桥接（进度推送、取消、裁判配置与题库 CRUD）；
+- `scripts/debug-inspect.mjs`：只读本地诊断 CLI。

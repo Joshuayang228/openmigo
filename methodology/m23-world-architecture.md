@@ -162,4 +162,10 @@ Why 7 日：细补太长贵且无感；太短则「休假一个月回来像失�
 | M23-G2 | 世界状态加厚（居所/时区/短期情境结构化） | ✅ 2026-08-02 |
 | M23-G3 | Catch-up 概况改 LLM 叙事 | ✅ 2026-08-02 |
 
+## 2026-12 演进补充：12 切面投影注册表、Schema 归口与聊天共鸣
+
+- **12 切面投影注册表（`companion/core/projections/surface-registry.ts`）**：所有活人感因子统一登记消费切面并由 `npm run arch:check` 校验零孤儿因子，同步进入 Debug 资产目录。
+- **生活与成长表集中归口**：所有 `companion/life/*` 与 `companion/growth/*` 表结构统一维护在 `companion/core/persistence/life-schema.ts`，并强制 100% 纳入备份恢复链。
+- **聊天共鸣反哺与防重守卫（`life/chat-resonance.ts`）**：对话中随口提到的书籍/影视/生活灵感会自动反哺人物世界，且结算前注入角色已有文化角作品清单（`existingCultureTitles`），配 `isVagueCultureTargetName` 与 `matchesExistingCultureTitle` 双重硬守卫，防止口语代称或聊起旧书重复建档。
+
 代码走读见 `m23-world-architecture-code.md`。

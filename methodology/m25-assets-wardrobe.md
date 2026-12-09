@@ -146,4 +146,10 @@ W4 证明「引用 + 分桶 + 面板」；M25-G3 书架 starter + 面板分栏�
 | M25-G3 | bookshelf 等 | ✅ starter + 面板分栏 |
 | M25 旁路 | Assemble / Moment 可读 | ✅ `## Bookshelf` + 稀疏 `bookAssetId` |
 
+## 2026-12 演进补充：唯一穿搭读模型与可视化资产闭环
+
+- **统一 `wear-state` 当前穿着读模型**：`assets.ts#getCurrentWearingSummary` 成为衣柜、聊天切片与生图垫图的唯一穿着事实源，绑定 `outfitVersion` 防并发换装时迟到图片覆盖当前穿搭。
+- **静物防误垫人物与视觉覆写隔离**：`deriveAssetDefaultImageCategory` 为书籍/静物/房间资产自动推导正确分类，避免给书本/房间误垫角色自拍模板；角色自定义头像与封面经 `visual-overrides.ts` 按 `universeId` 多宇宙隔离并接入完整备份导入事务。
+- **文化角四大分类（书籍 / 影视 / 音乐 / 摄影）与阅读笔记防重**：支持在聊天与自主生活间双向沉淀笔记，并通过 `existingCultureTitles` + 规范化查重消除口语简称克隆书目。
+
 代码走读见 `m25-assets-wardrobe-code.md`。

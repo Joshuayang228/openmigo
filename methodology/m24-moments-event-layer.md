@@ -165,6 +165,12 @@ M31 的 L1 在场优先看 Moments/Assets。
 |----|------|------------|
 | M24-G1 | 聊圈一致性校验 | ✅ 2026-08-02（薄锚点 + 软校验） |
 | M24-G2 | LLM 润色（仍绑 event） | ✅ 2026-08-02 |
-| M24-G3 | 生图朋友圈 | 非本阶段（范围爆炸） |
+| M24-G3 | 生图朋友圈 | ✅ 2026-12 已全面落地（带图管线 + 绘画导演 + 同框配角垫图 + 拍照发圈闭环） |
+
+## 2026-12 演进补充：带图朋友圈全链路闭环
+
+1. **多职责垫图与绘画导演（`image-gen-prep.ts`）**：自动读取角色头像（含 `visual-overrides` 多宇宙覆写）、当前穿着（`wear-state` 唯一读模型）、房间场景与群像同框配角头像，由辅助 LLM 绘画导演扩写画面后再调用 Gemini / OpenAI 双协议生图，支持动态画幅 `aspectRatio` 透传与画幅偏差 >10% 告警。
+2. **拍照 → 发圈零断链**：`companion_take_photo` 省略路径时默认写入 `userData/companion-media/images/`、支持直接绑定 `targetMomentId` / `targetAssetId`，并在返回文案中回显 64 位 `图片 ID`；`publish-moment.ts#imageIdsFromSession` 在严格限定本会话已生成图片白名单内同时兼容 64 位 ID 与文件名解析。
+3. **实时刷新与防裁头展示**：媒体落盘后经 `adapters/media-broadcast.ts` 广播 `companion:moment-updated` / `companion:visuals-updated`，前端 `MomentImageGrid` 按单图自然画幅展示不裁头；同时 `companion_moment_media` 采用复合主键迁移并自动释放 10 分钟陈旧 `started` 占位。
 
 代码走读见 `m24-moments-event-layer-code.md`。

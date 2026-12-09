@@ -124,7 +124,7 @@ OpenMigo 不仅是一个可开箱即用的桌面软件，更在 [`methodology/`]
 | **Part IV · 可观测与质量** | [M16 并发与数据架构](methodology/m16-concurrency-data-architecture.md)（原生 `node:sqlite` WAL、损坏现场保护与在线热备）· [M17 测试架构](methodology/m17-testing-architecture.md) · [M18 Eval 体系](methodology/m18-eval.md)（含人格化 Eval） |
 | **Part V · 智能与进化** | [M19 多 Agent 协作](methodology/m19-multi-agent.md) · [M20 自进化架构](methodology/m20-self-evolution.md) |
 | **Part VI · 伙伴生活世界** | [M21 人格引擎](methodology/m21-persona-engine.md) · [M22 成长核与反思](methodology/m22-growth-mutable.md) · [M23 生活世界架构](methodology/m23-world-architecture.md) · [M24 朋友圈与事件层](methodology/m24-moments-event-layer.md) · [M27 对话行为与两空间](methodology/m27-conversation-two-spaces.md) |
-| **独立专题** | [Agent 生产资产注册与管理](methodology/asset-registration-management.md) · [规则体系的进化](methodology/rule-system-evolution.md) |
+| **独立专题** | [Agent 生产资产注册与管理](methodology/asset-registration-management.md) · [桌面五合一工作区与前端状态架构](methodology/desktop-workspace-and-frontend-architecture.md) · [规则体系的进化](methodology/rule-system-evolution.md) |
 
 👉 查看完整 32 章导览与三条快速阅读路线：[**methodology/README.md**](methodology/README.md)
 

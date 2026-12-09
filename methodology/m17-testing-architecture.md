@@ -227,3 +227,12 @@ feiche `aisdk-testing-design` 的原则：**mock 在 HTTP 边界，不在内部�
 ## 2026-08 安全测试补充
 
 新增安全回归集中验证设置安全视图、MCP secret hydrate、原生高风险确认、Markdown 外链图片、Tool Result Injection、Terminal 输出和工作区边界；普通门禁不调用真实模型，真人格 Eval 保持显式付费/凭据门控。
+
+## 2026-12 演进补充：四层自动化抓 Bug 防线
+
+在 320+ 单元测试套件之上，2026-12 落地了“同源缺陷不靠人脑记”的四层自动化防退化门禁，并直接接入 `.githooks/pre-commit` 与 GitHub Actions：
+
+1. **结构化 AST 反模式扫描（`npm run audit:ast`）**：通过 `sgconfig.yml` + `.ast-grep/rules/` 静态拦截高危反模式（含 `no-unchecked-agent-loop.yml`、`no-global-sandbox-in-tools.yml` 及 6 条前端 React/Tailwind 反模式规则）。
+2. **属性模糊测试与真实 SQLite 不变量（`npm run audit:fuzz`）**：使用 `fast-check` 在每次提交自动跑 `property-invariants.test.ts`（SSE 任意字节分片/多字节 UTF-8/工具参数增量拆分、沙箱路径越界、消息管线协议合法性）、`sqlite-roundtrip-invariants.test.ts`（真实 SQLite 备份导入往返不变量）与 `frontend-property-invariants.test.ts`（200 轮乱序流式事件轰炸）。
+3. **架构边界与 IPC 契约门禁（`npm run arch:check` & `assets:check`）**：固化主进程单向依赖、禁止裸 SQL 事务、禁止业务层散落 DDL、领域工具 100% 纳管、四处 IPC 断链门禁（`ipc-contract-integrity.test.ts`）、前端 Zustand 状态边界与 Foundation 控件门禁。
+4. **破坏性崩溃与并发风暴回归 + CodeQL**：`database-crash-and-backup.test.ts` 验证写入中途 `SIGKILL` 强杀重启恢复；`ui-concurrency-and-layout-sweep.test.ts` 验证 Playwright 全页零报错并发风暴；GitHub Actions 接入 CodeQL 安全与质量扫描。

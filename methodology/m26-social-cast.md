@@ -166,4 +166,9 @@ Prompt 声明：名册摘要不是完整人设；不要假装成为他们。
 | M26-G2 | 召唤×M19 协作 | ✅ 召唤可 delegate；子 Agent 任务工边界（非卡司） |
 | M26-G3 | NPC 多场景 prompt 组 | ✅ display/interact/execute；chen/ayu 专文 + 默认派生 |
 
+## 2026-12 演进补充：平台零角色耦合与真实同框边界
+
+- **平台完全零角色耦合**：`companion/identity/life-presets.ts` 统一承载各角色 Role Pack 生活预设（`life-presets.json`），`companion/{life,growth}`、`prompts/` 与 `src/shared/companion-error-voice.ts` 经 `arch:check` 静态门禁校验零硬编码角色名；默认宇宙扩充至 9 位完整配角卡司后，通讯录、朋友圈互动、群像垫图与召唤会话均零代码改动自动接管。
+- **真实同框（`coframe`）与通讯录共同经历防污染**：`moment-interactions.ts` 与 `contacts.ts` 仅对正文、地点或 `participantIds` 明确提及的伙伴生成同框关系与共同经历，杜绝随机配角误挂主角独自动态。
+
 代码走读见 `m26-social-cast-code.md`。

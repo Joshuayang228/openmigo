@@ -18,7 +18,7 @@
 3. **想研究「有自己生活的 AI 伙伴」设计**：
    [M21 人格引擎](./m21-persona-engine.md) → [M22 成长核与反思](./m22-growth-mutable.md) → [M23 生活世界架构](./m23-world-architecture.md) → [M24 朋友圈与事件层](./m24-moments-event-layer.md) → [M27 对话行为与两空间](./m27-conversation-two-spaces.md)
 
-> 核心底座章（M01 / M03 / M04 / M06 / M10 / M16）已于 **2026-12** 同步至最新生产实现；其余章节持续按实战演进更新。
+> 核心底座、测试门禁、伙伴世界与工作区前端专题（M01 / M03 / M04 / M06 / M10 / M16 / M17 / M18 / M23–M26 及桌面工作区专题）均已于 **2026-12** 同步至最新生产实现。
 
 ---
 
@@ -140,6 +140,7 @@ M01–M32 按**依赖层级**从底向上排列：底层基础设施决定上层
 |------|------|------|
 | [`rule-system-evolution.md`](./rule-system-evolution.md) | 规则体系的进化 | ✅ |
 | [`asset-registration-management.md`](./asset-registration-management.md) + [`asset-registration-management-code.md`](./asset-registration-management-code.md) | Agent 生产资产注册与管理：身份、事实源、生命周期、运行追踪与 Debug / Playground 边界 | ✅ |
+| [`desktop-workspace-and-frontend-architecture.md`](./desktop-workspace-and-frontend-architecture.md) | 桌面五合一工作区与前端状态架构：Excel/HTML/Office 预览批注闭环、Zustand 分层与防回流门禁 | ✅ |
 
 ---
 
