@@ -2,11 +2,15 @@
 
 **开源、本地优先的桌面 AI 伙伴与个人助理 —— 白天在工作区陪你干活，关掉窗口后 TA 自己也在过日子。**
 
-**简体中文** · [English](./README.en.md) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [系统架构](docs/architecture.md) · [工程方法论 (M01–M32)](methodology/README.md)
+**简体中文** · [English](./README.en.md) · [83 秒实机演示](https://aithoughts.cn/projects/openmigo.html#demo) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [官网](https://aithoughts.cn/projects/openmigo.html) · [工程方法论 (M01–M32)](methodology/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-Native%20WAL-003B57.svg)](https://www.sqlite.org/)
+
+[![83 秒实机演示视频 — 点击播放](docs/assets/screenshots/video-cover.jpg)](https://aithoughts.cn/projects/openmigo.html#demo)
+
+> ▶ 点击上方封面在线观看 **83 秒完整实机演示（含语音解说与中英双语字幕）** · 涵盖五合一桌面工作区、Excel 选区批注改表、深夜反思日记与带图朋友圈。
 
 ![OpenMigo 主界面 — 对话、工作区与伙伴实时动态](docs/assets/screenshots/chat-hero.jpg)
 

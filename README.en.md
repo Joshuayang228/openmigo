@@ -2,11 +2,15 @@
 
 **An open-source, local-first desktop AI companion & personal agent that gets real work done — and lives a life of its own.**
 
-[简体中文](./README.md) · **English** · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Architecture](docs/architecture.md) · [Engineering Methodology (M01–M32)](methodology/README.md)
+[简体中文](./README.md) · **English** · [83s Demo Video](https://aithoughts.cn/projects/openmigo.html#demo) · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Website](https://aithoughts.cn/projects/openmigo.html) · [Engineering Methodology (M01–M32)](methodology/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-Native%20WAL-003B57.svg)](https://www.sqlite.org/)
+
+[![Watch 83s OpenMigo Demo Video](docs/assets/screenshots/video-cover.jpg)](https://aithoughts.cn/projects/openmigo.html#demo)
+
+> ▶ Click above to watch the **83-second real-app demo (bilingual subtitles + voiceover)** — 5-in-1 desktop workspace, live Excel annotation & editing, nightly reflection diary, and photo Moments.
 
 ![OpenMigo Main Interface — Chat, Workspace & Living Companion Feed](docs/assets/screenshots/chat-hero.jpg)
 
