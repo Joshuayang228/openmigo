@@ -10,8 +10,6 @@
 
 [![Watch 83s OpenMigo Demo Video](docs/assets/screenshots/video-cover.jpg)](https://aithoughts.cn/projects/openmigo.html#demo)
 
-> ▶ Click above to watch the **83-second real-app demo (bilingual subtitles + voiceover)** — 5-in-1 desktop workspace, live Excel annotation & editing, nightly reflection diary, and photo Moments.
-
 ![OpenMigo Main Interface — Chat, Workspace & Living Companion Feed](docs/assets/screenshots/chat-hero.jpg)
 
 ---

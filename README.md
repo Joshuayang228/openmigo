@@ -10,8 +10,6 @@
 
 [![83 秒实机演示视频 — 点击播放](docs/assets/screenshots/video-cover.jpg)](https://aithoughts.cn/projects/openmigo.html#demo)
 
-> ▶ 点击上方封面在线观看 **83 秒完整实机演示（含语音解说与中英双语字幕）** · 涵盖五合一桌面工作区、Excel 选区批注改表、深夜反思日记与带图朋友圈。
-
 ![OpenMigo 主界面 — 对话、工作区与伙伴实时动态](docs/assets/screenshots/chat-hero.jpg)
 
 ---
