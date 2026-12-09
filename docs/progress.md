@@ -1,5 +1,8 @@
 # 项目进度
 
+调整伙伴自动发朋友圈默认节律（2026-12-09）：
+- **克制化默认发帖频率**：`settings-store.ts`、`moments.ts`、`SettingsPanel.tsx`、`CompanionSettingsContent.tsx` 与 `SettingsExperienceCandidate.tsx` 五处同步将自动发朋友圈默认值收敛为 **每天最多 2 条、最短间隔 360 分钟（6 小时）、夜间勿扰 `23:00–08:00`**，设置页下拉补齐「每天最多 2 条」与「至少间隔 6 小时」选项，并修复 `moments.ts` 缺省勿扰回退 `0–0` 的边界。
+
 修复伙伴「拍照 → 发带图朋友圈」断链 Bug 并更新实拍朋友圈截图（2026-12-08）：
 - **`companion_take_photo` → `companion_post_moment` 闭环修复**：`image-generate.ts` 在拍照成功文案中显式回显 64 位 `图片 ID`；`publish-moment.ts#imageIdsFromSession` 在严格限定本会话 `tool` 消息 `generatedImages` 白名单内支持按 64 位 `id` 或 `fileName` basename 解析，消除「图片只能引用本会话已生成的图片」误拒，并替换 README 中的路飞实拍带图 + 娜美评论朋友圈截图。
 

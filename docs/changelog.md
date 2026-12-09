@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-09 调整伙伴自动发朋友圈默认节律：前后端默认值与运行时兜底统一收敛为每天最多 2 条（原 3 条）、最短间隔 6 小时（原 4 小时）、默认开启 `23:00–08:00` 夜间自动发帖勿扰（原 23:00–07:00 且运行时缺省回退 0–0），设置页下拉同步补齐「每天最多 2 条」与「至少间隔 6 小时」选项，减少刷屏感、提升活人克制感。
+
 2026-12-08 修复伙伴「先拍照再发朋友圈」图片 ID 断链 Bug 并更新 README 带图朋友圈截图：`companion_take_photo` 返回文案补齐 64 位 `图片 ID`；`publish-moment.ts#imageIdsFromSession` 在严格限定本会话已生成图片白名单的前提下，同时兼容 64 位摘要 ID 与同会话 `fileName`/路径basename 解析，彻底打通两步拍照发带图朋友圈闭环；同步将路飞实拍带图 + 娜美评论的朋友圈截图替换进 `docs/assets/screenshots/world-moments.jpg`。
 
 2026-12-08 修复 Windows 生产包 IPC 来源校验盘符大小写误杀 Bug，并将 GitHub 仓库门面升级为默认中文 README + 实拍产品截图：`ipc-security.ts#documentUrl` 对 `file:` 协议首段盘符统一大写规范化（修复小写盘符启动时与 Chromium 大写 `file:///D:/` 不一致导致全部 IPC 报「无效的请求来源」）；默认 `README.md` 切换为简体中文（英文迁至 `README.en.md`）并嵌入 4 张 Electron 实拍界面图，同步对齐 `.github/workflows/release.yml` 的 `OpenMigo` 产物与发布标题。

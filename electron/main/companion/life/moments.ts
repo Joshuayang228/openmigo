@@ -357,12 +357,16 @@ async function canAutomaticallyPost(roleId: string, now: number, candidate: Comp
   const cadence = await getSetting('companionMomentCadence')
   if (cadence === 'manual') return { allow: false, reason: 'manual-mode' }
   const hour = new Date(now).getHours()
-  const quietStart = Math.max(0, Math.min(23, Number.parseInt(await getSetting('companionMomentPostingQuietStart'), 10) || 0))
-  const quietEnd = Math.max(0, Math.min(23, Number.parseInt(await getSetting('companionMomentPostingQuietEnd'), 10) || 0))
+  const parsedQuietStart = Number.parseInt(await getSetting('companionMomentPostingQuietStart'), 10)
+  const quietStart = Math.max(0, Math.min(23, Number.isFinite(parsedQuietStart) ? parsedQuietStart : 23))
+  const parsedQuietEnd = Number.parseInt(await getSetting('companionMomentPostingQuietEnd'), 10)
+  const quietEnd = Math.max(0, Math.min(23, Number.isFinite(parsedQuietEnd) ? parsedQuietEnd : 8))
   if (quietStart !== quietEnd && (quietStart < quietEnd ? hour >= quietStart && hour < quietEnd : hour >= quietStart || hour < quietEnd)) return { allow: false, reason: 'posting-quiet-hours' }
 
-  const maxPerDay = Math.max(1, Math.min(10, Number.parseInt(await getSetting('companionMomentMaxPerDay'), 10) || 3))
-  const cooldownMinutes = Math.max(0, Math.min(24 * 60, Number.parseInt(await getSetting('companionMomentCooldownMinutes'), 10) || 240))
+  const parsedMaxPerDay = Number.parseInt(await getSetting('companionMomentMaxPerDay'), 10)
+  const maxPerDay = Math.max(1, Math.min(10, Number.isFinite(parsedMaxPerDay) ? parsedMaxPerDay : 2))
+  const parsedCooldown = Number.parseInt(await getSetting('companionMomentCooldownMinutes'), 10)
+  const cooldownMinutes = Math.max(0, Math.min(24 * 60, Number.isFinite(parsedCooldown) ? parsedCooldown : 360))
   const start = new Date(now)
   start.setHours(0, 0, 0, 0)
   const recent = await listMoments(roleId, { limit: 500 })

@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-09 复核：收敛自动发朋友圈默认节律——`life/moments.ts#canAutomaticallyPost` 与 `settings-store.ts` / 设置页同步将默认上限调为 `2` 条/天、冷却 `360` 分钟（6 小时）、夜间勿扰 `23:00–08:00`，并使用 `Number.isFinite` 保留显式配置 `0` 点的能力；生活事件推进与手动发布契约不变。
+
 2026-12-08 复核：修复 `companion_take_photo` 与 `companion_post_moment` 之间的图片引用断链——拍照结果显式返回 64 位 `图片 ID`，`application/publish-moment.ts#imageIdsFromSession` 在本会话 `generatedImages` 白名单内同时支持 64 位 ID 与文件名 basename 映射，不放宽跨会话或任意路径限制。
 
 2026-12-04 复核（二）：修复 `life/chat-resonance.ts` 在聊起角色已有书籍时重复创建克隆书目（「怪物图鉴」「图鉴」「那本怪物书」）的 Bug——结算前注入 `existingCultureTitles` 给 Prompt，并在落库前增加 `isVagueCultureTargetName` 与 `matchesExistingCultureTitle` 硬去重守卫。
