@@ -8,7 +8,7 @@
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-Native%20WAL-003B57.svg)](https://www.sqlite.org/)
 
-[![83 秒实机演示视频 — 点击播放](docs/assets/screenshots/video-cover.jpg)](https://aithoughts.cn/projects/openmigo.html#demo)
+https://github.com/user-attachments/assets/33a90d56-2ed8-4530-87bd-6e6fd8a0f765
 
 ![OpenMigo 主界面 — 对话、工作区与伙伴实时动态](docs/assets/screenshots/chat-hero.jpg)
 
