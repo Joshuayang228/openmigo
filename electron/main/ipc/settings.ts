@@ -14,7 +14,8 @@ import { loadMainLLMConfig } from '../llm/aux-config'
 import { sameConnectionEndpoint, validateLLMConnectionTestInput } from '../../../src/shared/llm-connection-test'
 import { MODEL_FETCH_MESSAGES, normalizeConnectionModels, validateLLMModelFetchInput } from '../../../src/shared/llm-model-fetch'
 import { fetchRemoteModels } from '../llm/model-discovery'
-import type { LLMConnectionTestInput, LLMConnectionTestResult, LLMModelFetchInput, LLMModelFetchResult, RendererSettings } from '../../../src/shared/types'
+import type { LLMConnectionTestInput, LLMConnectionTestResult, LLMModelFetchInput, LLMModelFetchResult, RendererSettings, WebSearchTestInput, WebSearchTestResult } from '../../../src/shared/types'
+import { executeWebSearchQuery, normalizeWebSearchProvider, WEB_SEARCH_PROVIDERS } from '../tools/builtins/web-search'
 import { redactMcpConfigsForRenderer, hasNewOrChangedEnabledMcpConfig, mergeMcpConfigListSecrets, parseStoredMcpConfigs } from '../mcp/config-security'
 import { withMcpConfigLock } from '../mcp/config-lock'
 import { z } from 'zod'
@@ -111,6 +112,9 @@ export async function getRendererSettings(): Promise<RendererSettings> {
     llmEffectiveBaseUrl: mainConfig.baseUrl,
     mcpServers: redactMcpConfigsForRenderer(stored.mcpServers),
     modelConnections,
+    webSearchProvider: normalizeWebSearchProvider(stored.webSearchProvider),
+    webSearchApiKey: '',
+    webSearchApiKeyConfigured: typeof stored.webSearchApiKey === 'string' && stored.webSearchApiKey.trim() ? 'true' : 'false',
   }
 }
 
@@ -209,6 +213,21 @@ export function registerSettingsIPC(): void {
     }
     if (key === 'customShortcuts' && !isValidCustomShortcutsJson(value)) {
       throw new Error('自定义快捷键设置值无效')
+    }
+    if (key === 'webSearchProvider' && !(WEB_SEARCH_PROVIDERS as readonly string[]).includes(value)) {
+      throw new Error('联网搜索服务商设置值无效')
+    }
+    if (key === 'companionAutonomousLifeEnabled' && value !== 'true' && value !== 'false') {
+      throw new Error('后台自主生活开关设置值无效')
+    }
+    if (key === 'companionAutonomousLifeDecision' && value !== '' && value !== 'enabled' && value !== 'paused') {
+      throw new Error('后台自主生活授权状态无效')
+    }
+    if (key === 'companionWorldDailyAuxBudget') {
+      const n = Number.parseInt(value, 10)
+      if (!Number.isFinite(n) || String(n) !== value.trim() || n < 0 || n > 50) {
+        throw new Error('每日辅助模型调用上限需为 0–50 之间的整数')
+      }
     }
 
     // API Key/MCP secret 只在主进程处理；Renderer 永远只能收到安全视图或脱敏哨兵。
@@ -340,6 +359,30 @@ export function registerSettingsIPC(): void {
       return operation.isActive() ? { ok: false, error: MODEL_FETCH_MESSAGES.network, reason: 'network', retryable: true } : cancelled
     } finally {
       operation.finish()
+    }
+  })
+
+  registerSecureIpcHandler('settings:test-web-search', async (_event, input?: WebSearchTestInput): Promise<WebSearchTestResult> => {
+    const startedAt = Date.now()
+    const storedProvider = normalizeWebSearchProvider(await settings.getSetting('webSearchProvider'))
+    const provider = input?.provider ? normalizeWebSearchProvider(input.provider) : storedProvider
+    const draftKey = typeof input?.apiKey === 'string' ? input.apiKey.trim() : ''
+    const storedKey = !draftKey && input?.useStoredApiKey !== false
+      ? (await settings.getSetting('webSearchApiKey')).trim()
+      : ''
+    const outcome = await executeWebSearchQuery({
+      query: 'OpenMigo',
+      maxResults: 1,
+      provider,
+      apiKey: draftKey || storedKey,
+    })
+    if (!outcome.ok) return { ok: false, error: outcome.error }
+    return {
+      ok: true,
+      provider: outcome.provider,
+      resultCount: outcome.results.length,
+      ms: Date.now() - startedAt,
+      keyless: outcome.keyless,
     }
   })
 }

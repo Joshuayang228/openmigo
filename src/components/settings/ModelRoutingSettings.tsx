@@ -9,6 +9,7 @@ import { MODEL_ROUTE_PURPOSES as PURPOSES } from '../../shared/model-routing'
 import { useToast } from '../Toast'
 import { SettingCard } from './SettingsFields'
 import { ModelConnectionForm } from './ModelConnectionForm'
+import { ModelQuickStartCard } from './ModelQuickStartCard'
 import { CONNECTION_ADAPTERS, CONNECTION_PRESETS, CONNECTION_SOURCE_OPTIONS, connectionDraftForSource, modelConnectionDraft, sameConnectionEndpoint, validConnectionDraft, type ModelConnectionDraft } from '../../shared/model-connection-form'
 
 function parse<T>(raw: string, fallback: T): T { try { return JSON.parse(raw) as T } catch { return fallback } }
@@ -18,13 +19,14 @@ function withModels(connection: ModelConnectionProfile): ModelConnectionProfile 
   return { ...connection, models, model: models[0]?.id ?? connection.model ?? '' }
 }
 
-export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTestConnection, onFetchModels, beforeLeaveRef }: {
+export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTestConnection, onFetchModels, beforeLeaveRef, onQuickStartComplete }: {
   beforeLeaveRef?: Ref<() => boolean>
   connectionsRaw: string
   routesRaw: string
   onSave: (connections: string, routes: string) => Promise<void>
   onTestConnection: (connection: ModelConnectionProfile, draftApiKey?: string) => Promise<{ ok: true; model: string; ms: number } | { ok: false; error: string }>
   onFetchModels: (connection: ModelConnectionProfile, draftApiKey?: string) => Promise<LLMModelFetchResult>
+  onQuickStartComplete?: () => void
 }) {
   const initialConnections = parse<ModelConnectionProfile[]>(connectionsRaw, []).map(withModels)
   const initialRoutes = parse<ModelRouteProfile[]>(routesRaw, [])
@@ -256,6 +258,24 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
   // 设计意图：移除 fieldset 上的 m-0（fieldset 默认边距已由 Preflight 重置，无需手写 m-0 清零）。
   // 关键约束：Tailwind v4 的 space-y-* 经 :where(...) 编译为零权重，切勿恢复 m-0，否则会覆盖父级区块间距导致两张卡片贴死。
   return <fieldset disabled={busy} className="min-w-0 space-y-4 border-0 p-0" data-testid="settings-model-routing" aria-busy={busy}>
+    {connections.length === 0 && editing === null && (
+      <ModelQuickStartCard
+        disabled={busy}
+        onOpenCustom={openAdd}
+        onTestConnection={onTestConnection}
+        onFetchModels={onFetchModels}
+        onComplete={async (profile, modelId, ms) => {
+          const nextRoutes: ModelRouteProfile[] = [
+            { purpose: 'primary', connectionId: profile.id, model: modelId, enabled: true },
+            { purpose: 'auxiliary', connectionId: profile.id, model: modelId, enabled: true },
+          ]
+          const saved = await persist([withModels(profile)], nextRoutes)
+          if (!mounted.current || !saved) return
+          toast(`模型连接成功（${ms}ms），已为你准备好对话`, 'success')
+          onQuickStartComplete?.()
+        }}
+      />
+    )}
     <ModelUsageArrangements purposes={PURPOSES} routes={routes} disabled={busy}
       options={available.map(({ connection, value, model }) => ({ value, label: `${connection.name} · ${model}` }))}
       routeLabel={route => `${connections.find(item => item.id === route.connectionId)?.name || route.connectionId} · ${route.model}`}

@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-11 OpenMigo v0.1.1 回归与门禁验证：新增 `__tests__/unit/web-search.test.ts`（四引擎与密钥脱敏/限流回退）、`__tests__/unit/companion-cadence-policy.test.ts`（8 维节奏、BYOK 预算与平淡日日记抑制）及 `__tests__/unit/book-reading-progression.test.ts`（8–12 章连续目录、10–40 页单调推进与单本精读不变量）；同步修复 `companion-catchup.test.ts` 夜间勿扰时段依赖并全量通过 `typecheck`、`audit:all`、`assets:check`（134/134）、`docs:check`（215 份文档）、全仓单测与 `npm run build`。
+
 2026-12-08 Windows 生产包 IPC 来源校验回归：`__tests__/unit/ipc-security.test.ts` 新增盘符大小写规范化回归（3/3 通过），验证 `file:///d:/OpenMigo/dist/index.html` 与 Chromium 规范化后的 `file:///D:/OpenMigo/dist/index.html` 视为同一可信应用文档，同时保持其余路径段严格区分大小写；`docs:check`（209 份文档）与双端 `tsc` 全绿。
 
 2026-12-07 生图视觉自检、画幅偏差告警与排队带附件回归：`__tests__/unit/image-generate-tool.test.ts` 扩展至 17 项，新增 `previewImages` JPEG 预览回传、`formatAspectRatioDriftWarning` 比例偏差 >10% 告警及 `buildOpenAICompatibleMessages` 工具批次后追加视觉预览与纯文本 `stripImages` 自动降级回归；配合 `role-visual-overrides`、`companion-world-media-pipeline`、`provider-router`、`prompt-registration-coverage`、`chat-turn-state-machine`、`arch:check`（17/17）、`eslint`（0 错 0 告警）与双端 `typecheck` 全绿通过。

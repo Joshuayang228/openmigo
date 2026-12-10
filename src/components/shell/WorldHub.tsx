@@ -3,6 +3,8 @@
  */
 
 import { useState, useEffect, createElement, type ReactNode } from 'react'
+import { ActionButton } from '../foundation/ActionButton'
+import { SurfaceCard } from '../foundation/SurfaceCard'
 import { TabStrip } from '../foundation/TabStrip'
 import { IconButton } from '../foundation/IconButton'
 import { RefreshCw, X } from 'lucide-react'
@@ -120,6 +122,38 @@ export function WorldHub({
   const labelFor = (item: WorldTabDefinition) => tabLabels?.[item.id] ?? item.label
   const [worldRefreshToken, setWorldRefreshToken] = useState(0)
   const [worldRefreshing, setWorldRefreshing] = useState(false)
+  const [autonomousLifeDecision, setAutonomousLifeDecision] = useState<'loading' | 'undecided' | 'decided'>(
+    previewPanels || momentsPreview ? 'decided' : 'loading',
+  )
+  const [autonomousLifeSaving, setAutonomousLifeSaving] = useState(false)
+
+  useEffect(() => {
+    if (previewPanels || momentsPreview || !window.electronAPI?.settings?.get) {
+      setAutonomousLifeDecision('decided')
+      return
+    }
+    let cancelled = false
+    void window.electronAPI.settings.get().then((s) => {
+      if (cancelled) return
+      const decision = (s.companionAutonomousLifeDecision || '').trim()
+      setAutonomousLifeDecision(decision ? 'decided' : 'undecided')
+    }).catch(() => {
+      if (!cancelled) setAutonomousLifeDecision('decided')
+    })
+    return () => { cancelled = true }
+  }, [previewPanels, momentsPreview])
+
+  const chooseAutonomousLife = async (enabled: boolean) => {
+    if (autonomousLifeSaving || !window.electronAPI?.settings?.set) return
+    setAutonomousLifeSaving(true)
+    try {
+      await window.electronAPI.settings.set('companionAutonomousLifeEnabled', enabled ? 'true' : 'false')
+      await window.electronAPI.settings.set('companionAutonomousLifeDecision', enabled ? 'enabled' : 'paused')
+      setAutonomousLifeDecision('decided')
+    } finally {
+      setAutonomousLifeSaving(false)
+    }
+  }
 
   useEffect(() => {
     const unsub = window.electronAPI?.companion?.onTimelineUpdated?.((payload) => {
@@ -190,6 +224,43 @@ export function WorldHub({
       </div>
 
       <div id={`world-panel-${tab}`} role="tabpanel" className="min-h-0 flex-1 overflow-y-auto scrollbar-hover scrollbar-stable">
+        {autonomousLifeDecision === 'undecided' && (
+          <div className="mx-auto w-full px-5 pt-4" style={{ maxWidth: 'var(--layout-width)' }}>
+            <SurfaceCard className="p-4" data-testid="companion-autonomous-life-banner">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                    是否开启伙伴的后台自主生活？
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                    开启后，伙伴会按节制节奏自动更新朋友圈、日记与读书进度（默认每日最多 5 次辅助模型调用，消耗你的 BYOK 额度）。不开启也可随时浏览现有内容和正常聊天。
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <ActionButton
+                    size="sm"
+                    variant="default"
+                    disabled={autonomousLifeSaving}
+                    onClick={() => { void chooseAutonomousLife(false) }}
+                    data-testid="autonomous-life-decline"
+                  >
+                    暂不开启，先只聊天
+                  </ActionButton>
+                  <ActionButton
+                    size="sm"
+                    variant="solid"
+                    tone="accent"
+                    disabled={autonomousLifeSaving}
+                    onClick={() => { void chooseAutonomousLife(true) }}
+                    data-testid="autonomous-life-enable"
+                  >
+                    开启 TA 的日常
+                  </ActionButton>
+                </div>
+              </div>
+            </SurfaceCard>
+          </div>
+        )}
         {previewPanels?.[tab] ?? (
           <>
             {tab === 'moments' && <MomentsPanel roleId={roleId} onTakeToChat={onTakeToChat} onClose={onClose} onLoadingChange={setWorldRefreshing} refreshToken={momentsPreview ? undefined : worldRefreshToken} previewData={momentsPreview} appearance={momentsAppearance ?? 'alice-feed'} hideHeader={hideMomentsHeader ?? true} showSocialActions={showSocialActions} compactClosedComposer={compactClosedComposer} enableImagePreview={enableImagePreview} previewChrome="minimal" avatarSrc={profile?.avatarSrc} />}

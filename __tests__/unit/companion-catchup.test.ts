@@ -39,6 +39,7 @@ vi.mock('../../electron/main/storage/settings-store', () => ({
   getSetting: vi.fn(async (key: string) => {
     if (key === 'universeId') return 'default'
     if (key === 'activeRoleId') return activeRoleId
+    if (key === 'companionMomentPostingQuietStart' || key === 'companionMomentPostingQuietEnd') return '0'
     return ''
   }),
   setSetting: vi.fn(async (key: string, value: string) => {

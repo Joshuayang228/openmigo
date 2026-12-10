@@ -15,6 +15,7 @@ import { DataSettingsContent, type DataSettingsAction } from './settings/DataSet
 import { AppearanceSettingsContent, type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
 import { ModelRoutingSettings } from './settings/ModelRoutingSettings'
 import { ModelAdvancedSettings } from './settings/ModelAdvancedSettings'
+import { WebSearchSettingsCard } from './settings/WebSearchSettingsCard'
 import { modelParameterError } from '../shared/model-parameters'
 import { resolveRoutedConfigs } from '../shared/model-routing'
 import { backupFailureMessage } from '../shared/backup-errors'
@@ -26,6 +27,7 @@ import type {
   StorageCleanupCategory,
   StorageCleanupResult,
   StorageOverview,
+  WebSearchProvider,
 } from '../shared/types'
 import { McpConnectionForm } from './settings/McpConnectionForm'
 import { McpServiceList } from './settings/McpServiceList'
@@ -132,6 +134,7 @@ const SECTION_PAGES: Record<SettingsSection, SettingsPageId> = PAGE_SECTIONS
 interface SettingsPanelProps {
   initialEntry?: 'default' | 'role-shelf' | 'model'
   onClose: () => void
+  onQuickStartComplete?: () => void
   saveBeforeLeaveRef?: Ref<() => Promise<boolean>>
   currentTheme?: string
   onThemeChange?: (themeId: string, origin?: ThemeTransitionOrigin) => void
@@ -144,6 +147,7 @@ interface SettingsPanelProps {
 export function SettingsPanel({
   initialEntry = 'default',
   onClose,
+  onQuickStartComplete,
   saveBeforeLeaveRef,
   currentTheme,
   onThemeChange,
@@ -192,6 +196,8 @@ export function SettingsPanel({
   const [modelConnections, setModelConnections] = useState('[]')
   const [modelConfigurationRevision, setModelConfigurationRevision] = useState(0)
   const [modelRoutes, setModelRoutes] = useState('[]')
+  const [webSearchProvider, setWebSearchProvider] = useState<WebSearchProvider>('tavily')
+  const [webSearchHasApiKey, setWebSearchHasApiKey] = useState(false)
   const modelBeforeLeaveRef = useRef<(() => boolean) | null>(null)
   const [mcpAdding, setMcpAdding] = useState(false)
   const [appIcon, setAppIcon] = useState<AppIconStatus | null>(null)
@@ -316,6 +322,8 @@ export function SettingsPanel({
       setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
       setModelConnections(s.modelConnections || '[]')
       setModelRoutes(s.modelRoutes || '[]')
+      setWebSearchProvider((s.webSearchProvider as WebSearchProvider) || 'tavily')
+      setWebSearchHasApiKey(s.webSearchApiKeyConfigured === 'true')
       settingsLoadedRef.current = true
       try {
         const servers = JSON.parse(s.mcpServers || '[]')
@@ -637,7 +645,7 @@ export function SettingsPanel({
   // Provider 预设仍由 PROVIDER_PRESET_GROUPS 作为 Playground 与生产资产的唯一事实源；正式页不再复制旧预设卡片。
   const renderModel = () => (
     <div className={LAYOUT_CLASSES.section}>
-      <ModelRoutingSettings beforeLeaveRef={modelBeforeLeaveRef} connectionsRaw={modelConnections} routesRaw={modelRoutes} onTestConnection={async (connection, draftApiKey) => {
+      <ModelRoutingSettings beforeLeaveRef={modelBeforeLeaveRef} connectionsRaw={modelConnections} routesRaw={modelRoutes} onQuickStartComplete={preview ? undefined : onQuickStartComplete} onTestConnection={async (connection, draftApiKey) => {
         if (preview || !window.electronAPI) return { ok: false, error: '当前仅可在正式设置中测试' }
         const apiKey = draftApiKey?.trim()
         return window.electronAPI.settings.testConnection({
@@ -679,6 +687,38 @@ export function SettingsPanel({
           return window.electronAPI.settings.testConnection({ connectionId: primaryTestTarget.id, useStoredApiKey: true,
             baseUrl: primaryTestTarget.baseUrl, model: primaryTestTarget.model, provider: primaryTestTarget.provider })
         }} />
+      <WebSearchSettingsCard
+        provider={webSearchProvider}
+        hasApiKey={webSearchHasApiKey}
+        preview={preview}
+        onProviderChange={(nextProvider) => {
+          setWebSearchProvider(nextProvider)
+          if (!preview && window.electronAPI) {
+            void window.electronAPI.settings.set('webSearchProvider', nextProvider).catch(() => {
+              toast('联网搜索服务商保存失败，请重试', 'error')
+            })
+          }
+        }}
+        onSaveApiKey={async (apiKey) => {
+          if (preview || !window.electronAPI) return
+          await window.electronAPI.settings.set('webSearchApiKey', apiKey)
+          setWebSearchHasApiKey(true)
+          toast('联网搜索 API Key 已加密保存', 'success')
+        }}
+        onClearApiKey={async () => {
+          if (preview || !window.electronAPI) return
+          await window.electronAPI.settings.set('webSearchApiKey', '')
+          setWebSearchHasApiKey(false)
+          toast('已清除联网搜索 API Key', 'info')
+        }}
+        onTest={async (draftApiKey) => {
+          if (preview || !window.electronAPI) return { ok: false, error: '当前仅可在正式设置中测试' }
+          return window.electronAPI.settings.testWebSearch({
+            provider: webSearchProvider,
+            ...(draftApiKey ? { apiKey: draftApiKey, useStoredApiKey: false } : { useStoredApiKey: true }),
+          })
+        }}
+      />
     </div>
   )
   const renderMemory = () => (

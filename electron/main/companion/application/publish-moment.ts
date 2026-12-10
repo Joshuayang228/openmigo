@@ -20,7 +20,8 @@ function imageIdsFromSession(session: Awaited<ReturnType<typeof getSession>>, ra
   const ownedIds = new Set(sessionImages.map(image => image.id))
   const idByFileName = new Map<string, string>()
   for (const image of sessionImages) {
-    if (image.fileName) idByFileName.set(image.fileName.trim(), image.id)
+    const fileName = image.path.split(/[\\/]/).pop()
+    if (fileName) idByFileName.set(fileName.trim(), image.id)
   }
   const resolved: string[] = []
   for (const entry of raw) {

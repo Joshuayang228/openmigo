@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-11 复核（v0.1.1）：`storage/settings-store.ts` 仅新增 `webSearchProvider`、`webSearchApiKey`（`safeStorage` 加密）、`companionAutonomousLifeEnabled`、`companionAutonomousLifeDecision` 与 `companionWorldDailyAuxBudget` 设置项，记忆表结构、召回契约与向量存储逻辑无变化。
+
 2026-12-09 复核：`storage/settings-store.ts` 仅调整伙伴自动发朋友圈默认参数（上限 `2` 条/天、间隔 `360` 分钟、勿扰 `23:00–08:00`），记忆表结构、召回契约与向量存储逻辑无变化。
 
 2026-12-07 复核：品牌升级为 `OpenMigo` 后，`database.ts` 首次启动自动从旧 `my-agent` `userData` 目录无损拷贝继承 `my-agent.db`（含 WAL/SHM），保障历史记忆库无缝延续。

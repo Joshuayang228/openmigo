@@ -49,7 +49,7 @@ import MentionPopup from './components/MentionPopup'
 import { SlashCommandPopup } from './components/chat/SlashCommandPopup'
 import { ConversationDebugAside } from './components/chat/ConversationDebugAside'
 import { PermissionConfirmCard } from './components/chat/PermissionConfirmCard'
-import { ChatWelcome } from './components/chat/ChatWelcome'
+import { buildChatWelcomeSuggestions, ChatWelcome } from './components/chat/ChatWelcome'
 import { ChatComposer } from './components/chat/ChatComposer'
 import { ChatAnnotationChip } from './components/chat/ChatAnnotationChip'
 import type { AnnotationQueueItem } from './components/chat/right-dock/preview/annotation-format'
@@ -655,6 +655,7 @@ function App() {
       if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
       setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
       if (s.llmConnectionReady !== 'true') {
+        setSettingsEntry('model')
         setActiveView('settings')
         setTimeout(() => toast('欢迎！请先配置模型连接以开始使用', 'warning'), 500)
       }
@@ -2188,6 +2189,7 @@ function App() {
                       })
                     },
                   } : null}
+                  starterPrompts={buildChatWelcomeSuggestions(currentPersonaName, (prompt) => { void sendMessage(prompt) })}
                   onGreet={() => { void sendMessage('你好，介绍一下你自己') }}
                   onPlanDay={() => { void sendMessage('今天打算怎么过？陪我想想。') }}
                   onAskRecent={() => { void sendMessage('最近在忙啥呢？跟我聊聊。') }}
@@ -2628,6 +2630,7 @@ function App() {
           <SettingsPanel
             initialEntry={settingsEntry}
             onClose={closeSettings}
+            onQuickStartComplete={() => closeSettings('chat')}
             saveBeforeLeaveRef={settingsSaveBeforeLeave}
             currentTheme={theme}
             onThemeChange={handleThemeChange}

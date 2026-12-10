@@ -36,12 +36,13 @@ import { COMPANION_FOLLOWUP } from '../core/outbox/followup-kinds'
 import { recoverCompanionFollowups } from '../application/companion-followups'
 import { recordAssetUsage } from '../../utils/asset-usage'
 import { ensureInnerThoughtTable } from './inner-thoughts'
+import { COMPANION_CADENCE_DEFAULTS, evaluateDiaryTrigger } from './cadence-policy'
 import type { CompanionInnerThoughtRecord, LLMConfig } from '../../../../src/shared/types'
 import { contentProvenanceFromEvent } from '../../../../src/shared/content-integrity'
 
 const log = createLogger('NightlyReflection')
 
-export const NIGHTLY_REFLECTION_COOLDOWN_MS = 20 * 3600 * 1000 // 20 小时冷却，确保一天最多一次
+export const NIGHTLY_REFLECTION_COOLDOWN_MS = COMPANION_CADENCE_DEFAULTS.diary.minCooldownHours * 3600 * 1000 // 48 小时冷却，节制为 2–3 天一篇
 
 export interface NightlyReflectionResult {
   title: string
@@ -88,7 +89,7 @@ function getFallbackReflection(roleId: string): NightlyReflectionResult {
 export async function checkAndTriggerNightlyReflection(
   roleId: string,
   now = Date.now(),
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; requireSignificantEvent?: boolean },
 ): Promise<CompanionInnerThoughtRecord | null> {
   if (!(await isActiveRole(roleId))) return null
   const hour = new Date(now).getHours()
@@ -116,6 +117,21 @@ export async function checkAndTriggerNightlyReflection(
 
   if (!opts?.force && lastCreatedAt !== null && now - lastCreatedAt < NIGHTLY_REFLECTION_COOLDOWN_MS) {
     return null
+  }
+
+  if (!opts?.force && opts?.requireSignificantEvent) {
+    const [recentMsgs, recentEvents] = await Promise.all([
+      listRecentUserMessagesForRole(roleId, now - 48 * 3600 * 1000, 3).catch(() => []),
+      listEvents(roleId, { status: 'published', limit: 3 }).catch(() => []),
+    ])
+    const recentSignificant = recentEvents.filter((ev) => now - ev.scheduledAt <= 48 * 3600 * 1000).length
+    const decision = evaluateDiaryTrigger({
+      now,
+      lastDiaryAt: lastCreatedAt,
+      recentUserMessageCount: recentMsgs.length,
+      significantEventCount: recentSignificant,
+    })
+    if (!decision.allowed) return null
   }
 
   return triggerNightlyReflection(roleId, now, opts)

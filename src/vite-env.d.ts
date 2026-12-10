@@ -162,6 +162,7 @@ declare global {
         /** 连接测试包含显式 provider；协议与生产配置使用同一共享类型。 */
         testConnection: (input: LLMConnectionTestInput) => Promise<LLMConnectionTestResult>
         fetchModels: (input: LLMModelFetchInput) => Promise<LLMModelFetchResult>
+        testWebSearch: (input?: import('./shared/types').WebSearchTestInput) => Promise<import('./shared/types').WebSearchTestResult>
         getAppIconStatus: () => Promise<import('./shared/types').AppIconStatus>
         pickAppIcon: () => Promise<import('./shared/types').AppIconActionResult>
         resetAppIcon: () => Promise<import('./shared/types').AppIconActionResult>

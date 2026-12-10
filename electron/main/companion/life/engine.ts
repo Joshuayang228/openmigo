@@ -16,6 +16,7 @@ import * as identity from '../identity/loader'
 import type { DayScriptPayload } from '../types'
 import { eachLocalDateInclusive, localDateTimeMs, toLocalDateString } from './dates'
 import {
+  advanceActiveBookIfDue,
   pickBookshelfAssetId,
   pickWardrobeAssetId,
   shouldAttachBookshelfRef,
@@ -180,6 +181,13 @@ export async function tickActiveRole(now: number, binding?: { roleId: string; un
   const signal = getExecutionSignal(binding?.signal)
   signal?.throwIfAborted()
   if (roleId !== active.roleId || universeId !== active.universeId) throw new Error('人物世界运行范围已变更。')
+  // 背景：BYOK 模式下用户可在冷启或设置中暂缓伙伴后台自主生活，避免产生预期外的辅助模型费用。
+  // 设计意图：在进入剧本生成或朋友圈发布前直接早退，保证关闭状态下零 LLM 调用且已有静态内容仍可浏览。
+  // 关键约束：仅当显式为 'false' 时跳过；未设置或 'true' 保持原有行为，不破坏老用户与自动化测试。
+  if ((await settings.getSetting('companionAutonomousLifeEnabled')) === 'false') {
+    log.debug('Skip tick: autonomous companion life disabled by user', { roleId })
+    return { roleId, published: 0, scriptsCreated: 0, paused: true }
+  }
   const runtimeState = await getCompanionRuntimeReadModel(roleId)
   if (runtimeState?.pausedAt != null) {
     log.debug('Skip tick: active role still paused', { roleId, pausedAt: runtimeState.pausedAt })
@@ -201,6 +209,13 @@ export async function tickActiveRole(now: number, binding?: { roleId: string; un
       signal?.throwIfAborted()
       // M23-G2：用最近 published 事件刷新短期情境（居所/时区保持稳定）
       await refreshSituationFromLife(roleId, now)
+      signal?.throwIfAborted()
+      // v0.1.1：按 48 小时节制节奏推进文化角当前在读书籍页码（失败不阻断 tick）
+      try {
+        await advanceActiveBookIfDue(roleId, now)
+      } catch (err) {
+        log.warn('advanceActiveBookIfDue failed', { roleId, error: String(err) })
+      }
       signal?.throwIfAborted()
       await updateCompanionRuntimeLifecycle({ roleId, lastTickAt: now, updatedAt: now })
       // M31-G1：有新投影时可选应用内轻提示（失败不阻断 tick）

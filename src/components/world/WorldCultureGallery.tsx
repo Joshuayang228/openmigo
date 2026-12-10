@@ -31,6 +31,41 @@ const formatLabel = (asset: LivingAsset) => typeFor(asset) === 'film'
 const creator = (asset: LivingAsset) => text(asset, 'author') || text(asset, 'artist') || text(asset, 'director')
 const photoMetadata = (asset: LivingAsset) => [text(asset, 'locationName'), text(asset, 'depictedAt')].filter(Boolean).join(' · ')
 
+interface CultureBookChapter {
+  index: number
+  title: string
+  startPage: number
+  endPage: number
+  hook?: string
+}
+
+const bookChapters = (asset: LivingAsset): CultureBookChapter[] => {
+  const raw = asset.payload.chapters
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => ({
+      index: typeof item.index === 'number' ? item.index : idx + 1,
+      title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : `第 ${idx + 1} 章`,
+      startPage: typeof item.startPage === 'number' ? item.startPage : 1,
+      endPage: typeof item.endPage === 'number' ? item.endPage : 1,
+      hook: typeof item.hook === 'string' ? item.hook : undefined,
+    }))
+}
+
+const bookProgressSummary = (asset: LivingAsset): string | null => {
+  const currentPage = typeof asset.payload.currentPage === 'number' ? Math.floor(asset.payload.currentPage) : null
+  const totalPages = typeof asset.payload.totalPages === 'number' ? Math.floor(asset.payload.totalPages) : null
+  if (currentPage === null) return null
+  const chapters = bookChapters(asset)
+  if (chapters.length > 0 && totalPages) {
+    const ch = chapters.find((item) => currentPage >= item.startPage && currentPage <= item.endPage)
+      ?? chapters[Math.min(chapters.length - 1, Math.max(0, (typeof asset.payload.currentChapter === 'number' ? asset.payload.currentChapter : 1) - 1))]
+    return `第 ${ch?.index ?? 1}/${chapters.length} 章 · p.${currentPage}/${totalPages}`
+  }
+  return totalPages ? `p.${currentPage}/${totalPages}` : `第 ${currentPage} 页`
+}
+
 export interface CultureReadingNote {
   id: string
   assetId: string
@@ -129,7 +164,11 @@ export function WorldCultureGallery({ assets, readingNotes = [], readError = '',
                 {text(selected, 'author') && <span className="min-w-0 break-words text-[12px]" style={{ color: 'var(--text-muted)' }}>{text(selected, 'author')}</span>}
                 {status(selected) && <Badge tone={text(selected, 'readingStatus') === 'reading' ? 'accent' : 'neutral'}>{status(selected)}</Badge>}
               </div>}
-              {typeof selected.payload.currentPage === 'number' && <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>读到第 {selected.payload.currentPage} 页{typeof selected.payload.totalPages === 'number' ? ` / 共 ${selected.payload.totalPages} 页` : ''}</p>}
+              {bookProgressSummary(selected) && (
+                <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }} data-testid="reading-book-progress">
+                  {status(selected) ? `${status(selected)} · ` : ''}{bookProgressSummary(selected)}
+                </p>
+              )}
               {artworkSource.showPreviewImages && <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>示意配图 · 非官方封面</p>}
             </div>
           </div> : category === 'photography' ? <>
@@ -154,6 +193,36 @@ export function WorldCultureGallery({ assets, readingNotes = [], readError = '',
           {renderEditor?.(selected)}
           <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words pr-2 text-[13px] leading-6 scrollbar-hover" data-testid="culture-detail-text" tabIndex={0} style={{ color: 'var(--text-secondary)' }}>
             {fullReflection(selected) && <section className="mb-5"><h4 className="mb-2 font-medium">{category === 'reading' ? '整体感受' : category === 'film' ? '观后感' : category === 'music' ? '听感' : '创作说明'}</h4><p>{fullReflection(selected)}</p></section>}
+            {category === 'reading' && bookChapters(selected).length > 0 && (
+              <section className="mb-5" data-testid="reading-book-chapters">
+                <h4 className="mb-2 font-medium">章节目录（共 {bookChapters(selected).length} 章）</h4>
+                <ol className="grid gap-1.5 sm:grid-cols-2">
+                  {bookChapters(selected).map((ch) => {
+                    const currentPage = typeof selected.payload.currentPage === 'number' ? selected.payload.currentPage : 0
+                    const isCurrent = currentPage >= ch.startPage && currentPage <= ch.endPage
+                    const isRead = currentPage > ch.endPage
+                    return (
+                      <li
+                        key={ch.index}
+                        className="rounded-md border px-2.5 py-1.5 text-[12px]"
+                        style={{
+                          borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+                          background: isCurrent ? 'var(--accent-subtle)' : 'transparent',
+                          color: isRead ? 'var(--text-muted)' : 'var(--text-primary)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium">{ch.title}</span>
+                          <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            p.{ch.startPage}-{ch.endPage}
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </section>
+            )}
             {category === 'reading' ? <section data-testid="reading-notes"><h4 className="mb-3 font-medium">读书笔记</h4>
               {notesFor(selected).length ? <ol className="space-y-3">{notesFor(selected).map((note) => <li key={note.id} className="rounded-md border p-3" data-testid="reading-note" style={{ borderColor: 'var(--border-subtle)' }}>
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -177,6 +246,11 @@ export function WorldCultureGallery({ assets, readingNotes = [], readError = '',
                 {creator(asset) && <span className="min-w-0 break-words text-[11px]" style={{ color: 'var(--text-muted)' }}>{creator(asset)}</span>}
                 {status(asset) && <Badge tone={text(asset, 'readingStatus') === 'reading' ? 'accent' : 'neutral'}>{status(asset)}</Badge>}
               </div>}
+              {bookProgressSummary(asset) && (
+                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }} data-testid="reading-card-progress">
+                  {bookProgressSummary(asset)}
+                </div>
+              )}
               {notesFor(asset)[0] && <div className="mt-1 border-t pt-2.5 text-[12px] leading-5" style={{ borderColor: 'var(--border-subtle)' }} data-testid="reading-note-excerpt">
                 <div className="mb-1 flex items-center gap-1.5 text-[10px]" style={{ color: 'var(--text-muted)' }}><BookOpen size={12} aria-hidden="true" />最新笔记</div>
                 <p className="line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{notesFor(asset)[0].text}</p>

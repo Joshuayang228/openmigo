@@ -14,6 +14,39 @@ export interface ChatWelcomeLatestMoment {
   onTalkAbout: () => void
 }
 
+export interface ChatWelcomeStarterPrompt {
+  id: string
+  label: string
+  prompt: string
+  onSelect: (prompt: string) => void
+}
+
+export function buildChatWelcomeSuggestions(
+  personaName: string,
+  onSend: (prompt: string) => void,
+): ChatWelcomeStarterPrompt[] {
+  return [
+    {
+      id: 'svg-pelican',
+      label: '画一个鹈鹕骑自行车 SVG 预览',
+      prompt: '请帮我画一个鹈鹕骑自行车的动态 SVG HTML 页面，保存到工作区并展示预览。',
+      onSelect: onSend,
+    },
+    {
+      id: 'excel-q4',
+      label: '建一个 Q4 项目进度 Excel 表',
+      prompt: '请帮我在工作区新建一个 Q4 项目进度跟踪 Excel 表格，包含任务名、负责人、进度百分比和状态列。',
+      onSelect: onSend,
+    },
+    {
+      id: 'companion-chat',
+      label: `聊聊${personaName}今天在忙什么`,
+      prompt: '你今天都在忙些什么？跟我聊聊吧。',
+      onSelect: onSend,
+    },
+  ]
+}
+
 interface ChatWelcomeProps {
   title: string
   subtitle: string
@@ -22,6 +55,8 @@ interface ChatWelcomeProps {
   roleName?: string
   /** 居中输入框插槽：置于问候标题台词与毛玻璃朋友圈回声悬浮卡之间 */
   composer?: ReactNode
+  /** 可选的首屏体验推荐项（仅在传入时渲染，兼容历史无胶囊单测契约） */
+  starterPrompts?: readonly ChatWelcomeStarterPrompt[]
   /** 最新 1 条真实朋友圈动态悬浮切片卡：克制展示伙伴近期生活（支持有图/纯文两种形态） */
   latestMoment?: ChatWelcomeLatestMoment | null
   onGreet?: () => void
@@ -54,6 +89,7 @@ export function ChatWelcome({
   subtitle,
   roleName,
   composer,
+  starterPrompts,
   latestMoment,
 }: ChatWelcomeProps) {
   const MomentsIcon = getWorldSurfaceIcon('moments')
@@ -88,6 +124,26 @@ export function ChatWelcome({
       {composer ? (
         <div className="mt-[clamp(44px,9vh,76px)] w-full text-left" data-testid="chat-welcome-composer">
           {composer}
+        </div>
+      ) : null}
+
+      {starterPrompts && starterPrompts.length > 0 ? (
+        <div
+          className="mt-4 flex w-full flex-wrap items-center justify-center gap-2"
+          data-testid="chat-welcome-starter-prompts"
+        >
+          {starterPrompts.map((item) => (
+            <ActionButton
+              key={item.id}
+              size="sm"
+              variant="default"
+              onClick={() => item.onSelect(item.prompt)}
+              className="!rounded-full !px-3.5 text-[12px]"
+              data-testid={`starter-prompt-${item.id}`}
+            >
+              {item.label}
+            </ActionButton>
+          ))}
         </div>
       ) : null}
 

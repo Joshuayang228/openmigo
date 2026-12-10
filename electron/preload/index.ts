@@ -148,6 +148,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('settings:test-connection', input),
     fetchModels: (input: LLMModelFetchInput): Promise<LLMModelFetchResult> =>
       ipcRenderer.invoke('settings:fetch-models', input),
+    testWebSearch: (input?: import('../../src/shared/types').WebSearchTestInput): Promise<import('../../src/shared/types').WebSearchTestResult> =>
+      ipcRenderer.invoke('settings:test-web-search', input),
     getAppIconStatus: (): Promise<import('../../src/shared/types').AppIconStatus> =>
       ipcRenderer.invoke('settings:get-app-icon-status'),
     pickAppIcon: (): Promise<import('../../src/shared/types').AppIconActionResult> =>

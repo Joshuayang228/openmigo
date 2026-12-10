@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-11 复核（v0.1.1）：`tools/builtins/web-search.ts` 扩展支持 Tavily（官方 Bearer Key + 免密兜底）、博查 Bocha、Brave Search 与 Serper 四引擎；`settings-store.ts` 将 `webSearchApiKey` 纳入 `safeStorage` 加密并在 `ipc/settings.ts#getRendererSettings` 严格脱敏，四处同步新增 `settings:test-web-search` IPC 与 `WebSearchSettingsCard.tsx`；同步修复全新安装无 API Key 自动打开设置时直达「模型」页并提供零连接 `ModelQuickStartCard.tsx` 1 分钟快速开始。
+
 2026-12-08 复核（二）：`tools/builtins/image-generate.ts#companion_take_photo` 在返回文本中补充 `图片 ID` 以便多步工具链下游（如 `companion_post_moment`）直接消费，运行时沙箱与工具权限边界不变。
 
 2026-12-08 复核：`electron/main/ipc/ipc-security.ts#documentUrl` 仅对 `file:` 协议首段 Windows 盘符做大写规范化，修复小写盘符路径启动生产包时误拦全部 IPC 的问题，不放宽非盘符路径段、查询参数或主框架同源安全边界。

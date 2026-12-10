@@ -877,6 +877,18 @@ export interface McpConnectionActions {
 }
 
 /** Renderer 可见设置：敏感值只返回状态，不返回原文。 */
+export type WebSearchProvider = 'tavily' | 'bocha' | 'brave' | 'serper'
+
+export interface WebSearchTestInput {
+  provider?: WebSearchProvider
+  apiKey?: string
+  useStoredApiKey?: boolean
+}
+
+export type WebSearchTestResult =
+  | { ok: true; provider: WebSearchProvider; resultCount: number; ms: number; keyless?: boolean }
+  | { ok: false; error: string }
+
 export interface RendererSettings extends Record<string, string> {
   llmApiKey: ''
   llmApiKeyConfigured: 'true' | 'false'
@@ -885,6 +897,9 @@ export interface RendererSettings extends Record<string, string> {
   llmEffectiveModel: string
   llmEffectiveBaseUrl: string
   mcpServers: string
+  webSearchProvider: WebSearchProvider
+  webSearchApiKey: ''
+  webSearchApiKeyConfigured: 'true' | 'false'
 }
 
 export type LLMConnectionTestResult =
@@ -1671,6 +1686,10 @@ export interface CompanionGiftRecord {
   giftName: string
   category: GiftCategory
   giverName?: string
+  /** 配角互动赠礼元数据（v0.1.1）：来自配角或与配角共同准备 */
+  fromCastId?: string
+  fromCastName?: string
+  coGivers?: string[]
   userNote?: string
   companionReaction: string
   imageUrl?: string

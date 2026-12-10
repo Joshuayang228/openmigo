@@ -45,7 +45,7 @@ export function publishCompanionSelectionCommitted(keys: readonly string[]): voi
   }
 }
 
-const ENCRYPTED_KEYS = new Set<keyof AppSettings>(['llmApiKey', 'mcpServers', 'modelConnections'])
+const ENCRYPTED_KEYS = new Set<keyof AppSettings>(['llmApiKey', 'mcpServers', 'modelConnections', 'webSearchApiKey'])
 const ENCRYPTED_VALUE_PREFIX = 'enc:v1:'
 export const MAX_SETTING_VALUE_LENGTH = 1_000_000
 
@@ -182,6 +182,16 @@ export interface AppSettings {
   companionProactiveGreetingEnabled: string
   /** 上次主动问候本地日 YYYY-MM-DD（M31-G3） */
   companionProactiveGreetingLastDay: string
+  /** 伙伴后台自主生活总开关（true | false）；false 时 LifeEngine 零 LLM 调用 */
+  companionAutonomousLifeEnabled: string
+  /** 新用户冷启后台生活授权选择：''（未选择）| 'enabled' | 'paused' */
+  companionAutonomousLifeDecision: string
+  /** 伙伴世界每日后台辅助模型调用上限（字符串整数，默认 5） */
+  companionWorldDailyAuxBudget: string
+  /** 联网搜索服务商：tavily | bocha | brave | serper */
+  webSearchProvider: string
+  /** 联网搜索 API Key（经 safeStorage 加密存储，Renderer 仅可见是否已配置） */
+  webSearchApiKey: string
   /**
    * 已废弃的 Chat 内 Debug 旧键（M32-G7）：true|false。
    * 为兼容既有设置导出而保留；当前 Debug 统一由全页 DevPanel 承载，不再读取此键。
@@ -261,6 +271,11 @@ function getDefaults(): AppSettings {
     companionMomentInteractionPolicy: 'occasional',
     companionProactiveGreetingEnabled: 'false',
     companionProactiveGreetingLastDay: '',
+    companionAutonomousLifeEnabled: 'true',
+    companionAutonomousLifeDecision: '',
+    companionWorldDailyAuxBudget: '5',
+    webSearchProvider: 'tavily',
+    webSearchApiKey: '',
     conversationDebugMode: 'false',
     developerMode: 'false',
     llmCapabilityCache: '{}',

@@ -344,8 +344,13 @@ export function WorldKeepsakesPanel({
                 {selectedGift.giftName}
               </h2>
               <Badge tone={selectedGift.giverName && selectedGift.giverName !== '你' ? 'neutral' : 'accent'}>
-                来自 {selectedGift.giverName || '你'}
+                来自 {selectedGift.fromCastName || selectedGift.giverName || '你'}
               </Badge>
+              {selectedGift.coGivers && selectedGift.coGivers.length > 0 && (
+                <Badge tone="neutral">
+                  与 {selectedGift.coGivers.join('、')} 一起准备
+                </Badge>
+              )}
             </div>
             <p className="mt-3 text-xs" style={{ color: 'var(--text-muted)' }}>
               收到于 {formatDate(selectedGift.createdAt)}
@@ -384,7 +389,7 @@ export function WorldKeepsakesPanel({
                 <span className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   <span>{formatDate(gift.createdAt)}</span>
                   <Badge tone={gift.giverName && gift.giverName !== '你' ? 'neutral' : 'accent'}>
-                    来自 {gift.giverName || '你'}
+                    来自 {gift.fromCastName || gift.giverName || '你'}
                   </Badge>
                 </span>
                 <span className="break-words font-display text-[15px] font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>

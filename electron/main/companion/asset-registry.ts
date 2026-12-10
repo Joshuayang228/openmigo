@@ -3,6 +3,7 @@ import { LIFE_GATING_THRESHOLDS } from './life/life-gating'
 import { ROLE_VISUAL_MAX_BYTES } from './identity/visual-overrides'
 import { getCompanionProjectionSurfaceSummary } from './core/projections/surface-registry'
 import { IMAGE_CATEGORY_CONFIG } from './life/image-gen-prep'
+import { COMPANION_CADENCE_DEFAULTS } from './life/cadence-policy'
 /**
  * 伙伴与人格生产资产注册表。
  *
@@ -397,6 +398,20 @@ export function getCompanionAssetCatalog(universeId = DEFAULT_UNIVERSE): ModelCo
     source: 'electron/main/companion/life/image-gen-prep.ts#prepareCompanionImageGen', version: 'image-gen-prep-v1',
     assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
     content: jsonContent({ categories: Object.keys(IMAGE_CATEGORY_CONFIG) }),
+  }), makeCompanionAsset({
+    key: 'companion:policy:world-cadence', name: '人物世界 8 维统一节奏与 BYOK 预算策略',
+    purpose: '统一控制朋友圈、日记、文化角、衣柜、家居、足迹、通讯录与礼物的冷却周期与每日辅助模型预算上限',
+    role: 'platform', description: '纯函数单一事实源：朋友圈 1 条/日、日记 48h 冷却且事件驱动跳过平淡日、礼物 7 天冷却（里程碑豁免）、默认每日 5 次辅助模型调用上限。',
+    source: 'electron/main/companion/life/cadence-policy.ts#COMPANION_CADENCE_DEFAULTS', version: 'world-cadence-v1',
+    assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
+    content: jsonContent(COMPANION_CADENCE_DEFAULTS),
+  }), makeCompanionAsset({
+    key: 'companion:policy:book-progression', name: '文化角 8–12 章连载读书进度策略',
+    purpose: '为书架书籍生成 8–12 章（120–360 页）连续目录并按单本精读原则每次推进 10–40 页与带页码笔记',
+    role: 'platform', description: '数据落盘于既有 companion_assets.payload_json，零新增表结构，自动兼容备份恢复链。',
+    source: 'electron/main/companion/life/book-progression.ts#advanceBookReadingProgress', version: 'book-progression-v1',
+    assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
+    content: jsonContent(COMPANION_CADENCE_DEFAULTS.culture),
   })]
   for (const roleId of listAvailableRoleIds(universeId)) {
     try {

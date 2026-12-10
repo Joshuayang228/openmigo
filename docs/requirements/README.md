@@ -20,12 +20,18 @@
 
 ## 进行中
 
-（当前无进行中施工合同）
+（当前无进行中施工合同；`v0.1.1` 三份合同已于 2026-12-11 验收冻结。）
 
 
 ---
 
 ## 已完成施工快照（冻结）
+
+新用户冷启动与渐进式上手旅程：[cold-start-onboarding-v1.md](./cold-start-onboarding-v1.md)，已完成三段轻量冷启动（修复首次无 Key 错落「外观与界面」Bug、`ModelQuickStartCard` 零连接 1 分钟快速开始、空白聊天页 3 条一键开场建议、`WorldHub` BYOK 后台自主生活知情授权与 `LifeEngine` 零调用停用开关），随 `v0.1.1` 冻结。
+
+人物世界八维度克制节奏与连载阅读策略：[companion-world-cadence-policy-v1.md](./companion-world-cadence-policy-v1.md)，已完成 `cadence-policy.ts` 8 维统一节奏与每日 5 次辅助模型总预算、日记 48h 冷却与事件驱动门控、`book-progression.ts` 8–12 章（120–360 页）单本连载阅读与文化角 UI 章节进度展示，以及配角互动赠礼控量，随 `v0.1.1` 冻结。
+
+联网搜索多引擎 API Key 配置：[web-search-provider-config-v1.md](./web-search-provider-config-v1.md)，已完成 Tavily / 博查（Bocha）/ Brave / Serper 四引擎接入、`webSearchApiKey` `safeStorage` 加密与脱敏、`settings:test-web-search` 四处同步与 `WebSearchSettingsCard` 一键测试，随 `v0.1.1` 冻结。
 
 通用 Agent Harness 修复：[general-agent-harness-remediation-v1.md](./general-agent-harness-remediation-v1.md)，已完成全部 P0（ToolRegistry 异常隔离与结构化 `ToolErrorCode`、Provider 流式完成态与防吐字后重放、`estimateRequestTokens` 完整请求预算、Schema v30 步级持久 Turn Ledger 与重启副作用分类）与核心 P1（会话级 `executionMode`、`AsyncLocalStorage` `QueryContext`、顺序 failover、大工具结果修剪与局部 pairing 校验、统一 run ownership）；远期 P2（动态模型能力目录与跨 Provider Conformance 套件）登记至 `docs/wishlist.md`（`WISH-052`）。
 

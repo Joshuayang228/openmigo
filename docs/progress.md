@@ -1,5 +1,10 @@
 # 项目进度
 
+OpenMigo v0.1.1（新用户冷启、多引擎联网搜索与人物世界 8 维节奏策略，2026-12-11）：
+- **新用户冷启引导与 BYOK 后台生活开关**（[cold-start-onboarding-v1.md](./requirements/cold-start-onboarding-v1.md)）：修复 `App.tsx` 无连接冷启漏设 `settingsEntry('model')` 错落「外观与界面」的 P0 Bug；新增 `ModelQuickStartCard.tsx` 实现零连接 1 分钟选预设 → 测试 → 自动写入 `primary`+`auxiliary` 路由并直达聊天；`ChatWelcome.tsx` 支持 3 条一键能力开场建议；`WorldHub.tsx` 新增 BYOK 后台自主生活知情授权卡，`settings-store.ts` 与 `life/engine.ts` 支持关闭后零后台 LLM 调用。
+- **多服务商联网搜索与加密密钥**（[web-search-provider-config-v1.md](./requirements/web-search-provider-config-v1.md)）：重构 `tools/builtins/web-search.ts` 统一支持 Tavily（Bearer Key / 免密兜底）、博查 Bocha、Brave Search 与 Serper；`webSearchApiKey` 纳入 `safeStorage` 加密且在 `getRendererSettings()` 严格脱敏；四处同步 `settings:test-web-search` IPC 并新增 `WebSearchSettingsCard.tsx` 与单测 `__tests__/unit/web-search.test.ts`。
+- **人物世界 8 维克制节奏、8–12 章连载阅读与配角礼物**（[companion-world-cadence-policy-v1.md](./requirements/companion-world-cadence-policy-v1.md)）：新增 `life/cadence-policy.ts` 与 `life/book-progression.ts`，将日记冷却收敛至 48h 并支持事件驱动跳过平淡日，`LifeEngine` 接入单本精读 10–40 页单调推进与带页码读书笔记；`WorldCultureGallery.tsx` 展示 `第 X/Y 章 · p.current/total` 与章节目录；`life/gifting.ts` 与 `WorldKeepsakesPanel.tsx` 补齐配角互动赠礼（`fromCastId`/`fromCastName`/`coGivers`）及 7 天控量；三份 `v0.1.1` 施工合同已验收冻结。
+
 调整伙伴自动发朋友圈默认节律（2026-12-09）：
 - **克制化默认发帖频率**：`settings-store.ts`、`moments.ts`、`SettingsPanel.tsx`、`CompanionSettingsContent.tsx` 与 `SettingsExperienceCandidate.tsx` 五处同步将自动发朋友圈默认值收敛为 **每天最多 2 条、最短间隔 360 分钟（6 小时）、夜间勿扰 `23:00–08:00`**，设置页下拉补齐「每天最多 2 条」与「至少间隔 6 小时」选项，并修复 `moments.ts` 缺省勿扰回退 `0–0` 的边界。
 

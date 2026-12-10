@@ -41,6 +41,7 @@ import { dispatchCompanionWindowOutbox } from '../adapters/window-outbox-dispatc
 import { enqueueCompanionSessionMessage } from '../application/session-outbox'
 import { dispatchCompanionSessionOutbox } from '../adapters/session-outbox-dispatcher'
 import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
+import { evaluateWorldCadence } from './cadence-policy'
 import type {
   CompanionGiftItem,
   CompanionGiftRecord,
@@ -102,9 +103,23 @@ async function scheduleReceivedGiftImageGeneration(roleId: string, giftId: strin
 
 function rowToRecord(row: GiftDbRow): CompanionGiftRecord {
   let vitalsBuff: CompanionGiftRecord['vitalsBuff']
+  let fromCastId: string | undefined
+  let fromCastName: string | undefined
+  let coGivers: string[] | undefined
   if (row.vitals_buff_json) {
     try {
-      vitalsBuff = JSON.parse(row.vitals_buff_json) as CompanionGiftRecord['vitalsBuff']
+      const parsed = JSON.parse(row.vitals_buff_json) as Record<string, unknown>
+      vitalsBuff = {
+        ...(typeof parsed.satiety === 'number' ? { satiety: parsed.satiety } : {}),
+        ...(typeof parsed.mood === 'number' ? { mood: parsed.mood } : {}),
+        ...(typeof parsed.energy === 'number' ? { energy: parsed.energy } : {}),
+      }
+      if (typeof parsed.fromCastId === 'string' && parsed.fromCastId.trim()) fromCastId = parsed.fromCastId.trim()
+      if (typeof parsed.fromCastName === 'string' && parsed.fromCastName.trim()) fromCastName = parsed.fromCastName.trim()
+      if (Array.isArray(parsed.coGivers)) {
+        const list = parsed.coGivers.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).map((x) => x.trim())
+        if (list.length) coGivers = list
+      }
     } catch {
       // 容错保持空
     }
@@ -115,7 +130,10 @@ function rowToRecord(row: GiftDbRow): CompanionGiftRecord {
     giftKey: row.gift_key,
     giftName: row.gift_name,
     category: row.category as GiftCategory,
-    giverName: row.giver_name || undefined,
+    giverName: row.giver_name || fromCastName || undefined,
+    fromCastId,
+    fromCastName,
+    coGivers,
     userNote: row.user_note || undefined,
     companionReaction: row.companion_reaction,
     imageUrl: resolveReceivedGiftImageUrl(row.role_id, row.image_url, row.gift_key),
@@ -556,4 +574,92 @@ export async function recordGiftFromChat(input: ChatGiftInput): Promise<Companio
 
   void scheduleReceivedGiftImageGeneration(input.roleId, record.id, record.giftName, record.userNote)
   return record
+}
+
+
+/**
+ * 记录一次来自配角（或与配角共同准备）的互动赠礼（v0.1.1）。
+ *
+ * 背景：礼物柜不仅记录用户赠礼，也承载角色世界里配角之间的日常互动心意，同时必须严格节制频率（7–14 天上限）。
+ * 设计意图：复用既有 companion_received_gifts 表并将配角元数据写入 vitals_buff_json，零 Schema 迁移且自动兼容备份恢复。
+ * 关键约束：受 evaluateWorldCadence('gifts') 7 天冷却约束（里程碑或 force 可豁免）；写库必须经 withCompanionUnitOfWork。
+ */
+export async function recordCastGift(input: {
+  roleId: string
+  giftName: string
+  category?: GiftCategory
+  fromCastId: string
+  fromCastName: string
+  coGivers?: string[]
+  note?: string
+  reaction: string
+  now?: number
+  isMilestone?: boolean
+  force?: boolean
+}): Promise<CompanionGiftRecord | null> {
+  await ensureLifeSchema()
+  const now = input.now ?? Date.now()
+  const db = await getDatabase()
+  const lastStmt = db.prepare(
+    `SELECT created_at FROM companion_received_gifts WHERE role_id = ? AND giver_name != '你' ORDER BY created_at DESC LIMIT 1`,
+  )
+  lastStmt.bind([input.roleId])
+  const lastAt = lastStmt.step() ? Number((lastStmt.getAsObject() as { created_at: number }).created_at) : null
+  lastStmt.free()
+
+  const gate = evaluateWorldCadence('gifts', {
+    now,
+    lastAt,
+    isMilestone: input.isMilestone,
+    force: input.force,
+  })
+  if (!gate.allowed) return null
+
+  const id = `cast-gift-${randomUUID()}`
+  const category: GiftCategory = input.category ?? 'emotional'
+  const coGivers = input.coGivers?.map((x) => x.trim()).filter(Boolean)
+  const metaJson = JSON.stringify({
+    mood: 6,
+    fromCastId: input.fromCastId,
+    fromCastName: input.fromCastName,
+    ...(coGivers?.length ? { coGivers } : {}),
+  })
+
+  await withCompanionUnitOfWork(async () => {
+    const uowDb = await getDatabase()
+    uowDb.run(
+      `INSERT INTO companion_received_gifts
+         (id, role_id, gift_key, gift_name, category, giver_name, user_note, companion_reaction, vitals_buff_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.roleId,
+        `cast:${input.fromCastId}:${input.giftName.slice(0, 24)}`,
+        input.giftName.trim(),
+        category,
+        input.fromCastName.trim(),
+        input.note?.trim() || null,
+        input.reaction.trim(),
+        metaJson,
+        now,
+      ],
+    )
+    persist()
+  })
+
+  return {
+    id,
+    roleId: input.roleId,
+    giftKey: `cast:${input.fromCastId}:${input.giftName.slice(0, 24)}`,
+    giftName: input.giftName.trim(),
+    category,
+    giverName: input.fromCastName.trim(),
+    fromCastId: input.fromCastId,
+    fromCastName: input.fromCastName.trim(),
+    coGivers: coGivers?.length ? coGivers : undefined,
+    userNote: input.note?.trim() || undefined,
+    companionReaction: input.reaction.trim(),
+    createdAt: now,
+    vitalsBuff: { mood: 6 },
+  }
 }

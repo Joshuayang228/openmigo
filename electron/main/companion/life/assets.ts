@@ -21,6 +21,8 @@ import { normalizeWorldRecordField, wardrobeCategorySchema, wardrobeSlotsSchema,
 import type { CompanionWardrobeChangeInput } from '../../../../src/shared/types'
 import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
+import { advanceBookReadingProgress, selectActiveReadingBook } from './book-progression'
+import { evaluateWorldCadence } from './cadence-policy'
 
 export { normalizeGrantAsset } from './grant-asset'
 
@@ -1368,5 +1370,66 @@ export async function maybeGrantFromEvent(input: {
     if (!(error instanceof InvalidInternalAssetError)) throw error
     log.warn('Invalid event asset skipped', { roleId: input.roleId, eventId: input.eventId, kind: grant.kind })
     return null
+  }
+}
+
+
+/**
+ * 按节制节奏（默认 48 小时冷却）推进当前精读书籍的连载页码与读书笔记。
+ *
+ * 背景：文化角书籍需要真实的章节感与持续推进，同时一次只精读一本书，读完后再切下一本。
+ * 设计意图：无 LLM 依赖即可稳定推进 10–40 页并生成带页码/章节的笔记，写回 companion_assets.payload_json。
+ * 关键约束：仅更新 active reading/planned 书目；受 evaluateWorldCadence('culture') 门控；全量走 withCompanionUnitOfWork。
+ */
+export async function advanceActiveBookIfDue(
+  roleId: string,
+  now = Date.now(),
+  opts?: { force?: boolean; stepPages?: number; noteText?: string },
+): Promise<{ advanced: boolean; assetId?: string; currentPage?: number; totalPages?: number; finishedNow?: boolean }> {
+  const all = await listAssets(roleId)
+  const activeBook = selectActiveReadingBook(all)
+  if (!activeBook) return { advanced: false }
+
+  const lastReadAt = typeof activeBook.payload.lastReadAt === 'number' && Number.isFinite(activeBook.payload.lastReadAt)
+    ? activeBook.payload.lastReadAt
+    : activeBook.acquiredAt
+  const gate = evaluateWorldCadence('culture', {
+    now,
+    lastAt: lastReadAt,
+    force: opts?.force,
+  })
+  if (!gate.allowed) return { advanced: false }
+
+  const { nextPayload, advancedPages, finishedNow } = advanceBookReadingProgress(
+    activeBook.name,
+    activeBook.payload,
+    { stepPages: opts?.stepPages, now, noteText: opts?.noteText },
+  )
+  if (advancedPages <= 0) return { advanced: false }
+
+  await withCompanionUnitOfWork(async () => {
+    const db = await getDatabase()
+    db.run(
+      'UPDATE companion_assets SET payload_json = ? WHERE id = ? AND role_id = ?',
+      [JSON.stringify(nextPayload), activeBook.id, roleId],
+    )
+    persist()
+  })
+
+  log.info('Book reading progress advanced', {
+    roleId,
+    assetId: activeBook.id,
+    bookName: activeBook.name,
+    currentPage: nextPayload.currentPage,
+    totalPages: nextPayload.totalPages,
+    finishedNow,
+  })
+
+  return {
+    advanced: true,
+    assetId: activeBook.id,
+    currentPage: typeof nextPayload.currentPage === 'number' ? nextPayload.currentPage : undefined,
+    totalPages: typeof nextPayload.totalPages === 'number' ? nextPayload.totalPages : undefined,
+    finishedNow,
   }
 }
