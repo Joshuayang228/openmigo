@@ -1,8 +1,8 @@
-# OpenMigo Agent 底层运行时与纵深安全架构
+# OpenMigo Agent 运行时与安全架构
 
-> **三大架构全景 · 第一篇** —— 从主进程 IPC 入口、流式 Agent Loop、上下文压缩、工具沙箱、模型统一签发到本地 SQLite WAL 持久化，一页看懂 OpenMigo 生产级桌面 Agent 底座的完整抽象与防退化门禁。
+> 从主进程 IPC、流式 Agent Loop、上下文压缩、工具沙箱到本地 SQLite 存储，梳理 OpenMigo 的底层架构与自动化门禁。
 >
-> 最近核对：2026-12-11 · 深入分章见 [M01–M20](./README.md)
+> 最近核对：2026-12-11 · 分章深挖见 [M01–M20](./README.md)
 
 ---
 

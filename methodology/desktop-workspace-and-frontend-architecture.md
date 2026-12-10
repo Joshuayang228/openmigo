@@ -1,8 +1,8 @@
-# OpenMigo 桌面五合一工作区与前端架构
+# OpenMigo 五合一工作区与前端架构
 
-> **三大架构全景 · 第三篇** —— 记录 OpenMigo 渲染层（React 19 + TypeScript + Tailwind v4 + Zustand）如何将「AI 对话」「五合一桌面工作区」与「人物生活世界」装进同一个轻量桌面壳，并通过资产注册表、Playground 隔离验收与静态门禁保持长期不腐化。
+> 梳理 OpenMigo 渲染层（React 19 + TypeScript + Tailwind v4 + Zustand）如何组织对话、五合一右侧工作区、人物世界和 Foundation 组件治理。
 >
-> 最近核对：2026-12-11 · 深入分章见 [M32 体验调试](./m32-experience-debug-playground.md) · [资产注册管理](./asset-registration-management.md)
+> 最近核对：2026-12-11 · 分章深挖见 [M32 体验调试](./m32-experience-debug-playground.md) · [资产注册管理](./asset-registration-management.md)
 
 ---
 
