@@ -114,9 +114,11 @@ npm run dev
 
 ---
 
-## Open-Source Agent Engineering Methodology (M01–M32)
+## Open-Source Agent Engineering Methodology (3 Architecture Panoramas + M01–M32)
 
-Beyond the desktop app itself, [`methodology/`](methodology/README.md) documents **32 paired chapters (68 docs: design philosophy + code walkthroughs)** covering real trade-offs in building a production desktop AI agent and living companion:
+Beyond the desktop app itself, [`methodology/`](methodology/README.md) documents **3 end-to-end architecture panoramas** plus **32 paired chapters (design philosophy + code walkthroughs)** covering real trade-offs in building a production desktop AI agent and living companion:
+
+- **Start with the 3 Architecture Panoramas**: [01 · Agent Runtime & Defense-in-Depth Security](methodology/agent-runtime-architecture.md) · [02 · Living Companion World Architecture](methodology/companion-world-architecture.md) · [03 · Desktop 5-in-1 Workspace & Frontend Architecture](methodology/desktop-workspace-and-frontend-architecture.md)
 
 | Area | Highlight Chapters |
 |------|--------------------|

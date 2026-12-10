@@ -114,9 +114,11 @@ npm run dev
 
 ---
 
-## 开源 Agent 工程方法论（M01–M32 · 68 篇理念 + 源码走读）
+## 开源 Agent 工程方法论（三大架构全景 + M01–M32）
 
-OpenMigo 不仅是一个可开箱即用的桌面软件，更在 [`methodology/`](methodology/README.md) 中完整沉淀了我们构建生产级桌面 AI Agent 与人格化伙伴系统的 **32 章工程方法论**（每章配对「设计理念 `.md` + 真实源码走读 `-code.md`」）：
+OpenMigo 不仅是一个可开箱即用的桌面软件，更在 [`methodology/`](methodology/README.md) 中完整沉淀了我们的 **三大架构全景** 与 **32 章工程方法论**（每章配对「设计理念 `.md` + 真实源码走读 `-code.md`」）：
+
+- **三大架构全景（推荐先读）**：[01 · Agent 底层运行时与纵深安全架构](methodology/agent-runtime-architecture.md) · [02 · 人物生活世界抽象架构](methodology/companion-world-architecture.md) · [03 · 桌面五合一工作区与前端架构](methodology/desktop-workspace-and-frontend-architecture.md)
 
 | 模块 | 代表章节与核心议题 |
 |------|--------------------|
