@@ -9,7 +9,7 @@ import { MODEL_ROUTE_PURPOSES as PURPOSES } from '../../shared/model-routing'
 import { useToast } from '../Toast'
 import { SettingCard } from './SettingsFields'
 import { ModelConnectionForm } from './ModelConnectionForm'
-import { ModelQuickStartCard } from './ModelQuickStartCard'
+import { ModelQuickStartCard, type QuickStartSubmission } from './ModelQuickStartCard'
 import { CONNECTION_ADAPTERS, CONNECTION_PRESETS, CONNECTION_SOURCE_OPTIONS, connectionDraftForSource, modelConnectionDraft, sameConnectionEndpoint, validConnectionDraft, type ModelConnectionDraft } from '../../shared/model-connection-form'
 
 function parse<T>(raw: string, fallback: T): T { try { return JSON.parse(raw) as T } catch { return fallback } }
@@ -19,14 +19,16 @@ function withModels(connection: ModelConnectionProfile): ModelConnectionProfile 
   return { ...connection, models, model: models[0]?.id ?? connection.model ?? '' }
 }
 
-export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTestConnection, onFetchModels, beforeLeaveRef, onQuickStartComplete }: {
+export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTestConnection, onFetchModels, beforeLeaveRef, onQuickStartComplete, onExploreWorld, onQuickStartWebSearch }: {
   beforeLeaveRef?: Ref<() => boolean>
   connectionsRaw: string
   routesRaw: string
   onSave: (connections: string, routes: string) => Promise<void>
   onTestConnection: (connection: ModelConnectionProfile, draftApiKey?: string) => Promise<{ ok: true; model: string; ms: number } | { ok: false; error: string }>
   onFetchModels: (connection: ModelConnectionProfile, draftApiKey?: string) => Promise<LLMModelFetchResult>
-  onQuickStartComplete?: () => void
+  onQuickStartComplete?: (nextIntent?: 'chat' | 'create-character') => void
+  onExploreWorld?: () => void
+  onQuickStartWebSearch?: (opts: { provider: import('../../shared/types').WebSearchProvider; apiKey: string }) => Promise<void>
 }) {
   const initialConnections = parse<ModelConnectionProfile[]>(connectionsRaw, []).map(withModels)
   const initialRoutes = parse<ModelRouteProfile[]>(routesRaw, [])
@@ -262,17 +264,32 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
       <ModelQuickStartCard
         disabled={busy}
         onOpenCustom={openAdd}
+        onExploreWorld={onExploreWorld}
         onTestConnection={onTestConnection}
         onFetchModels={onFetchModels}
-        onComplete={async (profile, modelId, ms) => {
+        onComplete={async ({ profile, modelId, ms, nextIntent, imageProfile, imageModelId, webSearch }: QuickStartSubmission) => {
+          const nextConnections = imageProfile && imageProfile.id !== profile.id
+            ? [withModels(profile), withModels(imageProfile)]
+            : [withModels(profile)]
           const nextRoutes: ModelRouteProfile[] = [
             { purpose: 'primary', connectionId: profile.id, model: modelId, enabled: true },
             { purpose: 'auxiliary', connectionId: profile.id, model: modelId, enabled: true },
+            ...(imageProfile && imageModelId
+              ? [{ purpose: 'image' as const, connectionId: imageProfile.id, model: imageModelId, enabled: true }]
+              : []),
           ]
-          const saved = await persist([withModels(profile)], nextRoutes)
+          const saved = await persist(nextConnections, nextRoutes)
           if (!mounted.current || !saved) return
-          toast(`模型连接成功（${ms}ms），已为你准备好对话`, 'success')
-          onQuickStartComplete?.()
+          if (webSearch && onQuickStartWebSearch) {
+            await onQuickStartWebSearch(webSearch).catch(() => {})
+          }
+          toast(
+            nextIntent === 'create-character'
+              ? `模型连接成功（${ms}ms），正在为你开启专属伙伴共创`
+              : `模型连接成功（${ms}ms），已为你准备好对话`,
+            'success',
+          )
+          onQuickStartComplete?.(nextIntent)
         }}
       />
     )}

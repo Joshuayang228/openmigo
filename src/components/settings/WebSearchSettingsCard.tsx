@@ -6,7 +6,8 @@ import { TextField } from '../foundation/TextField'
 import { SettingCard } from './SettingsFields'
 
 const PROVIDER_OPTIONS: ReadonlyArray<{ id: WebSearchProvider; label: string; hint: string }> = [
-  { id: 'tavily', label: 'Tavily（推荐 · 支持免密兜底）', hint: '留空时自动使用免密模式；填写自有 Key 可获得稳定配额。' },
+  { id: 'deepseek', label: 'DeepSeek 搜索（推荐 · 复用 DeepSeek Key）', hint: '使用 DeepSeek 官方搜索接口，国内直连稳定；已配置 DeepSeek 对话连接时留空即可自动复用。' },
+  { id: 'tavily', label: 'Tavily（免密兜底）', hint: '留空时使用免密模式作为基础兜底；填写自有 Key 可获得更稳定配额。' },
   { id: 'bocha', label: '博查 Bocha（国内直连）', hint: '适合中文检索与国内网络环境，需填写博查 API Key。' },
   { id: 'brave', label: 'Brave Search', hint: '独立搜索引擎索引，需填写 Brave Subscription Token。' },
   { id: 'serper', label: 'Serper（Google 搜索结果）', hint: '通过 Serper 获取 Google 搜索结果，需填写 X-API-KEY。' },
@@ -115,13 +116,13 @@ export function WebSearchSettingsCard({
           </label>
 
           <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            API Key（{hasApiKey ? '已加密保存' : provider === 'tavily' ? '未配置 · 使用免密兜底' : '未配置'}）
+            API Key（{hasApiKey ? '已加密保存' : provider === 'tavily' ? '未配置 · 使用免密兜底' : provider === 'deepseek' ? '留空自动复用 DeepSeek Key' : '未配置'}）
             <TextField
               aria-label="联网搜索 API Key"
               type="password"
               autoComplete="off"
               disabled={preview || saving || testing}
-              placeholder={hasApiKey ? '输入新 Key 以覆盖，留空保持当前配置' : provider === 'tavily' ? '可留空（免密兜底）或粘贴 Tavily Key' : '粘贴你的搜索 API Key'}
+              placeholder={hasApiKey ? '输入新 Key 以覆盖，留空保持当前配置' : provider === 'tavily' ? '可留空（免密兜底）或粘贴 Tavily Key' : provider === 'deepseek' ? '留空自动复用 DeepSeek 对话 Key，或单独粘贴' : '粘贴你的搜索 API Key'}
               value={draftKey}
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
                 setDraftKey(event.target.value)

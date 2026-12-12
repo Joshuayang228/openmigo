@@ -11,6 +11,7 @@ import { SettingsLayout, type SettingsPageId } from './settings/SettingsLayout'
 import { CompanionSettingsContent, type ActiveCompanionSummary, type CompanionExpertise } from './settings/CompanionSettingsContent'
 import { SettingCard, SettingRow, SettingsPageHeader } from './settings/SettingsFields'
 import { AboutSettingsContent, type AboutUpdateState } from './settings/AboutSettingsContent'
+import { buildDiagnosticReport, buildGitHubIssueUrl } from '../shared/diagnostic-report'
 import { DataSettingsContent, type DataSettingsAction } from './settings/DataSettingsContent'
 import { AppearanceSettingsContent, type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
 import { ModelRoutingSettings } from './settings/ModelRoutingSettings'
@@ -135,6 +136,8 @@ interface SettingsPanelProps {
   initialEntry?: 'default' | 'role-shelf' | 'model'
   onClose: () => void
   onQuickStartComplete?: () => void
+  onExploreWorld?: () => void
+  onCreateCharacter?: () => void
   saveBeforeLeaveRef?: Ref<() => Promise<boolean>>
   currentTheme?: string
   onThemeChange?: (themeId: string, origin?: ThemeTransitionOrigin) => void
@@ -148,6 +151,8 @@ export function SettingsPanel({
   initialEntry = 'default',
   onClose,
   onQuickStartComplete,
+  onExploreWorld,
+  onCreateCharacter,
   saveBeforeLeaveRef,
   currentTheme,
   onThemeChange,
@@ -645,7 +650,18 @@ export function SettingsPanel({
   // Provider 预设仍由 PROVIDER_PRESET_GROUPS 作为 Playground 与生产资产的唯一事实源；正式页不再复制旧预设卡片。
   const renderModel = () => (
     <div className={LAYOUT_CLASSES.section}>
-      <ModelRoutingSettings beforeLeaveRef={modelBeforeLeaveRef} connectionsRaw={modelConnections} routesRaw={modelRoutes} onQuickStartComplete={preview ? undefined : onQuickStartComplete} onTestConnection={async (connection, draftApiKey) => {
+      <ModelRoutingSettings beforeLeaveRef={modelBeforeLeaveRef} connectionsRaw={modelConnections} routesRaw={modelRoutes} onQuickStartComplete={preview ? undefined : (intent) => {
+        if (intent === 'create-character' && onCreateCharacter) onCreateCharacter()
+        else onQuickStartComplete?.()
+      }} onExploreWorld={preview ? undefined : onExploreWorld} onQuickStartWebSearch={preview ? undefined : async ({ provider, apiKey }) => {
+        if (!window.electronAPI) return
+        await window.electronAPI.settings.set('webSearchProvider', provider)
+        setWebSearchProvider(provider)
+        if (apiKey.trim()) {
+          await window.electronAPI.settings.set('webSearchApiKey', apiKey.trim())
+          setWebSearchHasApiKey(true)
+        }
+      }} onTestConnection={async (connection, draftApiKey) => {
         if (preview || !window.electronAPI) return { ok: false, error: '当前仅可在正式设置中测试' }
         const apiKey = draftApiKey?.trim()
         return window.electronAPI.settings.testConnection({
@@ -957,6 +973,33 @@ export function SettingsPanel({
       onCheckUpdate={() => { void handleCheckUpdate() }}
       onDownloadUpdate={() => { void handleDownloadUpdate() }}
       onInstallUpdate={() => { if (!preview) void window.electronAPI?.updater?.install() }}
+      onCopyDiagnostics={preview ? undefined : () => {
+        const report = buildDiagnosticReport({
+          appVersion: runtimeSummary?.appVersion,
+          isPackaged: runtimeSummary?.isPackaged,
+          platform: navigator.platform || navigator.userAgent,
+          activeRoleId: form.activeRoleId,
+          modelBaseUrl: primaryTestTarget?.baseUrl,
+          modelName: primaryTestTarget?.model,
+          webSearchProvider,
+        })
+        void navigator.clipboard.writeText(report).then(
+          () => toast('已复制脱敏诊断信息，可直接粘贴到 GitHub Issue', 'success'),
+          () => toast('复制失败，请稍后重试', 'error'),
+        )
+      }}
+      onReportIssue={preview ? undefined : () => {
+        const report = buildDiagnosticReport({
+          appVersion: runtimeSummary?.appVersion,
+          isPackaged: runtimeSummary?.isPackaged,
+          platform: navigator.platform || navigator.userAgent,
+          activeRoleId: form.activeRoleId,
+          modelBaseUrl: primaryTestTarget?.baseUrl,
+          modelName: primaryTestTarget?.model,
+          webSearchProvider,
+        })
+        window.open(buildGitHubIssueUrl(report), '_blank', 'noopener,noreferrer')
+      }}
     />
   )
 
@@ -993,7 +1036,7 @@ export function SettingsPanel({
           void prepareToLeave().then((allowed) => { if (allowed) { setRoleShelfOpen(false); setActiveSection(PAGE_SECTIONS[id]) } })
         }}>
         {activeSection === 'companion' && roleShelfOpen && !preview
-          ? <CharacterShelfPanel onClose={() => setRoleShelfOpen(false)}             onSwitched={(role) => {
+          ? <CharacterShelfPanel onClose={() => setRoleShelfOpen(false)} onCreateCharacter={onCreateCharacter} onSwitched={(role) => {
               setForm((current) => ({ ...current, activeRoleId: role.id }))
               setActiveCompanion(role)
               window.electronAPI?.companion?.getActive?.().then((active) => { if (active) setActiveCompanion(active) }).catch(() => {})

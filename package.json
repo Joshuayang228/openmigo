@@ -1,6 +1,6 @@
 {
   "name": "openmigo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "OpenMigo — An open-source, local-first desktop AI companion & personal agent that gets real work done and lives a life of its own.",
   "license": "MIT",
@@ -70,6 +70,7 @@
     "mammoth": "^1.13.0",
     "mermaid": "^12.3.0",
     "pdfjs-dist": "^6.5.438",
+    "pptxgenjs": "^4.0.1",
     "react-markdown": "^10.1.0",
     "react-syntax-highlighter": "^16.1.1",
     "remark-gfm": "^4.0.1",

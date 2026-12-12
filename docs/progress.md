@@ -1,5 +1,11 @@
 # 项目进度
 
+OpenMigo v0.1.2（首页冷启弹窗、DeepSeek 搜索、原生办公/PPT 与提醒工具、9 个内置 Skill、自定义伙伴全量闭环与全站去 AI 味，2026-12-13）：
+- **首页 2 步浅色冷启弹窗与国内优先供应商**（`ColdStartOnboardingModal.tsx` / `ModelQuickStartCard.tsx` / `design-asset-registry.ts` / `startup.js` / `SelectField.tsx`）：新用户默认浅色瓷青主题；首页 2 步弹窗讲清产品价值与自备 Key 原因，支持零 Key 逛人物世界并在人物世界顶栏/首页/发消息时一键回流；服务商去横线分组且国内与自定义端点优先，原地支持 OpenAI / Anthropic / Gemini 三协议自定义及 6+自定义生图服务商（默认火山引擎 Ark / 即梦）。
+- **DeepSeek 官方搜索与工具按需瘦身 + 办公/PPT/提醒开箱工具**：`web-search.ts` 接入并首位推荐 DeepSeek 官方搜索（自动复用 DeepSeek 对话 Key）；`tools/context-filter.ts` 按工作区 `.git`、知识库状态与对话意图动态过滤工具；新增零 Python 原生办公工具 `office_doc`（读 PDF/Word/Excel/PPT、写 `.xlsx`、生成 `.pptx`，新增纯 JS 依赖 `pptxgenjs`）与 `reminder_manage`（复用 `scheduler/` 零 LLM 消耗桌面定时提醒）。
+- **9 个内置 Skill 与全站活人感去 AI 味底层**：补齐 `spreadsheet-studio`、`slides-studio`、`doc-digest`、`deep-research`、`interactive-prototype`、`daily-planner` 并升级既有 3 个 Skill；新增 `LIVING_VOICE_BASELINE_PROMPT` 统一接入 `compiler.ts` 与 `composition.ts`，朋友圈 NPC 评论注入配角 `voice.md` 并收紧至 45 字，补齐草帽团 9 位配角 `voice.md`。
+- **自定义伙伴全量发布、`.zip` 分享、长图与脱敏诊断**（[custom-character-creation-v1.md](./requirements/custom-character-creation-v1.md) 已冻结）：新增 `methodology/character-design-methodology.md`、修复 `life-presets.ts` 读取 `userData/universes/`、升级 `draft-store.ts` 完整 L1+L2 原子发布、角色包零依赖 `.zip` 导出导入、朋友圈/日记 960px 分享长图 PNG 及设置页脱敏诊断报告。
+
 OpenMigo v0.1.1（新用户冷启、多引擎联网搜索与人物世界 8 维节奏策略，2026-12-11）：
 - **新用户冷启引导与 BYOK 后台生活开关**（[cold-start-onboarding-v1.md](./requirements/cold-start-onboarding-v1.md)）：修复 `App.tsx` 无连接冷启漏设 `settingsEntry('model')` 错落「外观与界面」的 P0 Bug；新增 `ModelQuickStartCard.tsx` 实现零连接 1 分钟选预设 → 测试 → 自动写入 `primary`+`auxiliary` 路由并直达聊天；`ChatWelcome.tsx` 支持 3 条一键能力开场建议；`WorldHub.tsx` 新增 BYOK 后台自主生活知情授权卡，`settings-store.ts` 与 `life/engine.ts` 支持关闭后零后台 LLM 调用。
 - **多服务商联网搜索与加密密钥**（[web-search-provider-config-v1.md](./requirements/web-search-provider-config-v1.md)）：重构 `tools/builtins/web-search.ts` 统一支持 Tavily（Bearer Key / 免密兜底）、博查 Bocha、Brave Search 与 Serper；`webSearchApiKey` 纳入 `safeStorage` 加密且在 `getRendererSettings()` 严格脱敏；四处同步 `settings:test-web-search` IPC 并新增 `WebSearchSettingsCard.tsx` 与单测 `__tests__/unit/web-search.test.ts`。

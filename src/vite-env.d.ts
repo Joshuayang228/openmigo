@@ -189,6 +189,8 @@ declare global {
         resetRoleVisual: (slot: 'avatar' | 'banner', roleId?: string) => Promise<{ ok: true; visuals: import('./shared/types').CompanionRoleVisuals } | { ok: false; error?: string }>
         onVisualsUpdated: (cb: (visuals: import('./shared/types').CompanionRoleVisuals) => void) => () => void
         listUniverses: () => Promise<Array<{ id: string; title: string; version: number; defaultProtagonistId: string; active: boolean }>>
+        exportRolePack: (roleId?: string) => Promise<import('./shared/types').RolePackArchiveResult>
+        importRolePack: () => Promise<import('./shared/types').RolePackArchiveResult>
         switchUniverse: (universeId: string) => Promise<
           | { ok: true; universeId: string; roleId: string; name: string }
           | { ok: false; code: 'UNKNOWN_UNIVERSE' | 'SESSION_ACTIVE' | 'ALREADY_ACTIVE' | 'INVALID_UNIVERSE' | 'SWITCH_FAILED' }

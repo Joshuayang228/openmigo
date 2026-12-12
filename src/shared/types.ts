@@ -877,7 +877,7 @@ export interface McpConnectionActions {
 }
 
 /** Renderer 可见设置：敏感值只返回状态，不返回原文。 */
-export type WebSearchProvider = 'tavily' | 'bocha' | 'brave' | 'serper'
+export type WebSearchProvider = 'tavily' | 'deepseek' | 'bocha' | 'brave' | 'serper'
 
 export interface WebSearchTestInput {
   provider?: WebSearchProvider
@@ -926,6 +926,10 @@ export interface OpenDataDirResult {
   path?: string
   error?: string
 }
+
+export type RolePackArchiveResult =
+  | { ok: true; roleId: string; roleName: string; fileCount: number; filePath?: string }
+  | { ok: false; cancelled?: boolean; error?: string }
 
 export interface SettingsRuntimeSummary {
   dailyUsed: number

@@ -20,12 +20,14 @@
 
 ## 进行中
 
-（当前无进行中施工合同；`v0.1.1` 三份合同已于 2026-12-11 验收冻结。）
+（当前无进行中施工合同。）
 
 
 ---
 
 ## 已完成施工快照（冻结）
+
+用户自定义人物全量共创与冷启体验：[custom-character-creation-v1.md](./custom-character-creation-v1.md)，已完成《人物设计方法论》沉淀、修复用户态 `life-presets.json` 读取、升级 `draft-store.ts` 完整编译 L1/L2 资产与配角、重写 3 轮导演式 `character-system-builder` Skill、角色包 `.zip` 导出导入、首页 2 步浅色冷启弹窗、DeepSeek 搜索接入、按场景工具过滤、原生 `office_doc` / `reminder_manage` 工具、9 个内置 Skill 及全局活人感去 AI 味底线，随 `v0.1.2` 冻结。
 
 新用户冷启动与渐进式上手旅程：[cold-start-onboarding-v1.md](./cold-start-onboarding-v1.md)，已完成三段轻量冷启动（修复首次无 Key 错落「外观与界面」Bug、`ModelQuickStartCard` 零连接 1 分钟快速开始、空白聊天页 3 条一键开场建议、`WorldHub` BYOK 后台自主生活知情授权与 `LifeEngine` 零调用停用开关），随 `v0.1.1` 冻结。
 

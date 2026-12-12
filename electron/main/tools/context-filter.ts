@@ -1,0 +1,54 @@
+import type { ToolDefinition } from '../../../src/shared/types'
+
+export interface TurnToolFilterContext {
+  /** 当前工作区是否包含 .git 目录 */
+  hasGitRepo: boolean
+  /** 知识库是否存在已索引文档 */
+  hasKnowledgeDocs: boolean
+  /** 当前回合是否处于角色共创上下文（已激活 character-system-builder Skill 或用户意图明确要求定制角色） */
+  allowCharacterAuthoring: boolean
+  /** 当前回合用户是否明确提及应用图标调整 */
+  allowAppIconChange: boolean
+  /** 当前激活 Skill 显式声明的 allowed_tools（若存在，对应工具免于默认收敛过滤） */
+  skillAllowedTools?: readonly string[]
+}
+
+const GIT_TOOLS = new Set(['git_status', 'git_diff', 'git_log', 'git_commit', 'git_branch'])
+const DEFAULT_CONVERGED_OUT_TOOLS = new Set(['think', 'apply_patch'])
+
+const CHARACTER_AUTHORING_RE = /角色|伙伴|人物|人设|role\s*pack|捏人|定制.*(?:角色|伙伴|人物)|创造.*(?:角色|伙伴|人物)|新建.*(?:角色|伙伴|人物)/i
+const APP_ICON_RE = /应用图标|桌面图标|托盘图标|换.*图标|app\s*icon/i
+
+export function shouldAllowCharacterAuthoring(userText: string, activeSkillName?: string): boolean {
+  if (activeSkillName === 'character-system-builder') return true
+  return CHARACTER_AUTHORING_RE.test(userText)
+}
+
+export function shouldAllowAppIconChange(userText: string): boolean {
+  return APP_ICON_RE.test(userText)
+}
+
+/**
+ * 按当前回合上下文动态收敛暴露给主模型的工具集，避免 35+ 工具每轮全量下发造成 Tool Bloat。
+ *
+ * 背景：此前主循环每轮固定发送全部内置工具（~5,500+ Token），非 Git 工作区、空知识库与普通聊天仍背负大量无关工具 schema，
+ *       既增加费用又降低模型工具选择准确率。
+ * 设计意图：不删除底层注册表能力，仅在回合过滤阶段按真实环境（.git、知识库非空、角色共创意图、图标意图）按需挂载；
+ *           同时将已过时的 think 与和 file_edit 重叠的 apply_patch 从默认常驻列表收口。
+ * 关键约束：若激活的 Skill 在 allowed_tools 中显式点名某工具，则保留该工具，绝不破坏 Skill 声明契约。
+ */
+export function filterToolsForTurn(
+  tools: readonly ToolDefinition[],
+  ctx: TurnToolFilterContext,
+): ToolDefinition[] {
+  const explicitAllowed = new Set(ctx.skillAllowedTools ?? [])
+  return tools.filter((tool) => {
+    if (explicitAllowed.has(tool.name)) return true
+    if (DEFAULT_CONVERGED_OUT_TOOLS.has(tool.name)) return false
+    if (!ctx.hasGitRepo && GIT_TOOLS.has(tool.name)) return false
+    if (!ctx.hasKnowledgeDocs && tool.name === 'rag_search') return false
+    if (!ctx.allowCharacterAuthoring && tool.name === 'companion_character_draft') return false
+    if (!ctx.allowAppIconChange && tool.name === 'companion_set_app_icon') return false
+    return true
+  })
+}

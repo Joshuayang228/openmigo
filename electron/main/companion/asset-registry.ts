@@ -412,6 +412,13 @@ export function getCompanionAssetCatalog(universeId = DEFAULT_UNIVERSE): ModelCo
     source: 'electron/main/companion/life/book-progression.ts#advanceBookReadingProgress', version: 'book-progression-v1',
     assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
     content: jsonContent(COMPANION_CADENCE_DEFAULTS.culture),
+  }), makeCompanionAsset({
+    key: 'companion:policy:role-pack-archive', name: 'Role Pack 角色包安全导入导出策略',
+    purpose: '零依赖 ZIP 打包与解包角色包，导入角色落盘至 userData/universes/<universeId>/roles/<roleId>',
+    role: 'platform', description: '防 Zip-Slip 与 Zip-Bomb（200 文件 / 20MB 上限），校验 manifest.json 与 protected.md，不改写内置只读角色包。',
+    source: 'electron/main/companion/identity/role-pack-archive.ts#importRolePackFromZip', version: 'role-pack-archive-v1',
+    assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
+    content: jsonContent({ maxFiles: 200, maxBytes: 20 * 1024 * 1024, formats: ['.zip'] }),
   })]
   for (const roleId of listAvailableRoleIds(universeId)) {
     try {

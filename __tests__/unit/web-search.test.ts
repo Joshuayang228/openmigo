@@ -95,6 +95,38 @@ describe('web-search multi-provider execution', () => {
     }
   })
 
+  it('supports DeepSeek standalone Search API with Bearer token', async () => {
+    expect(normalizeWebSearchProvider('deepseek')).toBe('deepseek')
+    const missing = await executeWebSearchQuery({ query: 'test', maxResults: 3, provider: 'deepseek', apiKey: '' })
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) expect(missing.error).toContain('DeepSeek')
+
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      expect(String(url)).toBe('https://api.deepseek.com/v1/tools/search')
+      const headers = init?.headers as Record<string, string>
+      expect(headers.Authorization).toBe('Bearer ds-key')
+      return makeJsonResponse({
+        results: [{ title: 'DeepSeek Docs', url: 'https://api-docs.deepseek.com', snippet: 'Official search result' }],
+      })
+    })
+    const res = await executeWebSearchQuery({
+      query: 'DeepSeek API',
+      maxResults: 3,
+      provider: 'deepseek',
+      apiKey: 'ds-key',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    })
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.keyless).toBe(false)
+      expect(res.results[0]).toEqual({
+        title: 'DeepSeek Docs',
+        url: 'https://api-docs.deepseek.com',
+        content: 'Official search result',
+      })
+    }
+  })
+
   it('supports Brave Search and Serper APIs', async () => {
     const braveFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       expect(String(url)).toContain('https://api.search.brave.com/res/v1/web/search?q=vite')

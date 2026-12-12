@@ -183,11 +183,8 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HT
                     <div key={`${opt.value}-${idx}`}>
                       {showGroupHeader && (
                         <div
-                          className={`px-2.5 pb-1 text-[10.5px] font-medium ${idx > 0 ? 'mt-1.5 border-t pt-1.5' : 'pt-1'}`}
-                          style={{
-                            color: 'var(--text-muted)',
-                            borderColor: 'var(--border-subtle)',
-                          }}
+                          className={`px-2.5 pb-1 text-[10.5px] font-medium ${idx > 0 ? 'mt-2 pt-1' : 'pt-1'}`}
+                          style={{ color: 'var(--text-muted)' }}
                         >
                           {opt.group}
                         </div>

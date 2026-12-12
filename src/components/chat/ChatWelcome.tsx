@@ -59,6 +59,8 @@ interface ChatWelcomeProps {
   starterPrompts?: readonly ChatWelcomeStarterPrompt[]
   /** 最新 1 条真实朋友圈动态悬浮切片卡：克制展示伙伴近期生活（支持有图/纯文两种形态） */
   latestMoment?: ChatWelcomeLatestMoment | null
+  /** 未连接模型时展示的温和快捷入口，点击重新唤起首页快速配置弹窗 */
+  onOpenQuickSetup?: () => void
   onGreet?: () => void
   onPlanDay?: () => void
   onAskRecent?: () => void
@@ -91,6 +93,7 @@ export function ChatWelcome({
   composer,
   starterPrompts,
   latestMoment,
+  onOpenQuickSetup,
 }: ChatWelcomeProps) {
   const MomentsIcon = getWorldSurfaceIcon('moments')
 
@@ -120,6 +123,20 @@ export function ChatWelcome({
       >
         {subtitle}
       </p>
+
+      {onOpenQuickSetup ? (
+        <div className="mt-4">
+          <ActionButton
+            size="sm"
+            variant="default"
+            onClick={onOpenQuickSetup}
+            className="!rounded-full !px-4 text-[12px]"
+            data-testid="chat-welcome-open-quick-setup"
+          >
+            尚未连接模型 · 点此 30 秒快速配置
+          </ActionButton>
+        </div>
+      ) : null}
 
       {composer ? (
         <div className="mt-[clamp(44px,9vh,76px)] w-full text-left" data-testid="chat-welcome-composer">

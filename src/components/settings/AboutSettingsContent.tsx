@@ -1,4 +1,4 @@
-import { Download, FolderOpen, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { Copy, Download, ExternalLink, FolderOpen, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { SettingCard, SettingGroup, SettingRow, SettingsPageHeader, SettingSwitch } from './SettingsFields'
 import { LAYOUT_CLASSES } from '../../shared/content-layout'
@@ -24,6 +24,8 @@ export interface AboutSettingsContentProps {
   onCheckUpdate?: () => void
   onDownloadUpdate?: () => void
   onInstallUpdate?: () => void
+  onCopyDiagnostics?: () => void
+  onReportIssue?: () => void
   testIdPrefix?: string
   showHeader?: boolean
 }
@@ -49,6 +51,8 @@ export function AboutSettingsContent({
   onCheckUpdate,
   onDownloadUpdate,
   onInstallUpdate,
+  onCopyDiagnostics,
+  onReportIssue,
   testIdPrefix = '',
   showHeader = true,
 }: AboutSettingsContentProps) {
@@ -133,6 +137,29 @@ export function AboutSettingsContent({
                   {updateState.phase === 'downloading' ? `下载中 ${updateState.percent}%` : '检查更新'}
                 </ActionButton>
               )}
+            </SettingRow>
+          </div>
+        )}
+        {(onCopyDiagnostics || onReportIssue) && (
+          <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+            <SettingRow
+              label="问题反馈与诊断"
+              description="自动脱敏并复制版本、模型端点与运行环境信息（不含任何 API Key 或对话内容）。"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {onCopyDiagnostics && (
+                  <ActionButton size="sm" onClick={onCopyDiagnostics} data-testid={`${testIdPrefix}about-copy-diagnostics`}>
+                    <Copy size={12} aria-hidden="true" />
+                    复制诊断信息
+                  </ActionButton>
+                )}
+                {onReportIssue && (
+                  <ActionButton size="sm" tone="accent" onClick={onReportIssue} data-testid={`${testIdPrefix}about-report-issue`}>
+                    <ExternalLink size={12} aria-hidden="true" />
+                    提 Issue
+                  </ActionButton>
+                )}
+              </div>
             </SettingRow>
           </div>
         )}

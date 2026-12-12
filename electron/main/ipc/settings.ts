@@ -15,7 +15,7 @@ import { sameConnectionEndpoint, validateLLMConnectionTestInput } from '../../..
 import { MODEL_FETCH_MESSAGES, normalizeConnectionModels, validateLLMModelFetchInput } from '../../../src/shared/llm-model-fetch'
 import { fetchRemoteModels } from '../llm/model-discovery'
 import type { LLMConnectionTestInput, LLMConnectionTestResult, LLMModelFetchInput, LLMModelFetchResult, RendererSettings, WebSearchTestInput, WebSearchTestResult } from '../../../src/shared/types'
-import { executeWebSearchQuery, normalizeWebSearchProvider, WEB_SEARCH_PROVIDERS } from '../tools/builtins/web-search'
+import { executeWebSearchQuery, normalizeWebSearchProvider, resolveStoredDeepSeekApiKey, WEB_SEARCH_PROVIDERS } from '../tools/builtins/web-search'
 import { redactMcpConfigsForRenderer, hasNewOrChangedEnabledMcpConfig, mergeMcpConfigListSecrets, parseStoredMcpConfigs } from '../mcp/config-security'
 import { withMcpConfigLock } from '../mcp/config-lock'
 import { z } from 'zod'
@@ -370,11 +370,12 @@ export function registerSettingsIPC(): void {
     const storedKey = !draftKey && input?.useStoredApiKey !== false
       ? (await settings.getSetting('webSearchApiKey')).trim()
       : ''
+    const effectiveKey = draftKey || storedKey || (provider === 'deepseek' && input?.useStoredApiKey !== false ? await resolveStoredDeepSeekApiKey() : '')
     const outcome = await executeWebSearchQuery({
       query: 'OpenMigo',
       maxResults: 1,
       provider,
-      apiKey: draftKey || storedKey,
+      apiKey: effectiveKey,
     })
     if (!outcome.ok) return { ok: false, error: outcome.error }
     return {

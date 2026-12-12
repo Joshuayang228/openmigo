@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
-import { Heart, MapPin, MessageCircle, MessageSquareShare, MoreHorizontal, Newspaper, RefreshCw, X, ZoomIn } from 'lucide-react'
+import { Download, Heart, MapPin, MessageCircle, MessageSquareShare, MoreHorizontal, Newspaper, RefreshCw, X, ZoomIn } from 'lucide-react'
 import { ActionButton } from './foundation/ActionButton'
 import { ImageViewer } from './foundation/ImageViewer'
 import { IconButton } from './foundation/IconButton'
@@ -21,6 +21,7 @@ import {
   type MomentSocialView,
 } from '../shared/moment-user-interactions'
 import { invalidateWorldPanelCache, readWorldPanelCache, writeWorldPanelCache } from '../shared/world-panel-cache'
+import { renderShareCardPng, triggerPngDownload } from '../shared/share-card-renderer'
 
 interface MomentsCachePayload {
   roleId: string
@@ -640,6 +641,38 @@ export function MomentsPanel({ roleId: expectedRoleId, onClose, refreshToken, on
                                 >
                                   <MessageSquareShare size={13} aria-hidden="true" />
                                   <span aria-hidden="true">聊聊</span>
+                                </ActionButton>
+                              )}
+                              {!previewData && (
+                                <ActionButton
+                                  variant="plain"
+                                  aria-label="生成分享图"
+                                  data-testid="moment-share-button"
+                                  onClick={() => {
+                                    void (async () => {
+                                      let firstImageSrc: string | null = m.media?.[0]?.src ?? null
+                                      if (!firstImageSrc && m.imageIds?.[0] && window.electronAPI?.companion?.readMomentImage) {
+                                        const loaded = await window.electronAPI.companion.readMomentImage(m.id, m.imageIds[0]).catch(() => null)
+                                        if (loaded?.ok) firstImageSrc = loaded.dataUrl
+                                      }
+                                      const location = typeof m.meta?.location === 'string' ? m.meta.location : ''
+                                      const timeLabel = new Date(m.publishedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                                      const dataUrl = await renderShareCardPng({
+                                        kind: 'moment',
+                                        roleName: roleName || 'OpenMigo',
+                                        avatarSrc,
+                                        subtitle: [timeLabel, location].filter(Boolean).join(' · '),
+                                        body: m.text,
+                                        imageSrc: firstImageSrc,
+                                        comments: comments.slice(0, 3).map((c) => ({ author: c.actorName, text: c.text })),
+                                      })
+                                      triggerPngDownload(dataUrl, `openmigo-moment-${m.id.slice(0, 8)}.png`)
+                                    })().catch(() => {})
+                                  }}
+                                  className="moments-alice-action gap-1.5 rounded-lg"
+                                >
+                                  <Download size={13} aria-hidden="true" />
+                                  <span aria-hidden="true">分享图</span>
                                 </ActionButton>
                               )}
                             </div>

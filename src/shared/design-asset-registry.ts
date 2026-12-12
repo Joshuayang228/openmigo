@@ -61,7 +61,7 @@ export function isLightTheme(themeId: string): boolean {
   return DESIGN_THEME_REGISTRY[themeId as ThemeId]?.isDark === false
 }
 
-/** 将持久化值校验为当前四主题；未知值回退到曜石，避免根节点没有语义 token。 */
+/** 将持久化值校验为当前四主题；未知值回退到瓷青浅色主题，与启动底色保持一致且确保根节点有语义 token。 */
 export function normalizeThemeId(themeId: string | null | undefined): ThemeId {
-  return DESIGN_THEME_REGISTRY[themeId as ThemeId] ? themeId as ThemeId : 'yao-stone'
+  return DESIGN_THEME_REGISTRY[themeId as ThemeId] ? themeId as ThemeId : 'porcelain-blue'
 }

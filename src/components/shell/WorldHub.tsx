@@ -72,6 +72,7 @@ export function WorldHub({
   allowAssetEditing = false,
   roleId,
   onTakeToChat,
+  onOpenQuickSetup,
   toolbarAction,
   unreadMomentsCount = 0,
 }: {
@@ -112,6 +113,8 @@ export function WorldHub({
   allowAssetEditing?: boolean
   roleId?: string
   onTakeToChat?: (opts: { text: string }) => void
+  /** 未连接模型时在人物世界顶部展示的轻量配置入口 */
+  onOpenQuickSetup?: () => void
   /** 组合页可把当前生活面的刷新动作放到统一生活面工具栏；未传入时保持正式默认布局。 */
   toolbarAction?: ReactNode
   /** 朋友圈新回复或新动态未读计数 */
@@ -224,7 +227,19 @@ export function WorldHub({
       </div>
 
       <div id={`world-panel-${tab}`} role="tabpanel" className="min-h-0 flex-1 overflow-y-auto scrollbar-hover scrollbar-stable">
-        {autonomousLifeDecision === 'undecided' && (
+        {onOpenQuickSetup && (
+          <div className="mx-auto w-full px-5 pt-4" style={{ maxWidth: 'var(--layout-width)' }}>
+            <SurfaceCard className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5" data-testid="world-quick-setup-banner">
+              <p className="text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+                当前为体验预览，配置模型后可随时聊天并开启伙伴自主生活。
+              </p>
+              <ActionButton size="sm" variant="solid" tone="accent" onClick={onOpenQuickSetup}>
+                配置模型
+              </ActionButton>
+            </SurfaceCard>
+          </div>
+        )}
+        {!onOpenQuickSetup && autonomousLifeDecision === 'undecided' && (
           <div className="mx-auto w-full px-5 pt-4" style={{ maxWidth: 'var(--layout-width)' }}>
             <SurfaceCard className="p-4" data-testid="companion-autonomous-life-banner">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -233,7 +248,7 @@ export function WorldHub({
                     是否开启伙伴的后台自主生活？
                   </p>
                   <p className="mt-1 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                    开启后，伙伴会按节制节奏自动更新朋友圈、日记与读书进度（默认每日最多 5 次辅助模型调用，消耗你的 BYOK 额度）。不开启也可随时浏览现有内容和正常聊天。
+                    开启后，伙伴会按节制节奏自动更新朋友圈、日记与读书进度（默认每日最多 5 次辅助模型调用，计入你配置的模型 API 费用）。不开启也可随时浏览现有内容和正常聊天。
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

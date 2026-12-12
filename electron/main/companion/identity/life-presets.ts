@@ -13,6 +13,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getUserUniversesRoot } from './loader'
 import type { CompanionGiftItem, VulnerabilityMoodState } from '../../../../src/shared/types'
 
 export interface RoleStarterAsset {
@@ -186,6 +187,18 @@ const bundledPresets = import.meta.glob('../universes/**/life-presets.json', {
 const cache = new Map<string, RoleLifePresets>()
 
 function readRawPresets(roleId: string, universeId = 'default'): string | null {
+  // 背景：用户通过共创发布或 .zip 导入的自定义角色位于 userData/universes/，优先于内置只读包。
+  // 设计意图：先检查用户态目录，再回退 Vite 打包资产与源码目录，确保自定义角色完整享有 21 个生活预设槽位。
+  // 关键约束：读取失败安全回退，绝不阻塞内置角色或抛出未捕获异常。
+  try {
+    const userPath = path.join(getUserUniversesRoot(), universeId, 'roles', roleId, 'life-presets.json')
+    if (fs.existsSync(userPath)) {
+      return fs.readFileSync(userPath, 'utf8').replace(/^\uFEFF/, '').trim()
+    }
+  } catch {
+    // 非文件系统环境忽略
+  }
+
   const rel = `${universeId}/roles/${roleId}/life-presets.json`
   const key = `../universes/${rel}`
   if (typeof bundledPresets[key] === 'string') {
@@ -234,5 +247,19 @@ export function loadRoleLifePresets(roleId: string, universeId = 'default'): Rol
     const empty: RoleLifePresets = {}
     cache.set(cacheKey, empty)
     return empty
+  }
+}
+
+export function invalidateRoleLifePresetsCache(roleId?: string, universeId?: string): void {
+  if (!roleId) {
+    cache.clear()
+    return
+  }
+  if (universeId) {
+    cache.delete(`${universeId}:${roleId}`)
+    return
+  }
+  for (const key of Array.from(cache.keys())) {
+    if (key.endsWith(`:${roleId}`)) cache.delete(key)
   }
 }

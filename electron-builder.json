@@ -48,5 +48,12 @@
     "perMachine": false,
     "allowToChangeInstallationDirectory": true,
     "deleteAppDataOnUninstall": false
-  }
+  },
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "Joshuayang228",
+      "repo": "openmigo"
+    }
+  ]
 }

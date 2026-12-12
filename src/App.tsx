@@ -49,6 +49,7 @@ import MentionPopup from './components/MentionPopup'
 import { SlashCommandPopup } from './components/chat/SlashCommandPopup'
 import { ConversationDebugAside } from './components/chat/ConversationDebugAside'
 import { PermissionConfirmCard } from './components/chat/PermissionConfirmCard'
+import { ColdStartOnboardingModal, type OnboardingModalStep } from './components/ColdStartOnboardingModal'
 import { buildChatWelcomeSuggestions, ChatWelcome } from './components/chat/ChatWelcome'
 import { ChatComposer } from './components/chat/ChatComposer'
 import { ChatAnnotationChip } from './components/chat/ChatAnnotationChip'
@@ -252,6 +253,8 @@ function App() {
   const settingsNavigationPending = useRef(false)
   const seenTaskNotifications = useRef(new Set<string>())
   const [settingsEntry, setSettingsEntry] = useState<'default' | 'role-shelf' | 'model'>('default')
+  const [llmReady, setLlmReady] = useState(true)
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingModalStep | null>(null)
   const [debugInitialPage, setDebugInitialPage] = useState<'overview' | 'runs'>('overview')
   const [debugInitialCallId, setDebugInitialCallId] = useState<string | undefined>(undefined)
   const [chatDebugOpen, setChatDebugOpen] = useState(false)
@@ -654,11 +657,9 @@ function App() {
       setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
       if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
       setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
-      if (s.llmConnectionReady !== 'true') {
-        setSettingsEntry('model')
-        setActiveView('settings')
-        setTimeout(() => toast('欢迎！请先配置模型连接以开始使用', 'warning'), 500)
-      }
+      const ready = s.llmConnectionReady === 'true'
+      setLlmReady(ready)
+      if (!ready) setOnboardingStep('intro')
       try {
         const pinned = JSON.parse(s.pinnedSessions || '[]')
         if (Array.isArray(pinned)) setPinnedIds(pinned)
@@ -751,6 +752,7 @@ function App() {
       hydrateCompanionState()
       void window.electronAPI.settings.get().then((s) => {
         setCurrentModel(s.llmEffectiveModel || '')
+        setLlmReady(s.llmConnectionReady === 'true')
         if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
         setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
       }).catch(() => {})
@@ -1109,6 +1111,7 @@ function App() {
         return
       }
     }
+    if (!llmReady && (text || hasAttachments)) { setOnboardingStep('setup'); return }
     if (isFromComposer && isStreaming) {
       if (text || hasAttachments) {
         setQueuedMessages((prev) => [
@@ -2045,6 +2048,7 @@ function App() {
           <div className="view-transition flex flex-1 flex-col overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
             {isWorldView(activeView) ? (
               <WorldHub
+                onOpenQuickSetup={!llmReady ? () => setOnboardingStep('setup') : undefined}
                 profile={{
                   name: currentPersonaName,
                   description: companionBlurb,
@@ -2190,6 +2194,7 @@ function App() {
                     },
                   } : null}
                   starterPrompts={buildChatWelcomeSuggestions(currentPersonaName, (prompt) => { void sendMessage(prompt) })}
+                  onOpenQuickSetup={!llmReady ? () => setOnboardingStep('setup') : undefined}
                   onGreet={() => { void sendMessage('你好，介绍一下你自己') }}
                   onPlanDay={() => { void sendMessage('今天打算怎么过？陪我想想。') }}
                   onAskRecent={() => { void sendMessage('最近在忙啥呢？跟我聊聊。') }}
@@ -2631,6 +2636,8 @@ function App() {
             initialEntry={settingsEntry}
             onClose={closeSettings}
             onQuickStartComplete={() => closeSettings('chat')}
+            onExploreWorld={() => { setWorldTab('moments'); closeSettings('world') }}
+            onCreateCharacter={() => { closeSettings('chat'); createNewSession(); void sendMessage('我想定制一个属于自己的新伙伴角色，请用人物体系共创流程一步步引导我完成，最后帮我发布到我的角色架。') }}
             saveBeforeLeaveRef={settingsSaveBeforeLeave}
             currentTheme={theme}
             onThemeChange={handleThemeChange}
@@ -2638,30 +2645,20 @@ function App() {
         </div> : <PlaygroundPage onClose={() => setActiveView('chat')} />}
       </div>}
 
+      <ColdStartOnboardingModal open={onboardingStep !== null} initialStep={onboardingStep ?? 'intro'} avatarSrc={roleAvatars[activeRoleId] ?? companionAvatar} roleName={currentPersonaName}
+        onExploreWorld={() => { setOnboardingStep(null); setWorldTab('moments'); setActiveView('world') }}
+        onComplete={({ nextIntent, modelId, ms }) => {
+          setOnboardingStep(null); setLlmReady(true); setCurrentModel(modelId)
+          toast(nextIntent === 'create-character' ? `模型连接成功（${ms}ms），正在开启专属伙伴共创` : `模型连接成功（${ms}ms），已为你准备好对话`, 'success')
+          if (nextIntent === 'create-character') { createNewSession(); void sendMessage('我想定制一个属于自己的新伙伴角色，请用人物体系共创流程一步步引导我完成，最后帮我发布到我的角色架。') }
+        }} />
+
       {/* 确认对话框（串行队列：一次只展示队首，应答后出队） */}
-      <ModalShell
-        open={Boolean(confirmDialog)}
-        onClose={() => {}}
-        closeOnBackdrop={false}
-        closeOnEscape={false}
-        backdropTone="dim"
-        barePanel
-        ariaLabel="权限确认"
-      >
+      <ModalShell open={Boolean(confirmDialog)} onClose={() => {}} closeOnBackdrop={false} closeOnEscape={false} backdropTone="dim" barePanel ariaLabel="权限确认">
         {confirmDialog && (
-          <PermissionConfirmCard
-            toolName={confirmDialog.name}
-            args={confirmDialog.args}
-            queueLength={confirmQueue.length}
-            onDeny={() => {
-              window.electronAPI.chat.confirmResponse(confirmDialog.requestId, false)
-              setConfirmQueue(q => q.slice(1))
-            }}
-            onAllow={() => {
-              window.electronAPI.chat.confirmResponse(confirmDialog.requestId, true)
-              setConfirmQueue(q => q.slice(1))
-            }}
-          />
+          <PermissionConfirmCard toolName={confirmDialog.name} args={confirmDialog.args} queueLength={confirmQueue.length}
+            onDeny={() => { window.electronAPI.chat.confirmResponse(confirmDialog.requestId, false); setConfirmQueue(q => q.slice(1)) }}
+            onAllow={() => { window.electronAPI.chat.confirmResponse(confirmDialog.requestId, true); setConfirmQueue(q => q.slice(1)) }} />
         )}
       </ModalShell>
     </>

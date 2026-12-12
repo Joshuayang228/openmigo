@@ -156,14 +156,21 @@ async function runOccurrence(taskId: string, scheduledAt: number): Promise<void>
       return
     }
 
+    const isDirectReminder = task.prompt.startsWith('[REMINDER]')
+    const reminderBody = isDirectReminder ? task.prompt.replace(/^\[REMINDER\]\s*/, '').trim() || task.name : ''
     let status: 'completed' | 'failed' = 'failed'
-    try {
-      if (!headlessRunner || stopped) throw new Error('后台执行器不可用。')
-      const result = await headlessRunner(task.prompt, task.name, { ...context, roleId: task.roleId, universeId: task.universeId })
+    if (isDirectReminder) {
       status = 'completed'
-      log.info('Headless task completed', { taskId, runId: context.runId, resultLength: result.length })
-    } catch (error) {
-      log.warn('Headless task failed', { taskId, runId: context.runId, errorType: error instanceof Error ? error.name : 'unknown' })
+      log.info('Direct reminder fired', { taskId, runId: context.runId })
+    } else {
+      try {
+        if (!headlessRunner || stopped) throw new Error('后台执行器不可用。')
+        const result = await headlessRunner(task.prompt, task.name, { ...context, roleId: task.roleId, universeId: task.universeId })
+        status = 'completed'
+        log.info('Headless task completed', { taskId, runId: context.runId, resultLength: result.length })
+      } catch (error) {
+        log.warn('Headless task failed', { taskId, runId: context.runId, errorType: error instanceof Error ? error.name : 'unknown' })
+      }
     }
 
     const finalized = await withDatabaseTransaction(async db => {
@@ -172,14 +179,19 @@ async function runOccurrence(taskId: string, scheduledAt: number): Promise<void>
       if (db.getRowsModified() !== 1) return false
       const current = await getTask(taskId)
       if (current?.nextRunAt === scheduledAt) {
-        const next = current.enabled ? computeNextRun(current, now) : null
-        db.run('UPDATE scheduled_tasks SET last_run_at = ?, next_run_at = ? WHERE id = ?', [now, next, taskId])
+        const isOneShot = !current.cron && !current.intervalMs
+        const next = !isOneShot && current.enabled ? computeNextRun(current, now) : null
+        const nextEnabled = isOneShot ? 0 : (current.enabled ? 1 : 0)
+        db.run('UPDATE scheduled_tasks SET last_run_at = ?, next_run_at = ?, enabled = ? WHERE id = ?', [now, next, nextEnabled, taskId])
       }
       return true
     })
     try {
       if (finalized && status === 'completed' && !stopped && Notification.isSupported()) {
-        new Notification({ title: '定时任务完成', body: '定时任务已完成，点击查看结果。' }).show()
+        new Notification({
+          title: isDirectReminder ? task.name : '定时任务完成',
+          body: isDirectReminder ? reminderBody : '定时任务已完成，点击查看结果。',
+        }).show()
       }
       if (finalized && !stopped) BrowserWindow.getAllWindows()[0]?.webContents.send('scheduler:triggered', { taskId, name: task.name, prompt: task.prompt })
     } catch (error) {
@@ -225,6 +237,37 @@ export function validateScheduledTaskInput(input: {
     }
   }
   return null
+}
+
+/**
+ * 创建一次性定点桌面提醒（零 LLM 消耗，触发后自动停用）。
+ */
+export async function createOneShotReminder(opts: { name: string; message: string; triggerAt: number }): Promise<ScheduledTask> {
+  const prompt = `[REMINDER] ${opts.message.trim()}`
+  const validationError = validateScheduledTaskInput({ name: opts.name, prompt })
+  if (validationError) throw new Error(validationError)
+  if (!Number.isFinite(opts.triggerAt) || opts.triggerAt <= Date.now()) {
+    throw new Error('提醒时间必须晚于当前时间')
+  }
+  const binding = await resolveBinding()
+  const id = randomUUID()
+  const now = Date.now()
+  const task: ScheduledTask = {
+    id,
+    name: opts.name.trim(),
+    prompt,
+    enabled: true,
+    createdAt: now,
+    nextRunAt: Math.round(opts.triggerAt),
+    ...binding,
+  }
+  await withDatabaseTransaction(async db => {
+    db.run(`INSERT INTO scheduled_tasks (id, name, prompt, cron, interval_ms, enabled, created_at, next_run_at, role_id, universe_id)
+      VALUES (?, ?, ?, NULL, NULL, 1, ?, ?, ?, ?)`, [id, task.name, prompt, now, task.nextRunAt ?? null, binding.roleId, binding.universeId])
+  })
+  scheduleNext(task)
+  log.info('One-shot reminder created', { id, nameHash: hashForLog(task.name) })
+  return task
 }
 
 export async function createTask(opts: { name: string; prompt: string; cron?: string; intervalMs?: number }): Promise<ScheduledTask> {

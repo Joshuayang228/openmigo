@@ -32,7 +32,7 @@
 
   try {
     var savedTheme = localStorage.getItem('theme') || ''
-    var theme = Object.prototype.hasOwnProperty.call(PALETTES, savedTheme) ? savedTheme : 'yao-stone'
+    var theme = Object.prototype.hasOwnProperty.call(PALETTES, savedTheme) ? savedTheme : 'porcelain-blue'
     var palette = PALETTES[theme]
     var rootStyle = document.documentElement.style
     document.documentElement.dataset.theme = theme
@@ -42,7 +42,7 @@
     rootStyle.setProperty('--splash-mark-fill', palette.markFill)
     rootStyle.setProperty('--splash-track', palette.track)
   } catch {
-    document.documentElement.dataset.theme = 'yao-stone'
+    document.documentElement.dataset.theme = 'porcelain-blue'
   }
 
   function init() {

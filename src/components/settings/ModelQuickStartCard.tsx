@@ -1,34 +1,104 @@
 import { useState, type ChangeEvent } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { allowsKeylessConnection } from '../../shared/llm-connection-test'
-import { CONNECTION_PRESETS, providerSource } from '../../shared/model-connection-form'
-import type { LLMModelFetchResult, ModelConnectionProfile } from '../../shared/types'
+import { CONNECTION_ADAPTERS, CONNECTION_PRESETS, providerSource } from '../../shared/model-connection-form'
+import type { LLMModelFetchResult, LLMProvider, ModelConnectionProfile, WebSearchProvider } from '../../shared/types'
 import { ActionButton } from '../foundation/ActionButton'
+import { Badge } from '../foundation/Badge'
 import { SelectField } from '../foundation/SelectField'
 import { TextField } from '../foundation/TextField'
 import { SettingCard } from './SettingsFields'
 
+const PROVIDER_KEY_URLS: Record<string, string | undefined> = {
+  deepseek: 'https://platform.deepseek.com/api_keys',
+  openai: 'https://platform.openai.com/api-keys',
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  google: 'https://aistudio.google.com/apikey',
+  openrouter: 'https://openrouter.ai/keys',
+  siliconflow: 'https://cloud.siliconflow.cn/account/ak',
+  zhipu: 'https://open.bigmodel.cn/usercenter/apikeys',
+  moonshot: 'https://platform.moonshot.cn/console/api-keys',
+  dashscope: 'https://bailian.console.aliyun.com/?apiKey=1',
+  volces: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
+}
+
+/** 面向中文用户的下拉分组排序：国内与自定义优先，海外直连置后。 */
+const GROUP_ORDER: readonly string[] = ['国内服务商', '本地 / 自定义', '聚合与代理', '编程套餐', '海外直连']
+
+const IMAGE_PROTOCOL_ADAPTERS = CONNECTION_ADAPTERS.filter((item) => item.provider !== 'anthropic')
+
+/** 仅列出真实支持生图 API 的服务商（按国内 → 自定义 → 海外与聚合分组），避免误选不支持生图的纯文本/编程套餐入口。 */
+const IMAGE_PROVIDER_GROUPS: ReadonlyArray<{
+  group: string
+  providerIds?: readonly string[]
+  includeCustom?: boolean
+}> = [
+  { group: '国内常用', providerIds: ['volces', 'dashscope', 'siliconflow'] },
+  { group: '自定义', includeCustom: true },
+  { group: '海外与聚合', providerIds: ['openai', 'google', 'openrouter'] },
+]
+
+function buildGroupedPresets() {
+  const byGroup = new Map<string, typeof CONNECTION_PRESETS[number][]>()
+  for (const item of CONNECTION_PRESETS) {
+    const list = byGroup.get(item.group) ?? []
+    list.push(item)
+    byGroup.set(item.group, list)
+  }
+  const ordered: Array<{ group: string; items: typeof CONNECTION_PRESETS[number][] }> = []
+  for (const group of GROUP_ORDER) {
+    const items = byGroup.get(group)
+    if (items?.length) {
+      ordered.push({ group, items })
+      byGroup.delete(group)
+    }
+  }
+  for (const [group, items] of byGroup) {
+    if (items.length) ordered.push({ group, items })
+  }
+  return ordered
+}
+
+const GROUPED_PRESETS = buildGroupedPresets()
+
+export interface QuickStartSubmission {
+  profile: ModelConnectionProfile
+  modelId: string
+  ms: number
+  nextIntent: 'chat' | 'create-character'
+  imageProfile?: ModelConnectionProfile
+  imageModelId?: string
+  webSearch?: { provider: WebSearchProvider; apiKey: string }
+}
+
 /**
- * 零连接状态下的 1 分钟模型快速开始卡片。
+ * 零连接状态下的 30 秒快速开始表单。
  *
- * 背景：新用户冷启时看到空的用途路由和复杂表单容易迷路；已有连接的老用户不需要重复看到引导。
- * 设计意图：仅在 connections 为空且未打开自定义表单时展示，一站完成「选服务商 → 填 Key/模型 → 测试通过并自动配齐主/辅助路由 → 直达对话」。
- * 关键约束：仅使用 Foundation 控件；不持有持久化状态，通过父级 onComplete 提交连接与路由，失败不落盘。
+ * 背景：首屏冷启只需完成对话模型配置即可上手；中文用户主要使用国内服务商或自定义中转端点，且生图同样需要完整供应商与自定义能力。
+ * 设计意图：按「国内服务商 → 本地/自定义 → 聚合与代理 → 编程套餐 → 海外直连」分组展示；自定义端点原地支持 OpenAI / Anthropic / Gemini 三协议；
+ * 生图区复用同一份分组预设并支持自定义端点（OpenAI 兼容 / Google Gemini）。
+ * 关键约束：仅使用 Foundation 控件；不硬编码静态常用模型列表；生图体验 Key 引导仅出现在生图区，不面向对话 Key。
  */
 export function ModelQuickStartCard({
   disabled,
-  onOpenCustom,
+  bare = false,
+  onExploreWorld,
   onTestConnection,
   onFetchModels,
   onComplete,
 }: {
   disabled: boolean
-  onOpenCustom: () => void
+  bare?: boolean
+  onOpenCustom?: () => void
+  onExploreWorld?: () => void
   onTestConnection: (connection: ModelConnectionProfile, draftApiKey?: string) => Promise<{ ok: true; model: string; ms: number } | { ok: false; error: string }>
   onFetchModels: (connection: ModelConnectionProfile, draftApiKey?: string) => Promise<LLMModelFetchResult>
-  onComplete: (profile: ModelConnectionProfile, modelId: string, ms: number) => Promise<void>
+  onComplete: (submission: QuickStartSubmission) => Promise<void>
 }) {
   const defaultPreset = CONNECTION_PRESETS.find((item) => item.providerId === 'deepseek') ?? CONNECTION_PRESETS[0]
-  const [presetId, setPresetId] = useState(defaultPreset?.providerId ?? 'openrouter')
+  const [presetId, setPresetId] = useState(defaultPreset?.providerId ?? 'custom')
+  const [customBaseUrl, setCustomBaseUrl] = useState('')
+  const [customProtocol, setCustomProtocol] = useState<Exclude<LLMProvider, 'auto'>>('openai')
   const [apiKey, setApiKey] = useState('')
   const [modelId, setModelId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -36,14 +106,34 @@ export function ModelQuickStartCard({
   const [fetchedModels, setFetchedModels] = useState<string[]>([])
   const [error, setError] = useState('')
 
-  const preset = CONNECTION_PRESETS.find((item) => item.providerId === presetId) ?? defaultPreset
-  if (!preset) return null
+  // 可选增强区：生图模型（默认火山引擎 Ark 即梦，复用全量分组预设 + 自定义端点）
+  const [imageExpanded, setImageExpanded] = useState(false)
+  const [imagePresetId, setImagePresetId] = useState('volces')
+  const [imageCustomBaseUrl, setImageCustomBaseUrl] = useState('')
+  const [imageCustomProtocol, setImageCustomProtocol] = useState<'openai' | 'gemini'>('openai')
+  const [imageApiKey, setImageApiKey] = useState('')
+  const [imageModelId, setImageModelId] = useState('')
 
-  const keyless = allowsKeylessConnection({ baseUrl: preset.baseUrl, provider: 'auto' })
+  const isCustom = presetId === 'custom'
+  const preset = isCustom ? undefined : (CONNECTION_PRESETS.find((item) => item.providerId === presetId) ?? defaultPreset)
+  const activeBaseUrl = isCustom ? customBaseUrl.trim() : (preset?.baseUrl ?? '')
+  const activeProvider: LLMProvider = isCustom ? customProtocol : 'auto'
+  const activeLabel = isCustom ? '自定义连接' : (preset?.label ?? '模型连接')
+
+  const isImageCustom = imagePresetId === 'custom'
+  const imagePreset = isImageCustom ? undefined : CONNECTION_PRESETS.find((item) => item.providerId === imagePresetId)
+  const imageKeyUrl = imagePreset ? PROVIDER_KEY_URLS[imagePreset.providerId] : undefined
+
+  const keyless = activeBaseUrl ? allowsKeylessConnection({ baseUrl: activeBaseUrl, provider: activeProvider }) : false
+  const keyUrl = preset ? PROVIDER_KEY_URLS[preset.providerId] : undefined
   const fieldClass = 'theme-input mt-1.5 h-9 w-full min-w-0 rounded-[var(--radius-md)] border px-3 text-[12.5px] outline-none'
 
   const handleFetchModels = async () => {
     if (fetching || busy || disabled) return
+    if (!activeBaseUrl) {
+      setError('请先填写接口地址（Base URL）')
+      return
+    }
     const trimmedKey = apiKey.trim()
     if (!trimmedKey && !keyless) {
       setError('请先填写 API Key 再获取模型列表')
@@ -54,26 +144,26 @@ export function ModelQuickStartCard({
     try {
       const tempProfile: ModelConnectionProfile = {
         id: 'quick-start-preview',
-        name: preset.label,
-        source: providerSource(preset),
-        presetId: preset.providerId,
-        provider: 'auto',
-        baseUrl: preset.baseUrl,
-        model: modelId.trim(),
-        enabled: true,
+        name: activeLabel,
+        source: isCustom ? 'custom' : providerSource(preset!),
+        presetId: isCustom ? '' : preset!.providerId,
+        provider: activeProvider,
+        baseUrl: activeBaseUrl,
+        apiKey: '',
+        hasApiKey: Boolean(trimmedKey),
+        model: '',
         models: [],
+        enabled: true,
       }
-      const result = await onFetchModels(tempProfile, trimmedKey)
-      if (result.ok && result.models.length > 0) {
-        setFetchedModels(result.models)
-        if (!modelId.trim()) setModelId(result.models[0])
-      } else if (!result.ok) {
-        setError(result.error)
-      } else {
-        setError('未获取到可用模型，请手动输入模型 ID')
+      const res = await onFetchModels(tempProfile, trimmedKey)
+      if (!res.ok) {
+        setError(res.error || '未能获取模型列表，可直接手动输入模型 ID')
+        return
       }
+      setFetchedModels(res.models.slice(0, 12))
+      if (!modelId.trim() && res.models[0]) setModelId(res.models[0])
     } catch {
-      setError('获取模型列表失败，请手动输入模型 ID')
+      setError('模型列表获取未完成，可直接手动输入模型 ID')
     } finally {
       setFetching(false)
     }
@@ -81,40 +171,106 @@ export function ModelQuickStartCard({
 
   const handleSubmit = async () => {
     if (busy || disabled) return
+    if (!activeBaseUrl) {
+      setError('请先填写自定义接口地址（Base URL）')
+      return
+    }
     const trimmedKey = apiKey.trim()
     const trimmedModel = modelId.trim()
     if (!trimmedKey && !keyless) {
-      setError('请先填写 API Key')
+      setError('请先粘贴 API Key（本地服务未启用认证时可留空）')
       return
     }
     if (!trimmedModel) {
-      setError('请先填写或选择一个模型 ID（如 deepseek-chat、gpt-4o）')
+      setError('请输入模型 ID，或点击「获取模型」自动选择')
       return
     }
+    const trimmedImageModel = imageModelId.trim()
+    const trimmedImageKey = imageApiKey.trim()
+    if (trimmedImageModel && isImageCustom && !imageCustomBaseUrl.trim()) {
+      setError('已填写生图模型 ID，请补充生图自定义接口地址（Base URL）')
+      return
+    }
+
     setBusy(true)
     setError('')
-    const id = `connection-${crypto.randomUUID()}`
-    const source = providerSource(preset)
-    const profile: ModelConnectionProfile = {
-      id,
-      name: source === 'local' ? preset.label : `${preset.label} 连接`,
-      source,
-      presetId: preset.providerId,
-      provider: 'auto',
-      baseUrl: preset.baseUrl,
-      apiKey: trimmedKey,
-      model: trimmedModel,
-      enabled: true,
-      models: [{ id: trimmedModel, enabled: true }],
-    }
     try {
-      const testResult = await onTestConnection(profile, trimmedKey)
-      if (!testResult.ok) {
-        setError(testResult.error)
+      const profileId = `${isCustom ? 'custom' : preset!.providerId}-${Date.now().toString(36)}`
+      const profile: ModelConnectionProfile = {
+        id: profileId,
+        name: activeLabel,
+        source: isCustom ? 'custom' : providerSource(preset!),
+        presetId: isCustom ? '' : preset!.providerId,
+        provider: activeProvider,
+        baseUrl: activeBaseUrl,
+        apiKey: trimmedKey,
+        hasApiKey: Boolean(trimmedKey),
+        model: trimmedModel,
+        models: [{ id: trimmedModel, enabled: true }],
+        enabled: true,
+      }
+      const result = await onTestConnection(profile, trimmedKey)
+      if (!result.ok) {
+        setError(result.error || '连接测试失败，请检查接口地址、API Key 或模型 ID')
         return
       }
-      await onComplete(profile, trimmedModel, testResult.ms)
-      setApiKey('')
+
+      let imageProfile: ModelConnectionProfile | undefined
+      if (trimmedImageModel) {
+        if (isImageCustom) {
+          const imgBaseUrl = imageCustomBaseUrl.trim()
+          const imgKeyless = allowsKeylessConnection({ baseUrl: imgBaseUrl, provider: imageCustomProtocol })
+          if (trimmedImageKey || imgKeyless) {
+            imageProfile = {
+              id: `custom-img-${Date.now().toString(36)}`,
+              name: '自定义生图连接',
+              source: 'custom',
+              presetId: '',
+              provider: imageCustomProtocol,
+              baseUrl: imgBaseUrl,
+              apiKey: trimmedImageKey,
+              hasApiKey: Boolean(trimmedImageKey),
+              model: trimmedImageModel,
+              models: [{ id: trimmedImageModel, enabled: true }],
+              enabled: true,
+            }
+          }
+        } else if (imagePreset) {
+          if (!isCustom && imagePreset.providerId === preset!.providerId && (!trimmedImageKey || trimmedImageKey === trimmedKey)) {
+            profile.models = [...(profile.models ?? []), { id: trimmedImageModel, enabled: true }]
+            imageProfile = profile
+          } else if (trimmedImageKey || allowsKeylessConnection({ baseUrl: imagePreset.baseUrl, provider: 'auto' })) {
+            imageProfile = {
+              id: `${imagePreset.providerId}-img-${Date.now().toString(36)}`,
+              name: `${imagePreset.label}（生图）`,
+              source: providerSource(imagePreset),
+              presetId: imagePreset.providerId,
+              provider: 'auto',
+              baseUrl: imagePreset.baseUrl,
+              apiKey: trimmedImageKey,
+              hasApiKey: Boolean(trimmedImageKey),
+              model: trimmedImageModel,
+              models: [{ id: trimmedImageModel, enabled: true }],
+              enabled: true,
+            }
+          }
+        }
+      }
+
+      // 选 DeepSeek 时自动启用 DeepSeek 搜索并复用同一 Key；其余保持默认基础联网搜索
+      const webSearch = !isCustom && preset?.providerId === 'deepseek'
+        ? { provider: 'deepseek' as const, apiKey: '' }
+        : undefined
+
+      await onComplete({
+        profile,
+        modelId: result.model || trimmedModel,
+        ms: result.ms,
+        nextIntent: 'chat',
+        imageProfile,
+        imageModelId: imageProfile ? trimmedImageModel : undefined,
+        webSearch,
+      })
     } catch {
       setError('连接测试未完成，请检查网络或 API Key 后重试')
     } finally {
@@ -122,28 +278,80 @@ export function ModelQuickStartCard({
     }
   }
 
-  return (
-    <SettingCard data-testid="model-quick-start-card">
-      <div className="space-y-3.5">
+  const renderProviderOptions = (customLabel: string) => (
+    <>
+      {GROUPED_PRESETS.map(({ group, items }) => (
+        <optgroup key={group} label={group}>
+          {group === '本地 / 自定义' && (
+            <option value="custom">{customLabel}</option>
+          )}
+          {items.map((item) => (
+            <option key={item.providerId} value={item.providerId}>
+              {item.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+      {!GROUPED_PRESETS.some((entry) => entry.group === '本地 / 自定义') && (
+        <optgroup label="自定义">
+          <option value="custom">{customLabel}</option>
+        </optgroup>
+      )}
+    </>
+  )
+
+  const renderImageProviderOptions = () => (
+    <>
+      {IMAGE_PROVIDER_GROUPS.map(({ group, providerIds, includeCustom }) => {
+        const items = (providerIds ?? [])
+          .map((id) => CONNECTION_PRESETS.find((presetItem) => presetItem.providerId === id))
+          .filter((item): item is typeof CONNECTION_PRESETS[number] => Boolean(item))
+        return (
+          <optgroup key={group} label={group}>
+            {includeCustom && (
+              <option value="custom">自定义生图端点（OpenAI 兼容 / Gemini）</option>
+            )}
+            {items.map((item) => (
+              <option key={item.providerId} value={item.providerId}>
+                {item.label}
+              </option>
+            ))}
+          </optgroup>
+        )
+      })}
+    </>
+  )
+
+  const body = (
+    <div className="space-y-4" data-testid={bare ? 'model-quick-start-card' : undefined}>
+      {!bare && (
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              快速开始 · 1 分钟连上模型
+            <h3 className="text-[14.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+              快速开始 · 连接你的对话模型
             </h3>
             <p className="mt-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              选一个常用服务商，填好 API Key 和模型 ID，测试通过即可直接进入对话（主对话与辅助任务会自动配齐）。
+              推荐使用 DeepSeek，一个 Key 同时支持对话与联网搜索；也支持自定义 OpenAI / Anthropic / Gemini 端点。
             </p>
           </div>
-          <ActionButton
-            size="sm"
-            variant="plain"
-            onClick={onOpenCustom}
-            disabled={busy || disabled}
-            className="!min-h-7 border-0 !px-2 text-[12px]"
-            style={{ color: 'var(--accent-fg)' }}
-          >
-            自定义连接
-          </ActionButton>
+          {onExploreWorld && (
+            <ActionButton size="sm" variant="default" onClick={onExploreWorld} disabled={busy || disabled} data-testid="quick-start-explore-world">
+              先逛逛人物世界
+            </ActionButton>
+          )}
+        </div>
+      )}
+
+      {/* 核心必填区：对话模型 */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>对话模型</span>
+          <Badge tone="accent">必需</Badge>
+          <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            {!isCustom && preset?.providerId === 'deepseek'
+              ? '推荐 DeepSeek，同 Key 自动支持对话与联网搜索'
+              : '配置完成后即可对话（默认附带基础联网搜索）'}
+          </span>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -151,7 +359,7 @@ export function ModelQuickStartCard({
             服务商
             <SelectField
               aria-label="快速开始服务商"
-              value={preset.providerId}
+              value={isCustom ? 'custom' : (preset?.providerId ?? '')}
               disabled={busy || disabled}
               onChange={(event) => {
                 setPresetId(event.target.value)
@@ -160,30 +368,84 @@ export function ModelQuickStartCard({
               }}
               className={fieldClass}
             >
-              {CONNECTION_PRESETS.map((item) => (
-                <option key={item.providerId} value={item.providerId}>
-                  {item.label}（{item.group}）
-                </option>
-              ))}
+              {renderProviderOptions('自定义端点（OpenAI / Anthropic / Gemini）')}
             </SelectField>
           </label>
 
-          <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            API Key
-            <TextField
-              aria-label="快速开始 API Key"
-              type="password"
-              autoComplete="off"
-              disabled={busy || disabled}
-              placeholder={keyless ? '本地服务未启用认证时可留空' : '粘贴你的 API Key'}
-              value={apiKey}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                setApiKey(event.target.value)
-                if (error) setError('')
-              }}
-              className={fieldClass}
-            />
-          </label>
+          {isCustom ? (
+            <>
+              <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                接口协议
+                <SelectField
+                  aria-label="快速开始自定义协议"
+                  value={customProtocol}
+                  disabled={busy || disabled}
+                  onChange={(event) => setCustomProtocol(event.target.value as Exclude<LLMProvider, 'auto'>)}
+                  className={fieldClass}
+                >
+                  {CONNECTION_ADAPTERS.map((adapter) => (
+                    <option key={adapter.id} value={adapter.provider}>
+                      {adapter.provider === 'openai' ? 'OpenAI 兼容' : adapter.provider === 'anthropic' ? 'Anthropic Claude' : 'Google Gemini'}
+                    </option>
+                  ))}
+                </SelectField>
+              </label>
+              <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                接口地址（Base URL）
+                <TextField
+                  aria-label="快速开始自定义接口地址"
+                  disabled={busy || disabled}
+                  placeholder="例如 https://api.example.com/v1"
+                  value={customBaseUrl}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                    setCustomBaseUrl(event.target.value)
+                    if (error) setError('')
+                  }}
+                  className={fieldClass}
+                />
+              </label>
+              <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                API Key
+                <TextField
+                  aria-label="快速开始 API Key"
+                  type="password"
+                  autoComplete="off"
+                  disabled={busy || disabled}
+                  placeholder={keyless ? '本地服务未启用认证时可留空' : '粘贴你的 API Key'}
+                  value={apiKey}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                    setApiKey(event.target.value)
+                    if (error) setError('')
+                  }}
+                  className={fieldClass}
+                />
+              </label>
+            </>
+          ) : (
+            <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="flex items-center justify-between gap-2">
+                <span>API Key</span>
+                {keyUrl && (
+                  <a href={keyUrl} target="_blank" rel="noopener noreferrer" className="text-[11.5px] font-medium hover:underline" style={{ color: 'var(--accent-fg)' }}>
+                    获取 Key ↗
+                  </a>
+                )}
+              </span>
+              <TextField
+                aria-label="快速开始 API Key"
+                type="password"
+                autoComplete="off"
+                disabled={busy || disabled}
+                placeholder={keyless ? '本地服务未启用认证时可留空' : '粘贴你的 API Key'}
+                value={apiKey}
+                onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                  setApiKey(event.target.value)
+                  if (error) setError('')
+                }}
+                className={fieldClass}
+              />
+            </label>
+          )}
 
           <label className="min-w-0 text-[12px] sm:col-span-2" style={{ color: 'var(--text-muted)' }}>
             模型 ID
@@ -191,7 +453,7 @@ export function ModelQuickStartCard({
               <TextField
                 aria-label="快速开始模型 ID"
                 disabled={busy || disabled}
-                placeholder="例如 deepseek-chat、gpt-4o、claude-sonnet-4"
+                placeholder="例如 deepseek-chat、gpt-6.2-sol、claude-sonnet-5-5，或点右侧获取"
                 value={modelId}
                 onChange={(event: ChangeEvent<HTMLInputElement>) => {
                   setModelId(event.target.value)
@@ -204,6 +466,7 @@ export function ModelQuickStartCard({
                 variant="default"
                 disabled={busy || fetching || disabled}
                 onClick={() => { void handleFetchModels() }}
+                data-testid="quick-start-fetch-models"
               >
                 {fetching ? '获取中…' : '获取模型'}
               </ActionButton>
@@ -212,41 +475,189 @@ export function ModelQuickStartCard({
         </div>
 
         {fetchedModels.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {fetchedModels.slice(0, 8).map((item) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>已拉取模型：</span>
+            {fetchedModels.map((candidate) => (
               <ActionButton
-                key={item}
+                key={candidate}
                 size="sm"
-                variant={modelId === item ? 'solid' : 'default'}
-                tone={modelId === item ? 'accent' : 'neutral'}
+                variant={modelId === candidate ? 'solid' : 'default'}
+                tone={modelId === candidate ? 'accent' : 'neutral'}
                 disabled={busy || disabled}
-                onClick={() => setModelId(item)}
-                className="!rounded-full !px-2.5 text-[11.5px]"
+                onClick={() => { setModelId(candidate); if (error) setError('') }}
+                className="!min-h-6 !rounded-full !px-2.5 text-[11px]"
               >
-                {item}
+                {candidate}
               </ActionButton>
             ))}
           </div>
         )}
-
-        {error && (
-          <p role="alert" className="text-[12px]" style={{ color: 'var(--danger)' }}>
-            {error}
-          </p>
-        )}
-
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <ActionButton
-            variant="solid"
-            tone="accent"
-            disabled={busy || disabled}
-            onClick={() => { void handleSubmit() }}
-            data-testid="model-quick-start-submit"
-          >
-            {busy ? '正在测试连接…' : '测试并进入对话'}
-          </ActionButton>
-        </div>
       </div>
-    </SettingCard>
+
+      {/* 单条紧凑折叠栏：生图模型（可选，复用完整分组预设与自定义端点） */}
+      <div className="rounded-[var(--radius-md)] border" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}>
+        <ActionButton
+          variant="plain"
+          size="sm"
+          disabled={busy || disabled}
+          onClick={() => setImageExpanded((v) => !v)}
+          className="flex w-full !justify-between gap-3 border-0 !px-3.5 !py-2.5 text-left"
+          data-testid="quick-start-toggle-image"
+        >
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>生图模型</span>
+            <Badge tone="neutral">可选</Badge>
+            <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>开启伙伴发图朋友圈与角色头像生成</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            {imageExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            {imageExpanded ? '收起' : '展开'}
+          </span>
+        </ActionButton>
+
+        {imageExpanded && (
+          <div className="space-y-3 border-t px-3.5 py-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                生图服务商
+                <SelectField
+                  aria-label="快速开始生图服务商"
+                  value={imagePresetId}
+                  disabled={busy || disabled}
+                  onChange={(event) => setImagePresetId(event.target.value)}
+                  className={fieldClass}
+                >
+                  {renderImageProviderOptions()}
+                </SelectField>
+              </label>
+              {isImageCustom ? (
+                <>
+                  <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    生图协议
+                    <SelectField
+                      aria-label="快速开始生图自定义协议"
+                      value={imageCustomProtocol}
+                      disabled={busy || disabled}
+                      onChange={(event) => setImageCustomProtocol(event.target.value as 'openai' | 'gemini')}
+                      className={fieldClass}
+                    >
+                      {IMAGE_PROTOCOL_ADAPTERS.map((adapter) => (
+                        <option key={adapter.id} value={adapter.provider}>
+                          {adapter.provider === 'openai' ? 'OpenAI 兼容' : 'Google Gemini'}
+                        </option>
+                      ))}
+                    </SelectField>
+                  </label>
+                  <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    生图接口地址（Base URL）
+                    <TextField
+                      aria-label="快速开始生图自定义接口地址"
+                      disabled={busy || disabled}
+                      placeholder="例如 https://api.example.com/v1"
+                      value={imageCustomBaseUrl}
+                      onChange={(event: ChangeEvent<HTMLInputElement>) => setImageCustomBaseUrl(event.target.value)}
+                      className={fieldClass}
+                    />
+                  </label>
+                  <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    生图 API Key
+                    <TextField
+                      aria-label="快速开始生图 API Key"
+                      type="password"
+                      autoComplete="off"
+                      disabled={busy || disabled}
+                      placeholder="粘贴生图 API Key"
+                      value={imageApiKey}
+                      onChange={(event: ChangeEvent<HTMLInputElement>) => setImageApiKey(event.target.value)}
+                      className={fieldClass}
+                    />
+                  </label>
+                </>
+              ) : (
+                <label className="min-w-0 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="flex items-center justify-between gap-2">
+                    <span>生图 API Key</span>
+                    {imageKeyUrl && (
+                      <a href={imageKeyUrl} target="_blank" rel="noopener noreferrer" className="text-[11.5px] font-medium hover:underline" style={{ color: 'var(--accent-fg)' }}>
+                        获取 Key ↗
+                      </a>
+                    )}
+                  </span>
+                  <TextField
+                    aria-label="快速开始生图 API Key"
+                    type="password"
+                    autoComplete="off"
+                    disabled={busy || disabled}
+                    placeholder={!isCustom && imagePresetId === preset?.providerId ? '与对话同厂时可留空自动复用' : '粘贴生图 API Key'}
+                    value={imageApiKey}
+                    onChange={(event: ChangeEvent<HTMLInputElement>) => setImageApiKey(event.target.value)}
+                    className={fieldClass}
+                  />
+                </label>
+              )}
+
+              <label className="min-w-0 text-[12px] sm:col-span-2" style={{ color: 'var(--text-muted)' }}>
+                生图模型 ID
+                <TextField
+                  aria-label="快速开始生图模型 ID"
+                  disabled={busy || disabled}
+                  placeholder="例如 doubao-seedream-5-5-261028、gpt-image-2.6-flare、nano-banana-3"
+                  value={imageModelId}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) => setImageModelId(event.target.value)}
+                  className={fieldClass}
+                />
+              </label>
+            </div>
+            <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              暂时没有生图 Key？可前往{' '}
+              <a
+                href="https://aithoughts.cn/about.html#wechat"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium hover:underline"
+                style={{ color: 'var(--accent-fg)' }}
+              >
+                作者主页（微信 / 邮件）↗
+              </a>{' '}
+              联系作者领取生图体验 Key。
+            </p>
+          </div>
+        )}
+      </div>
+
+      {error && (
+        <p role="alert" className="text-[12px]" style={{ color: 'var(--danger)' }}>
+          {error}
+        </p>
+      )}
+
+      {/* 底栏仅保留 2 个清晰动作 */}
+      <div className={`flex flex-wrap items-center gap-3 pt-1 ${bare && onExploreWorld ? 'justify-between' : 'justify-end'}`}>
+        {bare && onExploreWorld && (
+          <ActionButton
+            size="sm"
+            variant="plain"
+            onClick={onExploreWorld}
+            disabled={busy || disabled}
+            className="!min-h-8 border-0 !px-1 text-[12.5px]"
+            style={{ color: 'var(--text-secondary)' }}
+            data-testid="quick-start-explore-world"
+          >
+            先逛逛人物世界 →
+          </ActionButton>
+        )}
+        <ActionButton
+          variant="solid"
+          tone="accent"
+          disabled={busy || disabled}
+          onClick={() => { void handleSubmit() }}
+          data-testid="model-quick-start-submit"
+        >
+          {busy ? '正在测试连接…' : '测试并开始'}
+        </ActionButton>
+      </div>
+    </div>
   )
+
+  return bare ? body : <SettingCard data-testid="model-quick-start-card">{body}</SettingCard>
 }

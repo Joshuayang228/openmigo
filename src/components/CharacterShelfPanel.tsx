@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Download, Plus, Upload } from 'lucide-react'
 import { useToast } from './Toast'
 import { CharacterShelfContent, type ShelfCharacter } from './companion/CharacterShelfContent'
+import { ActionButton } from './foundation/ActionButton'
 import { SelectField } from './foundation/SelectField'
 
 interface CharacterShelfPanelProps {
   onClose: () => void
   onSwitched?: (role: ShelfCharacter) => void
+  onCreateCharacter?: () => void
 }
 
 /**
@@ -13,7 +16,7 @@ interface CharacterShelfPanelProps {
  * 设计意图：容器管理读取和切角，共享展示只接收数据；失败保留当前角色而不乐观切换。
  * 关键约束：requestSwitch 仍由主进程拒绝流式切角；同步锁限制单次请求，卸载或新读取后不接收迟到结果。
  */
-export function CharacterShelfPanel({ onClose, onSwitched }: CharacterShelfPanelProps) {
+export function CharacterShelfPanel({ onClose, onSwitched, onCreateCharacter }: CharacterShelfPanelProps) {
   const { toast } = useToast()
   const [list, setList] = useState<ShelfCharacter[]>([])
   const [activeId, setActiveId] = useState('')
@@ -23,6 +26,7 @@ export function CharacterShelfPanel({ onClose, onSwitched }: CharacterShelfPanel
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [switchingId, setSwitchingId] = useState<string | null>(null)
+  const [archiveBusy, setArchiveBusy] = useState(false)
   const generation = useRef(0)
   const mounted = useRef(false)
   const busy = useRef(false)
@@ -100,20 +104,79 @@ export function CharacterShelfPanel({ onClose, onSwitched }: CharacterShelfPanel
     finally { if (mounted.current) setSwitchingUniverse(false) }
   }
 
-  const universeToolbar = universes.length > 0 ? (
+  const handleImportRolePack = async () => {
+    if (archiveBusy || loading || !window.electronAPI?.companion?.importRolePack) return
+    setArchiveBusy(true)
+    try {
+      const result = await window.electronAPI.companion.importRolePack()
+      if (!mounted.current || (!result.ok && result.cancelled)) return
+      if (result.ok) {
+        toast(`已导入角色包「${result.roleName}」（${result.fileCount} 个文件）`, 'success')
+        await load()
+      } else {
+        toast(result.error || '导入角色包失败', 'error')
+      }
+    } catch {
+      if (mounted.current) toast('导入角色包失败，请确认压缩包包含 manifest.json 与 protected.md', 'error')
+    } finally {
+      if (mounted.current) setArchiveBusy(false)
+    }
+  }
+
+  const handleExportRolePack = async () => {
+    if (archiveBusy || loading || !activeId || !window.electronAPI?.companion?.exportRolePack) return
+    setArchiveBusy(true)
+    try {
+      const result = await window.electronAPI.companion.exportRolePack(activeId)
+      if (!mounted.current || (!result.ok && result.cancelled)) return
+      if (result.ok) {
+        toast(`已导出「${result.roleName}」角色包（${result.fileCount} 个文件）`, 'success')
+      } else {
+        toast(result.error || '导出角色包失败', 'error')
+      }
+    } catch {
+      if (mounted.current) toast('导出角色包失败，请重试', 'error')
+    } finally {
+      if (mounted.current) setArchiveBusy(false)
+    }
+  }
+
+  const universeToolbar = (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border px-4 py-2.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
-        <span className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>当前世界观</span>
-        <SelectField className="w-full text-[12.5px] sm:w-56" aria-label="当前世界观" value={universes.find(item => item.active)?.id || ''} disabled={loading || switchingUniverse || !!switchingId} onChange={event => { void handleUniverseSwitch(event.target.value) }}>
-          {universes.map(item => {
-            const duplicateTitle = universes.filter(entry => entry.title === item.title).length > 1
-            return <option key={item.id} value={item.id}>{duplicateTitle ? `${item.title}（${item.id}）` : item.title}</option>
-          })}
-        </SelectField>
+        <div className="flex flex-wrap items-center gap-3">
+          {universes.length > 0 && (
+            <>
+              <span className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>当前世界观</span>
+              <SelectField className="w-full text-[12.5px] sm:w-52" aria-label="当前世界观" value={universes.find(item => item.active)?.id || ''} disabled={loading || switchingUniverse || !!switchingId || archiveBusy} onChange={event => { void handleUniverseSwitch(event.target.value) }}>
+                {universes.map(item => {
+                  const duplicateTitle = universes.filter(entry => entry.title === item.title).length > 1
+                  return <option key={item.id} value={item.id}>{duplicateTitle ? `${item.title}（${item.id}）` : item.title}</option>
+                })}
+              </SelectField>
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onCreateCharacter && (
+            <ActionButton size="sm" variant="solid" tone="accent" disabled={loading || archiveBusy} onClick={onCreateCharacter} data-testid="role-pack-create-btn">
+              <Plus size={12} aria-hidden="true" />
+              创造我的伙伴
+            </ActionButton>
+          )}
+          <ActionButton size="sm" disabled={loading || archiveBusy || !activeId} onClick={() => { void handleExportRolePack() }} data-testid="role-pack-export-btn">
+            <Download size={12} aria-hidden="true" />
+            导出当前角色包
+          </ActionButton>
+          <ActionButton size="sm" tone="accent" disabled={loading || archiveBusy} onClick={() => { void handleImportRolePack() }} data-testid="role-pack-import-btn">
+            <Upload size={12} aria-hidden="true" />
+            导入角色包 (.zip)
+          </ActionButton>
+        </div>
       </div>
       {universeError && <p className="px-0.5 text-[12px]" role="alert" style={{ color: 'var(--danger)' }}>{universeError}</p>}
     </div>
-  ) : undefined
+  )
 
   return <div className="h-full min-h-0 overflow-y-auto scrollbar-hover" data-testid="character-shelf-panel">
     <CharacterShelfContent characters={list} activeId={activeId} switchingId={switchingId} loading={loading || switchingUniverse} error={error}

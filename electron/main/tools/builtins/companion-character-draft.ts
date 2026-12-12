@@ -2,13 +2,15 @@ import { buildTool } from '../builder'
 import { listCharacterDrafts, publishCharacterDraft, readCharacterDraft, saveCharacterDraft, type CharacterDraftSection } from '../../companion/authoring/draft-store'
 
 const SECTIONS = [
-  'identity', 'world', 'relationships', 'appearance', 'behaviors', 'materials',
+  'identity', 'voice', 'world', 'relationships', 'appearance', 'behaviors', 'materials',
   'dramaturgy', 'decisionRules', 'continuity', 'firstContact', 'evidence', 'canon', 'externalEvidence',
+  'profileJson', 'worldDefaultsJson', 'lifePresetsJson', 'scenesJson', 'behaviorsJson', 'castJson',
+  'avatarImageId', 'themeColor', 'asideStyle',
 ] as const
 
 export const companionCharacterDraftTool = buildTool({
   name: 'companion_character_draft',
-  description: '创建和整理人物体系草稿。草稿只保存到用户数据目录，不能直接发布 Role Pack、切换世界观或修改生产资产。',
+  description: '创建、整理并按用户确认发布人物体系草稿。草稿与发布结果仅保存到用户数据目录，不修改内置只读资产，也不自动切换当前主角。',
   parameters: {
     type: 'object',
     properties: {

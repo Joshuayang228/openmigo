@@ -41,7 +41,25 @@ export async function resolveCastInteractions(event: CompanionEvent, options: {
     const brief = item.kind === 'comment' ? roster.find(person => person.otherId === item.castId) : undefined
     if (!brief || item.kind !== 'comment') { result.push(item); continue }
     try {
-      const raw = await chatComplete({ config: options.llmConfig, request: compileMomentCommentRequest({ posterName, postText: options.postText.slice(0, policy.maxPostCharacters), commenterName: item.castName, commenterBrief: brief.text.slice(0, policy.maxBriefCharacters) }), caller: 'moment-comment', temperature: policy.temperature, maxTokens: policy.maxTokens })
+      let commenterVoice = ''
+      try {
+        commenterVoice = loadRolePack(item.castId, options.universeId).voice?.trim() || ''
+      } catch {
+        // 配角无独立 Role Pack 或无 voice.md 时回退公开简介
+      }
+      const raw = await chatComplete({
+        config: options.llmConfig,
+        request: compileMomentCommentRequest({
+          posterName,
+          postText: options.postText.slice(0, policy.maxPostCharacters),
+          commenterName: item.castName,
+          commenterBrief: brief.text.slice(0, policy.maxBriefCharacters),
+          ...(commenterVoice ? { commenterVoice: commenterVoice.slice(0, policy.maxVoiceCharacters) } : {}),
+        }),
+        caller: 'moment-comment',
+        temperature: policy.temperature,
+        maxTokens: policy.maxTokens,
+      })
       const text = parseMomentComment(raw)
       if (!text) log.warn('Generated comment rejected', { eventId: event.id, commenterId: item.castId })
       result.push(text ? { ...item, text } : item)

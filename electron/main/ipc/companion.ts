@@ -77,6 +77,8 @@ import {
   listAutonomousDressings,
   listTravelProgressions,
   triggerTravelProgression,
+  exportRolePackToZip,
+  importRolePackFromZip,
 } from '../companion/application/companion-facade'
 import { describeMomentSocial } from '../../../src/shared/moment-user-interactions'
 import * as settings from '../storage/settings-store'
@@ -646,5 +648,46 @@ export function registerCompanionIPC(): void {
   handle('companion:list-milestones', async (_e, roleId?: string) => {
     const id = (typeof roleId === 'string' && roleId.trim()) || (await getActiveRoleId())
     return { roleId: id, kinds: await listMilestoneKinds(id) }
+  })
+
+  /** v0.1.2：导出指定（或当前活跃）角色包为 .zip 文件 */
+  handle('companion:export-role-pack', async (_e, roleId?: string) => {
+    try {
+      const targetRoleId = (typeof roleId === 'string' && roleId.trim()) || (await getActiveRoleId())
+      const universeId = (await settings.getSetting('universeId')) || 'default'
+      const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
+      const saved = await dialog.showSaveDialog(win ?? undefined, {
+        title: '导出角色包（Role Pack）',
+        defaultPath: `${targetRoleId}-role-pack.zip`,
+        filters: [{ name: 'OpenMigo 角色包 (.zip)', extensions: ['zip'] }],
+      })
+      if (saved.canceled || !saved.filePath) {
+        return { ok: false as const, cancelled: true }
+      }
+      const res = exportRolePackToZip(targetRoleId, saved.filePath, universeId)
+      return { ok: true as const, ...res, filePath: saved.filePath }
+    } catch (error) {
+      return { ok: false as const, error: error instanceof Error ? error.message : '导出角色包失败' }
+    }
+  })
+
+  /** v0.1.2：从 .zip 文件导入自定义角色包到 userData/universes/<universeId>/roles/ */
+  handle('companion:import-role-pack', async () => {
+    try {
+      const universeId = (await settings.getSetting('universeId')) || 'default'
+      const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
+      const picked = await dialog.showOpenDialog(win ?? undefined, {
+        title: '导入角色包（Role Pack）',
+        properties: ['openFile'],
+        filters: [{ name: 'OpenMigo 角色包 (.zip)', extensions: ['zip'] }],
+      })
+      if (picked.canceled || !picked.filePaths[0]) {
+        return { ok: false as const, cancelled: true }
+      }
+      const res = importRolePackFromZip(picked.filePaths[0], universeId)
+      return { ok: true as const, ...res }
+    } catch (error) {
+      return { ok: false as const, error: error instanceof Error ? error.message : '导入角色包失败' }
+    }
   })
 }

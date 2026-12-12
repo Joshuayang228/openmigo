@@ -7,7 +7,10 @@ when_to_use: |
 allowed_tools:
   - file_read
   - code_search
-version: "1.0"
+  - git_status
+  - git_diff
+  - git_log
+version: "1.1"
 ---
 
 # 代码审查流程

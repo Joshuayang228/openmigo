@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-13 OpenMigo v0.1.2 回归与门禁验证：新增 `__tests__/unit/tool-context-filter.test.ts`（按 `.git`、知识库与对话意图动态过滤工具）、`__tests__/unit/office-doc.test.ts`（真实生成并回读 `.xlsx` / `.pptx`，沙箱越界拦截）、`__tests__/unit/reminder-manage.test.ts`（一次性 / 每日循环提醒与非提醒任务隔离）、`__tests__/unit/living-voice-baseline.test.ts`（活人感底线接入主对话与人物发声类功能、跳过非发声类功能，且 9 位配角 `voice.md` 均可加载）、`__tests__/unit/role-pack-archive.test.ts`、`__tests__/unit/character-draft-full-publish.test.ts`、`__tests__/unit/diagnostic-report.test.ts` 与 `__tests__/unit/share-card-renderer.test.ts`，并扩展 `web-search.test.ts` 覆盖 DeepSeek 官方搜索；全仓 330 个测试文件（2,122 项）、`typecheck`、`audit:all`、`assets:check`（134/134）、`docs:validate` 与 `npm run build` 全部通过。
+
 2026-12-11 OpenMigo v0.1.1 回归与门禁验证：新增 `__tests__/unit/web-search.test.ts`（四引擎与密钥脱敏/限流回退）、`__tests__/unit/companion-cadence-policy.test.ts`（8 维节奏、BYOK 预算与平淡日日记抑制）及 `__tests__/unit/book-reading-progression.test.ts`（8–12 章连续目录、10–40 页单调推进与单本精读不变量）；同步修复 `companion-catchup.test.ts` 夜间勿扰时段依赖并全量通过 `typecheck`、`audit:all`、`assets:check`（134/134）、`docs:check`（215 份文档）、全仓单测与 `npm run build`。
 
 2026-12-08 Windows 生产包 IPC 来源校验回归：`__tests__/unit/ipc-security.test.ts` 新增盘符大小写规范化回归（3/3 通过），验证 `file:///d:/OpenMigo/dist/index.html` 与 Chromium 规范化后的 `file:///D:/OpenMigo/dist/index.html` 视为同一可信应用文档，同时保持其余路径段严格区分大小写；`docs:check`（209 份文档）与双端 `tsc` 全绿。

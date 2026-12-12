@@ -170,7 +170,10 @@ const CORE_PROMPT_ASSETS: readonly (PromptAsset & { content?: string })[] = [
     purpose: '按平台约束、功能协议、人物适配和运行时资料的固定顺序组合请求',
     desc: '组合器只负责结构与边界，不复制功能正文或人物事实。',
     sourcePath: 'electron/main/prompts/composition.ts#composeFeaturePrompt',
-    definitions: ['electron/main/prompts/composition.ts#composeFeaturePrompt'],
+    definitions: [
+      'electron/main/prompts/composition.ts#composeFeaturePrompt',
+      'electron/main/prompts/composition.ts#LIVING_VOICE_BASELINE_PROMPT',
+    ],
     content: '平台约束 → 功能协议 → 人物适配 → 运行时资料 → 输出协议。',
   }),
   ...Object.values(PROMPT_FEATURE_CONTRACTS).map((item) => dynamicAsset({

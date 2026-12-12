@@ -84,10 +84,10 @@ OpenMigo 将整个伙伴领域收敛在 `electron/main/companion/` 下，严格�
 | 维度 | 核心数据落点 | 与对话 / 生图 / 日常的联动 |
 |---|---|---|
 | **朋友圈** | `companion_moments` + `companion_moment_media` + `companion_moment_user_interactions` | 自主拍图发动态、用户点赞/评论触发二次互动、同框卡司自动留言 |
-| **日记** | `companion_reflection_state` + 反思记录 | 深夜回顾白天聊过的具体事件，沉淀长期记忆与 `MUTABLE` 微调 |
-| **礼物与信物** | `companion_keepsakes` + `companion_received_gifts` | 将共同经历与互赠物品留存为可视化信物 |
+| **日记** | `companion_reflection_state` + 反思记录 | 48 小时节制冷却 + 事件驱动跳过平淡日，深夜回顾具体互动并沉淀长期记忆与 `MUTABLE` 微调 |
+| **礼物与信物** | `companion_keepsakes` + `companion_received_gifts` | 将共同经历、用户赠礼与配角互动赠礼（7 天控量，里程碑豁免）留存为可视化信物 |
 | **衣柜** | `companion_assets` + `companion_autonomous_dressings` | 自主换装与穿搭状态实时同步到拍照生图与日常描述 |
-| **文化角** | `companion_assets`（书籍 / 影视 / 音乐 / 摄影） | 记录阅读与观影笔记，生成前注入已有书架清单防止重复造书 |
+| **文化角** | `companion_assets`（书籍 / 影视 / 音乐 / 摄影） | 单本精读 8–12 章（120–360 页）连续目录与 10–40 页单调推进（`book-progression.ts`），生成前注入书架清单防重复造书 |
 | **家居** | `companion_assets`（空间与摆设） | 角色专属房间与共享空间陈设，构成生活与拍照场景锚点 |
 | **通讯录** | `cast/` 多角色卡司配置 | 定义亲友圈关系、性格与互动概率 |
 | **足迹** | `companion_travel_progressions` | 跨阶段旅行与地点时间线档案 |
@@ -116,12 +116,13 @@ OpenMigo 将整个伙伴领域收敛在 `electron/main/companion/` 下，严格�
 
 ## 五、如何扩展一个全新角色或维度？
 
-- **新增一个角色 / 世界观**：只需按 Role Pack 规范提供静态设定、卡司列表与初始资产种子（`companion_asset_seeds`），引擎、LifeEngine、八大 Tab 界面、记忆隔离与备份恢复自动生效，**零业务代码侵入**；
+- **新增一个角色 / 世界观**：只需按 Role Pack 规范提供静态设定、卡司列表与 `life-presets.json` 初始种子（支持通过内置 3 轮共创 Skill 一键发布到 `userData/universes/`，或通过 `.zip` 导入导出分享），引擎、LifeEngine、8 维统一节制节奏（`cadence-policy.ts` + BYOK 每日预算）、八大 Tab 界面、记忆隔离与备份恢复自动生效，**零业务代码侵入**；
 - **新增一种活人感因子**：必须在 `companion-surface-registry` 登记并被至少一个真实 Prompt / UI 切面消费，同步在 Debug 资产目录可观测，杜绝「只写进数据库但模型永远看不见」的死数据。
 
 ---
 
 ## 延伸阅读
 
+- **人物创作配套下篇**：[人物设计方法论：通用平台能力与角色特质分层](./character-design-methodology.md)（完整映射 14 个 Prompt 入口、12 切面 × 15 维因子、21 个生活预设槽位与 L1/L2/L3 梯度）
 - **配套架构全景**：[Agent 底层运行时与纵深安全架构](./agent-runtime-architecture.md) · [桌面五合一工作区与前端架构](./desktop-workspace-and-frontend-architecture.md)
 - **伙伴世界分章深挖**：[M21 人格引擎](./m21-persona-engine.md) · [M22 成长核与反思](./m22-growth-mutable.md) · [M23 生活世界架构](./m23-world-architecture.md) · [M24 朋友圈与事件层](./m24-moments-event-layer.md) · [M25 资产层](./m25-assets-wardrobe.md) · [M26 交际圈与卡司](./m26-social-cast.md)

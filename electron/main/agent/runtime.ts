@@ -13,6 +13,8 @@ import { completedTurnCheckpoint, conversationIndexId, resolveCompletedTurn } fr
  */
 
 import { BrowserWindow, Notification } from 'electron'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { hasLLMAuthentication } from '../../../src/shared/llm-connection-test'
 import { agentLoop } from './loop'
@@ -31,6 +33,8 @@ import { maybeExtractProfile } from './profile-extractor'
 import { compressContext, estimateTokens, withQuerySource } from './context-manager'
 import { checkBudget, recordDailyUsage } from './token-budget'
 import { ToolRegistry } from '../tools/registry'
+import { filterToolsForTurn, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
+import { listDocuments as listKnowledgeDocuments } from '../rag/index'
 import * as store from '../storage/session-store'
 import * as settings from '../storage/settings-store'
 import * as memory from '../storage/memory-store'
@@ -459,10 +463,29 @@ class AgentRuntime {
           sessionContextSource: isWorkspace ? 'workspace.session-context' : 'agent-host.context-providers',
         }),
       ]
+      const isolatedWorkspaceRoot = headless?.workspaceRoot?.trim() || undefined
+      const effectiveWorkspaceRoot = isolatedWorkspaceRoot || getWorkspaceRoot() || process.cwd()
+      const hasGitRepo = existsSync(path.join(effectiveWorkspaceRoot, '.git'))
+      const hasKnowledgeDocs = (await listKnowledgeDocuments().catch(() => [])).length > 0
+      const allowCharacterAuthoring = shouldAllowCharacterAuthoring(userMessage.content, getActiveSkill(skillState)?.meta.name)
+      const allowAppIconChange = shouldAllowAppIconChange(userMessage.content)
+      const selectTurnTools = (allTools: ReturnType<ToolRegistry['getAll']>) => {
+        const active = getActiveSkill(skillState)
+        const scoped = new AgentHostScopedToolCatalog(agentManifest)
+          .filter(allTools, active?.meta.allowed_tools)
+        return filterToolsForTurn(scoped, {
+          hasGitRepo,
+          hasKnowledgeDocs,
+          allowCharacterAuthoring: allowCharacterAuthoring || active?.meta.name === 'character-system-builder',
+          allowAppIconChange,
+          skillAllowedTools: active?.meta.allowed_tools,
+        })
+      }
+
       const promptContext = attachConversationPromptContext(applicationContext, promptContextEvidence)
       const systemPrompt = compileMainSystem(pack, mutableBody, {
         platform: {
-          toolNames: toolRegistry.getAll().map(t => t.name),
+          toolNames: selectTurnTools(toolRegistry.getAll()).map(t => t.name),
           goalMode: Boolean(workspaceContext?.goalMode),
           executionMode,
         },
@@ -500,7 +523,6 @@ class AgentRuntime {
       // 背景：外部评测需要在独立目录运行工具，不能污染全局 getWorkspaceRoot()。
       // 设计意图：默认保持全局 getWorkspaceRoot() 绑定；仅当显式传入 headless.workspaceRoot 时切换到隔离目录。
       // 关键约束：workdir 与 workspaceRoot 必须保持同源，确保沙箱路径边界与相对路径解析一致。
-      const isolatedWorkspaceRoot = headless?.workspaceRoot?.trim() || undefined
       const toolContext: ToolContext = {
         agentManifest,
         runId: chatSpan.id,
@@ -542,11 +564,7 @@ class AgentRuntime {
           toolContext,
           interactionSpanId: chatSpan.id,  // 传入父 span ID，使 loop 内的子 span 形成调用链树
           turnId: turnStarted ? turnId : undefined,
-          filterTools: (allTools) => {
-            const active = getActiveSkill(skillState)
-            return new AgentHostScopedToolCatalog(agentManifest)
-              .filter(allTools, active?.meta.allowed_tools)
-          },
+          filterTools: selectTurnTools,
         },
         toolRegistry,
       )

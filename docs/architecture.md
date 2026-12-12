@@ -2,6 +2,8 @@
 
 > OpenMigo（原 My Agent）是一个基于 **Electron 42 + React 19 + Node 24 原生 `node:sqlite`（WAL）** 的本地优先桌面 AI 伙伴与个人 Agent。本文档是跨层依赖方向、数据流边界与架构不变量的唯一事实源；配套深度设计理念与代码走读见 [`methodology/README.md`](../methodology/README.md)（M01–M32）。
 >
+> 2026-12-13 复核（v0.1.2）：新增 `tools/context-filter.ts` 回合级工具过滤（位于 `tools/`，由 `agent/runtime.ts` 单向调用）、`office_doc` / `reminder_manage` 两个内置工具（`scheduler/` 仍为内部服务，仅经工具边界暴露）与 `identity/role-pack-archive.ts` 角色包归档（仅依赖 `node:zlib`）；新增 `ColdStartOnboardingModal` 首页冷启弹窗复用既有 `settings.saveModelConfiguration` IPC，未新增 IPC 通道或 SQLite 表，分层依赖方向与备份恢复链不变。
+>
 > 2026-12-11 复核（v0.1.1）：新增 `settings:test-web-search` 四处同步 IPC 与 `webSearchApiKey` `safeStorage` 加密通道；文化角连载书籍章节/页码进度与配角互动赠礼元数据均落盘于既有 `companion_assets.payload_json` 与 `companion_received_gifts.vitals_buff_json`，零新增 SQLite 表，保持既有备份恢复链与分层单向依赖不变。
 
 ## 核心分层与依赖铁律

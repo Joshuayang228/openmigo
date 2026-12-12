@@ -43,7 +43,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 process.env.APP_ROOT = path.join(__dirname, '..')
 
-config({ path: path.join(process.env.APP_ROOT, '.env') })
+// 背景：本地开发目录存在 .env 默认 API Key，调试冷启新用户流程时需要跳过自动注入以复现零配置首开态。
+// 设计意图：仅在显式设置 OPENMIGO_IGNORE_DOTENV=1 时跳过 .env 读取；常规开发与打包行为保持不变。
+// 关键约束：不修改或删除磁盘上的 .env 文件，确保用户现有本地配置零风险。
+if (process.env.OPENMIGO_IGNORE_DOTENV !== '1') {
+  config({ path: path.join(process.env.APP_ROOT, '.env') })
+}
 
 export const MAIN_DIST = path.join(process.env.APP_ROOT, 'dist-electron')
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')

@@ -1,5 +1,13 @@
 # 变更日志
 
+2026-12-13 **OpenMigo v0.1.2** 全面升级冷启动体验、工具与内置 Skill 矩阵、用户自定义伙伴闭环与全站去 AI 味表达：
+- **首页 2 步浅色冷启弹窗与国内优先供应商体验**：默认主题切换为浅色瓷青（`porcelain-blue`）消除首屏白→黑闪屏；无 Key 首开留在首页主舞台之上弹出 `ColdStartOnboardingModal`（第 1 屏介绍三大核心能力与自备 API Key 原因，第 2 屏 30 秒配置模型）；支持零 Key「先逛逛人物世界」并在人物世界顶栏、首页与发消息时无痛回流配置；服务商下拉按「国内服务商 → 本地/自定义 → 聚合与代理 → 编程套餐 → 海外直连」无横线分组，支持原地自定义 OpenAI / Anthropic / Gemini 端点，生图收敛至真实支持生图的 6 家 + 自定义（默认火山引擎 Ark / 即梦）。
+- **DeepSeek 官方搜索接入**：`web_search` 新增并首位推荐 **DeepSeek 官方搜索 API**（`POST /v1/tools/search`，自动复用已保存的 DeepSeek 对话 Key，零额外配置），保留 Tavily 免密兜底及博查 / Brave / Serper 选项。
+- **开箱工具瘦身 + 免 Python 办公/PPT 与定时提醒**：新增 `context-filter.ts` 按场景动态过滤低频/无关工具（非 Git 目录隐藏 5 个 `git_*`、空知识库隐藏 `rag_search`、非共创隐藏 `companion_character_draft`、收口 `think` 与 `apply_patch`）；新增零 Python 原生办公工具 `office_doc`（基于 `unpdf`/`mammoth`/`exceljs`/`pptxgenjs` 读 PDF/Word/Excel/PPT 并生成样式化 `.xlsx` 与 16:9 `.pptx`）与桌面定时提醒工具 `reminder_manage`（复用 `scheduler/` 零 LLM 消耗弹出桌面通知）。
+- **9 个开箱内置 Skill 矩阵**：参考成熟开源 Skill 实践，新增 `spreadsheet-studio`、`slides-studio`、`doc-digest`、`deep-research`、`interactive-prototype`、`daily-planner`，同步升级 `content-creator`（v2.0 去 AI 味写作）、`code-review`（v1.1 补齐 Git 工具）与 `character-system-builder`（v2.0 三轮导演式共创）。
+- **全站活人感去 AI 味底线与草帽团全员声口**：新增平台级单一事实源 `LIVING_VOICE_BASELINE_PROMPT` 统一接入 `compiler.ts` 与 `composition.ts`（覆盖主对话、召唤、日记、朋友圈、书评、主动问候与礼物反应）；朋友圈 NPC 评论注入评论者 `voice.md` 并将上限收紧至 45 字；为草帽团 9 位配角补齐带真人口语锚点与禁语的 `voice.md`。
+- **自定义伙伴全量发布、`.zip` 分享、长图与脱敏诊断**：沉淀 `methodology/character-design-methodology.md`；修复 `life-presets.ts` 优先读取 `userData/universes/`；升级 `draft-store.ts` 完整编译 L1+L2 资产与配角关系；角色架新增零依赖 `.zip` 导出/导入；朋友圈与日记支持一键生成 960px 暖纸风分享长图 PNG；设置页新增脱敏诊断报告复制与一键提 GitHub Issue。
+
 2026-12-11 **OpenMigo v0.1.1** 落地新用户冷启引导、多引擎联网搜索与人物世界 8 维克制节奏：
 - **新用户冷启三段式上手**：修复全新安装无 API Key 时自动打开设置却停在「外观与界面」的 P0 Bug（直达「模型」页）；新增零连接 1 分钟快速开始卡（`ModelQuickStartCard.tsx`，选预设 + 填 Key/模型 → 测试通过后自动配齐主对话与辅助路由并直达聊天）；空白聊天页新增 3 条一键体验建议（SVG 预览 / Excel 表格 / 伙伴闲聊）；人物世界顶部新增可关闭的 BYOK「后台自主生活知情授权」轻卡片（关闭时 `LifeEngine.tickActiveRole` 零 LLM 调用）。
 - **多服务商联网搜索配置**：内置 `web_search` 扩展支持 **Tavily**（官方 Bearer Key + 免密兜底）、**博查 Bocha**、**Brave Search** 与 **Serper**；密钥通过 Electron `safeStorage` 加密存储且永不向 Renderer 暴露明文；四处同步 `settings:test-web-search` IPC 并在「设置 → 模型」新增「联网搜索」卡片与一键「测试搜索」。

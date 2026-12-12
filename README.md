@@ -69,6 +69,10 @@ https://github.com/user-attachments/assets/33a90d56-2ed8-4530-87bd-6e6fd8a0f765
 ### 方式一：直接下载安装包（推荐）
 前往 [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases) 下载对应平台的 **Windows (`.exe`)** 或 **macOS (`.dmg`)** 安装包，打开后在「设置 → 模型」填入你的 API Key 即可使用。
 
+> **首次打开系统拦截 10 秒解决**（个人开源项目暂未购买苹果/微软代码签名证书）：
+> - **macOS** 提示「应用已损坏，无法打开」：将 OpenMigo 拖入「应用程序」后，在终端执行 `xattr -cr /Applications/OpenMigo.app` 即可正常打开。
+> - **Windows** 弹出蓝色「Windows 已保护你的电脑」：点击左侧 **「更多信息」** → **「仍要运行」** 即可安装。
+
 ### 方式二：源码运行
 **环境要求**：Node.js ≥ 22、npm ≥ 10
 

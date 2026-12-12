@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Trash2, MessageSquareShare, ArrowLeft, Smile, Sun, Heart, CloudRain, type LucideIcon } from 'lucide-react'
+import { Download, Trash2, MessageSquareShare, ArrowLeft, Smile, Sun, Heart, CloudRain, type LucideIcon } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { IconButton } from '../foundation/IconButton'
 import { Badge } from '../foundation/Badge'
@@ -8,6 +8,7 @@ import { EmptyState } from '../foundation/EmptyState'
 import { ErrorState } from '../foundation/ErrorState'
 import { contentGutterStyle } from '../../shared/content-layout'
 import { readWorldPanelCache, writeWorldPanelCache } from '../../shared/world-panel-cache'
+import { renderShareCardPng, triggerPngDownload } from '../../shared/share-card-renderer'
 import type { CompanionInnerThoughtRecord } from '../../shared/types'
 
 interface WorldJournalPanelProps {
@@ -228,13 +229,35 @@ export function WorldJournalPanel({
                 <p className="mt-2 font-display text-[14px] italic leading-7" style={{ color: 'var(--text-secondary)' }}>“{selectedThought.epiphany}”</p>
               </div>
             )}
-            {onTakeToChat && (
-              <div className="mt-8 flex justify-end border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="mt-8 flex flex-wrap items-center justify-end gap-2 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              {previewThoughts === undefined && (
+                <ActionButton
+                  size="sm"
+                  variant="plain"
+                  tone="neutral"
+                  data-testid="journal-share-button"
+                  onClick={() => {
+                    void renderShareCardPng({
+                      kind: 'journal',
+                      roleName: roleId || 'OpenMigo',
+                      title: selectedThought.title,
+                      subtitle: [formatDate(selectedThought.createdAt), selectedThought.location, selectedThought.weather].filter(Boolean).join(' · '),
+                      body: selectedThought.content,
+                      epiphany: selectedThought.epiphany,
+                    }).then((dataUrl) => {
+                      triggerPngDownload(dataUrl, `openmigo-diary-${selectedThought.id.slice(0, 8)}.png`)
+                    }).catch(() => {})
+                  }}
+                >
+                  <Download size={12} className="mr-1" />生成分享图
+                </ActionButton>
+              )}
+              {onTakeToChat && (
                 <ActionButton size="sm" variant="plain" tone="neutral" onClick={() => onTakeToChat({ text: `我读了你写的日记《${selectedThought.title}》，想和你聊聊这页内容。` })}>
                   <MessageSquareShare size={12} className="mr-1" />与TA聊聊
                 </ActionButton>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </article>
       ) : thoughts.length === 0 ? (

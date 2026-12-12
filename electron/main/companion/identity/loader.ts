@@ -134,12 +134,33 @@ export function getUniversesRoot(): string {
   return resolveUniversesRoot()
 }
 
+export function getUserUniversesRoot(): string {
+  return resolveUserUniversesRoot()
+}
+
+function listUserImportedRoleIds(universeId: string): string[] {
+  try {
+    const dir = path.join(resolveUserUniversesRoot(), universeId, 'roles')
+    if (!fs.existsSync(dir)) return []
+    return fs.readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(dir, entry.name, 'manifest.json')))
+      .map((entry) => entry.name)
+      .sort()
+  } catch {
+    return []
+  }
+}
+
 export function loadUniverseManifest(universeId: string = DEFAULT_UNIVERSE): UniverseManifest {
   const rel = `${universeId}/manifest.json`
   if (!assetExists(rel)) {
     throw new Error(`Universe not found: ${universeId}`)
   }
-  return readJson<UniverseManifest>(rel)
+  const base = readJson<UniverseManifest>(rel)
+  const importedIds = listUserImportedRoleIds(universeId)
+  if (!importedIds.length) return base
+  const merged = Array.from(new Set([...base.protagonistIds, ...importedIds]))
+  return { ...base, protagonistIds: merged }
 }
 
 export function loadRelations(universeId: string = DEFAULT_UNIVERSE): UniverseRelations {

@@ -77,3 +77,5 @@ export { listAvailableGifts, listReceivedGifts, sendGiftToCompanion } from '../l
 export { getActiveVulnerability, listVulnerabilities, comfortVulnerability, triggerVulnerability } from '../life/vulnerability'
 export { listAutonomousDressings } from '../life/autonomous-dressing'
 export { listTravelProgressions, triggerTravelProgression } from '../life/travel-progression'
+
+export { exportRolePackToZip, importRolePackFromZip } from '../identity/role-pack-archive'

@@ -9,6 +9,7 @@
 | [**01 · Agent 底层运行时与纵深安全架构**](./agent-runtime-architecture.md) | 生产级桌面 Agent 底座如何做到稳、安全、可恢复 | 主进程单向分层 · 流式 Loop · 四级压缩 · Turn Ledger · 单源沙箱 · SQLite WAL · 四层门禁 |
 | [**02 · 人物生活世界抽象架构**](./companion-world-architecture.md) | 如何把「活人感」抽象成零硬编码的六层领域引擎 | Role Pack 双区隔离 · `life-schema.ts` 27 表归口 · LifeEngine 离线补叙 · 八大资产层 · 卡司协同 |
 | [**03 · 桌面五合一工作区与前端架构**](./desktop-workspace-and-frontend-architecture.md) | React 19 + Zustand 如何把对话、办公与陪伴装进轻量桌面壳 | 五合一右坞 · Excel/HTML/PDF 编号批注闭环 · 反 Stale Closure 状态机 · Foundation 注册表 |
+| [**专题 · 人物设计方法论：通用平台能力与角色特质分层**](./character-design-methodology.md) | 零遗漏梳理 4 大代码注册表、Role Pack L1/L2/L3 梯度与 3 轮导演式共创 SOP | 14 个 Prompt 入口 · 12 切面 × 15 维因子 · 21 生活预设槽位 · 6 条去 AI 味铁律 |
 
 ## 快速阅读路线（面向开源读者）
 
