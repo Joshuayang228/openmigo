@@ -1,5 +1,7 @@
 # 项目进度
 
+OpenMigo v0.1.3 正式发布（2026-12-13）：汇总朋友圈配图直落库与首次绑图路由自动开启配图、自定义伙伴共创 6 项加固、人物世界活人感 v2（[companion-world-living-cadence-v2.md](./requirements/companion-world-living-cadence-v2.md) 已冻结）、深夜日记事件读取/零路飞兜底修复与 3 条永久自动防线，升级 `package.json` 至 `0.1.3` 并推送 `v0.1.3` Tag 触发双端构建。
+
 - **活人感深度巡检修复与 3 条永久自动防线（2026-12-13）**：修复 `nightly-reflection.ts` 用 `as any` 读不到 `e.payload.activity` 导致日记始终缺失当日事件及无对话日假事实「宁静祥和」的 Bug；清除 `nightly-reflection.ts` / `inner-thoughts.ts` / `spontaneous-impulse.ts` 残留的「万里阳光号 / 大海 / 甲板」硬编码兜底；`life-context-snapshot.ts` 接入近 24h `world-evolution` 新鲜资产喂入朋友圈上下文；`companion-life-ticker.ts` 补齐 `checkAndTriggerNightlyReflection(..., { requireSignificantEvent: true })` 平淡日跳过开关与 72h 离线静默总闸；新增 `.ast-grep/rules/companion-no-as-any-member.yml`（禁止 `companion/` 内 `(x as any).prop`）并在 `architecture-boundaries.test.ts` 扩充零角色耦合词表 + 固化 10 项核心活人感能力生产调用方门禁（纳入 `npm run arch:check`）。
 
 OpenMigo 人物世界活人感节奏对齐与跨 Tab 因果联动 v2（[companion-world-living-cadence-v2.md](./requirements/companion-world-living-cadence-v2.md) 已冻结，2026-12-13）：

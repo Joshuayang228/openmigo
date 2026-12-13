@@ -1,5 +1,10 @@
 # 变更日志
 
+2026-12-13 **OpenMigo v0.1.3** 人物世界活人感 v2、自定义伙伴共创加固与配图闭环：
+- **人物世界活人感 v2 与 8 维统一节奏**：单一事实源对齐朋友圈默认节奏（每天最多 1 条、最短间隔 12 小时、自动配图 48 小时冷却且跨 Tab 共享每日 1 张总预算）；新增 72 小时无对话离线静默总闸（覆盖 `moments`、`world-evolution` 与 `companion-life-ticker`）与日剧本自然时间抖动；新增 `world-evolution.ts` 唤醒足迹/家居/衣柜/配角互动赠礼（7 天冷却）低频轮转与 30% 配角主动发起；全链路打通旧物连续性回调、18% 犯懒短推进毛边、48 小时一次性延迟惦记及近 24h 世界演化新鲜事喂入朋友圈上下文。
+- **自定义伙伴共创加固与出厂/自动配图闭环**：`companion_character_draft` 支持批量 `sections` 一次写入并打通本会话 `image_generate` 头像物化；`draft-store.ts` 补齐 `universeId` 自动派生、小写 ID 与 `.zip` 导出对齐、JSON 即时校验、L2 预设宽容归一化及配角 `voice.md` 落盘；出厂朋友圈配图直落 `companion_moment_media`，首次绑定有效生图路由自动开启 `generated`。
+- **深度巡检修复与 3 条永久防线**：修复 `nightly-reflection.ts` 读取 `e.payload.activity / story`、清除 `nightly-reflection` / `inner-thoughts` / `spontaneous-impulse` 硬编码路飞地点兜底、补齐深夜日记 `requireSignificantEvent: true` 平淡日跳过；新增 `companion-no-as-any-member` AST 规则、扩充零角色耦合词表并将 10 项核心活人感能力生产调用方门禁并入 `arch:check`。
+
 2026-12-13 修复深夜日记漏读当日事件、自定义角色串台路飞兜底、总控 ticker 离线降频与平淡日日记跳过，并补齐 3 条自动化防退化门禁：`nightly-reflection.ts` 改为读取真实 `e.payload.activity / story` 并修正无对话日提示；清除 `nightly-reflection` / `inner-thoughts` / `spontaneous-impulse` 中残留的「万里阳光号 / 甲板」硬编码兜底；`life-context-snapshot.ts` 将近 24h 世界演化新资产注入朋友圈上下文；`companion-life-ticker.ts` 补齐深夜日记 `{ requireSignificantEvent: true }` 与 72h 离线静默总闸；新增 `companion-no-as-any-member` AST 规则、扩充零角色耦合词表并将生产调用方防悬空门禁并入 `arch:check`。
 
 2026-12-13 人物世界活人感节奏对齐、离线降频与跨 Tab 因果联动 v2：统一朋友圈默认节奏为每天最多 1 条、最短间隔 12 小时、自动配图 48 小时冷却且共享每日 1 张总预算；新增 72 小时无对话自动离线降频（暂停自动生图与低频轮转）与日剧本自然时间抖动；新增 `world-evolution.ts` 唤醒足迹/家居/衣柜/配角互动赠礼（`recordCastGift` 7 天冷却）低频轮转、30% 配角主动发起与跨 Tab 共享生图；`chat-resonance`、`moments` 与深夜日记全链路打通旧物连续性回调、18% 犯懒短推进毛边与 48 小时一次性延迟惦记，并固化核心活人感能力生产调用方防悬空门禁。
