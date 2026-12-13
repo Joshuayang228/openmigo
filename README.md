@@ -2,7 +2,7 @@
 
 **开源、本地优先的桌面 AI 伙伴与个人助理 —— 白天在工作区陪你干活，关掉窗口后 TA 自己也在过日子。**
 
-**简体中文** · [English](./README.en.md) · [83 秒实机演示](https://aithoughts.cn/projects/openmigo.html#demo) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [官网](https://aithoughts.cn/projects/openmigo.html) · [工程方法论 (M01–M32)](methodology/README.md)
+**简体中文** · [English](./README.en.md) · [83 秒实机演示](https://aithoughts.cn/projects/openmigo.html#demo) · [下载安装包](https://github.com/Joshuayang228/openmigo/releases) · [更新日志](./CHANGELOG.md) · [官网](https://aithoughts.cn/projects/openmigo.html) · [工程方法论 (M01–M32)](methodology/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)

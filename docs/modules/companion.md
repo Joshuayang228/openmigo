@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-13 复核（`WISH-054`）：`life/moment-consistency.ts` 新增非阻塞软审计 `auditReplyMomentConsistency`，在主角主对话回复落盘后异步比对近期朋友圈地点冲突并仅输出结构化告警，不阻断对话链路；`life/co-decision.ts` 新增 `checkAndTriggerScheduledCoDecision`（5 天冷却 / 全模板用尽后 14 天冷却 + 23:00–08:00 夜间勿扰 + 单 pending 护栏 + 零 LLM 消耗），接入 `companion-life-ticker.ts` 并受每日主动触达预算收敛。
+
 2026-12-13 复核（v0.1.2）：`prompts/composition.ts` 新增平台级单一事实源 `LIVING_VOICE_BASELINE_PROMPT`，由 `compiler.ts` 与 `composeFeaturePrompt` 统一注入主对话、召唤及日记 / 朋友圈 / 评论 / 书评 / 主动问候 / 礼物反应等人物发声类功能（画像抽取、生图扩写等非发声功能自动跳过）；`life/moment-comment-service.ts` 将评论者 `voice.md` 注入配角评论并把上限收紧到 45 字；草帽团 9 位配角补齐 `voice.md`；自定义伙伴经 `authoring/draft-store.ts` 原子发布完整 L1+L2 资产（含声口、场景、行为、世界默认值、生活预设、配角与头像），`identity/life-presets.ts` 优先读取 `userData/universes/`，`identity/role-pack-archive.ts` 提供零依赖 `.zip` 角色包导出与导入（防 Zip-Slip 与 Zip-Bomb，不改动内置只读角色）。
 
 2026-12-11 复核（v0.1.1）：落地人物世界 8 维统一节奏策略与 BYOK 每日后台预算（`life/cadence-policy.ts`，默认每日 5 次辅助模型调用、朋友圈 1 条/日、日记 48h 冷却 + 事件驱动跳过平淡日、文化角 48h、衣柜/家居 120h、足迹 72h、礼物 168h）；新增 `life/book-progression.ts` 为文化角书籍生成 8–12 章（120–360 页）连续目录并按单本精读原则每次推进 10–40 页与带页码笔记（落盘在既有 `companion_assets.payload_json`，零 Schema 变更）；`life/engine.ts` 支持 `companionAutonomousLifeEnabled=false` 零 LLM 停用并在 `WorldHub.tsx` 提供首次知情授权轻卡片；`life/gifting.ts` 新增配角互动赠礼元数据（`fromCastId`/`fromCastName`/`coGivers`）与 7 天控量。

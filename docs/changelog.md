@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-13 落地 `WISH-054`（朋友圈回复一致性软审计 + 共同决策低频定时触发）与 `WISH-049`（工具干活 + 保持活人感交叉 Eval 题库 `AT04`/`AT05`），并补齐中英文 `README` 顶栏 `CHANGELOG.md` 入口：`moment-consistency.ts#auditReplyMomentConsistency` 接入主角主对话落盘后非阻塞抽检；`co-decision.ts#checkAndTriggerScheduledCoDecision` 按 5 天冷却、夜间勿扰与单 pending 约束接入 `companion-life-ticker.ts`；`evals/unified/suites/agent-tasks.ts` 新增 `AT04`/`AT05` 交叉回归题并登记至 `evals/unified/registry.ts`。
+
 2026-12-13 **OpenMigo v0.1.3** 人物世界活人感 v2、自定义伙伴共创加固与配图闭环：
 - **人物世界活人感 v2 与 8 维统一节奏**：单一事实源对齐朋友圈默认节奏（每天最多 1 条、最短间隔 12 小时、自动配图 48 小时冷却且跨 Tab 共享每日 1 张总预算）；新增 72 小时无对话离线静默总闸（覆盖 `moments`、`world-evolution` 与 `companion-life-ticker`）与日剧本自然时间抖动；新增 `world-evolution.ts` 唤醒足迹/家居/衣柜/配角互动赠礼（7 天冷却）低频轮转与 30% 配角主动发起；全链路打通旧物连续性回调、18% 犯懒短推进毛边、48 小时一次性延迟惦记及近 24h 世界演化新鲜事喂入朋友圈上下文。
 - **自定义伙伴共创加固与出厂/自动配图闭环**：`companion_character_draft` 支持批量 `sections` 一次写入并打通本会话 `image_generate` 头像物化；`draft-store.ts` 补齐 `universeId` 自动派生、小写 ID 与 `.zip` 导出对齐、JSON 即时校验、L2 预设宽容归一化及配角 `voice.md` 落盘；出厂朋友圈配图直落 `companion_moment_media`，首次绑定有效生图路由自动开启 `generated`。

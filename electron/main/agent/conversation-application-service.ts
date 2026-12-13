@@ -124,6 +124,7 @@ export async function commitConversationCompletion(input: {
   assistantMessageId: string
   occurredAt: number
   pendingFeedbackId?: string
+  replyText?: string
   saveReply: () => Promise<void>
 }): Promise<void> {
   // Outbox 会在主对话结束甚至重启后延迟投递；提前封存来源主 Span，供共鸣/反思挂回因果链。
@@ -145,6 +146,11 @@ export async function commitConversationCompletion(input: {
     followups: [COMPANION_FOLLOWUP.chatVitals, COMPANION_FOLLOWUP.chatResonance, COMPANION_FOLLOWUP.personaReflection, ...(input.pendingFeedbackId ? [COMPANION_FOLLOWUP.chatFeedback] : [])],
     dispatch: false,
   })
+  if (input.replyText?.trim()) {
+    void import('../companion/life/moment-consistency')
+      .then(({ auditReplyMomentConsistency }) => auditReplyMomentConsistency(input.roleId, input.replyText!))
+      .catch(() => {})
+  }
 }
 
 /**

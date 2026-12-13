@@ -598,6 +598,7 @@ class AgentRuntime {
                 assistantMessageId: reply.id,
                 occurredAt: reply.timestamp,
                 pendingFeedbackId,
+                replyText: assistantContent,
                 saveReply,
               })
             } else await saveReply()

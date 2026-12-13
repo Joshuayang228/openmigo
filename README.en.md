@@ -2,7 +2,7 @@
 
 **An open-source, local-first desktop AI companion & personal agent that gets real work done — and lives a life of its own.**
 
-[简体中文](./README.md) · **English** · [83s Demo Video](https://aithoughts.cn/projects/openmigo.html#demo) · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Website](https://aithoughts.cn/projects/openmigo.html) · [Engineering Methodology (M01–M32)](methodology/README.md)
+[简体中文](./README.md) · **English** · [83s Demo Video](https://aithoughts.cn/projects/openmigo.html#demo) · [Releases](https://github.com/Joshuayang228/openmigo/releases) · [Changelog](./CHANGELOG.md) · [Website](https://aithoughts.cn/projects/openmigo.html) · [Engineering Methodology (M01–M32)](methodology/README.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)

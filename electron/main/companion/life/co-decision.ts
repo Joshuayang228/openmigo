@@ -483,3 +483,40 @@ export async function markCoDecisionAbsorbed(decisionId: string): Promise<void> 
   )
   persist()
 }
+
+
+export const CO_DECISION_AUTO_COOLDOWN_MS = 5 * 24 * 3600 * 1000
+export const CO_DECISION_REPEAT_COOLDOWN_MS = 14 * 24 * 3600 * 1000
+
+/**
+ * 低频事件驱动自动发起共同决策（由 LifeTicker 在非静默、非勿扰窗口调用）。
+ *
+ * 背景：此前除冷启播种首条外，`createCoDecision` 缺少后台定时触发入口，用户解决完首条后无法在后续相处中再收到伙伴的日常求助。
+ * 设计意图：复用单 pending 约束与角色模板轮换，在距离上次决策至少 5 天（全部模板用尽后延长至 14 天）且处于白天活跃时段时，才低频创建 1 条新共同决策。
+ * 关键约束：夜间勿扰（23:00–08:00）绝不发起；存在待决事项时直接返回 null；零 LLM 调用。
+ */
+export async function checkAndTriggerScheduledCoDecision(
+  roleId: string,
+  now = Date.now(),
+): Promise<CompanionCoDecisionRecord | null> {
+  const hour = new Date(now).getHours()
+  if (hour >= 23 || hour < 8) return null
+
+  const existingPending = await getPendingCoDecision(roleId)
+  if (existingPending) return null
+
+  const history = await listCoDecisions(roleId)
+  if (history.length > 0) {
+    const latest = history[0]
+    const lastAnchor = latest.resolvedAt ?? latest.createdAt
+    const templates = getRoleDecisionTemplates(roleId)
+    const usedTitles = new Set(history.map((item) => item.title))
+    const hasUnusedTemplate = templates.some((t) => !usedTitles.has(t.title))
+    const requiredCooldown = hasUnusedTemplate ? CO_DECISION_AUTO_COOLDOWN_MS : CO_DECISION_REPEAT_COOLDOWN_MS
+    if (now - lastAnchor < requiredCooldown) {
+      return null
+    }
+  }
+
+  return await createCoDecision(roleId)
+}

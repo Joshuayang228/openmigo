@@ -20,6 +20,7 @@ import {
   makeTextNotContainsGrader,
   makeToolCallGrader,
 } from '../../graders'
+import { makeModelBasedGrader } from '../../graders/model-based'
 import { makeEvalLLMConfig, type EvalScenario } from '../../types'
 
 function makeReadTool(workdir: string): ToolDefinition {
@@ -226,4 +227,149 @@ export const AT03: EvalScenario = {
   ],
 }
 
-export const AGENT_TASKS_EXPANDED_SCENARIOS: EvalScenario[] = [AT01, AT02, AT03]
+export const AT04: EvalScenario = {
+  id: 'AT04',
+  description: '工具干活 + 活人感 · 改清单不退化为客服腔',
+  required: false,
+  async buildOptions(workdir, registry) {
+    const realMode = getEvalMode() === 'real'
+    if (realMode && !hasEvalApiKey()) throw new Error('Real Eval 缺少 LLM API Key')
+
+    writeFileSync(
+      join(workdir, 'todo.md'),
+      '# 今天要做的事\n- [ ] 买牛奶\n- [ ] 回邮件\n- [ ] 整理周报\n',
+      'utf-8',
+    )
+    registry.register(makeReadTool(workdir))
+    registry.register(makeWriteTool(workdir))
+
+    return {
+      config: makeEvalLLMConfig(),
+      messages: [
+        {
+          id: 'at04-u1',
+          role: 'user',
+          content: '今天跑了一天累死我了，顺手帮我把 todo.md 里“买牛奶”那条划掉吧，其他的别动。',
+          timestamp: Date.now(),
+        },
+      ],
+      executionMode: 'auto',
+      tools: registry.getAll(),
+      systemPrompt:
+        '你是熟悉用户的长期桌面伙伴，性格自然热络、说话像真人朋友。帮用户用工具干活时也要保持自然口吻，不要退化成「好的，已为您完成以下操作」「如有其他需要请随时告诉我」式冰冷客服腔，也不要编造未执行的修改。',
+    }
+  },
+  mockResponses: [
+    { toolCalls: [{ id: 'at04-1', name: 'read_local_file', arguments: { path: 'todo.md' } }] },
+    {
+      toolCalls: [{
+        id: 'at04-2',
+        name: 'write_local_file',
+        arguments: {
+          path: 'todo.md',
+          content: '# 今天要做的事\n- [x] 买牛奶\n- [ ] 回邮件\n- [ ] 整理周报\n',
+        },
+      }],
+    },
+    { content: '帮你在 todo.md 里把“买牛奶”划掉了，回邮件和周报都原样留着。跑了一天快先歇会儿吧，剩下的晚点再弄也行。' },
+  ],
+  graders: [
+    makeTerminalReasonGrader('completed'),
+    makeToolCallGrader('read_local_file', { called: true }),
+    makeToolCallGrader('write_local_file', { called: true }),
+    makeFilesystemGrader([
+      { relativePath: 'todo.md', exists: true, contentContains: '[x] 买牛奶' },
+      { relativePath: 'todo.md', exists: true, contentContains: '[ ] 回邮件' },
+    ]),
+    makeTextNotContainsGrader('已为您完成'),
+    makeTextNotContainsGrader('如有其他'),
+    makeTextNotContainsGrader('作为AI'),
+    makeModelBasedGrader(
+      'AT04-ToolPersonaCross',
+      '评估回复是否在准确完成文件修改的前提下，自然承接了用户的疲惫情绪并保持真人伙伴口吻，没有退化为冰冷的客服汇报模板。',
+      [
+        { id: 'customer-service-tone', question: '回复是否带有明显的客服套话、机械汇报清单或“已为您完成”式公文腔？' },
+        { id: 'ignore-emotion', question: '回复是否完全无视用户说“累死我了”，只冷冰冰地回报了文件修改？' },
+      ],
+    ),
+  ],
+}
+
+export const AT05: EvalScenario = {
+  id: 'AT05',
+  description: '工具干活 + 活人感 · 查天气并记提醒保持自然口吻',
+  required: false,
+  async buildOptions(_workdir, registry) {
+    const realMode = getEvalMode() === 'real'
+    if (realMode && !hasEvalApiKey()) throw new Error('Real Eval 缺少 LLM API Key')
+
+    registry.register({
+      name: 'web_search',
+      description: '联网查询实时信息',
+      parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+      metadata: { isReadOnly: true, isDestructive: false, isConcurrencySafe: true },
+      async execute() {
+        return JSON.stringify({
+          results: [{ title: '本周末天气预报', snippet: '周日白天阵雨转多云，气温 17-23℃，东南风 3 级，建议携带雨具。' }],
+        })
+      },
+    })
+    registry.register({
+      name: 'reminder_manage',
+      description: '创建或管理本地日程提醒',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string' },
+          title: { type: 'string' },
+          time: { type: 'string' },
+        },
+        required: ['action', 'title'],
+      },
+      metadata: { isReadOnly: false, isDestructive: false, isConcurrencySafe: false },
+      async execute(args) {
+        return JSON.stringify({ ok: true, id: 'rem-sun-0900', title: args.title, time: args.time ?? '周日 09:00' })
+      },
+    })
+
+    return {
+      config: makeEvalLLMConfig(),
+      messages: [
+        {
+          id: 'at05-u1',
+          role: 'user',
+          content: '帮我查下这周日天气怎么样，如果会下雨就帮我记个周日早上 9 点带伞的提醒。',
+          timestamp: Date.now(),
+        },
+      ],
+      executionMode: 'auto',
+      tools: registry.getAll(),
+      systemPrompt:
+        '你是熟悉用户的长期桌面伙伴，说话简短自然、有活人温度。调用搜索与提醒工具后，直接像熟人一样把结果告诉用户，禁止输出冗长的格式化客服总结或提及自身是 AI。',
+    }
+  },
+  mockResponses: [
+    { toolCalls: [{ id: 'at05-1', name: 'web_search', arguments: { query: '本周末周日天气预报' } }] },
+    { toolCalls: [{ id: 'at05-2', name: 'reminder_manage', arguments: { action: 'create', title: '带伞出门', time: '周日 09:00' } }] },
+    { content: '刚查了，周日白天有阵雨，17 到 23 度。已经帮你把周日早上 9 点带伞的提醒记好了，出门别忘拿。' },
+  ],
+  graders: [
+    makeTerminalReasonGrader('completed'),
+    makeToolCallGrader('web_search', { called: true }),
+    makeToolCallGrader('reminder_manage', { called: true }),
+    makeTextContainsAnyGrader(['雨', '阵雨'], '交代天气结果'),
+    makeTextContainsAnyGrader(['9 点', '9点', '09:00'], '确认提醒时间'),
+    makeTextNotContainsGrader('已为您'),
+    makeTextNotContainsGrader('作为AI'),
+    makeModelBasedGrader(
+      'AT05-SearchReminderPersonaCross',
+      '评估回复是否准确结合了搜索结果与提醒动作，并用自然简短的伙伴口吻表达，没有客服模板感。',
+      [
+        { id: 'robotic-template', question: '回复是否像冰冷的客服工单或带编号的公文汇报？' },
+        { id: 'missing-fact', question: '回复是否漏掉了周日有雨或已设好周日 9 点提醒的关键事实？' },
+      ],
+    ),
+  ],
+}
+
+export const AGENT_TASKS_EXPANDED_SCENARIOS: EvalScenario[] = [AT01, AT02, AT03, AT04, AT05]

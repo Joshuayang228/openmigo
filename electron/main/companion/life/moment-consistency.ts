@@ -7,7 +7,10 @@
  */
 
 import type { CompanionMoment } from '../types'
+import { createLogger } from '../../utils/logger'
 import { listMomentsForRole } from './moments'
+
+const log = createLogger('MomentConsistency')
 
 export const RECENT_MOMENTS_PROMPT_LIMIT = 3
 
@@ -118,5 +121,33 @@ export async function collectRecentMomentsSlice(
   return {
     slice: formatRecentMomentsForPrompt(moments, limit),
     moments,
+  }
+}
+
+/**
+ * 主对话回复落盘后的非阻塞一致性软审计。
+ *
+ * 背景：Assemble 虽已注入近 1–3 条朋友圈锚点，但长对话或换模型时仍可能出现「刚发在家、回复自称在工位」的地点冲突。
+ * 设计意图：复用纯规则 `checkReplyAgainstRecentMoments` 在主对话完成后异步抽检，仅输出结构化告警供观测，不拦截、不改写用户可见回复。
+ * 关键约束：仅用于主角主会话；任何异常必须吞掉并返回 ok=true，绝不能影响对话主链路。
+ */
+export async function auditReplyMomentConsistency(
+  roleId: string,
+  replyText: string,
+): Promise<MomentConsistencyResult> {
+  if (!replyText.trim()) return { ok: true, warnings: [] }
+  try {
+    const moments = await listMomentsForRole(roleId, { limit: RECENT_MOMENTS_PROMPT_LIMIT })
+    const result = checkReplyAgainstRecentMoments(replyText, moments)
+    if (!result.ok) {
+      log.warn('Companion reply clashed with recent moment', {
+        roleId,
+        warnings: result.warnings,
+      })
+    }
+    return result
+  } catch (err) {
+    log.debug('Skipped reply moment consistency audit', { roleId, error: String(err) })
+    return { ok: true, warnings: [] }
   }
 }

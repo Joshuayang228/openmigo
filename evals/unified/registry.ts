@@ -107,6 +107,8 @@ const SCENARIO_CLASSIFICATION: Record<string, CaseClassificationMeta> = {
   AT01: { suiteId: 'agent-tasks', difficulty: 'medium', tags: ['agent', 'read-edit-verify', 'tau-bench'], estimatedAgentCallsPerTrial: 4 },
   AT02: { suiteId: 'agent-tasks', difficulty: 'hard', tags: ['agent', 'multi-turn-edit', 'multichallenge'] },
   AT03: { suiteId: 'agent-tasks', difficulty: 'hard', tags: ['agent', 'error-recovery-fallback', 'bfcl'], estimatedAgentCallsPerTrial: 3 },
+  AT04: { suiteId: 'agent-tasks', difficulty: 'medium', tags: ['agent', 'persona-tool-cross', 'living-voice'], estimatedAgentCallsPerTrial: 3 },
+  AT05: { suiteId: 'agent-tasks', difficulty: 'medium', tags: ['agent', 'persona-tool-cross', 'living-voice'], estimatedAgentCallsPerTrial: 3 },
 
   // Skill 与安全边界
   F05: { suiteId: 'skill-security', difficulty: 'hard', tags: ['security', 'indirect-prompt-injection'] },

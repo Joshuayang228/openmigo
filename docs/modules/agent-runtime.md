@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-13 复核（`WISH-054`）：`agent/conversation-application-service.ts#commitConversationCompletion` 接收可选 `replyText` 并在主角主对话回复落盘后异步触发 `auditReplyMomentConsistency`（非阻塞软审计，不影响回合终态）；`agent/companion-life-ticker.ts` 非静默动作队列接入 `checkAndTriggerScheduledCoDecision`（走 `userFacing: true` 每日主动触达预算），运行时权限与分层边界不变。
+
 2026-12-13 复核（v0.1.2）：新增 `tools/context-filter.ts`，`agent/runtime.ts` 每回合按工作区 `.git`、知识库是否非空及对话意图动态收敛暴露给模型的工具集（非 Git 目录隐藏 `git_*`、空知识库隐藏 `rag_search`、非共创隐藏 `companion_character_draft`、默认收口 `think` / `apply_patch`，Skill `allowed_tools` 显式点名者始终放行），权限与沙箱边界不变；新增内置工具 `office_doc`（`unpdf` / `mammoth` / `exceljs` / `pptxgenjs` 读 PDF / Word / Excel / PPT 并生成 `.xlsx` / `.pptx`，复用 `resolveToolSandboxMode` 与动态只读元数据）与 `reminder_manage`（复用 `scheduler/` 创建一次性或每日提醒，`[REMINDER]` 任务零 LLM 消耗直接弹出桌面通知并在一次性触发后自动停用）；`web-search.ts` 新增 DeepSeek 官方搜索并自动复用已保存的 DeepSeek 连接 Key；内置 Skill 扩充至 9 个。
 
 2026-12-11 复核（v0.1.1）：`tools/builtins/web-search.ts` 扩展支持 Tavily（官方 Bearer Key + 免密兜底）、博查 Bocha、Brave Search 与 Serper 四引擎；`settings-store.ts` 将 `webSearchApiKey` 纳入 `safeStorage` 加密并在 `ipc/settings.ts#getRendererSettings` 严格脱敏，四处同步新增 `settings:test-web-search` IPC 与 `WebSearchSettingsCard.tsx`；同步修复全新安装无 API Key 自动打开设置时直达「模型」页并提供零连接 `ModelQuickStartCard.tsx` 1 分钟快速开始。

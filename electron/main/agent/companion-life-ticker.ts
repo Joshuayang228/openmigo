@@ -21,6 +21,7 @@ import { checkAndTriggerVulnerability } from '../companion/life/vulnerability'
 import { checkAndTriggerNightlyReflection } from '../companion/life/nightly-reflection'
 import { checkAndReplanIfExhausted } from '../companion/life/replan'
 import { checkAndTriggerHostCare } from '../companion/life/host-presence'
+import { checkAndTriggerScheduledCoDecision } from '../companion/life/co-decision'
 import { evaluateUserIdleThrottle } from '../companion/life/cadence-policy'
 import { getLastUserInteractionAt } from '../companion/life/world-evolution'
 import { listEvents } from '../companion/core/persistence/life-repository'
@@ -138,6 +139,7 @@ export function startLifeTicker(defaultIntervalMs = DEFAULT_INTERVAL_MS): void {
                 { label: 'vulnerability', userFacing: true, action: () => checkAndTriggerVulnerability(tickRoleId, now) },
                 { label: 'nightly reflection', userFacing: false, action: () => checkAndTriggerNightlyReflection(tickRoleId, now, { requireSignificantEvent: true }) },
                 { label: 'replan', userFacing: false, action: () => checkAndReplanIfExhausted(tickRoleId, now) },
+                { label: 'scheduled co-decision', userFacing: true, action: () => checkAndTriggerScheduledCoDecision(tickRoleId, now) },
                 { label: 'host care', userFacing: true, action: () => checkAndTriggerHostCare(tickRoleId, now) },
               ]
           let userFacingDelivered = false

@@ -1,5 +1,10 @@
 # 项目进度
 
+- **v0.1.4 预研收口：`WISH-054` 与 `WISH-049` 落地 + 门面补齐（2026-12-13）**：
+  - `WISH-054`：`moment-consistency.ts` 新增非阻塞 `auditReplyMomentConsistency` 并接入主对话完成结算（`conversation-application-service.ts` / `runtime.ts`），对回复与近期朋友圈地点冲突输出结构化告警且绝不阻断主链路；`co-decision.ts` 新增 `checkAndTriggerScheduledCoDecision`（5 天冷却 / 全模板用尽后 14 天冷却 + 23:00–08:00 夜间勿扰 + 单 pending 护栏 + 零 LLM 消耗）并接入 `companion-life-ticker.ts`（走每日主动触达预算）；补齐 `__tests__/unit/wish-054-moment-codecision.test.ts`。
+  - `WISH-049`：`evals/unified/suites/agent-tasks.ts` 与 `evals/unified/registry.ts` 新增「工具干活 + 保持活人感」交叉回归题 `AT04`（读写待办文件 + 承接疲惫情绪反客服腔）与 `AT05`（查天气 + 设日程提醒 + 自然伙伴口吻）。
+  - 仓库 `README.md` / `README.en.md` 顶部补充 `CHANGELOG.md` 快捷入口，同步将已完成 `WISH-049` 与 `WISH-054` 移出心愿池。
+
 OpenMigo v0.1.3 正式发布（2026-12-13）：汇总朋友圈配图直落库与首次绑图路由自动开启配图、自定义伙伴共创 6 项加固、人物世界活人感 v2（[companion-world-living-cadence-v2.md](./requirements/companion-world-living-cadence-v2.md) 已冻结）、深夜日记事件读取/零路飞兜底修复与 3 条永久自动防线，升级 `package.json` 至 `0.1.3` 并推送 `v0.1.3` Tag 触发双端构建。
 
 - **活人感深度巡检修复与 3 条永久自动防线（2026-12-13）**：修复 `nightly-reflection.ts` 用 `as any` 读不到 `e.payload.activity` 导致日记始终缺失当日事件及无对话日假事实「宁静祥和」的 Bug；清除 `nightly-reflection.ts` / `inner-thoughts.ts` / `spontaneous-impulse.ts` 残留的「万里阳光号 / 大海 / 甲板」硬编码兜底；`life-context-snapshot.ts` 接入近 24h `world-evolution` 新鲜资产喂入朋友圈上下文；`companion-life-ticker.ts` 补齐 `checkAndTriggerNightlyReflection(..., { requireSignificantEvent: true })` 平淡日跳过开关与 72h 离线静默总闸；新增 `.ast-grep/rules/companion-no-as-any-member.yml`（禁止 `companion/` 内 `(x as any).prop`）并在 `architecture-boundaries.test.ts` 扩充零角色耦合词表 + 固化 10 项核心活人感能力生产调用方门禁（纳入 `npm run arch:check`）。
