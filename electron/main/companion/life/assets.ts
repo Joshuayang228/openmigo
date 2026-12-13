@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
 import { getDatabase, persist } from '../../storage/database'
 import { createLogger } from '../../utils/logger'
@@ -16,6 +17,7 @@ import { BACKUP_LIVING_ASSET_KINDS } from '../../../../src/shared/types'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRoleWorldDefaults } from '../identity/loader'
 import { materializeRoleVisualImage } from '../adapters/starter-visual-media'
+import { storeMomentMedia } from '../adapters/moment-media-store'
 import { normalizeGrantAsset } from './grant-asset'
 import { normalizeWorldRecordField, wardrobeCategorySchema, wardrobeSlotsSchema, worldRecordConsistencyError } from '../../../../src/shared/world-records'
 import type { CompanionWardrobeChangeInput } from '../../../../src/shared/types'
@@ -956,6 +958,7 @@ export async function ensureStarterMoments(roleId: string): Promise<{ created: n
       momentId: `moment:${roleId}:${def.key}`,
       publishedAt,
       text: def.text,
+      image,
       eventPayload: {
         ...def.eventPayload,
         ...(image ? { imageId: image.id, imageIds: [image.id] } : {}),
@@ -1004,6 +1007,33 @@ export async function ensureStarterMoments(roleId: string): Promise<{ created: n
     db.run('ROLLBACK TO SAVEPOINT ensure_starter_moments')
     db.run('RELEASE SAVEPOINT ensure_starter_moments')
     throw error
+  }
+  // 背景：此前出厂朋友圈仅写 event_links，未落入 companion_moment_media，
+  //       只能靠 readMomentImageForRole 回退扫 companion_assets 碰巧复用同一张图才能显示。
+  // 设计意图：显式把出厂配图同步写入受控 companion_moment_media 表与 moments 目录，
+  //           让朋友圈专属配图（未挂在衣柜/住所/文化角）也能稳定通过主读取路径展示。
+  // 关键约束：仅在已物化 PNG 可读时写入；单条失败记 warn 不阻断冷启动，并依赖 INSERT OR IGNORE 幂等。
+  for (const item of starters) {
+    if (!item.image) continue
+    try {
+      const bytes = fs.readFileSync(item.image.path)
+      await storeMomentMedia({
+        roleId,
+        eventId: item.eventId,
+        momentId: item.momentId,
+        mimeType: 'image/png',
+        width: item.image.width,
+        height: item.image.height,
+        byteLength: bytes.byteLength,
+        bytes,
+      })
+    } catch (err) {
+      log.warn('Failed to store starter moment media', {
+        roleId,
+        momentId: item.momentId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
   }
   persist()
   return { created }

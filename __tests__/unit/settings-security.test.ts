@@ -215,6 +215,40 @@ describe('设置 IPC 安全视图', () => {
     expect(saveModelConfiguration).toHaveBeenCalledTimes(2)
     expect(getSetting).toHaveBeenCalledTimes(2)
   })
+
+  it('首次绑定有效生图路由且配图策略仍为默认 never 时，自动开启 generated', async () => {
+    registerSettingsIPC()
+    getSetting.mockImplementation(async (key: string) => {
+      if (key === 'modelRoutes') return '[]'
+      if (key === 'modelConnections') return '[]'
+      if (key === 'companionMomentImagePolicy') return 'never'
+      return ''
+    })
+    const connection = { id: 'img-1', name: 'Ark', baseUrl: 'https://ark.example.test/api/v3', model: 'doubao-seedream', enabled: true, apiKey: 'sk-img' }
+    const routes = [{ purpose: 'image', connectionId: 'img-1', model: 'doubao-seedream', enabled: true }]
+    await handlers.get('settings:save-model-configuration')!(trustedIpcEvent(), {
+      connections: JSON.stringify([connection]),
+      routes: JSON.stringify(routes),
+    })
+    expect(setSetting).toHaveBeenCalledWith('companionMomentImagePolicy', 'generated')
+  })
+
+  it('已有生图路由再次保存配置时，不覆盖用户手动关闭的 never 策略', async () => {
+    registerSettingsIPC()
+    const existingRoutes = [{ purpose: 'image', connectionId: 'img-1', model: 'doubao-seedream', enabled: true }]
+    getSetting.mockImplementation(async (key: string) => {
+      if (key === 'modelRoutes') return JSON.stringify(existingRoutes)
+      if (key === 'modelConnections') return '[]'
+      if (key === 'companionMomentImagePolicy') return 'never'
+      return ''
+    })
+    const connection = { id: 'img-1', name: 'Ark', baseUrl: 'https://ark.example.test/api/v3', model: 'doubao-seedream', enabled: true, apiKey: 'sk-img' }
+    await handlers.get('settings:save-model-configuration')!(trustedIpcEvent(), {
+      connections: JSON.stringify([connection]),
+      routes: JSON.stringify(existingRoutes),
+    })
+    expect(setSetting).not.toHaveBeenCalledWith('companionMomentImagePolicy', 'generated')
+  })
   it('显式协议经连接测试进入唯一配置工厂', async () => {
     registerSettingsIPC()
     const result = await handlers.get('settings:test-connection')!(modelEvent(), { apiKey: 'fixture-draft', baseUrl: 'https://custom.test/v1', model: 'fixture-model', provider: 'anthropic' })

@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { getDatabase, persist } from '../../storage/database'
@@ -11,7 +12,10 @@ export interface MomentMediaAttempt { id: string; roleId: string; eventId: strin
 export interface StoredMomentMedia { id: string; roleId: string; eventId: string; momentId: string; path: string; mimeType: 'image/png'; width: number; height: number; byteLength: number; createdAt: number }
 
 function mediaRoot(): string {
-  const userData = app?.getPath?.('userData') || path.join(process.cwd(), '.agent-data')
+  const rawUserData = app?.getPath?.('userData') || path.join(process.cwd(), '.agent-data')
+  const userData = process.platform === 'win32' && rawUserData.startsWith('/')
+    ? path.join(os.tmpdir(), 'my-agent-starter-media')
+    : rawUserData
   return path.join(path.resolve(userData), 'companion-media', 'moments')
 }
 

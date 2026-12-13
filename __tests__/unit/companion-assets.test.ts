@@ -479,6 +479,12 @@ describe('Companion Assets', () => {
       expect(Array.isArray(moment.meta.interactions) && moment.meta.interactions.length >= 2).toBe(true)
       const imageIds = await momentImageIdsForRole('luffy', moment.id)
       expect(imageIds).toHaveLength(1)
+      // 必须直接落入 companion_moment_media，不依赖 companion_assets 碰巧复用同一张图
+      const mediaRows = memDb.exec(
+        'SELECT id FROM companion_moment_media WHERE role_id = ? AND moment_id = ? AND id = ?',
+        ['luffy', moment.id, imageIds[0]],
+      )
+      expect(mediaRows[0]?.values).toHaveLength(1)
       const momentImage = await readMomentImageForRole('luffy', moment.id, imageIds[0])
       expect(momentImage.ok).toBe(true)
     }

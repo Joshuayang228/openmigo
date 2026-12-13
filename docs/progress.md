@@ -1,5 +1,9 @@
 # 项目进度
 
+OpenMigo v0.1.2 热修与质量抽测（2026-12-13）：
+- **出厂朋友圈配图直落 `companion_moment_media` 与生图路由自动开启配图**：`ensureStarterMoments` 同步通过 `storeMomentMedia` 落盘并写入 `companion_moment_media`（解耦对 `companion_assets` 巧合复用的依赖）；`settings:save-model-configuration` 在首次绑定有效 `image` 路由且 `companionMomentImagePolicy` 仍为默认 `'never'` 时自动切为 `'generated'`（不覆盖用户手动关闭），`SettingsPanel.tsx` 同步回读表单状态。
+- **质量验收 2.0 实测抽检**：使用 `deepseek-v4-flash`（角色 `luffy`）实测 6 题（`SP01`/`SP02`/`SP05`/`U01`/`U04`/`U05`），**6/6（100%）PASS**。
+
 OpenMigo v0.1.2（首页冷启弹窗、DeepSeek 搜索、原生办公/PPT 与提醒工具、9 个内置 Skill、自定义伙伴全量闭环与全站去 AI 味，2026-12-13）：
 - **首页 2 步浅色冷启弹窗与国内优先供应商**（`ColdStartOnboardingModal.tsx` / `ModelQuickStartCard.tsx` / `design-asset-registry.ts` / `startup.js` / `SelectField.tsx`）：新用户默认浅色瓷青主题；首页 2 步弹窗讲清产品价值与自备 Key 原因，支持零 Key 逛人物世界并在人物世界顶栏/首页/发消息时一键回流；服务商去横线分组且国内与自定义端点优先，原地支持 OpenAI / Anthropic / Gemini 三协议自定义及 6+自定义生图服务商（默认火山引擎 Ark / 即梦）。
 - **DeepSeek 官方搜索与工具按需瘦身 + 办公/PPT/提醒开箱工具**：`web-search.ts` 接入并首位推荐 DeepSeek 官方搜索（自动复用 DeepSeek 对话 Key）；`tools/context-filter.ts` 按工作区 `.git`、知识库状态与对话意图动态过滤工具；新增零 Python 原生办公工具 `office_doc`（读 PDF/Word/Excel/PPT、写 `.xlsx`、生成 `.pptx`，新增纯 JS 依赖 `pptxgenjs`）与 `reminder_manage`（复用 `scheduler/` 零 LLM 消耗桌面定时提醒）。

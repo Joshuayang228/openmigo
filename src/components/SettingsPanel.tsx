@@ -692,6 +692,13 @@ export function SettingsPanel({
           setModelConnections('[]')
         }
         setModelRoutes(routes)
+        // 若本次首次绑定生图路由触发了主进程自动开启朋友圈配图策略，同步回表单状态以免跨 Tab 展示旧值。
+        const refreshed = await window.electronAPI.settings.get().catch(() => null)
+        if (refreshed?.companionMomentImagePolicy) {
+          setForm(prev => prev.companionMomentImagePolicy === refreshed.companionMomentImagePolicy
+            ? prev
+            : { ...prev, companionMomentImagePolicy: refreshed.companionMomentImagePolicy })
+        }
         // 相同端点换 Key 后脱敏快照可能不变；成功写入仍让旧测试失效，不用密钥原文作比较。
         setModelConfigurationRevision(revision => revision + 1)
       }} />

@@ -52,6 +52,30 @@ function withModelConfigurationWrite(action: () => Promise<void>): Promise<void>
   return next
 }
 
+/** 判断路由集合中是否包含至少一条启用且指向有效连接的生图路由。 */
+function hasEnabledImageRoute(
+  routesInput: unknown,
+  connections?: ReadonlyArray<{ id: string; enabled: boolean; baseUrl: string; model: string }>,
+): boolean {
+  let routes: unknown = routesInput
+  if (typeof routes === 'string') {
+    try { routes = JSON.parse(routes) } catch { return false }
+  }
+  if (!Array.isArray(routes)) return false
+  return routes.some((item) => {
+    if (!item || typeof item !== 'object') return false
+    const route = item as Record<string, unknown>
+    if (route.purpose !== 'image' || route.enabled !== true || typeof route.connectionId !== 'string' || !route.connectionId.trim()) {
+      return false
+    }
+    if (!connections) return true
+    const conn = connections.find((c) => c.id === route.connectionId)
+    if (!conn || !conn.enabled || !conn.baseUrl.trim()) return false
+    const modelId = typeof route.model === 'string' && route.model.trim() ? route.model.trim() : conn.model.trim()
+    return Boolean(modelId)
+  })
+}
+
 const RENDERER_BLOCKED_SETTING_KEYS = new Set<keyof AppSettings>(['currentProject', 'recentProjects'])
 
 function mergeModelConnectionSecrets(nextRaw: string, previousRaw: string): string {
@@ -150,8 +174,21 @@ export function registerSettingsIPC(): void {
       throw new Error('模型连接或用途路由无效')
     }
     return withModelConfigurationWrite(async () => {
+      const nextHasImageRoute = hasEnabledImageRoute(checkedRoutes.data, checkedConnections.data)
+      const previousRoutesRaw = nextHasImageRoute ? await settings.getSetting('modelRoutes') : ''
       const merged = mergeModelConnectionSecrets(JSON.stringify(checkedConnections.data), await settings.getSetting('modelConnections'))
       await settings.saveModelConfiguration({ connections: merged, routes: JSON.stringify(checkedRoutes.data) })
+      // 背景：用户显式配置生图模型（冷启动或设置页首次绑定 image 路由）时，
+      //       companionMomentImagePolicy 默认为 'never'，会导致伙伴永远不会自动发带图朋友圈。
+      // 设计意图：仅在「此前无可用 image 路由 → 本次新增有效 image 路由」且当前配图策略仍为默认 'never' 时，
+      //           自动切换为 'generated'（默认每天最多 1 张控费）；不覆盖用户后续手动改回 'never' 或 'existing' 的选择。
+      // 关键约束：仅在 nextHasImageRoute 为真时才多读 modelRoutes，不改变无生图路由时的读写次数与串行语义。
+      if (nextHasImageRoute && !hasEnabledImageRoute(previousRoutesRaw)) {
+        const currentPolicy = await settings.getSetting('companionMomentImagePolicy')
+        if (!currentPolicy || currentPolicy === 'never') {
+          await settings.setSetting('companionMomentImagePolicy', 'generated')
+        }
+      }
     })
   })
 

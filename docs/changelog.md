@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-13 修复出厂朋友圈配图独立落盘与生图路由首次绑定自动开启配图：`ensureStarterMoments` 将出厂配图直接写入 `companion_moment_media`（不再依赖 `companion_assets` 碰巧复用同一张图）；在冷启动或设置页首次绑定有效 `image` 路由且配图策略仍为默认 `never` 时，自动切换 `companionMomentImagePolicy` 为 `generated`（默认每天最多 1 张，不覆盖后续手动关闭）。
+
 2026-12-13 **OpenMigo v0.1.2** 全面升级冷启动体验、工具与内置 Skill 矩阵、用户自定义伙伴闭环与全站去 AI 味表达：
 - **首页 2 步浅色冷启弹窗与国内优先供应商体验**：默认主题切换为浅色瓷青（`porcelain-blue`）消除首屏白→黑闪屏；无 Key 首开留在首页主舞台之上弹出 `ColdStartOnboardingModal`（第 1 屏介绍三大核心能力与自备 API Key 原因，第 2 屏 30 秒配置模型）；支持零 Key「先逛逛人物世界」并在人物世界顶栏、首页与发消息时无痛回流配置；服务商下拉按「国内服务商 → 本地/自定义 → 聚合与代理 → 编程套餐 → 海外直连」无横线分组，支持原地自定义 OpenAI / Anthropic / Gemini 端点，生图收敛至真实支持生图的 6 家 + 自定义（默认火山引擎 Ark / 即梦）。
 - **DeepSeek 官方搜索接入**：`web_search` 新增并首位推荐 **DeepSeek 官方搜索 API**（`POST /v1/tools/search`，自动复用已保存的 DeepSeek 对话 Key，零额外配置），保留 Tavily 免密兜底及博查 / Brave / Serper 选项。
