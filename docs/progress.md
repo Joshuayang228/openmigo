@@ -1,5 +1,7 @@
 # 项目进度
 
+- **实机体验 5 项修复（2026-12-14）**：`src/shared/aside.ts` 新增 `isMetaAsidePlaceholder` 过滤模型误吐的「不写独白 / 遵守本轮要求」元占位气泡；`resolve-tools-for-message.ts` 补齐 `capability_*` / `skill_invoke_*` / `git_*` 与办公提醒等工具中文映射消除过程块内部英文 ID 裸露；`image-gen-prep.ts` 新增 `promptOverridesCurrentOutfit`，试穿新服装时保留人物脸部垫图但跳过旧穿着文本与旧衣物垫图，防止旧穿搭把新衣服描述覆盖回去；`image-generate.ts` 在伙伴会话未打开工作区且省略 `path` 或显式绑定人物世界资产/朋友圈/头像封面时自动落盘至应用托管目录；`scripts/lib/debug-inspect-core.mjs` 默认优先读取 `openmigo/my-agent.db`。
+
 - **v0.1.3 冷启生图获取模型补齐（2026-12-13）**：`ModelQuickStartCard.tsx` 为生图模型 ID 补齐「获取模型」按钮与可点击模型胶囊（切换服务商自动清空旧列表），并精简「自定义生图端点」下拉文案避免截断。
 
 - **v0.1.4 预研收口：`WISH-054` 与 `WISH-049` 落地 + 门面补齐（2026-12-13）**：

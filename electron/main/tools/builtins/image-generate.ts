@@ -289,10 +289,11 @@ function commitImage(target: ReturnType<typeof resolveGeneratedImageTarget>, byt
 export const imageGenerateTool = buildTool({
   name: 'image_generate',
   description: [
-    '根据描述生成一张图片并保存到当前项目 images/ 目录，生成后自动向你回传压缩预览图（若当前主模型支持视觉，你可直接查看画面并核对结果）。',
+    '根据描述生成一张图片并保存（已打开项目时写入当前项目 images/ 目录；未打开项目时自动写入应用托管图片目录），生成后自动向你回传压缩预览图（若当前主模型支持视觉，你可直接查看画面并核对结果）。',
     '【与 companion_take_photo 的分工】',
     '1. 拍伙伴本人自拍/生活照/穿搭照/朋友圈日常照，优先用 companion_take_photo（自动注入三视图、穿着与生活画风）；',
     '2. 任意主题创作（漫画分镜、海报、插画、基于用户图片二创等）使用本工具；省略 category 且未绑定角色资产/朋友圈/头像封面时，严格按你的 prompt 自由创作，不会强行注入伙伴自拍构图或生活插画画风；',
+    '3. 若要把生成的图片存进人物世界的衣柜/家居/足迹/文化角，请先用 companion_create_asset 建好条目拿到 assetId（或用 companion_read_world 查已有 ID），再传入 targetAssetId 绑定。',
     '3. 不覆盖已有文件、不自动重试；若结果不满意，请更换文件名重新调用。',
   ].join('\n'),
   parameters: {
@@ -307,14 +308,39 @@ export const imageGenerateTool = buildTool({
       aspectRatio: { type: 'string', enum: ['1:1', '3:4', '4:3', '16:9', '9:16'], description: '可选：画面宽高比，默认按模型或构图分类选择。' },
       useChatImage: { type: 'number', description: '可选：引用当前会话中【仅用户发送的图片】（含用户粘贴的截图与图片附件，不含工具生成的图片）作为垫图参考；1 = 用户最新发送的一张，2 = 倒数第二张（同一条多图消息内从最后一张往前编号）。工具返回值会回显实际命中的文件名与消息摘要供核对。' },
     },
-    required: ['prompt', 'path'],
+    required: ['prompt'],
   },
   metadata: { isReadOnly: false, isDestructive: false, isConcurrencySafe: false, longRunning: true },
   execute: async (args, context) => {
     try {
       context?.signal?.throwIfAborted()
       const mode = await resolveToolSandboxMode(context)
-      const target = resolveGeneratedImageTarget(args.path, context, mode)
+      const hasWorkspace = Boolean(context?.workdir?.trim() && context?.workspaceRoot?.trim())
+      const hasExplicitPath = typeof args.path === 'string' && Boolean(args.path.trim())
+      const hasCompanionTarget = Boolean(
+        (typeof args.targetAssetId === 'string' && args.targetAssetId.trim())
+        || (typeof args.targetMomentId === 'string' && args.targetMomentId.trim())
+        || isValidVisualSlot(args.targetVisualSlot),
+      )
+      const useManagedStorage = !hasWorkspace && Boolean(context?.roleId) && (!hasExplicitPath || hasCompanionTarget)
+      const resolveTarget = (currentMode: SandboxMode) => {
+        if (useManagedStorage) {
+          if (!context?.sessionId) throw new ImageGenerationError('当前会话无效，无法保存生成图片。')
+          const rawBase = hasExplicitPath ? path.basename(String(args.path).trim()) : ''
+          const safeName = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}\.png$/.test(rawBase)
+            ? rawBase
+            : `generated-${Date.now()}-${randomUUID().slice(0, 6)}.png`
+          return {
+            ...resolveManagedCompanionImageTarget(safeName),
+            displayPath: `companion-media/images/${safeName}`,
+          }
+        }
+        return {
+          ...resolveGeneratedImageTarget(args.path, context, currentMode),
+          displayPath: String(args.path ?? '').trim(),
+        }
+      }
+      const target = resolveTarget(mode)
       const rules = JSON.stringify(getRules())
       const config = await loadImageGenerationConfig()
       if (!config) throw new ImageGenerationError('请先在模型设置中安排生图模型。')
@@ -344,7 +370,9 @@ export const imageGenerateTool = buildTool({
       // 配置装配也会异步等待；请求前再次复核，不能等付费完成才发现授权或目标失效。
       const requestMode = await resolveToolSandboxMode(context)
       context?.signal?.throwIfAborted()
-      const requestTarget = resolveGeneratedImageTarget(args.path, context, requestMode)
+      const requestTarget = useManagedStorage
+        ? target
+        : resolveGeneratedImageTarget(args.path, context, requestMode)
       if (requestTarget.target !== target.target || mode !== requestMode || rules !== JSON.stringify(getRules())) throw new ImageGenerationError('项目或权限已变化，未发起生图。请检查设置后再操作。')
       const appearanceAnchor = context?.roleId ? (() => { try { const profile = loadRolePack(context.roleId).profile; return profile ? formatRoleAppearanceForImagePrompt(profile) : '' } catch { return '' } })() : ''
       const wardrobeAnchor = context?.roleId && targetAsset ? await formatWardrobeVisualAnchor(context.roleId, targetAsset) : ''
@@ -400,7 +428,9 @@ export const imageGenerateTool = buildTool({
       const image = await normalizeGeneratedImage(response.bytes, context?.signal)
       context?.signal?.throwIfAborted()
       const currentMode = await resolveToolSandboxMode(context)
-      const current = resolveGeneratedImageTarget(args.path, context, currentMode)
+      const current = useManagedStorage
+        ? target
+        : resolveGeneratedImageTarget(args.path, context, currentMode)
       if (current.target !== target.target || mode !== currentMode || rules !== JSON.stringify(getRules())) throw new ImageGenerationError('生成期间项目或权限已变化，未写入图片。请检查设置后再操作。')
       context?.signal?.throwIfAborted()
       commitImage(current, image.bytes)
@@ -454,7 +484,7 @@ export const imageGenerateTool = buildTool({
         ? `；参考垫图：用户对话第 ${chatImageRef.index}/${chatImageRef.total} 张图片（${chatImageRef.fileName}，消息：“${chatImageRef.messagePreview}”）`
         : ''
       return {
-        content: `图片已生成并保存到 ${args.path}（${image.width} × ${image.height}）${targetVisualSlot ? `，并已应用为当前角色的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}${chatRefNote}${ratioWarning}。`,
+        content: `图片已生成并保存到 ${target.displayPath}（${image.width} × ${image.height}）${targetVisualSlot ? `，并已应用为当前角色的${targetVisualSlot === 'avatar' ? '头像' : '主页封面'}` : ''}${chatRefNote}${ratioWarning}。`,
         generatedImages,
         ...(preview ? { previewImages: [preview] } : {}),
       }

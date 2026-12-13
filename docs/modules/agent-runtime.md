@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-14 复核：`tools/builtins/image-generate.ts` 在伙伴会话未打开工作区且省略 `path` 或显式绑定 `targetAssetId`/`targetMomentId`/`targetVisualSlot` 时，自动落盘至应用托管目录 `userData/companion-media/images/`（保持无显式工作区传工作区路径时的原有拒写安全边界）；`resolve-tools-for-message.ts` 补全 `capability_*` 等工具中文展示名；`scripts/lib/debug-inspect-core.mjs` 默认优先读取 `openmigo/my-agent.db`。
+
 2026-12-13 复核（`WISH-054`）：`agent/conversation-application-service.ts#commitConversationCompletion` 接收可选 `replyText` 并在主角主对话回复落盘后异步触发 `auditReplyMomentConsistency`（非阻塞软审计，不影响回合终态）；`agent/companion-life-ticker.ts` 非静默动作队列接入 `checkAndTriggerScheduledCoDecision`（走 `userFacing: true` 每日主动触达预算），运行时权限与分层边界不变。
 
 2026-12-13 复核（v0.1.2）：新增 `tools/context-filter.ts`，`agent/runtime.ts` 每回合按工作区 `.git`、知识库是否非空及对话意图动态收敛暴露给模型的工具集（非 Git 目录隐藏 `git_*`、空知识库隐藏 `rag_search`、非共创隐藏 `companion_character_draft`、默认收口 `think` / `apply_patch`，Skill `allowed_tools` 显式点名者始终放行），权限与沙箱边界不变；新增内置工具 `office_doc`（`unpdf` / `mammoth` / `exceljs` / `pptxgenjs` 读 PDF / Word / Excel / PPT 并生成 `.xlsx` / `.pptx`，复用 `resolveToolSandboxMode` 与动态只读元数据）与 `reminder_manage`（复用 `scheduler/` 创建一次性或每日提醒，`[REMINDER]` 任务零 LLM 消耗直接弹出桌面通知并在一次性触发后自动停用）；`web-search.ts` 新增 DeepSeek 官方搜索并自动复用已保存的 DeepSeek 连接 Key；内置 Skill 扩充至 9 个。

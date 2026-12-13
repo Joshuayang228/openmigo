@@ -35,6 +35,33 @@ const RE_QUQU_LINE = /^\s*(?:[-*+]\s+)?~>\s*(.*)$/
 const RE_FENCE_LINE = /^\s*(`{3,}|~{3,})/
 
 /**
+ * 过滤模型误把「本轮不写独白」等系统抑制提示吐进 `~>` 行的元占位文本。
+ *
+ * 背景：部分轻量模型看到冷却提示后会输出 `~> (不写独白，遵守本轮要求)`、`~> (本轮不加独白)` 或 `~> 这轮说不加，就不加。`，
+ * 导致前端渲染出穿帮的灰色内心独白气泡。
+ * 设计意图：仅拦截明显在谈论「不写/不加/省略独白或遵守本轮要求」的短元指令，不误伤正常角色内心独白。
+ * 关键约束：纯函数无 IO；与 UI 渲染、Eval 与 `splitAside` 共用同一真相。
+ */
+export function isMetaAsidePlaceholder(text: string): boolean {
+  const normalized = text
+    .trim()
+    .replace(/^[（(【\[\s「『]+|[）)】\]\s」』。.!！~～]+$/g, '')
+    .trim()
+  if (!normalized) return true
+  if (normalized.length > 36) return false
+  if (/(?:不写|不加|跳过|省略|无需|不用写|不要写|取消|关闭|禁写|无)(?:本轮)?(?:内心)?(?:独白|旁白|蛐蛐)/.test(normalized)) {
+    return true
+  }
+  if (/^(?:本轮|这轮|这一轮|本次).{0,8}(?:不加|不写|无独白|省略独白|说不加)/.test(normalized)) {
+    return true
+  }
+  if (/遵守本轮(?:要求|规则|指令)/.test(normalized)) {
+    return true
+  }
+  return false
+}
+
+/**
  * 背景：小声蛐蛐（内心独白）采用 桌面 Agent 实践 的 `~>` 独立行协议，流式零闪跳、支持原位呈现，
  *       且不能误切 Markdown 代码围栏内的内容。
  * 设计意图：按顺序切分为 markdown / aside 片段，UI 原位渲染，splitAside / 质量门禁共用同一解析真相。
@@ -54,7 +81,7 @@ export function parseAsideSegments(raw: string): AsideSegment[] {
   }
   const pushAside = (text: string) => {
     const cleaned = text.trim()
-    if (!cleaned) return
+    if (!cleaned || isMetaAsidePlaceholder(cleaned)) return
     segments.push({ type: 'aside', text: cleaned })
   }
 

@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-14 复核：`life/image-gen-prep.ts` 新增 `promptOverridesCurrentOutfit`，当生图描述明确试穿/更换不在当前穿着里的新服装时，保留人物脸部参考图但跳过旧穿着文本锚点与旧衣物垫图，避免旧造型覆盖新衣服描述；`src/shared/aside.ts` 增加 `isMetaAsidePlaceholder` 拦截模型漏出的元指令独白气泡。
+
 2026-12-13 复核（`WISH-054`）：`life/moment-consistency.ts` 新增非阻塞软审计 `auditReplyMomentConsistency`，在主角主对话回复落盘后异步比对近期朋友圈地点冲突并仅输出结构化告警，不阻断对话链路；`life/co-decision.ts` 新增 `checkAndTriggerScheduledCoDecision`（5 天冷却 / 全模板用尽后 14 天冷却 + 23:00–08:00 夜间勿扰 + 单 pending 护栏 + 零 LLM 消耗），接入 `companion-life-ticker.ts` 并受每日主动触达预算收敛。
 
 2026-12-13 复核（v0.1.2）：`prompts/composition.ts` 新增平台级单一事实源 `LIVING_VOICE_BASELINE_PROMPT`，由 `compiler.ts` 与 `composeFeaturePrompt` 统一注入主对话、召唤及日记 / 朋友圈 / 评论 / 书评 / 主动问候 / 礼物反应等人物发声类功能（画像抽取、生图扩写等非发声功能自动跳过）；`life/moment-comment-service.ts` 将评论者 `voice.md` 注入配角评论并把上限收紧到 45 字；草帽团 9 位配角补齐 `voice.md`；自定义伙伴经 `authoring/draft-store.ts` 原子发布完整 L1+L2 资产（含声口、场景、行为、世界默认值、生活预设、配角与头像），`identity/life-presets.ts` 优先读取 `userData/universes/`，`identity/role-pack-archive.ts` 提供零依赖 `.zip` 角色包导出与导入（防 Zip-Slip 与 Zip-Bomb，不改动内置只读角色）。

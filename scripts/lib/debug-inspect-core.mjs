@@ -6,6 +6,7 @@
  * 关键约束：绝不修改数据库、绝不解密或输出 API Key / 凭据 / safeStorage 密文；可选表缺失时降级返回而不崩溃。
  */
 
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -70,15 +71,17 @@ export function resolveDefaultDbPath(
   homedir = os.homedir(),
 ) {
   const pathImpl = platform === 'win32' ? path.win32 : path.posix
-  if (platform === 'win32') {
-    const appData = env.APPDATA || pathImpl.join(homedir, 'AppData', 'Roaming')
-    return pathImpl.join(appData, 'my-agent', 'my-agent.db')
+  const baseDir = platform === 'win32'
+    ? (env.APPDATA || pathImpl.join(homedir, 'AppData', 'Roaming'))
+    : platform === 'darwin'
+      ? pathImpl.join(homedir, 'Library', 'Application Support')
+      : (env.XDG_CONFIG_HOME || pathImpl.join(homedir, '.config'))
+  const openmigoPath = pathImpl.join(baseDir, 'openmigo', 'my-agent.db')
+  const legacyPath = pathImpl.join(baseDir, 'my-agent', 'my-agent.db')
+  if (fs.existsSync(openmigoPath) || !fs.existsSync(legacyPath)) {
+    return openmigoPath
   }
-  if (platform === 'darwin') {
-    return pathImpl.join(homedir, 'Library', 'Application Support', 'my-agent', 'my-agent.db')
-  }
-  const xdgConfig = env.XDG_CONFIG_HOME || pathImpl.join(homedir, '.config')
-  return pathImpl.join(xdgConfig, 'my-agent', 'my-agent.db')
+  return legacyPath
 }
 
 export function isSensitiveKey(key) {

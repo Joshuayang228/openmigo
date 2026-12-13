@@ -166,24 +166,48 @@ const TOOL_SUMMARY_LABELS: Record<string, string> = {
   file_read: '读取文件',
   file_write: '修改文件',
   file_edit: '修改文件',
+  apply_patch: '应用补丁',
+  file_delete: '删除文件',
   file_search: '检索文件',
   grep_search: '检索文件',
-  list_dir: '检索文件',
+  list_dir: '查看目录',
   shell_exec: '执行命令',
   web_search: '检索网页',
-  web_fetch: '检索网页',
+  web_fetch: '抓取网页',
+  url_fetch: '抓取网页',
+  office_doc: '处理办公文档',
+  reminder_manage: '管理提醒',
   image_generate: '生成图片',
   companion_take_photo: '拍一张照片',
   companion_post_moment: '发布朋友圈',
   companion_comment_moment: '评论朋友圈',
   companion_read_world: '查看生活世界',
   companion_create_asset: '记录生活资料',
-  companion_add_reading_note: '记录生活资料',
+  companion_add_reading_note: '记录读书笔记',
+  companion_observe_material: '观察素材',
   companion_change_wardrobe: '更换穿搭',
   companion_receive_gift: '收下礼物',
+  companion_character_draft: '编辑伙伴设定',
+  companion_set_app_icon: '切换应用图标',
   remember: '记下记忆',
   recall: '回忆记忆',
   forget: '遗忘记忆',
+  rag_search: '检索知识库',
+  task_plan: '规划任务',
+  delegate_task: '委派子任务',
+  continue_task: '续跑子任务',
+  think: '整理思路',
+  capability_workspace_root_read: '查看工作区',
+  capability_companion_runtime_read: '查看伙伴状态',
+}
+
+function resolveToolSummaryLabel(name: string): string {
+  if (!name) return '调用工具'
+  if (TOOL_SUMMARY_LABELS[name]) return TOOL_SUMMARY_LABELS[name]
+  if (name.startsWith('capability_')) return '读取运行状态'
+  if (name.startsWith('skill_invoke_')) return '调用技能'
+  if (name.startsWith('git_')) return '查看 Git 状态'
+  return name
 }
 
 /** 生成多轮过程折叠摘要文案（如：已完成 4 步处理 · 读取文件、发布朋友圈…） */
@@ -195,7 +219,7 @@ export function buildProcessSummaryText(
 ): string {
   const uniqueLabels: string[] = []
   for (const name of toolNames) {
-    const label = TOOL_SUMMARY_LABELS[name] ?? (name || '调用工具')
+    const label = resolveToolSummaryLabel(name)
     if (!uniqueLabels.includes(label)) uniqueLabels.push(label)
   }
   const count = toolNames.length > 0 ? toolNames.length : stepCount

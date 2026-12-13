@@ -230,6 +230,27 @@ export async function directCompanionImagePrompt(params: {
   }
 }
 
+const NEW_OUTFIT_KEYWORDS = [
+  '风衣', '大衣', '长外套', '外套', '夹克', '卫衣', '毛衣', '西装', '礼服',
+  '衬衫', '连衣裙', '长袍', '斗篷', '冲锋衣', '汉服', '和服', '皮衣',
+  '牛仔衣', '针织衫', '棉服', '羽绒服', '新衣服', '换上', '试穿',
+]
+
+/**
+ * 判断生图描述是否明确要求穿戴/试穿一件不在当前穿着里的新服装。
+ *
+ * 背景：拍试穿新衣服照片时，若继续把旧穿搭（如红色背心）作为当前穿着文本与衣物参考图强行塞进垫图，
+ * 图像模型往往被旧垫图拉回原造型，忽略新衣服描述。
+ * 设计意图：命中明确新服装词且该词未出现在当前穿着名称中时，仅跳过旧衣物锚点与旧穿搭垫图，仍保留人物脸部参考图。
+ * 关键约束：纯函数无 IO；不误伤正常日常自拍（不含新服装词时继续沿用当前穿着垫图）。
+ */
+export function promptOverridesCurrentOutfit(description: string, currentOutfitLabel: string): boolean {
+  const text = description.trim()
+  if (!text) return false
+  const current = currentOutfitLabel.trim()
+  return NEW_OUTFIT_KEYWORDS.some((kw) => text.includes(kw) && !current.includes(kw))
+}
+
 /**
  * 统一装配角色生图的提示词、画幅、外观锚点与多职责垫图（最多 3 张）。
  */
@@ -301,9 +322,11 @@ export async function prepareCompanionImageGen(
     }
 
     // 2. 通过唯一穿着读模型附加当前穿着名称与衣物参考图（优先运行时 payload.image，回退 visualPath）
+    // 若用户/模型明确在描述试穿或更换一件不在当前穿着里的新服装，跳过旧衣物锚点与旧穿搭垫图，
+    // 保留人物脸部/身份参考图，避免旧衣服垫图把新衣服描述强行覆盖回去。
     try {
       const wearing = await getCurrentWearingSummary(input.roleId)
-      if (wearing) {
+      if (wearing && !promptOverridesCurrentOutfit(input.description, wearing.label)) {
         currentOutfitName = wearing.label
         anchorParts.push(`当前穿着：${wearing.label}`)
         if (referenceImages.length < 3) {

@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-14 实机体验 5 项修复回归：新增 `__tests__/unit/chat-ux-bugfixes-20261214.test.ts`（3/3 通过，覆盖独白元占位符过滤、过程块 `capability_*`/`skill_invoke_*` 中文映射与新服装跳过旧穿着垫图），配合 `__tests__/unit/image-generate-tool.test.ts`（17/17 通过）与 `node scripts/debug-inspect.mjs overview` 默认路径实测通过。
+
 2026-12-13 `WISH-054` 与 `WISH-049` 验收：新增 `__tests__/unit/wish-054-moment-codecision.test.ts`（3/3 通过，覆盖主对话朋友圈地点冲突软审计、异常安全降级及共同决策 5 天/14 天冷却与夜间勿扰）；`evals/unified/suites/agent-tasks.ts` 与 `evals/unified/registry.ts` 新增「工具干活 + 保持活人感」交叉回归题 `AT04`（读写待办 + 情绪承接反客服腔）与 `AT05`（查天气 + 设提醒 + 自然伙伴口吻），`eval-cli.mjs run --case AT04,AT05 --mode mock` 2/2 通过。
 
 2026-12-13 OpenMigo v0.1.2 回归与门禁验证：新增 `__tests__/unit/tool-context-filter.test.ts`（按 `.git`、知识库与对话意图动态过滤工具）、`__tests__/unit/office-doc.test.ts`（真实生成并回读 `.xlsx` / `.pptx`，沙箱越界拦截）、`__tests__/unit/reminder-manage.test.ts`（一次性 / 每日循环提醒与非提醒任务隔离）、`__tests__/unit/living-voice-baseline.test.ts`（活人感底线接入主对话与人物发声类功能、跳过非发声类功能，且 9 位配角 `voice.md` 均可加载）、`__tests__/unit/role-pack-archive.test.ts`、`__tests__/unit/character-draft-full-publish.test.ts`、`__tests__/unit/diagnostic-report.test.ts` 与 `__tests__/unit/share-card-renderer.test.ts`，并扩展 `web-search.test.ts` 覆盖 DeepSeek 官方搜索；全仓 330 个测试文件（2,122 项）、`typecheck`、`audit:all`、`assets:check`（134/134）、`docs:validate` 与 `npm run build` 全部通过。
