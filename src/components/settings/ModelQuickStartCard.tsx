@@ -113,6 +113,8 @@ export function ModelQuickStartCard({
   const [imageCustomProtocol, setImageCustomProtocol] = useState<'openai' | 'gemini'>('openai')
   const [imageApiKey, setImageApiKey] = useState('')
   const [imageModelId, setImageModelId] = useState('')
+  const [fetchingImage, setFetchingImage] = useState(false)
+  const [fetchedImageModels, setFetchedImageModels] = useState<string[]>([])
 
   const isCustom = presetId === 'custom'
   const preset = isCustom ? undefined : (CONNECTION_PRESETS.find((item) => item.providerId === presetId) ?? defaultPreset)
@@ -123,6 +125,11 @@ export function ModelQuickStartCard({
   const isImageCustom = imagePresetId === 'custom'
   const imagePreset = isImageCustom ? undefined : CONNECTION_PRESETS.find((item) => item.providerId === imagePresetId)
   const imageKeyUrl = imagePreset ? PROVIDER_KEY_URLS[imagePreset.providerId] : undefined
+  const activeImageBaseUrl = isImageCustom ? imageCustomBaseUrl.trim() : (imagePreset?.baseUrl ?? '')
+  const activeImageProvider: LLMProvider = isImageCustom ? imageCustomProtocol : 'auto'
+  const imageKeyless = activeImageBaseUrl
+    ? allowsKeylessConnection({ baseUrl: activeImageBaseUrl, provider: activeImageProvider })
+    : false
 
   const keyless = activeBaseUrl ? allowsKeylessConnection({ baseUrl: activeBaseUrl, provider: activeProvider }) : false
   const keyUrl = preset ? PROVIDER_KEY_URLS[preset.providerId] : undefined
@@ -166,6 +173,48 @@ export function ModelQuickStartCard({
       setError('模型列表获取未完成，可直接手动输入模型 ID')
     } finally {
       setFetching(false)
+    }
+  }
+
+  const handleFetchImageModels = async () => {
+    if (fetchingImage || busy || disabled) return
+    if (!activeImageBaseUrl) {
+      setError('请先填写生图接口地址（Base URL）')
+      return
+    }
+    const effectiveImageKey = imageApiKey.trim()
+      || (!isCustom && !isImageCustom && imagePresetId === preset?.providerId ? apiKey.trim() : '')
+    if (!effectiveImageKey && !imageKeyless) {
+      setError('请先填写生图 API Key 再获取模型列表')
+      return
+    }
+    setFetchingImage(true)
+    setError('')
+    try {
+      const tempProfile: ModelConnectionProfile = {
+        id: 'quick-start-image-preview',
+        name: isImageCustom ? '自定义生图连接' : `${imagePreset?.label ?? '生图'}（生图）`,
+        source: isImageCustom ? 'custom' : providerSource(imagePreset!),
+        presetId: isImageCustom ? '' : imagePreset!.providerId,
+        provider: activeImageProvider,
+        baseUrl: activeImageBaseUrl,
+        apiKey: '',
+        hasApiKey: Boolean(effectiveImageKey),
+        model: '',
+        models: [],
+        enabled: true,
+      }
+      const res = await onFetchModels(tempProfile, effectiveImageKey)
+      if (!res.ok) {
+        setError(res.error || '未能获取生图模型列表，可直接手动输入模型 ID')
+        return
+      }
+      setFetchedImageModels(res.models.slice(0, 12))
+      if (!imageModelId.trim() && res.models[0]) setImageModelId(res.models[0])
+    } catch {
+      setError('生图模型列表获取未完成，可直接手动输入模型 ID')
+    } finally {
+      setFetchingImage(false)
     }
   }
 
@@ -309,7 +358,7 @@ export function ModelQuickStartCard({
         return (
           <optgroup key={group} label={group}>
             {includeCustom && (
-              <option value="custom">自定义生图端点（OpenAI 兼容 / Gemini）</option>
+              <option value="custom">自定义生图端点</option>
             )}
             {items.map((item) => (
               <option key={item.providerId} value={item.providerId}>
@@ -524,7 +573,10 @@ export function ModelQuickStartCard({
                   aria-label="快速开始生图服务商"
                   value={imagePresetId}
                   disabled={busy || disabled}
-                  onChange={(event) => setImagePresetId(event.target.value)}
+                  onChange={(event) => {
+                    setImagePresetId(event.target.value)
+                    setFetchedImageModels([])
+                  }}
                   className={fieldClass}
                 >
                   {renderImageProviderOptions()}
@@ -596,17 +648,47 @@ export function ModelQuickStartCard({
                 </label>
               )}
 
-              <label className="min-w-0 text-[12px] sm:col-span-2" style={{ color: 'var(--text-muted)' }}>
-                生图模型 ID
-                <TextField
-                  aria-label="快速开始生图模型 ID"
-                  disabled={busy || disabled}
-                  placeholder="例如 doubao-seedream-5-5-261028、gpt-image-2.6-flare、nano-banana-3"
-                  value={imageModelId}
-                  onChange={(event: ChangeEvent<HTMLInputElement>) => setImageModelId(event.target.value)}
-                  className={fieldClass}
-                />
-              </label>
+              <div className="min-w-0 sm:col-span-2">
+                <label className="block text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  生图模型 ID
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <TextField
+                      aria-label="快速开始生图模型 ID"
+                      disabled={busy || disabled}
+                      placeholder="例如 doubao-seedream-5-5-261028、gpt-image-2.6-flare、nano-banana-3"
+                      value={imageModelId}
+                      onChange={(event: ChangeEvent<HTMLInputElement>) => setImageModelId(event.target.value)}
+                      className="theme-input h-9 min-w-0 flex-1 rounded-[var(--radius-md)] border px-3 text-[12.5px] outline-none"
+                    />
+                    <ActionButton
+                      size="sm"
+                      variant="default"
+                      disabled={fetchingImage || busy || disabled}
+                      onClick={() => { void handleFetchImageModels() }}
+                      data-testid="quick-start-fetch-image-models"
+                    >
+                      {fetchingImage ? '获取中…' : '获取模型'}
+                    </ActionButton>
+                  </div>
+                </label>
+                {fetchedImageModels.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>已拉取模型：</span>
+                    {fetchedImageModels.map((candidate) => (
+                      <ActionButton
+                        key={candidate}
+                        size="sm"
+                        variant={imageModelId.trim() === candidate ? 'solid' : 'default'}
+                        tone={imageModelId.trim() === candidate ? 'accent' : 'neutral'}
+                        disabled={busy || disabled}
+                        onClick={() => setImageModelId(candidate)}
+                      >
+                        {candidate}
+                      </ActionButton>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
               暂时没有生图 Key？可前往{' '}

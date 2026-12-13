@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-13 冷启动生图配置补齐「获取模型」按钮与已拉取模型胶囊（`ModelQuickStartCard.tsx`），同步精简「自定义生图端点」下拉文案避免截断。
+
 2026-12-13 落地 `WISH-054`（朋友圈回复一致性软审计 + 共同决策低频定时触发）与 `WISH-049`（工具干活 + 保持活人感交叉 Eval 题库 `AT04`/`AT05`），并补齐中英文 `README` 顶栏 `CHANGELOG.md` 入口：`moment-consistency.ts#auditReplyMomentConsistency` 接入主角主对话落盘后非阻塞抽检；`co-decision.ts#checkAndTriggerScheduledCoDecision` 按 5 天冷却、夜间勿扰与单 pending 约束接入 `companion-life-ticker.ts`；`evals/unified/suites/agent-tasks.ts` 新增 `AT04`/`AT05` 交叉回归题并登记至 `evals/unified/registry.ts`。
 
 2026-12-13 **OpenMigo v0.1.3** 人物世界活人感 v2、自定义伙伴共创加固与配图闭环：

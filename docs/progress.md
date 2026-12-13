@@ -1,5 +1,7 @@
 # 项目进度
 
+- **v0.1.3 冷启生图获取模型补齐（2026-12-13）**：`ModelQuickStartCard.tsx` 为生图模型 ID 补齐「获取模型」按钮与可点击模型胶囊（切换服务商自动清空旧列表），并精简「自定义生图端点」下拉文案避免截断。
+
 - **v0.1.4 预研收口：`WISH-054` 与 `WISH-049` 落地 + 门面补齐（2026-12-13）**：
   - `WISH-054`：`moment-consistency.ts` 新增非阻塞 `auditReplyMomentConsistency` 并接入主对话完成结算（`conversation-application-service.ts` / `runtime.ts`），对回复与近期朋友圈地点冲突输出结构化告警且绝不阻断主链路；`co-decision.ts` 新增 `checkAndTriggerScheduledCoDecision`（5 天冷却 / 全模板用尽后 14 天冷却 + 23:00–08:00 夜间勿扰 + 单 pending 护栏 + 零 LLM 消耗）并接入 `companion-life-ticker.ts`（走每日主动触达预算）；补齐 `__tests__/unit/wish-054-moment-codecision.test.ts`。
   - `WISH-049`：`evals/unified/suites/agent-tasks.ts` 与 `evals/unified/registry.ts` 新增「工具干活 + 保持活人感」交叉回归题 `AT04`（读写待办文件 + 承接疲惫情绪反客服腔）与 `AT05`（查天气 + 设日程提醒 + 自然伙伴口吻）。
