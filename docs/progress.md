@@ -1,5 +1,8 @@
 # 项目进度
 
+OpenMigo v0.1.2 人物共创闭环加固（2026-12-13）：
+- **修复 `character-system-builder` 真实模型共创暴露的 6 项断链**：`companion_character_draft` 新增批量 `sections` 写入与本会话头像安全物化（经 `loadGeneratedImageFile` 打通 `image_generate` → `avatarImageId`）；`draft-store.ts` 补齐 `universeId` 自动派生与 2–48 位小写 ID 对齐 `.zip` 导出器、JSON 写入期即时校验、L2 `worldDefaultsJson`/`lifePresetsJson` 宽容归一化与配角 `voice.md` 落盘；`character-system-builder/SKILL.md` 补齐精确 L2 字段骨架，实测 3 轮 DeepSeek 共创从 14 次工具调用降至 4 次、L1+L2 命中率 100%。
+
 OpenMigo v0.1.2 热修与质量抽测（2026-12-13）：
 - **出厂朋友圈配图直落 `companion_moment_media` 与生图路由自动开启配图**：`ensureStarterMoments` 同步通过 `storeMomentMedia` 落盘并写入 `companion_moment_media`（解耦对 `companion_assets` 巧合复用的依赖）；`settings:save-model-configuration` 在首次绑定有效 `image` 路由且 `companionMomentImagePolicy` 仍为默认 `'never'` 时自动切为 `'generated'`（不覆盖用户手动关闭），`SettingsPanel.tsx` 同步回读表单状态。
 - **质量验收 2.0 实测抽检**：使用 `deepseek-v4-flash`（角色 `luffy`）实测 6 题（`SP01`/`SP02`/`SP05`/`U01`/`U04`/`U05`），**6/6（100%）PASS**。

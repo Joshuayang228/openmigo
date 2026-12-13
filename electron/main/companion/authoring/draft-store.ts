@@ -45,7 +45,11 @@ export interface CharacterDraft {
   updatedAt: number
 }
 
-const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{1,63}$/i
+const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{1,47}$/
+const JSON_OBJECT_SECTIONS = new Set<CharacterDraftSection>([
+  'profileJson', 'worldDefaultsJson', 'lifePresetsJson', 'scenesJson', 'behaviorsJson',
+])
+const JSON_ARRAY_SECTIONS = new Set<CharacterDraftSection>(['castJson'])
 const MAX_TEXT = 50_000
 const SECTIONS = new Set<CharacterDraftSection>([
   'identity', 'voice', 'world', 'relationships', 'appearance', 'behaviors', 'materials',
@@ -67,9 +71,14 @@ function companionImagesRoot(): string {
 }
 
 function assertId(value: string, label: string): string {
-  const normalized = value.trim()
-  if (!ID_PATTERN.test(normalized)) throw new Error(`${label} 格式无效。`)
+  const normalized = value.trim().toLowerCase()
+  if (!ID_PATTERN.test(normalized)) throw new Error(`${label} 格式无效（需为 2–48 位小写字母、数字、连字符或下划线）。`)
   return normalized
+}
+
+function slugifyId(raw: string, fallback: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+  return cleaned.length >= 2 ? cleaned : fallback
 }
 
 function assertText(value: string, label: string, max = MAX_TEXT): string {
@@ -137,6 +146,7 @@ interface DraftCastMemberSpec {
   id: string
   name: string
   description: string
+  voice?: string
   protectedPrompt?: string
   relationType?: string
   relationNote?: string
@@ -150,13 +160,15 @@ function normalizeCastSpecs(raw?: string): DraftCastMemberSpec[] {
   for (const item of arr.slice(0, 6)) {
     if (!item || typeof item !== 'object') continue
     const rec = item as Record<string, unknown>
-    const id = typeof rec.id === 'string' && ID_PATTERN.test(rec.id.trim()) ? rec.id.trim() : ''
+    const rawId = typeof rec.id === 'string' ? rec.id.trim().toLowerCase() : ''
+    const id = ID_PATTERN.test(rawId) ? rawId : ''
     const name = typeof rec.name === 'string' ? rec.name.trim() : ''
     if (!id || !name) continue
     out.push({
       id,
       name,
       description: typeof rec.description === 'string' && rec.description.trim() ? rec.description.trim() : `${name}，主角身边的同伴。`,
+      voice: typeof rec.voice === 'string' && rec.voice.trim() ? rec.voice.trim() : undefined,
       protectedPrompt: typeof rec.protectedPrompt === 'string' && rec.protectedPrompt.trim() ? rec.protectedPrompt.trim() : undefined,
       relationType: typeof rec.relationType === 'string' && rec.relationType.trim() ? rec.relationType.trim() : 'friend',
       relationNote: typeof rec.relationNote === 'string' && rec.relationNote.trim() ? rec.relationNote.trim() : undefined,
@@ -164,6 +176,204 @@ function normalizeCastSpecs(raw?: string): DraftCastMemberSpec[] {
     })
   }
   return out
+}
+
+/**
+ * 宽容归一化模型产出的 worldDefaultsJson，确保发布后能被 RoleWorldDefaults 与家居/足迹播种器完整读取。
+ *
+ * 背景：LLM 在共创中常产出 `residence` / `rooms` / `frequentPlaces` 等简化字段，与引擎要求的 `city` / `home` / `favoritePlaces` 不一致，导致发布后家居与足迹页空白。
+ * 设计意图：保留标准字段原样透传，同时对常见简化字段做无损映射并补齐必需缺省值；不编造未提及的剧情。
+ * 关键约束：输出始终符合 RoleWorldDefaults（schemaVersion=1），保证 ensureStarterHome / ensureStarterFootprints 正常工作。
+ */
+function normalizeWorldDefaultsForPublish(raw: Record<string, unknown>, roleName: string): Record<string, unknown> {
+  const existingHome = raw.home && typeof raw.home === 'object' && !Array.isArray(raw.home)
+    ? raw.home as Record<string, unknown>
+    : null
+  const residenceText = typeof raw.residence === 'string'
+    ? raw.residence.trim()
+    : raw.residence && typeof raw.residence === 'object'
+      ? String((raw.residence as Record<string, unknown>).name || (raw.residence as Record<string, unknown>).description || '').trim()
+      : ''
+  const roomsText = Array.isArray(raw.rooms)
+    ? raw.rooms.map((r) => (typeof r === 'string' ? r : r && typeof r === 'object' ? String((r as Record<string, unknown>).name || '') : '')).filter(Boolean).join('、')
+    : ''
+  const home = existingHome ?? {
+    shortName: residenceText.slice(0, 24) || `${roleName}的住所`,
+    residence: residenceText || `${roleName}的日常居所`,
+    surroundings: typeof raw.surroundings === 'string' ? raw.surroundings : '日常生活的熟悉街区',
+    interior: roomsText ? `包含${roomsText}等空间` : (residenceText || `${roleName}的起居空间`),
+    layout: roomsText || '起居与工作区相连',
+    view: typeof raw.view === 'string' ? raw.view : '窗外的日常街景',
+    sensoryDetails: Array.isArray(raw.sensoryDetails) ? raw.sensoryDetails.map(String).filter(Boolean) : [],
+  }
+  const existingCity = raw.city && typeof raw.city === 'object' && !Array.isArray(raw.city)
+    ? raw.city as Record<string, unknown>
+    : null
+  const cityName = typeof raw.city === 'string' ? raw.city.trim() : (typeof raw.district === 'string' ? raw.district.trim() : '所在城市')
+  const city = existingCity ?? {
+    id: 'user-city',
+    name: cityName || '所在城市',
+    fictional: false,
+    description: residenceText || `${roleName}生活的地方`,
+    climate: '四季分明',
+  }
+  const rawPlaces = Array.isArray(raw.favoritePlaces)
+    ? raw.favoritePlaces
+    : Array.isArray(raw.frequentPlaces)
+      ? raw.frequentPlaces
+      : []
+  const favoritePlaces = rawPlaces.slice(0, 8).map((p, idx) => {
+    if (typeof p === 'string') {
+      return { id: `place-${idx + 1}`, name: p, kind: 'neighborhood', distanceMinutes: 10, description: p }
+    }
+    const rec = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>
+    const name = String(rec.name || rec.title || `常去地点 ${idx + 1}`).trim()
+    return {
+      id: typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : `place-${idx + 1}`,
+      name,
+      kind: typeof rec.kind === 'string' && rec.kind.trim() ? rec.kind.trim() : 'neighborhood',
+      distanceMinutes: typeof rec.distanceMinutes === 'number' ? rec.distanceMinutes : 10,
+      description: String(rec.description || rec.summary || name).trim(),
+    }
+  })
+  return {
+    schemaVersion: 1,
+    ...raw,
+    city,
+    timezone: typeof raw.timezone === 'string' && raw.timezone.trim() ? raw.timezone.trim() : 'Asia/Shanghai',
+    district: typeof raw.district === 'string' && raw.district.trim() ? raw.district.trim() : String(home.shortName || ''),
+    districtDescription: typeof raw.districtDescription === 'string' && raw.districtDescription.trim() ? raw.districtDescription.trim() : String(home.surroundings || ''),
+    home,
+    initialLocation: typeof raw.initialLocation === 'string' && raw.initialLocation.trim()
+      ? raw.initialLocation.trim()
+      : String(home.shortName || `${roleName}的住所`),
+    mobility: raw.mobility && typeof raw.mobility === 'object' ? raw.mobility : { primary: '步行', alternatives: ['地铁', '骑行'] },
+    favoritePlaces,
+    possessions: Array.isArray(raw.possessions) ? raw.possessions : [],
+  }
+}
+
+/**
+ * 宽容归一化模型产出的 lifePresetsJson，确保 starterMoments / starterThoughts / starterWardrobe / starterCulture 可被引擎直接播种。
+ *
+ * 背景：LLM 常把 starterMoments 写成 `{ content, mood }` 或把 starterCulture 写成对象，导致 ensureStarterMoments / ensureStarterCulture 静默跳空。
+ * 设计意图：保留完整标准条目原样不动，对简化条目自动补齐 key / hoursAgo / text / eventPayload / momentMeta / links / payload 等契约字段。
+ * 关键约束：仅做结构归一化，不篡改角色台词与设定内容。
+ */
+function normalizeLifePresetsForPublish(raw: Record<string, unknown>, roleId: string, fallbackLocation: string): Record<string, unknown> {
+  const defaultLocation = typeof raw.defaultLocation === 'string' && raw.defaultLocation.trim()
+    ? raw.defaultLocation.trim()
+    : fallbackLocation
+
+  const starterMoments = Array.isArray(raw.starterMoments)
+    ? raw.starterMoments.slice(0, 5).map((item, idx) => {
+        const rec = (item && typeof item === 'object' ? item : { text: String(item ?? '') }) as Record<string, unknown>
+        const text = String(rec.text || rec.content || '').trim()
+        if (!text) return null
+        const mood = typeof rec.mood === 'string' && rec.mood.trim() ? rec.mood.trim() : '平静'
+        const location = typeof rec.location === 'string' && rec.location.trim() ? rec.location.trim() : defaultLocation
+        const key = typeof rec.key === 'string' && rec.key.trim() ? rec.key.trim() : `starter-moment-${idx + 1}`
+        const hoursAgo = typeof rec.hoursAgo === 'number' && Number.isFinite(rec.hoursAgo) ? rec.hoursAgo : 28 - idx * 6
+        return {
+          ...rec,
+          key,
+          hoursAgo,
+          text,
+          eventPayload: rec.eventPayload && typeof rec.eventPayload === 'object'
+            ? rec.eventPayload
+            : { activity: text.slice(0, 40), story: text, mood, location, seededFrom: `role-pack:${roleId}` },
+          momentMeta: rec.momentMeta && typeof rec.momentMeta === 'object'
+            ? rec.momentMeta
+            : { type: 'moment', mood, location, textSource: 'template', interactions: [] },
+          links: Array.isArray(rec.links) ? rec.links : [],
+        }
+      }).filter(Boolean)
+    : undefined
+
+  const starterThoughts = Array.isArray(raw.starterThoughts)
+    ? raw.starterThoughts.slice(0, 5).map((item, idx) => {
+        const rec = (item && typeof item === 'object' ? item : { content: String(item ?? '') }) as Record<string, unknown>
+        const content = String(rec.content || rec.text || '').trim()
+        if (!content) return null
+        return {
+          title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : content.slice(0, 14),
+          content,
+          mood: typeof rec.mood === 'string' && rec.mood.trim() ? rec.mood.trim() : '平静',
+          thoughtType: typeof rec.thoughtType === 'string' && rec.thoughtType.trim() ? rec.thoughtType.trim() : 'diary',
+          location: typeof rec.location === 'string' && rec.location.trim() ? rec.location.trim() : defaultLocation,
+          offsetMs: typeof rec.offsetMs === 'number' && Number.isFinite(rec.offsetMs) ? rec.offsetMs : (idx + 1) * 24 * 60 * 60 * 1000,
+        }
+      }).filter(Boolean)
+    : undefined
+
+  const starterWardrobe = Array.isArray(raw.starterWardrobe)
+    ? raw.starterWardrobe.slice(0, 8).map((item, idx) => {
+        const rec = (item && typeof item === 'object' ? item : { name: String(item ?? '') }) as Record<string, unknown>
+        const name = String(rec.name || rec.title || '').trim()
+        if (!name) return null
+        if (rec.key && rec.payload && typeof rec.payload === 'object') return rec
+        return {
+          key: typeof rec.key === 'string' && rec.key.trim() ? rec.key.trim() : `garment-${idx + 1}`,
+          name,
+          payload: {
+            recordType: 'garment',
+            category: typeof rec.category === 'string' ? rec.category : 'outfit',
+            style: typeof rec.style === 'string' ? rec.style : '日常穿搭',
+            description: String(rec.description || name).trim(),
+            seededFrom: `role-pack:${roleId}`,
+          },
+        }
+      }).filter(Boolean)
+    : undefined
+
+  const rawCultureList: Array<Record<string, unknown>> = []
+  if (Array.isArray(raw.starterCulture)) {
+    for (const item of raw.starterCulture) {
+      if (item && typeof item === 'object') rawCultureList.push(item as Record<string, unknown>)
+      else if (typeof item === 'string' && item.trim()) rawCultureList.push({ name: item.trim(), type: 'reading' })
+    }
+  } else if (raw.starterCulture && typeof raw.starterCulture === 'object') {
+    for (const [k, v] of Object.entries(raw.starterCulture as Record<string, unknown>)) {
+      const inferredType = /film|movie|show|影视|电影/i.test(k) ? 'film' : /music|song|音乐/i.test(k) ? 'music' : 'reading'
+      if (typeof v === 'string' && v.trim()) {
+        rawCultureList.push({ name: v.trim(), type: inferredType })
+      } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+        rawCultureList.push({ type: inferredType, ...(v as Record<string, unknown>) })
+      } else if (Array.isArray(v)) {
+        for (const sub of v) {
+          if (typeof sub === 'string' && sub.trim()) rawCultureList.push({ name: sub.trim(), type: inferredType })
+          else if (sub && typeof sub === 'object') rawCultureList.push({ type: inferredType, ...(sub as Record<string, unknown>) })
+        }
+      }
+    }
+  }
+  const starterCulture = rawCultureList.length > 0
+    ? rawCultureList.slice(0, 8).map((rec, idx) => {
+        const name = String(rec.name || rec.title || '').trim()
+        if (!name) return null
+        if (rec.key && rec.payload && typeof rec.payload === 'object') return rec
+        const type = typeof rec.type === 'string' && rec.type.trim() ? rec.type.trim() : 'reading'
+        return {
+          key: typeof rec.key === 'string' && rec.key.trim() ? rec.key.trim() : `culture-${idx + 1}`,
+          name,
+          payload: {
+            type,
+            title: name,
+            summary: String(rec.summary || rec.description || rec.note || name).trim(),
+            seededFrom: `role-pack:${roleId}`,
+          },
+        }
+      }).filter(Boolean)
+    : undefined
+
+  return {
+    ...raw,
+    defaultLocation,
+    ...(starterMoments ? { starterMoments } : {}),
+    ...(starterThoughts ? { starterThoughts } : {}),
+    ...(starterWardrobe ? { starterWardrobe } : {}),
+    ...(starterCulture ? { starterCulture } : {}),
+  }
 }
 
 /**
@@ -183,7 +393,7 @@ export async function publishCharacterDraft(id: string): Promise<{ universeId: s
   if (!draft) throw new Error('找不到人物草稿。')
   if (draft.status !== 'review') throw new Error('人物草稿必须先提交审阅。')
   const universeId = assertId(draft.universeId, '世界观标识')
-  const roleId = assertId(`${universeId}-${draft.roleId}`.slice(0, 64), '发布人物标识')
+  const roleId = assertId(`${universeId}-${draft.roleId}`.slice(0, 48), '发布人物标识')
   const root = join(universesRoot(), universeId)
   if (await readFile(join(root, 'manifest.json'), 'utf8').then(() => true).catch(() => false)) throw new Error('世界观已存在，不能覆盖。')
   const temporaryRoot = join(universesRoot(), `.tmp-${universeId}-${process.pid}-${Date.now()}`)
@@ -229,7 +439,7 @@ export async function publishCharacterDraft(id: string): Promise<{ universeId: s
 
     // 2. 写入可选配角 Role Pack 与 relations.json 关系弧线
     for (const member of castSpecs) {
-      const castRoleId = assertId(`${universeId}-${member.id}`.slice(0, 64), '配角标识')
+      const castRoleId = assertId(`${universeId}-${member.id}`.slice(0, 48), '配角标识')
       if (castRoleId === roleId) continue
       castIds.push(castRoleId)
       const castDir = join(temporaryRoot, 'roles', castRoleId)
@@ -244,6 +454,9 @@ export async function publishCharacterDraft(id: string): Promise<{ universeId: s
       await writeFile(join(castDir, 'protected.md'), member.protectedPrompt || `你是${member.name}。\n\n${member.description}`, { encoding: 'utf8', signal })
       await writeFile(join(castDir, 'mutable.default.md'), '保持与主角一致的世界观和自然互动。', { encoding: 'utf8', signal })
       await writeFile(join(castDir, 'summary.txt'), member.description.slice(0, 400), { encoding: 'utf8', signal })
+      if (member.voice) {
+        await writeFile(join(castDir, 'voice.md'), member.voice, { encoding: 'utf8', signal })
+      }
       relationEdges.push({
         from: roleId,
         to: castRoleId,
@@ -314,12 +527,19 @@ export async function publishCharacterDraft(id: string): Promise<{ universeId: s
       await writeFile(join(roleRoot, 'profile.json'), JSON.stringify({ schemaVersion: 1, ...profileObj }, null, 2), { encoding: 'utf8', signal })
     }
     const worldDefaultsObj = tryParseJsonObject(draft.sections.worldDefaultsJson)
-    if (worldDefaultsObj) {
-      await writeFile(join(roleRoot, 'world.default.json'), JSON.stringify({ schemaVersion: 1, ...worldDefaultsObj }, null, 2), { encoding: 'utf8', signal })
+    const normalizedWorldDefaults = worldDefaultsObj
+      ? normalizeWorldDefaultsForPublish(worldDefaultsObj, draft.roleName)
+      : null
+    if (normalizedWorldDefaults) {
+      await writeFile(join(roleRoot, 'world.default.json'), JSON.stringify(normalizedWorldDefaults, null, 2), { encoding: 'utf8', signal })
     }
     const lifePresetsObj = tryParseJsonObject(draft.sections.lifePresetsJson)
     if (lifePresetsObj) {
-      await writeFile(join(roleRoot, 'life-presets.json'), JSON.stringify(lifePresetsObj, null, 2), { encoding: 'utf8', signal })
+      const fallbackLoc = typeof normalizedWorldDefaults?.initialLocation === 'string'
+        ? normalizedWorldDefaults.initialLocation
+        : `${draft.roleName}的住所`
+      const normalizedPresets = normalizeLifePresetsForPublish(lifePresetsObj, roleId, fallbackLoc)
+      await writeFile(join(roleRoot, 'life-presets.json'), JSON.stringify(normalizedPresets, null, 2), { encoding: 'utf8', signal })
     }
 
     // 8. 写入时间线边界
@@ -361,18 +581,25 @@ export async function saveCharacterDraft(input: {
   roleName?: string
   section?: CharacterDraftSection
   content?: string
+  sections?: Partial<Record<CharacterDraftSection, string>>
 }): Promise<CharacterDraft> {
   const now = Date.now()
   const existing = input.draftId ? await readCharacterDraft(input.draftId) : null
   if (input.action !== 'create' && !existing) throw new Error('找不到人物草稿。')
+  const resolvedRoleId = existing
+    ? existing.roleId
+    : assertId(input.roleId?.trim() || slugifyId(input.roleName ?? '', 'partner'), '人物标识')
+  const resolvedUniverseId = existing
+    ? existing.universeId
+    : assertId(input.universeId?.trim() || `${resolvedRoleId.slice(0, 32)}-world`, '世界观标识')
   const draft: CharacterDraft = existing ?? {
     id: assertId(
-      `${(input.universeId ?? 'character').slice(0, 32)}-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`,
+      `${resolvedUniverseId.slice(0, 24)}-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`,
       '草稿标识',
     ),
-    universeId: assertId(input.universeId ?? '', '世界观标识'),
-    title: assertText(input.title ?? '', '草稿标题', 120),
-    roleId: assertId(input.roleId ?? '', '人物标识'),
+    universeId: resolvedUniverseId,
+    title: assertText(input.title || `${input.roleName || resolvedRoleId}的世界`, '草稿标题', 120),
+    roleId: resolvedRoleId,
     roleName: assertText(input.roleName ?? '', '人物名称', 120),
     status: 'draft',
     sections: {},
@@ -385,9 +612,26 @@ export async function saveCharacterDraft(input: {
     if (input.roleId) draft.roleId = assertId(input.roleId, '人物标识')
     if (input.roleName) draft.roleName = assertText(input.roleName, '人物名称', 120)
   }
+  const applySection = (sec: CharacterDraftSection, rawVal: string) => {
+    if (!SECTIONS.has(sec)) throw new Error(`人物草稿分区无效：${sec}`)
+    const val = assertText(rawVal, `分区内容(${sec})`)
+    if (JSON_OBJECT_SECTIONS.has(sec) && !tryParseJsonObject(val)) {
+      throw new Error(`分区 ${sec} 必须是合法 JSON 对象字符串。`)
+    }
+    if (JSON_ARRAY_SECTIONS.has(sec) && !tryParseJsonArray(val)) {
+      throw new Error(`分区 ${sec} 必须是合法 JSON 数组字符串。`)
+    }
+    draft.sections[sec] = val
+  }
   if (input.section) {
-    if (!SECTIONS.has(input.section)) throw new Error('人物草稿分区无效。')
-    draft.sections[input.section] = assertText(input.content ?? '', '分区内容')
+    applySection(input.section, input.content ?? '')
+  }
+  if (input.sections && typeof input.sections === 'object') {
+    for (const [key, val] of Object.entries(input.sections)) {
+      if (typeof val === 'string' && val.trim()) {
+        applySection(key as CharacterDraftSection, val)
+      }
+    }
   }
   if (input.action === 'submit_for_review') draft.status = 'review'
   draft.updatedAt = now

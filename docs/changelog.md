@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-13 加固自定义伙伴共创与发布闭环：`companion_character_draft` 支持批量 `sections` 一次写入多个分区并打通本会话 `image_generate` 头像物化；`draft-store.ts` 补齐省略 `universeId` 自动派生、小写 ID 与 `.zip` 导出对齐、JSON 即时报错校验、L2 世界与生活预设宽容归一化及配角 `voice.md` 落盘；`character-system-builder` Skill 补齐 L2 精确字段骨架，实测共创工具调用从 14 次降至 4 次。
+
 2026-12-13 修复出厂朋友圈配图独立落盘与生图路由首次绑定自动开启配图：`ensureStarterMoments` 将出厂配图直接写入 `companion_moment_media`（不再依赖 `companion_assets` 碰巧复用同一张图）；在冷启动或设置页首次绑定有效 `image` 路由且配图策略仍为默认 `never` 时，自动切换 `companionMomentImagePolicy` 为 `generated`（默认每天最多 1 张，不覆盖后续手动关闭）。
 
 2026-12-13 **OpenMigo v0.1.2** 全面升级冷启动体验、工具与内置 Skill 矩阵、用户自定义伙伴闭环与全站去 AI 味表达：

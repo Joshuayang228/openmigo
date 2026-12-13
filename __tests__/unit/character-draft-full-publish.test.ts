@@ -100,4 +100,57 @@ describe('character draft full L1+L2 publish & userData life-presets', () => {
     expect(loadedPresets.defaultLocation).toBe('街角咖啡馆吧台')
     expect(loadedPresets.hostCare?.late_night_sleep?.careMessage).toContain('太晚了')
   })
+
+  it('supports batch sections, auto-derived universeId, cast voice.md, and tolerant L2 normalization', async () => {
+    const created = await saveCharacterDraft({
+      action: 'create',
+      roleId: 'chen-mo',
+      roleName: '陈默',
+      sections: {
+        identity: '29 岁独立全栈工程师，嘴硬心软。',
+        voice: '短句为主，绝不用客服感叹号。',
+        worldDefaultsJson: JSON.stringify({
+          residence: '杭州拱墅区老小区六楼阁楼',
+          rooms: ['书桌工作区', '漏水天台'],
+          frequentPlaces: ['楼下深夜炒粉摊', '巷口便利店'],
+        }),
+        lifePresetsJson: JSON.stringify({
+          starterMoments: [{ content: '分号又踩了我的键盘。', mood: '无奈' }],
+          starterThoughts: [{ content: '客户把需求改回了第一版。', mood: '疲惫' }],
+          starterWardrobe: [{ name: '深灰卫衣', description: '袖口起球但顺手' }],
+          starterCulture: { book: '数据密集型应用系统设计', film: '银翼杀手 2049' },
+        }),
+        castJson: JSON.stringify([
+          { id: 'laozhou', name: '老周', description: '楼下炒粉摊老板', voice: '嗓门大、爱损人但实在，留言不超过30字。', relationType: 'friend' },
+        ]),
+      },
+    })
+    expect(created.universeId).toBe('chen-mo-world')
+    await saveCharacterDraft({ action: 'submit_for_review', draftId: created.id })
+    const published = await publishCharacterDraft(created.id)
+    const roleDir = path.join(tmpRoot, 'universes', published.universeId, 'roles', published.roleId)
+    const castDir = path.join(tmpRoot, 'universes', published.universeId, 'roles', `${published.universeId}-laozhou`)
+
+    expect(fs.existsSync(path.join(castDir, 'voice.md'))).toBe(true)
+    const worldDefaults = JSON.parse(fs.readFileSync(path.join(roleDir, 'world.default.json'), 'utf8'))
+    expect(worldDefaults.home?.shortName).toContain('杭州')
+    expect(worldDefaults.favoritePlaces).toHaveLength(2)
+
+    const loadedPresets = loadRoleLifePresets(published.roleId, published.universeId)
+    expect(loadedPresets.starterMoments?.[0]?.key).toBeTruthy()
+    expect(loadedPresets.starterMoments?.[0]?.text).toContain('分号')
+    expect(loadedPresets.starterMoments?.[0]?.momentMeta).toBeTruthy()
+    expect(loadedPresets.starterThoughts?.[0]?.title).toBeTruthy()
+    expect(loadedPresets.starterWardrobe?.[0]?.payload?.recordType).toBe('garment')
+    expect(loadedPresets.starterCulture).toHaveLength(2)
+  })
+
+  it('rejects malformed JSON in *Json sections immediately instead of silently dropping at publish', async () => {
+    await expect(saveCharacterDraft({
+      action: 'create',
+      roleId: 'bad-json',
+      roleName: '测试',
+      sections: { lifePresetsJson: '{not valid json' },
+    })).rejects.toThrow('lifePresetsJson')
+  })
 })

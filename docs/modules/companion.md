@@ -915,4 +915,4 @@ Chat 发布朋友圈、文化回响、日内重排和失败清理已经统一经
 
 LifeTicker 每轮动作和 Outbox 投递使用稳定幂等键，重复 tick 不重复执行同一轮命令。
 
-Chat 朋友圈发布把事件创建与动态投影放在同一 Unit of Work，失败时 Core 事件和旧投影一起回滚。出厂朋友圈播种（`ensureStarterMoments`）同步经 `storeMomentMedia` 将配图写入 `companion_moment_media`，不依赖 `companion_assets` 巧合复用。
+Chat 朋友圈发布把事件创建与动态投影放在同一 Unit of Work，失败时 Core 事件和旧投影一起回滚。出厂朋友圈播种（`ensureStarterMoments`）同步经 `storeMomentMedia` 将配图写入 `companion_moment_media`，不依赖 `companion_assets` 巧合复用。用户共创发布（`draft-store.ts`）支持批量 `sections`、L2 预设宽容归一化、配角 `voice.md` 落盘及本会话生成头像受控物化。
