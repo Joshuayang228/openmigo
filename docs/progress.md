@@ -1,7 +1,7 @@
 # 项目进度
 
 - **生图分层机制补齐 3 块拼图（2026-12-14）**：
-  - 素底身份图：新增路飞素底三视图 `ref-sheet-luffy-base.png`（白底 + 素白短袖与浅灰短裤，锁脸不锁红马甲），`image-gen-prep.ts` 优先选用 `ref-sheet-<role>-base.png`。
+  - 素底身份图：新增路飞无草帽无拖鞋极简素底三视图 `ref-sheet-luffy-base.png`（白底 + 素白短袖与浅灰短裤 + 光脚，锁脸不锁衣帽鞋），`image-gen-prep.ts` 优先选用 `ref-sheet-<role>-base.png`。
   - 精细外观描述：`CurrentWearingSummary`、`companion_create_asset` 与 `image-gen-prep.ts` 全链路打通 `visualDescription`，让生图导演与模型拿到版型/颜色/材质细节而非短名称。
   - 衣柜/家居一键生成与重绘配图：新增 `companion/application/asset-image-generation.ts`（单件衣物走纯白底无人物平铺图、套装走素底试穿照、家居/足迹走无人物场景图），完成 `companion:generate-asset-image` 四处 IPC 同步并在 `WorldHub` / `AssetsPanel` / `WorldDetailsPanel` 接入「生图 / 重绘」按钮；补齐 `__tests__/unit/layered-image-gen-20261214.test.ts`。
 
