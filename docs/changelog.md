@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-13 人物世界活人感节奏对齐、离线降频与跨 Tab 因果联动 v2：统一朋友圈默认节奏为每天最多 1 条、最短间隔 12 小时、自动配图 48 小时冷却且共享每日 1 张总预算；新增 72 小时无对话自动离线降频（暂停自动生图与低频轮转）与自然时间抖动；新增 `world-evolution.ts` 唤醒足迹/家居/衣柜低频轮转并支持 30% 配角主动发起；深夜日记与读书推进补齐旧物连续性回调、18% 犯懒短推进毛边与 48 小时一次性延迟惦记。
+
 2026-12-13 加固自定义伙伴共创与发布闭环：`companion_character_draft` 支持批量 `sections` 一次写入多个分区并打通本会话 `image_generate` 头像物化；`draft-store.ts` 补齐省略 `universeId` 自动派生、小写 ID 与 `.zip` 导出对齐、JSON 即时报错校验、L2 世界与生活预设宽容归一化及配角 `voice.md` 落盘；`character-system-builder` Skill 补齐 L2 精确字段骨架，实测共创工具调用从 14 次降至 4 次。
 
 2026-12-13 修复出厂朋友圈配图独立落盘与生图路由首次绑定自动开启配图：`ensureStarterMoments` 将出厂配图直接写入 `companion_moment_media`（不再依赖 `companion_assets` 碰巧复用同一张图）；在冷启动或设置页首次绑定有效 `image` 路由且配图策略仍为默认 `never` 时，自动切换 `companionMomentImagePolicy` 为 `generated`（默认每天最多 1 张，不覆盖后续手动关闭）。

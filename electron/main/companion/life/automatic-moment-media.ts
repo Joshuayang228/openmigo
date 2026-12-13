@@ -14,6 +14,8 @@ import { narrativeMood } from './world-codec'
 import { getSetting } from '../../storage/settings-store'
 import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
+import { canSpendSharedAutoImageBudget, COMPANION_CADENCE_DEFAULTS, evaluateUserIdleThrottle } from './cadence-policy'
+import { getLastUserInteractionAt } from './world-evolution'
 
 function localDay(ms: number): string { return new Date(ms).toLocaleDateString('sv-SE') }
 
@@ -64,11 +66,23 @@ export async function generateAutomaticMomentMedia(roleId: string, event: Compan
   }
   await recordMomentMediaAttempt({ roleId, eventId: event.id, momentId: moment.id, status: 'started', reason: 'requested', imageId: null, attemptedAt, completedAt: null })
   try {
-    const maxPerDay = Math.max(1, Math.min(3, Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10) || 1))
+    const maxPerDay = Math.max(1, Math.min(3, Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10) || COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget))
     const todayAttempts = await listMomentMediaAttempts(roleId, 100)
-    if (shouldSkipAutomaticMomentImage({ attemptedAt, maxPerDay, priorAttempts: todayAttempts })) {
-      await recordMomentMediaAttempt({ roleId, eventId: event.id, momentId: moment.id, status: 'skipped', reason: 'daily-image-limit', imageId: null, attemptedAt, completedAt: Date.now() })
-      return { ok: false, reason: 'daily-image-limit' }
+    const lastUserMessageAt = await getLastUserInteractionAt(roleId)
+    const idle = evaluateUserIdleThrottle({ now: attemptedAt, lastUserMessageAt })
+    const budget = canSpendSharedAutoImageBudget({
+      now: attemptedAt,
+      maxPerDay,
+      autoPhotoCooldownHours: COMPANION_CADENCE_DEFAULTS.moments.autoPhotoCooldownHours,
+      priorAttempts: todayAttempts.filter((item) => item.eventId !== event.id),
+      isIdle: idle.isIdle,
+    })
+    if (!budget.allowed || shouldSkipAutomaticMomentImage({ attemptedAt, maxPerDay, priorAttempts: todayAttempts })) {
+      const reason = !budget.allowed
+        ? (budget.reason === 'user_idle' ? 'user-idle-throttle' : budget.reason === 'cooldown' ? 'auto-photo-cooldown' : 'daily-image-limit')
+        : 'daily-image-limit'
+      await recordMomentMediaAttempt({ roleId, eventId: event.id, momentId: moment.id, status: 'skipped', reason, imageId: null, attemptedAt, completedAt: Date.now() })
+      return { ok: false, reason }
     }
     const config = await loadImageGenerationConfig()
     if (!config) {

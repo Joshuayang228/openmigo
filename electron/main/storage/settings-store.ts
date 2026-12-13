@@ -188,6 +188,8 @@ export interface AppSettings {
   companionAutonomousLifeDecision: string
   /** 伙伴世界每日后台辅助模型调用上限（字符串整数，默认 5） */
   companionWorldDailyAuxBudget: string
+  /** 48h 一次性用户近期挂念回响映射（JSON） */
+  companionUserCareEchoes: string
   /** 联网搜索服务商：tavily | bocha | brave | serper */
   webSearchProvider: string
   /** 联网搜索 API Key（经 safeStorage 加密存储，Renderer 仅可见是否已配置） */
@@ -262,8 +264,8 @@ function getDefaults(): AppSettings {
     companionMomentVisibility: 'ai',
     companionChatBackdropEnabled: 'true',
     companionChatBackdropOpacity: '12',
-    companionMomentMaxPerDay: '2',
-    companionMomentCooldownMinutes: '360',
+    companionMomentMaxPerDay: '1',
+    companionMomentCooldownMinutes: '720',
     companionMomentPostingQuietStart: '23',
     companionMomentPostingQuietEnd: '8',
     companionMomentImagePolicy: 'never',
@@ -274,6 +276,7 @@ function getDefaults(): AppSettings {
     companionAutonomousLifeEnabled: 'true',
     companionAutonomousLifeDecision: '',
     companionWorldDailyAuxBudget: '5',
+    companionUserCareEchoes: '',
     webSearchProvider: 'tavily',
     webSearchApiKey: '',
     conversationDebugMode: 'false',

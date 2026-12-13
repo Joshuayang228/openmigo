@@ -37,6 +37,7 @@ import { recoverCompanionFollowups } from '../application/companion-followups'
 import { recordAssetUsage } from '../../utils/asset-usage'
 import { ensureInnerThoughtTable } from './inner-thoughts'
 import { COMPANION_CADENCE_DEFAULTS, evaluateDiaryTrigger } from './cadence-policy'
+import { consumeUserCareEcho, pickAssetContinuityAnchor } from './world-evolution'
 import type { CompanionInnerThoughtRecord, LLMConfig } from '../../../../src/shared/types'
 import { contentProvenanceFromEvent } from '../../../../src/shared/content-integrity'
 
@@ -155,11 +156,20 @@ export async function triggerNightlyReflection(
     ? `用户今天跟你说过这些话题：“${recentUserMessages.slice(-3).map((m) => m.slice(0, 40)).join('”；“')}”`
     : '今天和用户一起度过了宁静祥和的时光'
 
-  // 抓取今天的生活事件
+  const careEcho = await consumeUserCareEcho(roleId, now).catch(() => null)
+  const continuityAnchor = await pickAssetContinuityAnchor(roleId, now).catch(() => null)
+
+  // 抓取今天的生活事件，并按需附带旧物连续性素材（0 额外调用）
   const todayEvents = await listEvents(roleId, { status: 'published', limit: 3 }).catch(() => [])
-  const todayEventsSummary = todayEvents.length
+  const baseEventsSummary = todayEvents.length
     ? todayEvents.map((e) => `${(e as any).title || (e as any).activity || ''}`).filter(Boolean).join('、')
     : '在大海上顺风航行，度过充实的一天'
+  const todayEventsSummary = continuityAnchor
+    ? `${baseEventsSummary}（身边旧物线索，顺嘴才提：${continuityAnchor}）`
+    : baseEventsSummary
+  const enrichedUserChatSummary = careEcho
+    ? `${recentUserChatSummary}；另外前两天用户曾顺口提过一件挂念的小事（可自然轻提一句）：${careEcho}`
+    : recentUserChatSummary
 
   let result: NightlyReflectionResult | null = null
 
@@ -175,7 +185,7 @@ export async function triggerNightlyReflection(
         currentActivity: world.currentActivity || '深夜坐在船头看星星放空',
         weather: (world as any).weather || '夜朗星稀微风',
         todayEventsSummary,
-        recentUserChatSummary,
+        recentUserChatSummary: enrichedUserChatSummary,
       })
 
       const raw = await chatComplete({

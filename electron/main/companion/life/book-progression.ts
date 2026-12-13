@@ -7,7 +7,7 @@
  * 关键约束：所有数据落盘在既有 `companion_assets.payload_json` 内，零 SQLite Schema 变更，自动兼容备份恢复链。
  */
 
-import { COMPANION_CADENCE_DEFAULTS } from './cadence-policy'
+import { COMPANION_CADENCE_DEFAULTS, shouldTriggerImperfectDay } from './cadence-policy'
 
 export interface BookChapter {
   index: number
@@ -130,11 +130,12 @@ export function formatBookProgressLabel(payload: Record<string, unknown>): strin
 export function advanceBookReadingProgress(
   bookName: string,
   payload: Record<string, unknown>,
-  opts?: { stepPages?: number; now?: number; noteText?: string },
+  opts?: { stepPages?: number; now?: number; noteText?: string; imperfectDay?: boolean },
 ): {
   nextPayload: Record<string, unknown>
   advancedPages: number
   finishedNow: boolean
+  imperfectDay: boolean
   note: SerializedReadingNote | null
 } {
   const now = opts?.now ?? Date.now()
@@ -168,16 +169,24 @@ export function advanceBookReadingProgress(
       },
       advancedPages: 0,
       finishedNow: false,
+      imperfectDay: false,
       note: null,
     }
   }
 
   const hash = stableHash(`${bookName}|${currentPage}|${now}`)
-  const defaultStep = cfg.pagesPerStepMin + (hash % (cfg.pagesPerStepMax - cfg.pagesPerStepMin + 1))
-  const clampedStep = Math.min(
-    cfg.pagesPerStepMax,
-    Math.max(cfg.pagesPerStepMin, Math.floor(opts?.stepPages ?? defaultStep)),
-  )
+  const imperfectDay = typeof opts?.imperfectDay === 'boolean'
+    ? opts.imperfectDay
+    : (opts?.stepPages === undefined && shouldTriggerImperfectDay({ seed: `${bookName}|${currentPage}|${Math.floor(now / 86_400_000)}` }))
+  const defaultStep = imperfectDay
+    ? 5 + (hash % 4) // 犯懒/犯困短推进：5–8 页，依然严格单调递增
+    : cfg.pagesPerStepMin + (hash % (cfg.pagesPerStepMax - cfg.pagesPerStepMin + 1))
+  const clampedStep = imperfectDay && opts?.stepPages === undefined
+    ? defaultStep
+    : Math.min(
+        cfg.pagesPerStepMax,
+        Math.max(cfg.pagesPerStepMin, Math.floor(opts?.stepPages ?? defaultStep)),
+      )
   const nextPage = Math.min(outline.totalPages, currentPage + clampedStep)
   const advancedPages = nextPage - currentPage
   const chapter = findChapterForPage(outline.chapters, nextPage)
@@ -191,7 +200,9 @@ export function advanceBookReadingProgress(
     text: opts?.noteText?.trim() || (
       finishedNow
         ? `合上《${bookName}》最后一页（p.${nextPage}/${outline.totalPages}），${chapter?.hook || '整段旅程终于收束，心里余韵还在。'}`
-        : `今天把《${bookName}》推进到 ${chapter?.title ?? '新章节'}（p.${nextPage}/${outline.totalPages}）：${chapter?.hook || '情节越来越有意思了。'}`
+        : imperfectDay
+          ? `本来想多看几页《${bookName}》，翻到 p.${nextPage} 就犯困了，先折个角下次接着看。`
+          : `今天把《${bookName}》推进到 ${chapter?.title ?? '新章节'}（p.${nextPage}/${outline.totalPages}）：${chapter?.hook || '情节越来越有意思了。'}`
     ),
   }
 
@@ -209,6 +220,7 @@ export function advanceBookReadingProgress(
     },
     advancedPages,
     finishedNow,
+    imperfectDay,
     note,
   }
 }

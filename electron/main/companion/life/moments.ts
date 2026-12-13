@@ -42,6 +42,8 @@ import * as store from '../core/persistence/life-repository'
 const log = createLogger('CompanionMoments')
 import { getSetting } from '../../storage/settings-store'
 import { generateAutomaticMomentMedia } from './automatic-moment-media'
+import { COMPANION_CADENCE_DEFAULTS, evaluateUserIdleThrottle } from './cadence-policy'
+import { getLastUserInteractionAt } from './world-evolution'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
 import { appendCompanionDomainEvent, getCompanionDomainEventById } from '../core/events/domain-events'
 import { assertCompanionOutboxClaim, dispatchCompanionOutbox, enqueueCompanionOutbox, getNextScopedOutboxAttempt } from '../core/outbox/outbox'
@@ -364,9 +366,12 @@ async function canAutomaticallyPost(roleId: string, now: number, candidate: Comp
   if (quietStart !== quietEnd && (quietStart < quietEnd ? hour >= quietStart && hour < quietEnd : hour >= quietStart || hour < quietEnd)) return { allow: false, reason: 'posting-quiet-hours' }
 
   const parsedMaxPerDay = Number.parseInt(await getSetting('companionMomentMaxPerDay'), 10)
-  const maxPerDay = Math.max(1, Math.min(10, Number.isFinite(parsedMaxPerDay) ? parsedMaxPerDay : 2))
+  const maxPerDay = Math.max(1, Math.min(10, Number.isFinite(parsedMaxPerDay) ? parsedMaxPerDay : COMPANION_CADENCE_DEFAULTS.moments.maxPerDay))
   const parsedCooldown = Number.parseInt(await getSetting('companionMomentCooldownMinutes'), 10)
-  const cooldownMinutes = Math.max(0, Math.min(24 * 60, Number.isFinite(parsedCooldown) ? parsedCooldown : 360))
+  const baseCooldownMinutes = Math.max(0, Math.min(24 * 60, Number.isFinite(parsedCooldown) ? parsedCooldown : COMPANION_CADENCE_DEFAULTS.moments.minCooldownHours * 60))
+  const lastUserMessageAt = await getLastUserInteractionAt(roleId)
+  const idle = evaluateUserIdleThrottle({ now, lastUserMessageAt })
+  const cooldownMinutes = idle.isIdle ? Math.max(baseCooldownMinutes, idle.momentCooldownHours * 60) : baseCooldownMinutes
   const start = new Date(now)
   start.setHours(0, 0, 0, 0)
   const recent = await listMoments(roleId, { limit: 500 })

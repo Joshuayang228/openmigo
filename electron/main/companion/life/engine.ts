@@ -16,11 +16,11 @@ import * as identity from '../identity/loader'
 import type { DayScriptPayload } from '../types'
 import { eachLocalDateInclusive, localDateTimeMs, toLocalDateString } from './dates'
 import {
-  advanceActiveBookIfDue,
   pickBookshelfAssetId,
   pickWardrobeAssetId,
   shouldAttachBookshelfRef,
 } from './assets'
+import { runWorldEvolutionStep } from './world-evolution'
 import { publishAndProjectDue } from './moments'
 import { maybeNotifyNewMoments } from './moment-tips'
 import { resolveDayScript } from './script-generator'
@@ -210,11 +210,11 @@ export async function tickActiveRole(now: number, binding?: { roleId: string; un
       // M23-G2：用最近 published 事件刷新短期情境（居所/时区保持稳定）
       await refreshSituationFromLife(roleId, now)
       signal?.throwIfAborted()
-      // v0.1.1：按 48 小时节制节奏推进文化角当前在读书籍页码（失败不阻断 tick）
+      // v2：按统一 8 维冷却与 72h 离线降频轮转推进（足迹 72h → 文化角读书 48h → 家居 120h → 衣柜新单品 120h，每次最多 1 维）
       try {
-        await advanceActiveBookIfDue(roleId, now)
+        await runWorldEvolutionStep(roleId, now, { universeId })
       } catch (err) {
-        log.warn('advanceActiveBookIfDue failed', { roleId, error: String(err) })
+        log.warn('runWorldEvolutionStep failed', { roleId, error: String(err) })
       }
       signal?.throwIfAborted()
       await updateCompanionRuntimeLifecycle({ roleId, lastTickAt: now, updatedAt: now })

@@ -419,6 +419,13 @@ export function getCompanionAssetCatalog(universeId = DEFAULT_UNIVERSE): ModelCo
     source: 'electron/main/companion/identity/role-pack-archive.ts#importRolePackFromZip', version: 'role-pack-archive-v1',
     assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
     content: jsonContent({ maxFiles: 200, maxBytes: 20 * 1024 * 1024, formats: ['.zip'] }),
+  }), makeCompanionAsset({
+    key: 'companion:policy:world-evolution', name: '人物世界跨 Tab 因果推进与活人感策略',
+    purpose: '按统一冷却轮转推进足迹/文化角/家居/衣柜，支持 72h 离线降频、30% 配角主动事件、旧物回调与 48h 一次性延迟惦记',
+    role: 'platform', description: '与每日 1 张 48h 冷却自动生图预算共享配额，零新增 SQLite 表，离线自动静默零消耗。',
+    source: 'electron/main/companion/life/world-evolution.ts#runWorldEvolutionStep', version: 'world-evolution-v2',
+    assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
+    content: jsonContent({ idleThresholdHours: 72, castInitiatorRate: 0.3, imperfectDayRate: 0.18, careEchoTtlHours: 48 }),
   })]
   for (const roleId of listAvailableRoleIds(universeId)) {
     try {
