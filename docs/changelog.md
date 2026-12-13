@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-14 补齐人物世界生图分层 3 块拼图：新增路飞素底三视图 `ref-sheet-luffy-base.png` 并由 `image-gen-prep.ts` 优先锁脸；全链路打通衣物/资产 `visualDescription` 精细外观描述；新增 `asset-image-generation.ts` 与四处同步 IPC `companion:generate-asset-image`，在人物世界衣柜与家居/文化角/足迹卡片上线一键「生图 / 重绘」按钮（单件衣物自动生成纯白底无人物单品图）。
+
 2026-12-14 修复实机体验暴露的 5 项问题：`aside.ts` 过滤 `(不写独白，遵守本轮要求)` 等元指令占位气泡；`resolve-tools-for-message.ts` 补齐 `capability_*` / `skill_invoke_*` 等工具中文摘要名；`image-gen-prep.ts` 试穿新服装时跳过旧穿搭垫图与文本锚点防覆盖新造型；`image-generate.ts` 支持伙伴会话未选工作区时直落应用托管图片目录并提示先建资产拿 `assetId`；`debug-inspect-core.mjs` 默认路径优先指向 `openmigo/my-agent.db`。
 
 2026-12-13 冷启动生图配置补齐「获取模型」按钮与已拉取模型胶囊（`ModelQuickStartCard.tsx`），同步精简「自定义生图端点」下拉文案避免截断。

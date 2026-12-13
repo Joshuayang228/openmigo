@@ -79,3 +79,4 @@ export { listAutonomousDressings } from '../life/autonomous-dressing'
 export { listTravelProgressions, triggerTravelProgression } from '../life/travel-progression'
 
 export { exportRolePackToZip, importRolePackFromZip } from '../identity/role-pack-archive'
+export { generateAndAttachWorldAssetImage } from './asset-image-generation'

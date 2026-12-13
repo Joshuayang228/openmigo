@@ -2,6 +2,8 @@
 
 > OpenMigo（原 My Agent）是一个基于 **Electron 42 + React 19 + Node 24 原生 `node:sqlite`（WAL）** 的本地优先桌面 AI 伙伴与个人 Agent。本文档是跨层依赖方向、数据流边界与架构不变量的唯一事实源；配套深度设计理念与代码走读见 [`methodology/README.md`](../methodology/README.md)（M01–M32）。
 >
+> 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
+>
 > 2026-12-14 复核：`tools/builtins/image-generate.ts` 在伙伴会话未打开工作区时回退写入应用托管目录 `userData/companion-media/images/`（不改变有工作区路径的沙箱隔离），`life/image-gen-prep.ts` 新增新服装跳过旧穿着垫图判断，分层依赖不变。
 >
 > 2026-12-13 复核（`WISH-054` / `WISH-049`）：`agent/conversation-application-service.ts` 与 `agent/companion-life-ticker.ts` 单向调用 `companion/life/{moment-consistency,co-decision}.ts`，不新增 IPC 通道或 SQLite 表，保持既有分层依赖与事务边界不变。

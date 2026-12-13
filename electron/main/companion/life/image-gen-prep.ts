@@ -298,18 +298,23 @@ export async function prepareCompanionImageGen(
       if (appearance) anchorParts.push(appearance)
     }
 
-    // 1. 优先使用用户或 AI 覆写的头像，其次多角度设定图 ref-sheet-<role>.png，缺失时回退 Role Pack 既有参考图
+    // 1. 优先使用用户或 AI 覆写的头像；其次素底身份三视图 ref-sheet-<role>-base.png（锁脸不锁衣，避免默认服抢新衣服权重）；
+    //    再次常规多角度设定图 ref-sheet-<role>.png，缺失时回退 Role Pack 既有参考图。
     if (referenceImages.length < 3) {
       const overrideAvatar = readRoleVisualOverrideBytes(input.roleId, 'avatar', { universeId, maxBytes: 4 * 1024 * 1024 })
       if (overrideAvatar) {
         referenceImages.push(overrideAvatar)
         refLabels.push(`avatar-override:${input.roleId}`)
       } else {
-        const refSheetPath = resolveRoleAssetFilePath(input.roleId, `visual/ref-sheet-${input.roleId}.png`, universeId)
-        const refSheetBytes = refSheetPath ? readLocalImageBytes(refSheetPath) : null
+        const baseSheetPath = resolveRoleAssetFilePath(input.roleId, `visual/ref-sheet-${input.roleId}-base.png`, universeId)
+        const baseSheetBytes = baseSheetPath ? readLocalImageBytes(baseSheetPath) : null
+        const refSheetPath = baseSheetBytes
+          ? baseSheetPath
+          : resolveRoleAssetFilePath(input.roleId, `visual/ref-sheet-${input.roleId}.png`, universeId)
+        const refSheetBytes = baseSheetBytes ?? (refSheetPath ? readLocalImageBytes(refSheetPath) : null)
         if (refSheetBytes) {
           referenceImages.push(refSheetBytes)
-          refLabels.push(`ref-sheet-${input.roleId}.png`)
+          refLabels.push(baseSheetBytes ? `ref-sheet-${input.roleId}-base.png` : `ref-sheet-${input.roleId}.png`)
           anchorParts.push(ANTI_CLONE_REF_SHEET_GUARD)
         } else {
           const fallbackRefs = loadRoleReferenceImages(input.roleId, universeId, 1)
@@ -327,8 +332,11 @@ export async function prepareCompanionImageGen(
     try {
       const wearing = await getCurrentWearingSummary(input.roleId)
       if (wearing && !promptOverridesCurrentOutfit(input.description, wearing.label)) {
-        currentOutfitName = wearing.label
-        anchorParts.push(`当前穿着：${wearing.label}`)
+        const richOutfit = wearing.visualDescription
+          ? `${wearing.label}（${wearing.visualDescription}）`
+          : wearing.label
+        currentOutfitName = richOutfit
+        anchorParts.push(`当前穿着：${richOutfit}`)
         if (referenceImages.length < 3) {
           let outfitBytes: GeneratedImageBytes | null = null
           if (wearing.image?.path) {

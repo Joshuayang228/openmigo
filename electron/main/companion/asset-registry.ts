@@ -426,6 +426,13 @@ export function getCompanionAssetCatalog(universeId = DEFAULT_UNIVERSE): ModelCo
     source: 'electron/main/companion/life/world-evolution.ts#runWorldEvolutionStep', version: 'world-evolution-v2',
     assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
     content: jsonContent({ idleThresholdHours: 72, castInitiatorRate: 0.3, imperfectDayRate: 0.18, careEchoTtlHours: 48 }),
+  }), makeCompanionAsset({
+    key: 'companion:policy:asset-image-generation', name: '人物世界资产白底单品与场景配图策略',
+    purpose: '为衣柜单品/套装、家居空间与物件、文化角及足迹提供一键生成与重绘配图服务',
+    role: 'platform', description: '单件衣物生成纯白底无人物平铺图，整套穿搭复用素底身份三视图试穿，家居与足迹生成无人物场景图。',
+    source: 'electron/main/companion/application/asset-image-generation.ts#generateAndAttachWorldAssetImage', version: 'asset-image-gen-v1',
+    assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
+    content: jsonContent({ garmentBackground: 'pure-white-no-person', outfitUsesPlainBaseRefSheet: true }),
   })]
   for (const roleId of listAvailableRoleIds(universeId)) {
     try {

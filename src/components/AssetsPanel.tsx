@@ -53,6 +53,7 @@ interface AssetsPanelProps {
   refreshToken?: number
   onLoadingChange?: (loading: boolean) => void
   onGenerateAssetImage?: (asset: WorldAssetRecord) => void
+  generatingAssetId?: string | null
   previewAssets?: WorldAssetRecord[]
   previewEditable?: boolean
   /** 正式人物世界只浏览；独立资产面板可保留维护能力。 */
@@ -102,7 +103,7 @@ function AssetImage({ asset }: { asset: WorldAssetRecord }) {
   return <GeneratedImageResult image={image} readImage={(imageId) => window.electronAPI.companion.readAssetImage(asset.id, imageId)} scope={`asset:${asset.id}`} />
 }
 
-export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingChange, previewAssets, previewEditable = false, allowAssetEditing = true, previewWearingId, showAssetTabs = true, showAddControls = true, presentation = 'default', previewOutfitImage, previewOutfits = [], previewTabIcons, toolbarAction, onGenerateAssetImage }: AssetsPanelProps) {
+export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingChange, previewAssets, previewEditable = false, allowAssetEditing = true, previewWearingId, showAssetTabs = true, showAddControls = true, presentation = 'default', previewOutfitImage, previewOutfits = [], previewTabIcons, toolbarAction, onGenerateAssetImage, generatingAssetId = null }: AssetsPanelProps) {
   const isPreview = previewAssets !== undefined
   const readLabel = presentation === 'wardrobe-gallery' ? '衣柜' : '物什'
   const canEdit = allowAssetEditing && (!isPreview || previewEditable) && !(isPreview && presentation === 'wardrobe-gallery')
@@ -553,7 +554,19 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
                   : <div className="flex h-full items-center justify-center gap-2 text-[12px]" style={{ color: 'var(--text-muted)' }}><Shirt size={20} />暂无套装图片</div>}
               </div>
               <div className="line-clamp-2 min-h-10 text-[13px] font-medium" title={outfit.name} style={{ color: 'var(--text-primary)' }}>{outfit.name}</div>
-              <div className="mt-2 h-8"><ActionButton className="h-8 w-24" aria-label={`换上套装 ${outfit.name}`} disabled={changingId !== null || matchesOutfit(outfit)} onClick={() => isPreview ? changeOutfitPreview(outfit) : void changeFormal(outfit.id)}>{changingId === outfit.id ? '换上中' : matchesOutfit(outfit) ? '正在穿着' : '换上'}</ActionButton></div>
+              <div className="mt-2 flex h-8 items-center gap-1.5">
+                <ActionButton className="h-8 w-24" aria-label={`换上套装 ${outfit.name}`} disabled={changingId !== null || matchesOutfit(outfit)} onClick={() => isPreview ? changeOutfitPreview(outfit) : void changeFormal(outfit.id)}>{changingId === outfit.id ? '换上中' : matchesOutfit(outfit) ? '正在穿着' : '换上'}</ActionButton>
+                {!isPreview && onGenerateAssetImage && (() => {
+                  const outfitAsset = tabItems.find(asset => asset.id === outfit.id)
+                  if (!outfitAsset) return null
+                  const hasImg = Boolean(worldRecordImageReference(outfitAsset.payload))
+                  return (
+                    <ActionButton size="sm" variant="default" className="h-8" disabled={busy || generatingAssetId !== null} onClick={() => onGenerateAssetImage(outfitAsset)} data-testid={`wardrobe-generate-image-${outfit.id}`}>
+                      {generatingAssetId === outfit.id ? '生图中…' : hasImg ? '重绘' : '生图'}
+                    </ActionButton>
+                  )
+                })()}
+              </div>
               {allowAssetEditing && !isPreview && (editingId === outfit.id ? <WorldAssetForm draft={editDraft} onChange={setEditDraft} onSave={() => void saveEdit()} onCancel={() => setEditingId(null)} busy={busy} saveLabel="保存套装" assets={garments} /> : <WorldAssetActions name={outfit.name} disabled={busy} onEdit={() => startEdit(tabItems.find(asset => asset.id === outfit.id)!)} onDelete={() => setPendingDelete(tabItems.find(asset => asset.id === outfit.id)!)} onGenerate={onGenerateAssetImage ? () => onGenerateAssetImage(tabItems.find(asset => asset.id === outfit.id)!) : undefined} />)}
             </article>)}
           </div> : <p className="py-8 text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>还没有套装。</p>}
@@ -576,9 +589,16 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
                     <KindIcon size={wardrobeGallery ? 22 : 16} style={{ color: 'var(--text-secondary)' }} />
                   </div>}
                   <div className={`${wardrobeGallery ? 'line-clamp-2 min-h-10' : 'truncate'} text-[13px] font-medium`} style={{ color: 'var(--text-primary)' }} title={asset.name}>{asset.name}</div>
-                  {wardrobeGallery && <div className="mt-2 h-8"><ActionButton className="h-8 w-24" aria-label={`换上 ${asset.name}`} disabled={changingId !== null || !slotLabels[String(asset.payload.category)] || displaySlots[String(asset.payload.category)] === asset.id} onClick={() => isPreview ? changePreview(asset) : void changeFormal(asset.id)}>
-                    {changingId === asset.id ? '换上中' : displaySlots[String(asset.payload.category)] === asset.id ? '正在穿着' : '换上'}
-                  </ActionButton></div>}
+                  {wardrobeGallery && <div className="mt-2 flex h-8 items-center gap-1.5">
+                    <ActionButton className="h-8 w-24" aria-label={`换上 ${asset.name}`} disabled={changingId !== null || !slotLabels[String(asset.payload.category)] || displaySlots[String(asset.payload.category)] === asset.id} onClick={() => isPreview ? changePreview(asset) : void changeFormal(asset.id)}>
+                      {changingId === asset.id ? '换上中' : displaySlots[String(asset.payload.category)] === asset.id ? '正在穿着' : '换上'}
+                    </ActionButton>
+                    {!isPreview && onGenerateAssetImage && (
+                      <ActionButton size="sm" variant="default" className="h-8" disabled={busy || generatingAssetId !== null} onClick={() => onGenerateAssetImage(asset)} data-testid={`wardrobe-generate-image-${asset.id}`}>
+                        {generatingAssetId === asset.id ? '生图中…' : worldRecordImageReference(asset.payload) ? '重绘' : '生图'}
+                      </ActionButton>
+                    )}
+                  </div>}
                   {!wardrobeGallery && <div className="mt-1.5 flex flex-wrap gap-1">
                     {occasionTags(asset.payload).map((tag) => (
                       <span key={tag} className="rounded-full px-1.5 py-0.5 text-[10px]" style={{ background: 'var(--bg-secondary)', color: 'var(--text-muted)' }}>{tag}</span>

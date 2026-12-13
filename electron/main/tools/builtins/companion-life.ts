@@ -290,7 +290,7 @@ export const companionCreateAssetTool = buildTool({
     properties: {
       kind: { type: 'string', description: '资产类型。', enum: [...ASSET_KINDS] },
       name: { type: 'string', description: '资产名称，1–40 字。' },
-      payload: { type: 'object', description: '可选结构化资料，例如 residence、description、detail、recordType、status。' },
+      payload: { type: 'object', description: '可选结构化资料，例如 residence、description、visualDescription（精细外观描述，含颜色/版型/材质/细节，供生图精确还原）、detail、recordType、category、status。' },
     },
     required: ['kind', 'name'],
   },

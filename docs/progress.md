@@ -1,5 +1,10 @@
 # 项目进度
 
+- **生图分层机制补齐 3 块拼图（2026-12-14）**：
+  - 素底身份图：新增路飞素底三视图 `ref-sheet-luffy-base.png`（白底 + 素白短袖与浅灰短裤，锁脸不锁红马甲），`image-gen-prep.ts` 优先选用 `ref-sheet-<role>-base.png`。
+  - 精细外观描述：`CurrentWearingSummary`、`companion_create_asset` 与 `image-gen-prep.ts` 全链路打通 `visualDescription`，让生图导演与模型拿到版型/颜色/材质细节而非短名称。
+  - 衣柜/家居一键生成与重绘配图：新增 `companion/application/asset-image-generation.ts`（单件衣物走纯白底无人物平铺图、套装走素底试穿照、家居/足迹走无人物场景图），完成 `companion:generate-asset-image` 四处 IPC 同步并在 `WorldHub` / `AssetsPanel` / `WorldDetailsPanel` 接入「生图 / 重绘」按钮；补齐 `__tests__/unit/layered-image-gen-20261214.test.ts`。
+
 - **实机体验 5 项修复（2026-12-14）**：`src/shared/aside.ts` 新增 `isMetaAsidePlaceholder` 过滤模型误吐的「不写独白 / 遵守本轮要求」元占位气泡；`resolve-tools-for-message.ts` 补齐 `capability_*` / `skill_invoke_*` / `git_*` 与办公提醒等工具中文映射消除过程块内部英文 ID 裸露；`image-gen-prep.ts` 新增 `promptOverridesCurrentOutfit`，试穿新服装时保留人物脸部垫图但跳过旧穿着文本与旧衣物垫图，防止旧穿搭把新衣服描述覆盖回去；`image-generate.ts` 在伙伴会话未打开工作区且省略 `path` 或显式绑定人物世界资产/朋友圈/头像封面时自动落盘至应用托管目录；`scripts/lib/debug-inspect-core.mjs` 默认优先读取 `openmigo/my-agent.db`。
 
 - **v0.1.3 冷启生图获取模型补齐（2026-12-13）**：`ModelQuickStartCard.tsx` 为生图模型 ID 补齐「获取模型」按钮与可点击模型胶囊（切换服务商自动清空旧列表），并精简「自定义生图端点」下拉文案避免截断。

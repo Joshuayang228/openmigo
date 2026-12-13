@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-14 复核（二）：四处同步新增 `companion:generate-asset-image` IPC（经 `companion-facade.ts#generateAndAttachWorldAssetImage` 调用，`companion_create_asset` 补充 `visualDescription` 参数说明），分层依赖与沙箱边界不变。
+
 2026-12-14 复核：`tools/builtins/image-generate.ts` 在伙伴会话未打开工作区且省略 `path` 或显式绑定 `targetAssetId`/`targetMomentId`/`targetVisualSlot` 时，自动落盘至应用托管目录 `userData/companion-media/images/`（保持无显式工作区传工作区路径时的原有拒写安全边界）；`resolve-tools-for-message.ts` 补全 `capability_*` 等工具中文展示名；`scripts/lib/debug-inspect-core.mjs` 默认优先读取 `openmigo/my-agent.db`。
 
 2026-12-13 复核（`WISH-054`）：`agent/conversation-application-service.ts#commitConversationCompletion` 接收可选 `replyText` 并在主角主对话回复落盘后异步触发 `auditReplyMomentConsistency`（非阻塞软审计，不影响回合终态）；`agent/companion-life-ticker.ts` 非静默动作队列接入 `checkAndTriggerScheduledCoDecision`（走 `userFacing: true` 每日主动触达预算），运行时权限与分层边界不变。

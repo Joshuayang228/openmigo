@@ -280,6 +280,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       | { ok: false; error: string; code?: string }
     > => ipcRenderer.invoke('companion:create-asset', input),
     changeWardrobe: (input: import('../../src/shared/types').CompanionWardrobeChangeInput): Promise<import('../../src/shared/types').CompanionWardrobeChangeResult> => ipcRenderer.invoke('companion:change-wardrobe', input),
+    generateAssetImage: (assetId: string): Promise<import('../../src/shared/types').CompanionGenerateAssetImageResult> => ipcRenderer.invoke('companion:generate-asset-image', assetId),
     updateAsset: (
       assetId: string,
       patch: { name?: string; payload?: Record<string, unknown> },

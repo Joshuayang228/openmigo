@@ -125,10 +125,34 @@ export function WorldHub({
   const labelFor = (item: WorldTabDefinition) => tabLabels?.[item.id] ?? item.label
   const [worldRefreshToken, setWorldRefreshToken] = useState(0)
   const [worldRefreshing, setWorldRefreshing] = useState(false)
+  const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null)
+  const [assetImageError, setAssetImageError] = useState('')
   const [autonomousLifeDecision, setAutonomousLifeDecision] = useState<'loading' | 'undecided' | 'decided'>(
     previewPanels || momentsPreview ? 'decided' : 'loading',
   )
   const [autonomousLifeSaving, setAutonomousLifeSaving] = useState(false)
+
+  const handleGenerateAssetImage = async (asset: WorldAssetRecord) => {
+    if (onGenerateAssetImage) {
+      onGenerateAssetImage(asset)
+      return
+    }
+    if (generatingAssetId || !window.electronAPI?.companion?.generateAssetImage) return
+    setGeneratingAssetId(asset.id)
+    setAssetImageError('')
+    try {
+      const res = await window.electronAPI.companion.generateAssetImage(asset.id)
+      if (!res.ok) {
+        setAssetImageError(res.error || '配图生成失败，请检查生图模型配置后重试。')
+        return
+      }
+      setWorldRefreshToken((n) => n + 1)
+    } catch {
+      setAssetImageError('配图生成未能完成，请稍后重试。')
+    } finally {
+      setGeneratingAssetId(null)
+    }
+  }
 
   useEffect(() => {
     if (previewPanels || momentsPreview || !window.electronAPI?.settings?.get) {
@@ -276,13 +300,21 @@ export function WorldHub({
             </SurfaceCard>
           </div>
         )}
+        {assetImageError && (
+          <div className="mx-auto w-full px-5 pt-3" style={{ maxWidth: 'var(--layout-width)' }}>
+            <SurfaceCard className="flex items-center justify-between gap-3 px-4 py-2 text-[12px]" data-testid="world-asset-image-error">
+              <span style={{ color: 'var(--danger)' }}>{assetImageError}</span>
+              <ActionButton size="sm" variant="plain" onClick={() => setAssetImageError('')}>关闭</ActionButton>
+            </SurfaceCard>
+          </div>
+        )}
         {previewPanels?.[tab] ?? (
           <>
             {tab === 'moments' && <MomentsPanel roleId={roleId} onTakeToChat={onTakeToChat} onClose={onClose} onLoadingChange={setWorldRefreshing} refreshToken={momentsPreview ? undefined : worldRefreshToken} previewData={momentsPreview} appearance={momentsAppearance ?? 'alice-feed'} hideHeader={hideMomentsHeader ?? true} showSocialActions={showSocialActions} compactClosedComposer={compactClosedComposer} enableImagePreview={enableImagePreview} previewChrome="minimal" avatarSrc={profile?.avatarSrc} />}
             {tab === 'journal' && <WorldJournalPanel roleId={roleId} onTakeToChat={onTakeToChat} refreshToken={worldRefreshToken} onLoadingChange={setWorldRefreshing} />}
             {tab === 'keepsakes' && <WorldKeepsakesPanel roleId={roleId} onTakeToChat={onTakeToChat} refreshToken={worldRefreshToken} onLoadingChange={setWorldRefreshing} />}
-            {tab === 'wardrobe' && <AssetsPanel roleId={roleId} refreshToken={worldRefreshToken} onLoadingChange={setWorldRefreshing} allowAssetEditing={canEditAssets} onGenerateAssetImage={canEditAssets ? onGenerateAssetImage : undefined} showAssetTabs={false} showAddControls={false} presentation="wardrobe-gallery" />}
-            {(tab === 'culture' || tab === 'home' || tab === 'footprints') && <WorldDetailsPanel roleId={roleId} onTakeToChat={onTakeToChat} refreshToken={worldRefreshToken} onLoadingChange={setWorldRefreshing} tab={tab} allowAssetEditing={canEditAssets} onGenerateAssetImage={canEditAssets ? onGenerateAssetImage : undefined} showDetailTitle={false} showAddControls={false} />}
+            {tab === 'wardrobe' && <AssetsPanel roleId={roleId} refreshToken={worldRefreshToken} onLoadingChange={setWorldRefreshing} allowAssetEditing={canEditAssets} onGenerateAssetImage={(asset) => { void handleGenerateAssetImage(asset) }} generatingAssetId={generatingAssetId} showAssetTabs={false} showAddControls={false} presentation="wardrobe-gallery" />}
+            {(tab === 'culture' || tab === 'home' || tab === 'footprints') && <WorldDetailsPanel roleId={roleId} onTakeToChat={onTakeToChat} refreshToken={worldRefreshToken} onLoadingChange={setWorldRefreshing} tab={tab} allowAssetEditing={canEditAssets} onGenerateAssetImage={(asset) => { void handleGenerateAssetImage(asset) }} generatingAssetId={generatingAssetId} showDetailTitle={false} showAddControls={false} />}
             {tab === 'cast' && (
               <WorldContactsPanel roleId={roleId} refreshToken={worldRefreshToken} onLoadingChange={setWorldRefreshing} />
             )}

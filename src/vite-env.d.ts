@@ -271,6 +271,7 @@ declare global {
           | { ok: false; error: string; code?: string }
         >
         changeWardrobe: (input: import('./shared/types').CompanionWardrobeChangeInput) => Promise<import('./shared/types').CompanionWardrobeChangeResult>
+        generateAssetImage: (assetId: string) => Promise<import('./shared/types').CompanionGenerateAssetImageResult>
         updateAsset: (
           assetId: string,
           patch: { name?: string; payload?: Record<string, unknown> },

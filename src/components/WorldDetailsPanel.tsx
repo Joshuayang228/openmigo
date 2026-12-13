@@ -29,6 +29,7 @@ interface WorldDetailsPanelProps {
   refreshToken?: number
   onLoadingChange?: (loading: boolean) => void
   onGenerateAssetImage?: (asset: WorldAssetRecord) => void
+  generatingAssetId?: string | null
   previewAssets?: WorldAssetRecord[]
   previewMoments?: Array<{ text: string; publishedAt: number; meta: Record<string, unknown> }>
   previewPresence?: string
@@ -73,6 +74,7 @@ export function WorldDetailsPanel({
   refreshToken,
   onLoadingChange,
   onGenerateAssetImage,
+  generatingAssetId = null,
   previewAssets,
   previewMoments,
   previewPresence = '',
@@ -306,11 +308,27 @@ export function WorldDetailsPanel({
   }
 
   const renderEditor = (asset: LivingAsset) => {
-    if (!canEdit) return null
+    const record = state?.assets.find((item) => item.id === asset.id)
+    if (!canEdit) {
+      if (isPreview || !onGenerateAssetImage || !record) return null
+      const hasImg = Boolean(record.payload?.image || record.payload?.visualPath)
+      return (
+        <div className="mt-2">
+          <ActionButton
+            size="sm"
+            variant="default"
+            disabled={busy || generatingAssetId !== null}
+            onClick={() => onGenerateAssetImage(record)}
+            data-testid={`world-asset-generate-image-${record.id}`}
+          >
+            {generatingAssetId === record.id ? '生图中…' : hasImg ? '重绘配图' : '生成配图'}
+          </ActionButton>
+        </div>
+      )
+    }
     if (editingId === asset.id) {
       return <WorldAssetForm draft={editDraft} assets={state?.assets.filter(item => item.roleId === state.roleId)} onChange={setEditDraft} onSave={() => void saveEdit()} onCancel={() => { if (!busy) { setEditingId(null); setWriteError('') } }} busy={busy} saveLabel={`保存${ADD_LABEL[tab]}`} />
     }
-    const record = state?.assets.find((item) => item.id === asset.id)
     if (!record) return null
     return <WorldAssetActions name={record.name} disabled={busy} onGenerate={onGenerateAssetImage ? () => onGenerateAssetImage(record) : undefined} onEdit={() => startEdit(record)} onDelete={() => setPendingDelete(record)} />
   }

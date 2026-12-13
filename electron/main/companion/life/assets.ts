@@ -1199,6 +1199,8 @@ export function formatLifeAssetsSliceForPrompt(assets: CompanionAsset[]): string
 export interface CurrentWearingSummary {
   label: string
   garmentNames: string[]
+  /** 衣物精细外观描述（颜色/版型/材质/细节），供生图导演与提示词锚定 */
+  visualDescription?: string
   image?: GeneratedImageReference
   visualPath?: string
 }
@@ -1270,9 +1272,20 @@ export function resolveCurrentWearingSummary(assets: readonly CompanionAsset[]):
     || garments.map((g) => (typeof g.payload.visualPath === 'string' ? g.payload.visualPath.trim() : '')).find(Boolean)
     || undefined
 
+  const visualDescription = [
+    typeof wearState.payload.visualDescription === 'string' ? wearState.payload.visualDescription.trim() : '',
+    typeof matchedOutfit?.payload.visualDescription === 'string' ? matchedOutfit.payload.visualDescription.trim() : '',
+    ...garments.map((g) => {
+      const vd = typeof g.payload.visualDescription === 'string' ? g.payload.visualDescription.trim() : ''
+      const desc = typeof g.payload.description === 'string' ? g.payload.description.trim() : ''
+      return vd || desc
+    }),
+  ].filter(Boolean).slice(0, 3).join('；').slice(0, 240) || undefined
+
   return {
     label,
     garmentNames,
+    ...(visualDescription ? { visualDescription } : {}),
     ...(image ? { image } : {}),
     ...(visualPath ? { visualPath } : {}),
   }

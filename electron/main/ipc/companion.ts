@@ -42,6 +42,7 @@ import {
   changeWardrobe,
   deleteAsset,
   ensureStarterAssets,
+  generateAndAttachWorldAssetImage,
   getAsset,
   listAssets,
   updateAsset,
@@ -494,6 +495,24 @@ export function registerCompanionIPC(): void {
   })
 
   /** M25-G1：更新活跃主角资产 */
+  handle('companion:generate-asset-image', async (_e, assetId: string) => {
+    if (typeof assetId !== 'string' || !assetId.trim() || assetId.length > 160) {
+      return { ok: false as const, error: '资产标识无效，请刷新页面后重试。' }
+    }
+    const roleId = await getActiveRoleId()
+    try {
+      return await executeCompanionCommand({
+        roleId,
+        actionType: 'generate-asset-image',
+        local: true,
+        handler: () => generateAndAttachWorldAssetImage(roleId, assetId.trim()),
+      })
+    } catch (error) {
+      log.error('Generate asset image failed', { errorType: error instanceof Error ? error.name : 'unknown' })
+      return { ok: false as const, error: '配图生成暂时不可用，请检查生图模型配置后重试。' }
+    }
+  })
+
   handle(
     'companion:update-asset',
     async (

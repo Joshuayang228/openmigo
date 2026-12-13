@@ -207,7 +207,7 @@ const CORE_PROMPT_ASSETS: readonly (PromptAsset & { content?: string })[] = [
     featureKey: PROMPT_FEATURE_CONTRACTS.imageGeneration.key, adaptationStatus: 'adapted',
     purpose: '约束独立图片协议中的明确描述与人物事实', desc: '图片描述是运行时资料，包装与来源由专用配方签发，不增加文本模型请求。',
     sourcePath: 'electron/main/prompts/image-generation.ts#buildImageGenerationPrompt',
-    definitions: ['electron/main/prompts/image-generation.ts#buildImageGenerationPrompt', 'electron/main/prompts/registered-request.ts#compileImageGenerationRequest', 'electron/main/companion/identity/profile.ts#formatRoleAppearanceForImagePrompt'],
+    definitions: ['electron/main/prompts/image-generation.ts#buildImageGenerationPrompt', 'electron/main/prompts/registered-request.ts#compileImageGenerationRequest', 'electron/main/companion/identity/profile.ts#formatRoleAppearanceForImagePrompt', 'electron/main/companion/application/asset-image-generation.ts#buildStudioAssetImagePrompt'],
     template: buildImageGenerationPrompt('{{description}}', '{{visualAnchor}}'),
     slots: [{ name: 'description', source: 'image_generate.prompt', lifecycle: '每次显式生成' }, { name: 'visualAnchor', source: '当前人物 appearance 与绑定穿搭资产（可为空）', lifecycle: '每次显式生成' }],
   }),
