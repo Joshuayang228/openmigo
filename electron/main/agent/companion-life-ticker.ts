@@ -21,6 +21,8 @@ import { checkAndTriggerVulnerability } from '../companion/life/vulnerability'
 import { checkAndTriggerNightlyReflection } from '../companion/life/nightly-reflection'
 import { checkAndReplanIfExhausted } from '../companion/life/replan'
 import { checkAndTriggerHostCare } from '../companion/life/host-presence'
+import { evaluateUserIdleThrottle } from '../companion/life/cadence-policy'
+import { getLastUserInteractionAt } from '../companion/life/world-evolution'
 import { listEvents } from '../companion/core/persistence/life-repository'
 import { isActiveRole } from '../storage/settings-store'
 import { dispatchCompanionWindowOutbox } from '../companion/adapters/window-outbox-dispatcher'
@@ -121,19 +123,23 @@ export function startLifeTicker(defaultIntervalMs = DEFAULT_INTERVAL_MS): void {
         const tickRoleId = r.roleId
         if (tickRoleId && !r.paused) {
           broadcastTimelineUpdated(tickRoleId, now)
-          // M31-G3：默认可关；失败不阻断 ticker
-          const actions: Array<{ label: string; userFacing: boolean; action: () => Promise<unknown> }> = [
-            { label: 'proactive greeting', userFacing: true, action: () => maybeProactiveGreeting(tickRoleId, now) },
-            { label: 'chat resonance progression', userFacing: false, action: () => checkAndProgressAbsorbedResonances(tickRoleId, now) },
-            { label: 'spontaneous impulse', userFacing: true, action: () => triggerSpontaneousImpulse(tickRoleId, now) },
-            { label: 'inner thought', userFacing: false, action: () => checkAndGenerateInnerThought(tickRoleId, now) },
-            { label: 'contextual dressing', userFacing: false, action: () => checkAndPerformContextualDressing(tickRoleId, now) },
-            { label: 'travel progression', userFacing: false, action: () => checkAndProgressTravelJourney(tickRoleId, now) },
-            { label: 'vulnerability', userFacing: true, action: () => checkAndTriggerVulnerability(tickRoleId, now) },
-            { label: 'nightly reflection', userFacing: false, action: () => checkAndTriggerNightlyReflection(tickRoleId, now) },
-            { label: 'replan', userFacing: false, action: () => checkAndReplanIfExhausted(tickRoleId, now) },
-            { label: 'host care', userFacing: true, action: () => checkAndTriggerHostCare(tickRoleId, now) },
-          ]
+          const lastUserMessageAt = await getLastUserInteractionAt(tickRoleId).catch(() => null)
+          const idleThrottle = evaluateUserIdleThrottle({ now, lastUserMessageAt })
+          // 72h 离线静默模式：暂停后台自嗨小动作与辅助模型消耗，仅保留极低频主流程与 Outbox 投递
+          const actions: Array<{ label: string; userFacing: boolean; action: () => Promise<unknown> }> = idleThrottle.isIdle
+            ? []
+            : [
+                { label: 'proactive greeting', userFacing: true, action: () => maybeProactiveGreeting(tickRoleId, now) },
+                { label: 'chat resonance progression', userFacing: false, action: () => checkAndProgressAbsorbedResonances(tickRoleId, now) },
+                { label: 'spontaneous impulse', userFacing: true, action: () => triggerSpontaneousImpulse(tickRoleId, now) },
+                { label: 'inner thought', userFacing: false, action: () => checkAndGenerateInnerThought(tickRoleId, now) },
+                { label: 'contextual dressing', userFacing: false, action: () => checkAndPerformContextualDressing(tickRoleId, now) },
+                { label: 'travel progression', userFacing: false, action: () => checkAndProgressTravelJourney(tickRoleId, now) },
+                { label: 'vulnerability', userFacing: true, action: () => checkAndTriggerVulnerability(tickRoleId, now) },
+                { label: 'nightly reflection', userFacing: false, action: () => checkAndTriggerNightlyReflection(tickRoleId, now, { requireSignificantEvent: true }) },
+                { label: 'replan', userFacing: false, action: () => checkAndReplanIfExhausted(tickRoleId, now) },
+                { label: 'host care', userFacing: true, action: () => checkAndTriggerHostCare(tickRoleId, now) },
+              ]
           let userFacingDelivered = false
           for (const item of actions) {
             if (item.userFacing && userFacingDelivered) continue

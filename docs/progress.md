@@ -1,6 +1,6 @@
 # 项目进度
 
-- **活人感深度巡检修复与 3 条永久自动防线（2026-12-13）**：修复 `nightly-reflection.ts` 用 `as any` 读不到 `e.payload.activity` 导致日记始终缺失当日事件及无对话日假事实「宁静祥和」的 Bug；清除 `nightly-reflection.ts` / `inner-thoughts.ts` / `spontaneous-impulse.ts` 残留的「万里阳光号 / 大海 / 甲板」硬编码兜底；`life-context-snapshot.ts` 接入近 24h `world-evolution` 新鲜资产喂入朋友圈上下文；新增 `.ast-grep/rules/companion-no-as-any-member.yml`（禁止 `companion/` 内 `(x as any).prop`）并在 `architecture-boundaries.test.ts` 扩充零角色耦合词表 + 固化 10 项核心活人感能力生产调用方门禁（纳入 `npm run arch:check`）。
+- **活人感深度巡检修复与 3 条永久自动防线（2026-12-13）**：修复 `nightly-reflection.ts` 用 `as any` 读不到 `e.payload.activity` 导致日记始终缺失当日事件及无对话日假事实「宁静祥和」的 Bug；清除 `nightly-reflection.ts` / `inner-thoughts.ts` / `spontaneous-impulse.ts` 残留的「万里阳光号 / 大海 / 甲板」硬编码兜底；`life-context-snapshot.ts` 接入近 24h `world-evolution` 新鲜资产喂入朋友圈上下文；`companion-life-ticker.ts` 补齐 `checkAndTriggerNightlyReflection(..., { requireSignificantEvent: true })` 平淡日跳过开关与 72h 离线静默总闸；新增 `.ast-grep/rules/companion-no-as-any-member.yml`（禁止 `companion/` 内 `(x as any).prop`）并在 `architecture-boundaries.test.ts` 扩充零角色耦合词表 + 固化 10 项核心活人感能力生产调用方门禁（纳入 `npm run arch:check`）。
 
 OpenMigo 人物世界活人感节奏对齐与跨 Tab 因果联动 v2（[companion-world-living-cadence-v2.md](./requirements/companion-world-living-cadence-v2.md) 已冻结，2026-12-13）：
 - **Batch 1–2（口径对齐、72h 离线降频与时间抖动）**：`cadence-policy.ts`、`settings-store.ts`、`moments.ts`、`automatic-moment-media.ts` 与设置页统一默认口径（朋友圈 1 条/天、12h 冷却、23:00–08:00 勿扰、自动配图 48h 冷却 + 1 张/天）；新增 `evaluateUserIdleThrottle`（72h 无对话暂停自动生图与低频轮转、朋友圈冷却拉长至 72h）与 `computeNaturalJitterMinutes`（确定性 ±75m 抖动 + 角色生物钟/周末偏移）。

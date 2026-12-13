@@ -1,6 +1,6 @@
 # 变更日志
 
-2026-12-13 修复深夜日记漏读当日事件、自定义角色串台路飞兜底与朋友圈今日新鲜事衔接，并补齐 3 条自动化防退化门禁：`nightly-reflection.ts` 改为读取真实 `e.payload.activity / story` 并修正无对话日提示；清除 `nightly-reflection` / `inner-thoughts` / `spontaneous-impulse` 中残留的「万里阳光号 / 甲板」硬编码兜底；`life-context-snapshot.ts` 将近 24h 世界演化新资产注入朋友圈上下文；新增 `companion-no-as-any-member` AST 规则、扩充零角色耦合词表并将生产调用方防悬空门禁并入 `arch:check`。
+2026-12-13 修复深夜日记漏读当日事件、自定义角色串台路飞兜底、总控 ticker 离线降频与平淡日日记跳过，并补齐 3 条自动化防退化门禁：`nightly-reflection.ts` 改为读取真实 `e.payload.activity / story` 并修正无对话日提示；清除 `nightly-reflection` / `inner-thoughts` / `spontaneous-impulse` 中残留的「万里阳光号 / 甲板」硬编码兜底；`life-context-snapshot.ts` 将近 24h 世界演化新资产注入朋友圈上下文；`companion-life-ticker.ts` 补齐深夜日记 `{ requireSignificantEvent: true }` 与 72h 离线静默总闸；新增 `companion-no-as-any-member` AST 规则、扩充零角色耦合词表并将生产调用方防悬空门禁并入 `arch:check`。
 
 2026-12-13 人物世界活人感节奏对齐、离线降频与跨 Tab 因果联动 v2：统一朋友圈默认节奏为每天最多 1 条、最短间隔 12 小时、自动配图 48 小时冷却且共享每日 1 张总预算；新增 72 小时无对话自动离线降频（暂停自动生图与低频轮转）与日剧本自然时间抖动；新增 `world-evolution.ts` 唤醒足迹/家居/衣柜/配角互动赠礼（`recordCastGift` 7 天冷却）低频轮转、30% 配角主动发起与跨 Tab 共享生图；`chat-resonance`、`moments` 与深夜日记全链路打通旧物连续性回调、18% 犯懒短推进毛边与 48 小时一次性延迟惦记，并固化核心活人感能力生产调用方防悬空门禁。
 
