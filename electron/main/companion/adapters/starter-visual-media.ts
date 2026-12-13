@@ -72,3 +72,21 @@ export function materializeRoleVisualImage(roleId: string, visualPath: unknown):
     return null
   }
 }
+
+/** 将已校验的 PNG 字节安全落盘至受控 userData/companion-media/images/<sha256>.png（供跨 Tab 共享生图复用）。 */
+export function saveManagedCompanionImageBytes(bytes: Buffer, width: number, height: number): GeneratedImageReference {
+  const id = createHash('sha256').update(bytes).digest('hex')
+  const imagesDir = resolveStarterImagesDir()
+  const targetPath = path.join(imagesDir, `${id}.png`)
+  if (!fs.existsSync(targetPath) || fs.statSync(targetPath).size !== bytes.byteLength) {
+    fs.writeFileSync(targetPath, bytes, { mode: 0o600 })
+  }
+  return {
+    id,
+    path: targetPath,
+    mimeType: 'image/png',
+    width,
+    height,
+    byteLength: bytes.byteLength,
+  }
+}

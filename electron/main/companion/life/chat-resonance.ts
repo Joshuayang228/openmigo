@@ -1,4 +1,5 @@
 import { resolveRoleUniverseId } from '../identity/loader'
+import { recordUserCareEcho } from './world-evolution'
 /**
  * 会话到生活的因果反哺引擎（Chat to Life Resonance）
  *
@@ -242,6 +243,15 @@ export function matchesExistingCultureTitle(candidate: string, existingTitles: s
   return null
 }
 
+const CARE_ECHO_SIGNAL_RE = /(?:汇报|面试|考试|答辩|上线|发版|加班|熬夜|失眠|感冒|发烧|头疼|胃疼|紧张|焦虑|压力大|好累|累死|难受|生病|出差|搬家)/
+
+/** 从用户自然对话中零成本提取 1 条低敏感挂念短句（跳过代码块与长链接），供 48h 内克制延迟回响最多 1 次。 */
+export function extractUserCareEchoTopic(text: string): string | null {
+  const cleaned = text.replace(/```[\s\S]*?```/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim()
+  if (cleaned.length < 6 || cleaned.length > 260) return null
+  if (!CARE_ECHO_SIGNAL_RE.test(cleaned)) return null
+  return cleaned.slice(0, 60)
+}
 export async function settleChatResonance(
   roleId: string,
   sessionId: string,
@@ -268,6 +278,13 @@ export async function settleChatResonance(
     const recent = meaningfulMsgs.slice(-6)
     const hasMeaningfulUserMsg = recent.some((m) => m.role === 'user' && m.content.trim().length >= 4)
     if (!hasMeaningfulUserMsg) return { triggered: false }
+
+    // v2：零额外模型开销，从最近用户消息提取 1 条挂念线索供 48h 内日记克制回响最多 1 次
+    const latestUserMsg = [...recent].reverse().find((m) => m.role === 'user')
+    const careTopic = latestUserMsg ? extractUserCareEchoTopic(latestUserMsg.content) : null
+    if (careTopic) {
+      await recordUserCareEcho(roleId, careTopic).catch(() => false)
+    }
 
     const pack = loadRolePack(roleId)
     const [existingCultureAssets, existingBookshelfAssets] = await Promise.all([

@@ -21,6 +21,7 @@ import {
   shouldAttachBookshelfRef,
 } from './assets'
 import { runWorldEvolutionStep } from './world-evolution'
+import { computeNaturalJitterMinutes } from './cadence-policy'
 import { publishAndProjectDue } from './moments'
 import { maybeNotifyNewMoments } from './moment-tips'
 import { resolveDayScript } from './script-generator'
@@ -131,7 +132,20 @@ async function materializePlannedEvents(
   payload: DayScriptPayload,
 ): Promise<void> {
   for (const slot of payload.slots) {
-    const scheduledAt = localDateTimeMs(payload.date, slot.hour, slot.minute)
+    let slotHour = slot.hour
+    let slotMinute = slot.minute
+    if (slot.type === 'moment') {
+      const baseDay = new Date(`${payload.date}T12:00:00`)
+      const dayOfWeek = Number.isNaN(baseDay.getTime()) ? 1 : baseDay.getDay()
+      const jitter = computeNaturalJitterMinutes({
+        seed: `${roleId}|${payload.date}|${slot.hour}:${slot.minute}`,
+        isWeekend: dayOfWeek === 0 || dayOfWeek === 6,
+      })
+      const clampedMinutes = Math.max(8 * 60 + 5, Math.min(22 * 60 + 50, slot.hour * 60 + slot.minute + jitter))
+      slotHour = Math.floor(clampedMinutes / 60)
+      slotMinute = clampedMinutes % 60
+    }
+    const scheduledAt = localDateTimeMs(payload.date, slotHour, slotMinute)
     // moment 槽位挂衣柜引用；偶发挂书架（M25 旁路，派生截面）
     const assetId =
       slot.type === 'moment'

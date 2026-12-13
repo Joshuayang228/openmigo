@@ -43,7 +43,7 @@ const log = createLogger('CompanionMoments')
 import { getSetting } from '../../storage/settings-store'
 import { generateAutomaticMomentMedia } from './automatic-moment-media'
 import { COMPANION_CADENCE_DEFAULTS, evaluateUserIdleThrottle } from './cadence-policy'
-import { getLastUserInteractionAt } from './world-evolution'
+import { getLastUserInteractionAt, pickAssetContinuityAnchor } from './world-evolution'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
 import { appendCompanionDomainEvent, getCompanionDomainEventById } from '../core/events/domain-events'
 import { assertCompanionOutboxClaim, dispatchCompanionOutbox, enqueueCompanionOutbox, getNextScopedOutboxAttempt } from '../core/outbox/outbox'
@@ -109,8 +109,13 @@ export async function projectMomentFromEvent(
   let lifeContext: string | undefined
   if (opts?.preferLlm) {
     try {
-      const snapshot = await collectLifeContextSnapshot(event.roleId, opts?.publishedAt ?? Date.now())
-      lifeContext = formatLifeContextForMomentPolish(snapshot)
+      const refNow = opts?.publishedAt ?? Date.now()
+      const snapshot = await collectLifeContextSnapshot(event.roleId, refNow)
+      const baseContext = formatLifeContextForMomentPolish(snapshot)
+      const continuityAnchor = await pickAssetContinuityAnchor(event.roleId, refNow).catch(() => null)
+      lifeContext = continuityAnchor
+        ? `${baseContext}\n身边旧物线索（顺嘴才提，不必硬写）：${continuityAnchor}`
+        : baseContext
     } catch {
       lifeContext = undefined
     }

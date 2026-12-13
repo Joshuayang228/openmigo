@@ -12,11 +12,18 @@
 
 import { getDatabase } from '../../storage/database'
 import { getSetting, setSetting } from '../../storage/settings-store'
+import { loadImageGenerationConfig } from '../../llm/aux-config'
+import { requestGeneratedImage } from '../../llm/image-generation'
+import { compileImageGenerationRequest } from '../../prompts/registered-request'
+import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
+import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { createLogger } from '../../utils/logger'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack, loadRoleWorldDefaults, loadUniverseManifest, resolveRoleUniverseId } from '../identity/loader'
 import { listMomentMediaAttempts, recordMomentMediaAttempt } from '../adapters/moment-media-store'
-import { addAsset, advanceActiveBookIfDue, listAssets } from './assets'
+import { saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
+import { addAsset, advanceActiveBookIfDue, listAssets, updateAsset } from './assets'
+import { prepareCompanionImageGen, type CompanionImageCategory } from './image-gen-prep'
 import {
   canSpendSharedAutoImageBudget,
   COMPANION_CADENCE_DEFAULTS,
@@ -44,7 +51,63 @@ export interface WorldEvolutionStepResult {
   initiatorCastId?: string
   initiatorCastName?: string
   imperfectDay?: boolean
+  imageAttached?: boolean
   skippedReason?: 'user_idle' | 'daily_aux_budget' | 'all_on_cooldown' | 'no_candidates'
+}
+
+/**
+ * Batch 4：为跨 Tab 新推进的资产（足迹/家居/衣柜）尝试共享每日 1 张、48h 冷却的自动生图配额。
+ * 严格受 canReserveSharedAutoImage 与 loadImageGenerationConfig 双重门控，零额外费用超支。
+ */
+async function maybeAttachSharedAutoImageToAsset(
+  roleId: string,
+  asset: CompanionAsset,
+  description: string,
+  now: number,
+  category?: CompanionImageCategory,
+): Promise<boolean> {
+  const gate = await canReserveSharedAutoImage(roleId, now)
+  if (!gate.allowed) return false
+  const config = await loadImageGenerationConfig().catch(() => null)
+  if (!config) return false
+  const eventId = `world-evo:${asset.id}`
+  try {
+    const signal = getExecutionSignal()
+    const prepared = await prepareCompanionImageGen({ roleId, description, category })
+    const response = await requestGeneratedImage(
+      config,
+      compileImageGenerationRequest(prepared.prompt, prepared.visualAnchor),
+      signal,
+      { referenceImages: prepared.referenceImages, aspectRatio: prepared.aspectRatio },
+    )
+    const image = await normalizeGeneratedImage(response.bytes)
+    const ref = saveManagedCompanionImageBytes(image.bytes, image.width, image.height)
+    await updateAsset(asset.id, {
+      payload: {
+        ...asset.payload,
+        image: ref,
+      },
+    }, { expectedRoleId: roleId })
+    await recordSharedAutoImageUsage({
+      roleId,
+      eventId,
+      imageId: ref.id,
+      status: 'stored',
+      reason: `world-evolution:${asset.kind}`,
+      now,
+    })
+    return true
+  } catch (err) {
+    await recordSharedAutoImageUsage({
+      roleId,
+      eventId,
+      imageId: null,
+      status: 'failed',
+      reason: err instanceof Error ? err.message.slice(0, 100) : 'world-evo-image-failed',
+      now,
+    }).catch(() => undefined)
+    return false
+  }
 }
 
 function stableHash(input: string): number {
@@ -146,7 +209,7 @@ export async function runWorldEvolutionStep(
         : imperfectDay
           ? `本来打算在${name}多待会儿，结果中途偷了会儿懒先回来了。`
           : baseNote
-      await addAsset({
+      const created = await addAsset({
         roleId,
         kind: 'footprint',
         name,
@@ -161,7 +224,8 @@ export async function runWorldEvolutionStep(
           ...(initiator ? { initiatorCastId: initiator.id, initiatorCastName: initiator.name } : {}),
         },
       })
-      log.info('World evolution advanced footprint', { roleId, name, initiator: initiator?.id })
+      const imageAttached = await maybeAttachSharedAutoImageToAsset(roleId, created, `${name}：${story}`, now, 'outing')
+      log.info('World evolution advanced footprint', { roleId, name, initiator: initiator?.id, imageAttached })
       return {
         evolved: true,
         dimension: 'footprints',
@@ -169,6 +233,7 @@ export async function runWorldEvolutionStep(
         initiatorCastId: initiator?.id,
         initiatorCastName: initiator?.name,
         imperfectDay,
+        imageAttached,
       }
     }
   } else if (footprintGate.reason === 'daily_aux_budget') {
@@ -186,20 +251,25 @@ export async function runWorldEvolutionStep(
     }
   }
 
-  // 3. 家居新小物（120h 冷却；遵循 world-records.ts 使用 kind='furniture' + displayInHome=true）
+  // 3. 家居新小物（120h 冷却；优先取材角色自身 worldDefaults.possessions，再回退通用自然摆件）
   const lastHomeAt = latestCreatedAt(assets, (a) => a.kind === 'furniture' && a.payload.evolvedBy === 'world-evolution')
   const homeGate = evaluateWorldCadence('home', { now, lastAt: lastHomeAt, dailyAuxUsed, force: opts?.force })
   if (homeGate.allowed) {
     const existingHomeNames = new Set(assets.filter((a) => a.kind === 'furniture' || a.kind === 'home').map((a) => a.name))
-    const pool = [
-      { name: '窗台风铃', description: '海风或晚风吹过会轻轻响一声的小风铃。' },
-      { name: '手写便签夹', description: '夹着最近几张随手记下的灵感小纸片。' },
-      { name: '粗陶马克杯', description: '有点笨重但握着很暖手的日常杯子。' },
+    const worldDefaults = loadRoleWorldDefaults(roleId, universeId)
+    const rolePossessions = (worldDefaults?.possessions ?? [])
+      .filter((p) => p.name && !existingHomeNames.has(p.name))
+      .map((p) => ({ name: p.name, description: p.description || `${p.name}，一直留在日常起居空间里。` }))
+    const fallbackPool = [
+      { name: '手绘小风铃', description: '有风吹过时会轻轻响一声的小物件。' },
+      { name: '旧木盒杂物匣', description: '装着最近收集到的小玩意和便签纸。' },
+      { name: '手工陶杯', description: '握着顺手、平时常拿来喝热饮的杯子。' },
     ].filter((item) => !existingHomeNames.has(item.name))
+    const pool = rolePossessions.length > 0 ? rolePossessions : fallbackPool
     const picked = pool[stableHash(`home|${roleId}|${dayKey}`) % Math.max(1, pool.length)]
     if (picked) {
       const desc = initiator ? `${initiator.name}顺手带过来的${picked.name}：${picked.description}` : picked.description
-      await addAsset({
+      const created = await addAsset({
         roleId,
         kind: 'furniture',
         name: picked.name,
@@ -212,6 +282,7 @@ export async function runWorldEvolutionStep(
           ...(initiator ? { initiatorCastId: initiator.id, initiatorCastName: initiator.name } : {}),
         },
       })
+      const imageAttached = await maybeAttachSharedAutoImageToAsset(roleId, created, `${picked.name}：${desc}`, now)
       return {
         evolved: true,
         dimension: 'home',
@@ -219,23 +290,25 @@ export async function runWorldEvolutionStep(
         initiatorCastId: initiator?.id,
         initiatorCastName: initiator?.name,
         imperfectDay,
+        imageAttached,
       }
     }
   }
 
-  // 4. 衣柜新单品（120h 冷却）
+  // 4. 衣柜新单品（120h 冷却；优先匹配角色世界观语境）
   const lastWardrobeAt = latestCreatedAt(assets, (a) => a.kind === 'wardrobe' && a.payload.evolvedBy === 'world-evolution')
   const wardrobeGate = evaluateWorldCadence('wardrobeNewItem', { now, lastAt: lastWardrobeAt, dailyAuxUsed, force: opts?.force })
   if (wardrobeGate.allowed) {
     const existingWardrobe = new Set(assets.filter((a) => a.kind === 'wardrobe').map((a) => a.name))
+    const homeName = loadRoleWorldDefaults(roleId, universeId)?.home?.shortName || '日常'
     const pool = [
-      { name: '水洗帆布外套', style: '轻便耐造、早晚挡风', category: 'outerwear' },
-      { name: '浅灰棉质卫衣', style: '居家和出门都顺手', category: 'top' },
+      { name: '防风轻便外搭', style: `适合${homeName}早晚起风时随手披上`, category: 'outerwear' },
+      { name: '耐穿日常便服', style: '轻快不束缚，出门和日常都顺手', category: 'top' },
     ].filter((item) => !existingWardrobe.has(item.name))
     const picked = pool[stableHash(`wardrobe|${roleId}|${dayKey}`) % Math.max(1, pool.length)]
     if (picked) {
       const desc = initiator ? `${initiator.name}推荐的${picked.name}，穿起来很合身。` : `添置了一件${picked.name}（${picked.style}）。`
-      await addAsset({
+      const created = await addAsset({
         roleId,
         kind: 'wardrobe',
         name: picked.name,
@@ -250,6 +323,7 @@ export async function runWorldEvolutionStep(
           ...(initiator ? { initiatorCastId: initiator.id, initiatorCastName: initiator.name } : {}),
         },
       })
+      const imageAttached = await maybeAttachSharedAutoImageToAsset(roleId, created, `${picked.name}：${desc}`, now)
       return {
         evolved: true,
         dimension: 'wardrobeNewItem',
@@ -257,6 +331,7 @@ export async function runWorldEvolutionStep(
         initiatorCastId: initiator?.id,
         initiatorCastName: initiator?.name,
         imperfectDay,
+        imageAttached,
       }
     }
   }
