@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import initSqlJs from 'sql.js'
 import { runLocalTransaction } from '../helpers/local-transaction'
@@ -168,5 +170,42 @@ describe('companion world living cadence v2 (Batch 1-5)', () => {
 
     const allAssets = await listAssets('luffy')
     expect(allAssets.some((a) => a.payload.evolvedBy === 'world-evolution')).toBe(true)
+  })
+
+  it('production-caller gate: core living-world functions must have real callers in electron/main (no dead test-only code)', () => {
+    const mainRoot = path.resolve(process.cwd(), 'electron/main')
+    const walk = (dir: string, out: string[] = []): string[] => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(full, out)
+        else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) out.push(full)
+      }
+      return out
+    }
+    const files = walk(mainRoot).map((f) => ({ file: f, text: fs.readFileSync(f, 'utf8') }))
+    const requiredCapabilities = [
+      'runWorldEvolutionStep',
+      'computeNaturalJitterMinutes',
+      'evaluateUserIdleThrottle',
+      'recordUserCareEcho',
+      'consumeUserCareEcho',
+      'pickAssetContinuityAnchor',
+      'recordCastGift',
+      'canReserveSharedAutoImage',
+      'recordSharedAutoImageUsage',
+      'shouldTriggerImperfectDay',
+    ]
+    const unwired: string[] = []
+    for (const sym of requiredCapabilities) {
+      const re = new RegExp(`\\b${sym}\\b`, 'g')
+      let totalRefs = 0
+      for (const item of files) {
+        const matches = item.text.match(re)
+        if (matches) totalRefs += matches.length
+      }
+      // 声明本身占 1 次，至少要有 1 处真实调用（>= 2）
+      if (totalRefs < 2) unwired.push(sym)
+    }
+    expect(unwired).toEqual([])
   })
 })

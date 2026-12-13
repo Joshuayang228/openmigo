@@ -23,6 +23,7 @@ import { loadRolePack, loadRoleWorldDefaults, loadUniverseManifest, resolveRoleU
 import { listMomentMediaAttempts, recordMomentMediaAttempt } from '../adapters/moment-media-store'
 import { saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
 import { addAsset, advanceActiveBookIfDue, listAssets, updateAsset } from './assets'
+import { recordCastGift } from './gifting'
 import { prepareCompanionImageGen, type CompanionImageCategory } from './image-gen-prep'
 import {
   canSpendSharedAutoImageBudget,
@@ -46,7 +47,7 @@ export interface UserCareEcho {
 
 export interface WorldEvolutionStepResult {
   evolved: boolean
-  dimension?: 'footprints' | 'culture' | 'home' | 'wardrobeNewItem'
+  dimension?: 'footprints' | 'culture' | 'home' | 'wardrobeNewItem' | 'gifts'
   summary?: string
   initiatorCastId?: string
   initiatorCastName?: string
@@ -332,6 +333,37 @@ export async function runWorldEvolutionStep(
         initiatorCastName: initiator?.name,
         imperfectDay,
         imageAttached,
+      }
+    }
+  }
+
+  // 5. 配角互动赠礼（168h / 7 天冷却，由同世界观配角顺手送出一件小礼）
+  if (initiator) {
+    const giftPool = [
+      { name: '手作小点心包', note: '顺路带回来分你一半。', reaction: `${initiator.name}居然记着带了这个，先留着晚点一起吃。` },
+      { name: '旅途纪念徽章', note: '逛街角摊子一眼就觉得挺配你。', reaction: `${initiator.name}挑东西还挺准，收进礼物柜了。` },
+      { name: '手写明信片', note: '路上随手写了几个字，回头给你看。', reaction: `${initiator.name}这字还是老样子，不过收着挺开心。` },
+    ]
+    const picked = giftPool[stableHash(`cast-gift|${roleId}|${dayKey}`) % giftPool.length]
+    const gift = await recordCastGift({
+      roleId,
+      giftName: picked.name,
+      category: 'emotional',
+      fromCastId: initiator.id,
+      fromCastName: initiator.name,
+      note: picked.note,
+      reaction: picked.reaction,
+      now,
+      force: opts?.force,
+    })
+    if (gift) {
+      return {
+        evolved: true,
+        dimension: 'gifts',
+        summary: `${initiator.name}送来了「${picked.name}」`,
+        initiatorCastId: initiator.id,
+        initiatorCastName: initiator.name,
+        imperfectDay,
       }
     }
   }
