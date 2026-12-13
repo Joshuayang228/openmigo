@@ -1,5 +1,7 @@
 # 项目进度
 
+- **活人感深度巡检修复与 3 条永久自动防线（2026-12-13）**：修复 `nightly-reflection.ts` 用 `as any` 读不到 `e.payload.activity` 导致日记始终缺失当日事件及无对话日假事实「宁静祥和」的 Bug；清除 `nightly-reflection.ts` / `inner-thoughts.ts` / `spontaneous-impulse.ts` 残留的「万里阳光号 / 大海 / 甲板」硬编码兜底；`life-context-snapshot.ts` 接入近 24h `world-evolution` 新鲜资产喂入朋友圈上下文；新增 `.ast-grep/rules/companion-no-as-any-member.yml`（禁止 `companion/` 内 `(x as any).prop`）并在 `architecture-boundaries.test.ts` 扩充零角色耦合词表 + 固化 10 项核心活人感能力生产调用方门禁（纳入 `npm run arch:check`）。
+
 OpenMigo 人物世界活人感节奏对齐与跨 Tab 因果联动 v2（[companion-world-living-cadence-v2.md](./requirements/companion-world-living-cadence-v2.md) 已冻结，2026-12-13）：
 - **Batch 1–2（口径对齐、72h 离线降频与时间抖动）**：`cadence-policy.ts`、`settings-store.ts`、`moments.ts`、`automatic-moment-media.ts` 与设置页统一默认口径（朋友圈 1 条/天、12h 冷却、23:00–08:00 勿扰、自动配图 48h 冷却 + 1 张/天）；新增 `evaluateUserIdleThrottle`（72h 无对话暂停自动生图与低频轮转、朋友圈冷却拉长至 72h）与 `computeNaturalJitterMinutes`（确定性 ±75m 抖动 + 角色生物钟/周末偏移）。
 - **Batch 3–5（跨 Tab 因果推进、共享生图与活人感三件套）**：新增 `world-evolution.ts` 并接入 `LifeEngine.tickActiveRole`，按统一冷却轮转推进足迹（72h）、文化角连载（48h，含 18% 犯懒 5–8 页短推进）、家居小物（120h，优先取材角色 `worldDefaults.possessions`）、衣柜新单品（120h）与配角互动赠礼（`recordCastGift`，168h 冷却），30% 概率由同世界观配角发起，并在共享每日 1 张 / 48h 配额可用时经 `saveManagedCompanionImageBytes` 为新资产配图；`engine.ts#materializePlannedEvents` 正式接入自然时间抖动、`chat-resonance.ts` 接入零成本 `recordUserCareEcho` 生产者、`moments.ts` 与 `nightly-reflection.ts` 双端接入 `pickAssetContinuityAnchor` 旧物回调；`world-evolution.test.ts` 固化 10 项核心活人感能力生产调用方防悬空门禁，14 天仿真测试与全量门禁全绿；同步将已完成 `WISH-053`（L2 UI Foundation 模板）移出心愿池并登记 `WISH-054`。

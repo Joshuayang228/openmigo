@@ -1,0 +1,8 @@
+id: companion-no-as-any-member
+language: TypeScript
+severity: error
+message: "禁止在 companion/ 目录用 (x as any).prop 绕过 TypeScript 读取字段（容易读到不存在的字段导致静默空值，如 e.title vs e.payload.activity）。请使用真实类型或显式类型收窄。"
+files:
+  - electron/main/companion/**/*.ts
+rule:
+  pattern: ($EXPR as any).$PROP

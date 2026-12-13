@@ -154,16 +154,23 @@ export async function triggerNightlyReflection(
   const recentUserMessages = await listRecentUserMessagesForRole(roleId, now - 24 * 3600 * 1000, 10).catch(() => [])
   const recentUserChatSummary = recentUserMessages.length
     ? `用户今天跟你说过这些话题：“${recentUserMessages.slice(-3).map((m) => m.slice(0, 40)).join('”；“')}”`
-    : '今天和用户一起度过了宁静祥和的时光'
+    : '今天还没有和用户聊上话'
 
   const careEcho = await consumeUserCareEcho(roleId, now).catch(() => null)
   const continuityAnchor = await pickAssetContinuityAnchor(roleId, now).catch(() => null)
 
-  // 抓取今天的生活事件，并按需附带旧物连续性素材（0 额外调用）
+  // 抓取今天的生活事件（读取真实 payload.activity / payload.story，禁止 as any 读空字段），并按需附带旧物连续性素材
   const todayEvents = await listEvents(roleId, { status: 'published', limit: 3 }).catch(() => [])
-  const baseEventsSummary = todayEvents.length
-    ? todayEvents.map((e) => `${(e as any).title || (e as any).activity || ''}`).filter(Boolean).join('、')
-    : '在大海上顺风航行，度过充实的一天'
+  const eventLabels = todayEvents
+    .map((e) => {
+      const activity = typeof e.payload?.activity === 'string' ? e.payload.activity.trim() : ''
+      const story = typeof e.payload?.story === 'string' ? e.payload.story.trim() : ''
+      return activity || story.slice(0, 48)
+    })
+    .filter(Boolean)
+  const baseEventsSummary = eventLabels.length > 0
+    ? eventLabels.join('、')
+    : '安静地过完了今天，没有特别折腾的大事'
   const todayEventsSummary = continuityAnchor
     ? `${baseEventsSummary}（身边旧物线索，顺嘴才提：${continuityAnchor}）`
     : baseEventsSummary
@@ -178,12 +185,13 @@ export async function triggerNightlyReflection(
 
   if (canUseLLM) {
     try {
+      const defaultLoc = loadRoleLifePresets(roleId).defaultLocation || world.home || '常待的地方'
       const request = compileNightlyReflectionRequest({
         protagonistName: pack.name,
         protagonistBrief: pack.summary || pack.description,
-        currentLocation: world.currentLocation || '万里阳光号·特等席',
-        currentActivity: world.currentActivity || '深夜坐在船头看星星放空',
-        weather: (world as any).weather || '夜朗星稀微风',
+        currentLocation: world.currentLocation || defaultLoc,
+        currentActivity: world.currentActivity || '夜深了在屋里安静放空',
+        weather: '夜深微风',
         todayEventsSummary,
         recentUserChatSummary: enrichedUserChatSummary,
       })

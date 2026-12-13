@@ -235,10 +235,10 @@ export async function triggerInnerThought(
   }
 
   const world = await ensureWorldState(roleId)
-  const activity = world.currentActivity || '独自看着夜空发呆'
-  const location = world.currentLocation || world.home || '万里阳光号·特等席'
+  const activity = world.currentActivity || '独自安静待着放空'
+  const location = world.currentLocation || world.home || loadRoleLifePresets(roleId).defaultLocation || '常待的地方'
 
-  let title = '海风吹拂的夜晚'
+  let title = '夜里的片刻安静'
   let content = ''
   let mood = '平静安宁'
   let weather = '晴朗星空'

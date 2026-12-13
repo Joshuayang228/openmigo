@@ -166,11 +166,37 @@ it('平台生活引擎、成长模块、通用 Prompt 与共享错误承接禁�
     ...dirs.flatMap(dir => files(dir)),
     path.resolve('src/shared/companion-error-voice.ts'),
   ]
-  const forbidden = /roleId\s*===?\s*['"]luffy['"]|roleId\.includes\(['"]luffy['"]\)|LUFFY_|PRESET_KEEPSAKES_LUFFY|STARTER_THOUGHTS_LUFFY|千里阳光号/
+  const forbidden = /roleId\s*===?\s*['"]luffy['"]|roleId\.includes\(['"]luffy['"]\)|LUFFY_|PRESET_KEEPSAKES_LUFFY|STARTER_THOUGHTS_LUFFY|千里阳光号|万里阳光号|在大海上|坐在船头/
   const violations = targetFiles
     .filter(file => forbidden.test(fs.readFileSync(file, 'utf8')))
     .map(file => path.relative(process.cwd(), file).replace(/\\/g, '/'))
   expect(violations).toEqual([])
+})
+
+it('核心活人感生活引擎能力必须存在真实生产调用方，禁止仅单测调用的悬空死代码', () => {
+  const allMainSources = files(root).map(file => fs.readFileSync(file, 'utf8'))
+  const coreCapabilities = [
+    'runWorldEvolutionStep',
+    'computeNaturalJitterMinutes',
+    'evaluateUserIdleThrottle',
+    'recordUserCareEcho',
+    'consumeUserCareEcho',
+    'pickAssetContinuityAnchor',
+    'recordCastGift',
+    'canReserveSharedAutoImage',
+    'recordSharedAutoImageUsage',
+    'shouldTriggerImperfectDay',
+  ]
+  const unwired = coreCapabilities.filter((sym) => {
+    const re = new RegExp(`\\b${sym}\\b`, 'g')
+    let count = 0
+    for (const src of allMainSources) {
+      const matches = src.match(re)
+      if (matches) count += matches.length
+    }
+    return count < 2
+  })
+  expect(unwired).toEqual([])
 })
 
 it('前端状态层与服务层禁止反向依赖 App.tsx 或页面级 UI 组件，且 App.tsx 禁止回流流式归约与伙伴 IPC 订阅', () => {

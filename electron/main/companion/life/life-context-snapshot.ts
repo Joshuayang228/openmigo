@@ -197,12 +197,28 @@ export async function collectLifeContextSnapshot(
     const wearing = await getCurrentWearingSummary(roleId)
     if (wearing) currentOutfit = wearing.label
 
-    const footprints = await listAssets(roleId, { kind: 'footprint' })
+    const allAssets = await listAssets(roleId)
+    const footprints = allAssets.filter((a) => a.kind === 'footprint')
     const activeTrip = footprints.find((a) => a.payload.recordType === 'trip' && a.payload.status === 'active')
     if (activeTrip) {
       const stops = Array.isArray(activeTrip.payload.stops) ? (activeTrip.payload.stops as Array<Record<string, unknown>>) : []
       const lastStop = typeof stops[stops.length - 1]?.name === 'string' ? String(stops[stops.length - 1].name).trim() : ''
       activeTripSummary = `${activeTrip.name}${lastStop ? `（当前停靠：${lastStop}）` : ''}`
+    }
+    // 跨 Tab 因果联动：将近 24 小时内由 world-evolution 新推进的足迹/家居/衣柜资产并入近期经历，供当晚朋友圈自然提及
+    const freshEvolved = allAssets
+      .filter((a) => a.payload.evolvedBy === 'world-evolution'
+        && typeof a.payload.evolvedAt === 'number'
+        && now - a.payload.evolvedAt <= 24 * 3600 * 1000)
+      .slice(0, 2)
+    for (const item of freshEvolved) {
+      const summary = typeof item.payload.story === 'string'
+        ? item.payload.story
+        : typeof item.payload.description === 'string'
+          ? item.payload.description
+          : item.name
+      const label = `刚发生的新鲜事：${item.name}（${summary.slice(0, 48)}）`
+      if (!recentActivities.includes(label)) recentActivities.unshift(label)
     }
   } catch {
     // 只读降级

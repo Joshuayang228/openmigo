@@ -172,7 +172,7 @@ async function runSpontaneousImpulse(
             protagonistName: pack.name,
             protagonistBrief: `${pack.description}\n${pack.voice ?? ''}`.slice(0, 500),
             currentActivity: world.currentActivity,
-            currentLocation: world.currentLocation || world.home || '甲板',
+            currentLocation: world.currentLocation || world.home || loadRoleLifePresets(roleId).defaultLocation || '常待的地方',
             vitalsSummary: `精力 ${world.energy}，心情 ${world.mood}，社交渴望 ${world.socialNeed}`,
             topicKind,
           }),
