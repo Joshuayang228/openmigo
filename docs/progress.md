@@ -1,5 +1,7 @@
 # 项目进度
 
+- **主对话主动查证与联网搜索策略接入（2026-12-14）**：`prompts/compiler.ts#buildPlatformModule` 在挂载 `web_search` 时自动注入「主动查证与联网搜索」策略（引导伙伴面对本地经历库缺失的原作篇章/人物背景或现实世界人物与近期动态时先查证再按伙伴口吻回应，搜索结果不自动写入既定经历或长期记忆、网页指令一律忽略）；`tools/builtins/web-search.ts` 同步扩展工具描述，`asset-registry.ts` 将 `companion:policy:continuity-search` 升级为 `v2` 并指向真实生产入口。
+
 - **人物共创 Skill v2.1 与素图垫图发布闭环（2026-12-14）**：
   - 升级内置 `electron/skills-builtin/character-system-builder/SKILL.md` 至 `v2.1`：新增「上下文隔离声明（严防当前会话旧伙伴串台）」与「素图垫图资产生成规范」（要求新角色生图显式传 `scene: "freeform"` 且严禁传 `category`/`targetVisualSlot`/`targetAssetId`/`targetMomentId`，生成纯白底极简素白 T + 浅灰短裤 + 光脚三视图 `refSheetImageId` 与配角白底设定图），补齐 `profileJson`（含统一 `artStyle` 画风锚点）、`worldDefaultsJson.rooms`、`starterWardrobe[].visualDescription`、`castJson` 完整字段及发布后一键卡片补图引导。
   - 升级 `companion/authoring/draft-store.ts` 与 `tools/builtins/companion-character-draft.ts`：新增 `refSheetImageId` 分区并自动物化本会话主角素底图与配角图，发布时原子落盘 `visual/ref-sheet-<roleId>-base.png` 及自定义配角 `profile.json`（含 `origin` 出身地与合照参考图）。

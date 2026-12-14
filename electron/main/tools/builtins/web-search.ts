@@ -319,7 +319,7 @@ function parseProviderResponse(
 export const webSearchTool = buildTool({
   name: 'web_search',
   description:
-    '搜索互联网中的当前信息。需要最新资料、事实、新闻或其他必须联网获取的内容时使用；返回标题、URL 和内容摘要。',
+    '搜索互联网中的公开信息与最新动态。适用于查询现实世界人物、新闻热点、动漫/影视/作品背景与角色设定、技术文档或任何本地未记录的事实；返回标题、URL 和内容摘要。',
   parameters: {
     type: 'object',
     properties: {
