@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   IMAGE_REF_SCENE_POLICIES,
@@ -9,6 +11,7 @@ import {
 import { resolveDefaultImageRefScene } from '../../electron/main/companion/life/image-gen-prep'
 import { buildStudioAssetImagePrompt } from '../../electron/main/companion/application/asset-image-generation'
 import { MAX_IMAGE_REFERENCE_COUNT } from '../../electron/main/llm/image-generation'
+import { companionTakePhotoTool, imageGenerateTool } from '../../electron/main/tools/builtins/image-generate'
 
 function makeCandidate(
   role: ReferenceImageCandidate['role'],
@@ -107,5 +110,32 @@ describe('10-scene x 9-image declarative reference policy', () => {
 
     const bookSpec = buildStudioAssetImagePrompt({ kind: 'culture', name: '航海日志手记', payload: { type: 'book' } })
     expect(bookSpec.scene).toBe('studio-item')
+  })
+
+  it('exposes scene and targetItemAssetId on both image_generate and companion_take_photo tool schemas', () => {
+    for (const tool of [imageGenerateTool, companionTakePhotoTool]) {
+      const props = tool.parameters.properties as Record<string, { enum?: string[]; type?: string }>
+      expect(props.scene?.enum).toHaveLength(10)
+      expect(props.scene?.enum).toContain('item-showcase')
+      expect(props.scene?.enum).toContain('room-evolution')
+      expect(props.targetItemAssetId?.type).toBe('string')
+    }
+  })
+
+  it('verifies clean character-free room sheets for Luffy and all 9 cast ref sheets exist on disk', () => {
+    const rolesRoot = path.resolve('electron/main/companion/universes/default/roles')
+    const luffyWorld = JSON.parse(fs.readFileSync(path.join(rolesRoot, 'luffy/world.default.json'), 'utf8'))
+    expect(luffyWorld.home.visualPath).toBe('visual/room-shared-deck-v1.png')
+    for (const room of luffyWorld.rooms as Array<{ visualPath: string }>) {
+      expect(room.visualPath).not.toContain('thousand-sunny-interior')
+      expect(room.visualPath).not.toContain('thousand-sunny-crew-scene')
+      expect(fs.existsSync(path.join(rolesRoot, 'luffy', room.visualPath))).toBe(true)
+    }
+
+    const castIds = ['zoro', 'nami', 'usopp', 'sanji', 'chopper', 'robin', 'franky', 'brook', 'jinbe']
+    for (const id of castIds) {
+      expect(fs.existsSync(path.join(rolesRoot, id, 'profile.json'))).toBe(true)
+      expect(fs.existsSync(path.join(rolesRoot, id, 'visual', `ref-sheet-${id}.png`))).toBe(true)
+    }
   })
 })

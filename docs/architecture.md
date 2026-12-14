@@ -42,7 +42,7 @@ Main Process (Node 24)
 
 2026-12-08 复核：`electron/main/ipc/ipc-security.ts` 仅对 `file:` 协议首段盘符做大小写规范化以兼容 Windows `pathToFileURL` 与 Chromium 主框架 URL 规范化差异，IPC 安全边界与分层依赖不变。
 
-2026-12-14 复核：生图垫图管线升级为 10 场景 × 9 垫图声明式编排器——`companion/life/image-ref-policy.ts`（纯函数无 IO，登记于 `asset-registry.ts`）统一收敛 10 类生图场景槽位优先级与显式中文图号说明；`llm/image-generation.ts` 放开参考图上限至 9 张并内置 OpenAI 兼容端点 >3 图 400/413/422 自动截断降级重试；`image-gen-prep.ts` 与 `asset-image-generation.ts` 分别消费策略表完成多单品穿搭/多人同框/晒物与房间增量演化（原房间底图 + 最多 8 件空间摆件），不改变既有跨层依赖方向。
+2026-12-14 复核：生图垫图管线升级为 10 场景 × 9 垫图声明式编排器——`companion/life/image-ref-policy.ts`（纯函数无 IO，登记于 `asset-registry.ts`）统一收敛 10 类生图场景槽位优先级与显式中文图号说明；`llm/image-generation.ts` 放开参考图上限至 9 张并内置 OpenAI 兼容端点 >3 图 400/413/422 自动截断降级重试；`image-gen-prep.ts`、`tools/builtins/image-generate.ts`（开放 `scene` 与 `targetItemAssetId` 入参）与 `asset-image-generation.ts` 分别消费策略表完成多单品穿搭/多人同框/晒物与房间增量演化（原房间底图 + 最多 8 件空间摆件），不改变既有跨层依赖方向。
 
 2026-12-07 复核（二）：生图工具补齐视觉自检回传数据流——`ToolOutput.previewImages` 承载 `sharp` 压缩的 `≤768px` JPEG 内存预览图，经 `agent/loop.ts` 挂入当轮 `role: 'tool'` 消息，再由 `llm/request-builders.ts#buildOpenAICompatibleMessages` 在连续工具批次结束后统一追加视觉预览消息（兼容 OpenAI / Anthropic / Gemini 三家协议且纯文本模型走 `vision.ts` 自动剥离降级，不向 SQLite 落盘大体积 base64）；前端 `ChatQueuedMessage` 与 `sendMessage` 统一承载图片、文件、`@` 引用与批注附件。
 

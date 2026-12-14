@@ -18,6 +18,7 @@ import { getCompanionRuntimeState } from '../../companion/core/state/runtime-sta
 import { attachWorldAssetImage, getAsset, listAssets } from '../../companion/life/assets'
 import { loadRolePack, resolveRoleUniverseId } from '../../companion/identity/loader'
 import { prepareCompanionImageGen, type CompanionImageCategory } from '../../companion/life/image-gen-prep'
+import { IMAGE_REF_SCENE_POLICIES, type ImageRefScene } from '../../companion/life/image-ref-policy'
 import type { ImageAspectRatio } from '../../llm/image-generation'
 import { isValidVisualSlot, saveRoleVisualOverride } from '../../companion/identity/visual-overrides'
 import { formatRoleAppearanceForImagePrompt } from '../../companion/identity/profile'
@@ -40,6 +41,9 @@ export interface LoadedChatImageRef {
   fileName: string
   messagePreview: string
 }
+
+const VALID_IMAGE_REF_SCENES = new Set<ImageRefScene>(Object.keys(IMAGE_REF_SCENE_POLICIES) as ImageRefScene[])
+const IMAGE_REF_SCENE_ENUM = Object.keys(IMAGE_REF_SCENE_POLICIES) as ImageRefScene[]
 
 const ASPECT_RATIO_NUMERIC: Record<ImageAspectRatio, number> = {
   '1:1': 1,
@@ -305,6 +309,8 @@ export const imageGenerateTool = buildTool({
       targetMomentId: { type: 'string', description: '可选：将生成图片绑定到当前会话角色的一条已发布朋友圈动态，最多九张。' },
       targetVisualSlot: { type: 'string', enum: ['avatar', 'banner'], description: '可选：将生成图片直接应用为当前会话角色的头像（avatar）或主页封面壁纸（banner）。' },
       category: { type: 'string', enum: ['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'], description: '可选：仅在需要按伙伴生活照模板装配参考图与构图时填写；纯自由创作（如黑白漫画、海报）请省略本项。' },
+      scene: { type: 'string', enum: IMAGE_REF_SCENE_ENUM, description: '可选：显式指定 10 场景垫图策略（如 try-on 穿搭试穿、item-showcase 晒礼物/手持物件、studio-item 纯白底单品、room-evolution 空间演化、freeform 纯自由创作）。' },
+      targetItemAssetId: { type: 'string', description: '可选：指定画面中要手持或展示的目标礼物/物件资产 ID（自动读取该资产图片作为 item 参考垫图，不覆盖该资产自身配图）。' },
       aspectRatio: { type: 'string', enum: ['1:1', '3:4', '4:3', '16:9', '9:16'], description: '可选：画面宽高比，默认按模型或构图分类选择。' },
       useChatImage: { type: 'number', description: '可选：引用当前会话中【仅用户发送的图片】（含用户粘贴的截图与图片附件，不含工具生成的图片）作为垫图参考；1 = 用户最新发送的一张，2 = 倒数第二张（同一条多图消息内从最后一张往前编号）。工具返回值会回显实际命中的文件名与消息摘要供核对。' },
     },
@@ -397,15 +403,25 @@ export const imageGenerateTool = buildTool({
         chatImageRef = await loadRecentChatImage(context!.sessionId!, args.useChatImage)
         extraReferenceImages.push(chatImageRef.image)
       }
+      const explicitScene = typeof args.scene === 'string' && VALID_IMAGE_REF_SCENES.has(args.scene as ImageRefScene)
+        ? (args.scene as ImageRefScene)
+        : undefined
+      const targetItemAssetId = typeof args.targetItemAssetId === 'string' && args.targetItemAssetId.trim()
+        ? args.targetItemAssetId.trim()
+        : undefined
       // 背景：此前只要会话存在 roleId，纯创作调用（如黑白漫画分镜）也会被 prepareCompanionImageGen 强行套用
       // selfie 半身单人构图与彩色生活插画画风，导致 prompt 风格要求被覆盖。
-      // 设计意图：仅在显式指定 category 或绑定角色资产/朋友圈/头像封面时走伙伴垫图装配器；纯创作直通用户 prompt。
-      const isCompanionBound = Boolean(explicitCategory || targetAssetId || targetMomentId || targetVisualSlot)
+      // 设计意图：仅在显式指定非 freeform 场景、category、手持物品或绑定角色资产/朋友圈/头像封面时走伙伴垫图装配器；纯创作直通用户 prompt。
+      const isCompanionBound = explicitScene === 'freeform'
+        ? false
+        : Boolean(explicitCategory || explicitScene || targetItemAssetId || targetAssetId || targetMomentId || targetVisualSlot)
       const prepared = context?.roleId && isCompanionBound
         ? await prepareCompanionImageGen({
             roleId: context.roleId,
             description: args.prompt,
             category: explicitCategory,
+            scene: explicitScene,
+            targetItemAssetId,
             aspectRatio: explicitRatio,
             extraReferenceImages,
             signal: context?.signal,
@@ -518,6 +534,8 @@ export const companionTakePhotoTool = buildTool({
     properties: {
       description: { type: 'string', description: '10~100 字简短场景描述（例如：傍晚靠窗喝热茶、刚端上桌的烤鱼）。' },
       category: { type: 'string', enum: ['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'], description: '拍摄分类，默认 selfie；food/scenery/mood 不出现人物。' },
+      scene: { type: 'string', enum: IMAGE_REF_SCENE_ENUM, description: '可选：显式指定垫图场景策略（如 try-on 穿搭试穿、item-showcase 晒礼物/手持物件、hangout 多人合照）。' },
+      targetItemAssetId: { type: 'string', description: '可选：指定照片中手持或展示的礼物/物品资产 ID（自动把该物品图注入 item 参考垫图槽位）。' },
       homeRoomId: { type: 'string', description: '可选：指定所处房间 ID（不填则由绘画导演按场景自动匹配）。' },
       path: { type: 'string', description: '可选：保存路径（images/名称.png）；省略时自动保存到应用托管目录。' },
       targetAssetId: { type: 'string', description: '可选：将照片绑定到当前伙伴的人物世界资产（与 targetMomentId / targetVisualSlot 互斥）。' },
@@ -578,6 +596,12 @@ export const companionTakePhotoTool = buildTool({
           ? 'cover'
           : deriveAssetDefaultImageCategory(targetAsset) ?? 'selfie'
       const homeRoomId = typeof args.homeRoomId === 'string' && args.homeRoomId.trim() ? args.homeRoomId.trim() : undefined
+      const explicitScene = typeof args.scene === 'string' && VALID_IMAGE_REF_SCENES.has(args.scene as ImageRefScene)
+        ? (args.scene as ImageRefScene)
+        : undefined
+      const targetItemAssetId = typeof args.targetItemAssetId === 'string' && args.targetItemAssetId.trim()
+        ? args.targetItemAssetId.trim()
+        : undefined
 
       let moodSummary: string | undefined
       try {
@@ -605,6 +629,8 @@ export const companionTakePhotoTool = buildTool({
         roleId: context.roleId,
         description,
         category,
+        scene: explicitScene,
+        targetItemAssetId,
         homeRoomId,
         aspectRatio: targetVisualSlot === 'avatar' ? '1:1' : undefined,
         moodSummary,
