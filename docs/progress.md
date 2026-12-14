@@ -1,5 +1,7 @@
 # 项目进度
 
+OpenMigo v0.1.4 正式发布（2026-12-15）：汇总 10 场景 × 9 垫图声明式参考图编排器与房间增量演化、路飞 4 大无人物日漫风空间底图与草帽团 9/9 配角白底设定图及完整档案、人物共创 Skill v2.1 素底图与防串台、主对话主动联网查证、模型连接卡单框下拉优化，以及主对话 System Prompt 单层重构与 Append-Only/Delta-Only `<system-reminder>`（实测多轮 KV-Cache 命中率 94%–95%），升级 `package.json` 至 `0.1.4`、更新根目录 `CHANGELOG.md` 并推送 `v0.1.4` Tag 触发双端云打包。
+
 - **主对话 System Prompt 单层重构与 Append-Only / Delta-Only `<system-reminder>` 全链路缓存优化（2026-12-15）**：
   - **单层冻结 System Prompt 与 13 项动态字段零污染门禁**：`registered-request.ts#compileMainSystem` 移除对主对话的 `composeFeaturePrompt('mainChat', ...)` 二次套娃（彻底消灭双份 `LIVING_VOICE_BASELINE_PROMPT`、`Role Pack` / `main-chat` 等工程黑话与冗余 JSON 壳）；并将全部 13 项会话中途/逐轮易变字段（含补收口的 `catchupSummary`、`sessionInfo`、`expertise` 与 `emotionSummary`/`lifeAssetsSlice`/`recentMomentsSlice`/`activeSkillBody` 等）统一剥离至 `<system-reminder>`，并在 `registered-model-request.test.ts`（纳入每次 `pre-commit` / `pre-push` 的 `assets:check`）固化哨兵防退化门禁。
   - **Append-Only 锁定 + Delta-Only 去重**：`ChatMessage` 与 `session-store.ts` 幂等新增 `system_reminder` 列（UI 完全隐藏，仅主进程请求回放）；`compiler.ts#computeTurnContextDelta` 仅发送跨轮变化块，`runtime.ts` 在首轮/变动时锁定至当轮 `user` 消息并原样回放，连上一轮回复与工具调用链也 100% 命中 KV-Cache。

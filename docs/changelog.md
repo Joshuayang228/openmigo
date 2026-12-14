@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-15 **OpenMigo v0.1.4** 正式发布：升级 `package.json` 至 `0.1.4` 并更新根目录 `CHANGELOG.md`，推送 `v0.1.4` Tag 触发 GitHub Actions Windows + macOS 双端构建与 Release 自动发布。
+
 2026-12-15 主对话 System Prompt 架构重构与全链路 KV-Cache 升级：移除 `compileMainSystem` 的双层重复套娃与工程黑话（`LIVING_VOICE_BASELINE_PROMPT` 不再重复注入）；将全部 13 项易变切片（含 `catchupSummary`、`sessionInfo`、`expertise`、`emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody` 等）收敛至 `<system-reminder>` 并以 Delta-Only 去重 + Append-Only 持久化锁定（`messages.system_reminder`，UI 渲染完全隐藏）；在 `registered-model-request.test.ts` 固化 13 项动态字段零污染 System Prompt 永久门禁（随 `pre-commit` 自动拦截）；`context-filter.ts` 改为会话级单调工具解锁；Anthropic 协议补齐第 3 个历史消息 `cache_control` 断点。
 
 2026-12-14 接入主对话「主动查证与联网搜索」策略：`prompts/compiler.ts#buildPlatformModule` 在可用 `web_search` 时引导伙伴遇到本地未记录的原作背景、现实人物或最新动态先联网查证再用伙伴口吻回应（且不自动写入长期记忆、防网页提示注入），同步更新 `web_search` 工具描述与 `companion:policy:continuity-search` 资产登记。
