@@ -1,6 +1,6 @@
 # 变更日志
 
-2026-12-14 生图工具收口：`image_generate` 与 `companion_take_photo` 新增可选入参 `scene`（10 场景垫图策略）与 `targetItemAssetId`（晒礼物/手持物件垫图）；路飞 `home.visualPath` 切换至无人物 `room-shared-deck-v1.png`，彻底消除住所总览重绘带人影问题。
+2026-12-14 生图工具收口：`image_generate` 与 `companion_take_photo` 新增可选入参 `scene`（10 场景垫图策略）与 `targetItemAssetId`（晒礼物/手持物件垫图）；路飞 `home.visualPath` 切换至无人物 `room-shared-deck-v1.png`、草帽 `straw-hat-v1.png` 升级为纯白底日漫单品图，彻底消除住所总览重绘带人影与草帽垫图带背景问题。
 
 2026-12-14 补齐路飞独立日漫风空间底图与草帽团 9 位配角设定垫图及完整档案：新增 3 张无人物 16:9 日漫风空间底图（共享草坪甲板、山治的厨房与餐厅、狮子船头特等席）绑定至 `luffy/world.default.json`；为 9 位配角补齐结构化 `profile.json` 与全部 9 张白底设定垫图（`zoro`/`nami`/`usopp`/`sanji`/`chopper`/`robin`/`franky`/`brook`/`jinbe`），统一全部 9 人通讯录介绍口径，修复主题色撞色、笑声不一致与伙伴名单遗漏，并在 `contacts.ts` 透传出身地 `city`。
 
