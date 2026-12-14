@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-14 落地 10 场景 × 9 垫图声明式参考图编排器与房间空间演化：新增 `companion/life/image-ref-policy.ts` 统一声明 10 类生图场景（单品建档、空间演化、穿搭试穿、日常自拍、晒礼物/手持物、多人合照、头像封面、纯风景摄影、用户发图二创、自由创作）与显式中文图号角色说明（含空间跨时段重打光）；`llm/image-generation.ts` 将垫图上限升至 9 张并在 OpenAI 兼容端点拒收 >3 张时自动降级保留前 3 张主锚点重试；`image-gen-prep.ts` 支持多单品衣物槽位、目标物品/礼物与多人同框装配；`asset-image-generation.ts` 支持房间空间增量演化（原房间底图 + 最多 8 件空间摆件图）并区分家居单品白底图与文化角摄影作品。
+
 2026-12-14 优化「设置 → 模型」连接卡片添加模型交互（`ModelConnectionCard.tsx`）：获取已有模型后不再在右侧额外弹出第二个下拉框，改为合并到左侧「填写模型 ID」输入框内嵌下拉箭头（支持输入过滤、自动展开预览、点击直接添加与已添加标注）。
 
 2026-12-14 补齐人物世界生图分层 3 块拼图：新增路飞无草帽光脚极简素底三视图 `ref-sheet-luffy-base.png` 并由 `image-gen-prep.ts` 优先锁脸；全链路打通衣物/资产 `visualDescription` 精细外观描述；新增 `asset-image-generation.ts`（修复 `normalizeGeneratedImage` 导入路径并通过全量构建）与四处同步 IPC `companion:generate-asset-image`，在人物世界衣柜与家居/文化角/足迹卡片上线一键「生图 / 重绘」按钮（单件衣物自动生成纯白底无人物单品图）。

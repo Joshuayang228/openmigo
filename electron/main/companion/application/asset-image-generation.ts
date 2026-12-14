@@ -11,29 +11,51 @@
  * - 未配置生图模型时返回友好提示，不抛未捕获异常。
  */
 
+import fs from 'node:fs'
+import path from 'node:path'
 import type { CompanionGenerateAssetImageResult } from '../../../../src/shared/types'
 import { loadImageGenerationConfig } from '../../llm/aux-config'
-import { requestGeneratedImage, type ImageAspectRatio } from '../../llm/image-generation'
+import { requestGeneratedImage, type GeneratedImageBytes, type ImageAspectRatio } from '../../llm/image-generation'
 import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
 import { compileImageGenerationRequest } from '../../prompts/registered-request'
 import { createLogger } from '../../utils/logger'
 import { broadcastCompanionAssetUpdated } from '../adapters/media-broadcast'
 import { saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
-import { loadRolePack } from '../identity/loader'
-import { attachWorldAssetImage, getAsset } from '../life/assets'
+import { loadRolePack, resolveRoleAssetFilePath, resolveRoleUniverseId } from '../identity/loader'
+import { attachWorldAssetImage, getAsset, listAssets } from '../life/assets'
 import { COMPANION_IMAGE_STYLE_ANCHOR, prepareCompanionImageGen } from '../life/image-gen-prep'
+import {
+  assembleReferenceSlots,
+  type ImageRefScene,
+  type ReferenceImageCandidate,
+} from '../life/image-ref-policy'
 import type { CompanionAsset } from '../types'
 
 const log = createLogger('AssetImageGen')
 
+function readLocalImageBytes(filePath: string): GeneratedImageBytes | null {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return null
+    const bytes = fs.readFileSync(filePath)
+    if (!bytes.length || bytes.length > 4 * 1024 * 1024) return null
+    const ext = path.extname(filePath).toLowerCase()
+    const mimeType: GeneratedImageBytes['mimeType'] =
+      ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : 'image/png'
+    return { bytes, mimeType }
+  } catch {
+    return null
+  }
+}
+
 export interface StudioAssetPromptSpec {
   description: string
   aspectRatio: ImageAspectRatio
+  scene: ImageRefScene
   useCharacterTryOn: boolean
 }
 
 /**
- * 按资产类型构造白底单品 / 物件 / 房间场景生图描述。
+ * 按资产类型构造白底单品 / 物件 / 空间演化 / 摄影生图描述与参考图场景。
  */
 export function buildStudioAssetImagePrompt(
   asset: Pick<CompanionAsset, 'kind' | 'name' | 'payload'>,
@@ -52,20 +74,32 @@ export function buildStudioAssetImagePrompt(
       return {
         description: `人物全身穿搭展示照，自然站姿微笑，完整展示整套穿着「${name}」${detailText}，光线明亮自然、服装版型与细节清晰。`,
         aspectRatio: '3:4',
+        scene: 'try-on',
         useCharacterTryOn: true,
       }
     }
     return {
       description: `单件衣物白底平铺展示图：「${name}」${detailText}。纯白干净背景，无人物、无衣架、无模特、无文字与水印，居中完整呈现服装版型、领口、质感与颜色细节，柔和棚拍漫射光。`,
       aspectRatio: '3:4',
+      scene: 'studio-item',
       useCharacterTryOn: false,
     }
   }
 
   if (asset.kind === 'home') {
+    const rt = String(asset.payload.recordType ?? '')
+    if (rt === 'furniture' || rt === 'item' || rt === 'object') {
+      return {
+        description: `家居单品白底展示图：「${name}」${detailText}。纯白干净背景，无人物、无文字与水印，居中完整呈现家具或摆件的造型、材质与细节，柔和棚拍漫射光。`,
+        aspectRatio: '1:1',
+        scene: 'studio-item',
+        useCharacterTryOn: false,
+      }
+    }
     return {
       description: `室内空间场景图：「${name}」${detailText}。干净明亮的温暖生活空间视角，无人物入镜、无文字与水印，光影自然有生活质感。`,
       aspectRatio: '16:9',
+      scene: 'room-evolution',
       useCharacterTryOn: false,
     }
   }
@@ -74,6 +108,16 @@ export function buildStudioAssetImagePrompt(
     return {
       description: `旅途风景明信片视角：「${name}」${detailText}。无人物正脸、无文字与水印，自然光影与氛围感构图。`,
       aspectRatio: '4:3',
+      scene: 'scenery',
+      useCharacterTryOn: false,
+    }
+  }
+
+  if (asset.kind === 'culture' && String(asset.payload.type ?? '') === 'photography') {
+    return {
+      description: `生活纪实摄影作品：「${name}」${detailText}。自然光影与真实镜头感构图，无人物正脸、无多余文字与水印。`,
+      aspectRatio: '4:3',
+      scene: 'scenery',
       useCharacterTryOn: false,
     }
   }
@@ -81,6 +125,7 @@ export function buildStudioAssetImagePrompt(
   return {
     description: `精致物件展示图：「${name}」${detailText}。干净浅素色背景，无人物、无文字与水印，主体居中清晰，柔和自然光影。`,
     aspectRatio: '1:1',
+    scene: 'studio-item',
     useCharacterTryOn: false,
   }
 }
@@ -127,14 +172,79 @@ export async function generateAndAttachWorldAssetImage(
       roleId,
       description: spec.description,
       category: 'outing',
+      scene: 'try-on',
       aspectRatio: spec.aspectRatio,
-      skipDirector: true,
+      useDirector: false,
       signal,
     })
     prompt = prepared.prompt
     anchor = prepared.visualAnchor
     referenceImages = prepared.referenceImages
     aspectRatio = prepared.aspectRatio
+  } else if (spec.scene === 'room-evolution') {
+    // 空间增量演化：原房间底图（优先 Role Pack 原始 visualPath 防多代画质漂移）+ 归属于该空间的物品图（最多 8 件）
+    const universeId = resolveRoleUniverseId(roleId)
+    const candidates: ReferenceImageCandidate[] = []
+    const baseVisualPath = typeof asset.payload.visualPath === 'string' && asset.payload.visualPath.trim()
+      ? resolveRoleAssetFilePath(roleId, asset.payload.visualPath.trim(), universeId)
+      : null
+    const runtimeRoomImg = asset.payload.image as { path?: unknown } | undefined
+    const roomImgPath = baseVisualPath
+      ?? (typeof runtimeRoomImg?.path === 'string' && runtimeRoomImg.path.trim() ? runtimeRoomImg.path.trim() : null)
+    const roomBytes = roomImgPath ? readLocalImageBytes(roomImgPath) : null
+    if (roomBytes && roomImgPath) {
+      candidates.push({
+        role: 'room',
+        label: `room:${asset.name}`,
+        dedupeKey: path.resolve(roomImgPath),
+        image: roomBytes,
+      })
+    }
+
+    const roomMatchKeys = new Set<string>([asset.id])
+    if (typeof asset.payload.roomId === 'string' && asset.payload.roomId.trim()) {
+      roomMatchKeys.add(asset.payload.roomId.trim())
+    }
+    const isResidence = String(asset.payload.recordType ?? '') === 'residence'
+    const allAssets = await listAssets(roleId)
+    const objectNames: string[] = []
+    for (const item of allAssets) {
+      if (item.id === asset.id) continue
+      const spaceId = typeof item.payload.spaceId === 'string' ? item.payload.spaceId.trim() : ''
+      const itemRoomId = typeof item.payload.roomId === 'string' ? item.payload.roomId.trim() : ''
+      const belongsHere =
+        (spaceId && roomMatchKeys.has(spaceId))
+        || (itemRoomId && roomMatchKeys.has(itemRoomId))
+        || (isResidence && item.payload.displayInHome === true)
+      if (!belongsHere) continue
+      const itemImgObj = item.payload.image as { path?: unknown } | undefined
+      const itemImgPath = typeof itemImgObj?.path === 'string' && itemImgObj.path.trim()
+        ? itemImgObj.path.trim()
+        : (typeof item.payload.visualPath === 'string' && item.payload.visualPath.trim()
+          ? resolveRoleAssetFilePath(roleId, item.payload.visualPath.trim(), universeId)
+          : null)
+      const itemBytes = itemImgPath ? readLocalImageBytes(itemImgPath) : null
+      if (itemBytes && itemImgPath) {
+        candidates.push({
+          role: 'room-object',
+          label: `room-object:${item.name}`,
+          dedupeKey: path.resolve(itemImgPath),
+          image: itemBytes,
+        })
+        objectNames.push(item.name)
+      }
+    }
+
+    const assembled = assembleReferenceSlots('room-evolution', candidates)
+    if (assembled.referenceImages.length > 0) {
+      referenceImages = assembled.referenceImages
+      if (assembled.referenceGuide) {
+        anchor = `${styleAnchor}；${assembled.referenceGuide}`
+      }
+      if (objectNames.length > 0) {
+        prompt = `${spec.description} 在保持原有空间格局与主要结构不变的前提下，将以下新添置物件自然融入并摆放在合理位置：${objectNames.slice(0, 8).join('、')}。`
+      }
+    }
   }
 
   try {

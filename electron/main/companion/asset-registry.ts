@@ -433,6 +433,13 @@ export function getCompanionAssetCatalog(universeId = DEFAULT_UNIVERSE): ModelCo
     source: 'electron/main/companion/application/asset-image-generation.ts#generateAndAttachWorldAssetImage', version: 'asset-image-gen-v1',
     assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
     content: jsonContent({ garmentBackground: 'pure-white-no-person', outfitUsesPlainBaseRefSheet: true }),
+  }), makeCompanionAsset({
+    key: 'companion:policy:image-ref-scenes', name: '人物世界 10 场景 9 图垫图编排策略',
+    purpose: '按 10 类生图场景声明垫图槽位优先级、9 图上限与显式中文图号角色说明（含房间跨时段重打光声明）',
+    role: 'platform', description: '覆盖单品建档、空间增量演化、穿搭试穿、日常自拍、晒礼物/物件、多人合照、头像封面、纯风景、聊天二创与自由创作。',
+    source: 'electron/main/companion/life/image-ref-policy.ts#IMAGE_REF_SCENE_POLICIES', version: 'image-ref-policy-v1',
+    assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
+    content: jsonContent({ maxReferenceImages: 9, scenes: 10 }),
   })]
   for (const roleId of listAvailableRoleIds(universeId)) {
     try {

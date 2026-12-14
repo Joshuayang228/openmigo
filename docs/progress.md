@@ -1,5 +1,10 @@
 # 项目进度
 
+- **10 场景 × 9 垫图声明式参考图编排器与空间演化（2026-12-14）**：
+  - 新增唯一策略表 `companion/life/image-ref-policy.ts`（登记至 `asset-registry.ts` `companion:policy:image-ref-scenes`），覆盖全部 10 类生图场景（`studio-item` / `room-evolution` / `try-on` / `daily-selfie` / `item-showcase` / `hangout` / `profile-visual` / `scenery` / `chat-edit` / `freeform`），单次上限从 3 张提升至 9 张，并自动生成显式中文图号角色说明（含房间底图跨时段/跨天气重打光指令）。
+  - `llm/image-generation.ts` 放开至 `MAX_IMAGE_REFERENCE_COUNT = 9`，且当 OpenAI `/images/edits` 遇到 400/413/422 拒收多图时自动按优先级截断前 3 张无缝重试。
+  - `image-gen-prep.ts` 接入策略表，支持多单品穿搭（最多 4 件 `garment`）、`targetItemAssetId` 晒物/手持物品、多人同框（最多 4 位 `cast`）与去重；`asset-image-generation.ts` 接入 `room-evolution`（原房间底图 + 最多 8 件归属空间物品图，同时区分单件家具白底图与文化角摄影作品）。
+
 - **模型连接卡「获取已有模型」交互收口（2026-12-14）**：`ModelConnectionCard.tsx` 移除右侧独立的「从已获取模型中添加」下拉框，合并为左侧「填写模型 ID」单框可输入下拉（Combobox）：获取成功后在输入框右侧显示下拉箭头并自动展开一次，支持输入关键字实时过滤、点击直接添加与已添加项灰显，保留手输按回车或点 `+` 添加。
 
 - **生图分层机制补齐 3 块拼图（2026-12-14）**：

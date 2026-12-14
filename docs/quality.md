@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-14 10 场景 × 9 垫图编排器与空间演化回归：新增 `__tests__/unit/image-ref-policy-20261214.test.ts`（6/6 通过，覆盖 10 场景策略与 9 图上限、`studio-item`/`scenery`/`freeform` 零人物垫图、`room-evolution` 1 房间 + 8 摆件、多单品 `try-on` 优先级与去重、默认场景推断及家具单品/空间演化/文化角摄影分类），配合 `layered-image-gen-20261214.test.ts`、`image-generate-tool.test.ts`（26/26 通过）与 `tsc --noEmit` + `vite build` 全绿通过。
+
 2026-12-14 模型连接卡单框下拉回归：同步更新 `__tests__/unit/ui-component-registry.test.ts` 中 `ModelConnectionCard.tsx` 控件断言（移除独立 `SelectField`，保留 Foundation `TextField` + 内嵌下拉菜单），`ui-component-registry`（47/47）、`foundation-enforcement-gate`（27/27）与 `foundation-overlay-primitives`（5/5）全部通过。
 
 2026-12-14 生图分层机制回归：新增 `__tests__/unit/layered-image-gen-20261214.test.ts`（覆盖路飞素底身份图落盘、`visualDescription` 透传至 `CurrentWearingSummary` 及单件白底单品/套装试穿/家居场景生图配方），配合 `ipc-contract-integrity.test.ts`、`foundation-enforcement-gate.test.ts` 与全量门禁全绿通过。

@@ -12,8 +12,10 @@ const MAX_JSON_BYTES = 12 * 1024 * 1024
 const GENERATION_TIMEOUT_MS = 180_000
 export type ImageAspectRatio = '1:1' | '3:4' | '4:3' | '16:9' | '9:16'
 export interface GeneratedImageBytes { bytes: Buffer; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' }
+export const MAX_IMAGE_REFERENCE_COUNT = 9
+
 export interface ImageGenerationOptions {
-  /** 可选参考垫图（最多 3 张，单张不超过 4MB）；Gemini 附带 inlineData，OpenAI 走 /images/edits 多图垫图并在不支持时自动降级纯文生图。 */
+  /** 可选参考垫图（最多 9 张，单张不超过 4MB）；Gemini 附带 inlineData，OpenAI 走 /images/edits 多图垫图，超限时自动按优先级截断至 3 张或降级纯文生图。 */
   referenceImages?: ReadonlyArray<GeneratedImageBytes>
   /** 可选画幅比例；传值时适配 Gemini imageConfig.aspectRatio 与 OpenAI size。 */
   aspectRatio?: ImageAspectRatio
@@ -115,7 +117,7 @@ export async function requestGeneratedImage(config: LLMConfig, request: Register
     const validRefs = Array.isArray(opts?.referenceImages)
       ? opts.referenceImages
         .filter((img) => Buffer.isBuffer(img.bytes) && img.bytes.length > 0 && img.bytes.length <= 4 * 1024 * 1024)
-        .slice(0, 3)
+        .slice(0, MAX_IMAGE_REFERENCE_COUNT)
       : []
     const openaiSize = opts?.aspectRatio === '16:9' || opts?.aspectRatio === '4:3'
       ? '1536x1024'
@@ -168,13 +170,24 @@ export async function requestGeneratedImage(config: LLMConfig, request: Register
             unsupportedOpenAIEditEndpoints.add(editCacheKey)
             response = await restrictedFetch(generationsUrl, { method: 'POST', headers: jsonHeaders, body: generationsBody })
           } else {
-            // 兼容要求 multipart 数组字段名 image[] 的 OpenAI / 中转站实现
-            const retryPayload = buildOpenAIEditMultipart(config.model, prompt, validRefs, 'image[]', openaiSize)
+            // 兼容要求 multipart 数组字段名 image[] 或仅支持 ≤3 张参考图的 OpenAI / 中转站实现
+            const retryRefs = validRefs.length > 3 && /too many|max|limit|exceed|at most|数量|上限/i.test(firstErrText)
+              ? validRefs.slice(0, 3)
+              : validRefs
+            const retryPayload = buildOpenAIEditMultipart(config.model, prompt, retryRefs, 'image[]', openaiSize)
             response = await restrictedFetch(editsUrl, {
               method: 'POST',
               headers: { ...authHeaders, 'Content-Type': retryPayload.contentType },
               body: retryPayload.body as unknown as BodyInit,
             })
+            if (!response.ok && validRefs.length > 3 && (response.status === 400 || response.status === 413 || response.status === 422)) {
+              const fallback3Payload = buildOpenAIEditMultipart(config.model, prompt, validRefs.slice(0, 3), 'image', openaiSize)
+              response = await restrictedFetch(editsUrl, {
+                method: 'POST',
+                headers: { ...authHeaders, 'Content-Type': fallback3Payload.contentType },
+                body: fallback3Payload.body as unknown as BodyInit,
+              })
+            }
             if (!response.ok && (response.status === 404 || response.status === 405 || response.status === 501)) {
               unsupportedOpenAIEditEndpoints.add(editCacheKey)
               response = await restrictedFetch(generationsUrl, { method: 'POST', headers: jsonHeaders, body: generationsBody })

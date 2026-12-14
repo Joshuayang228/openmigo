@@ -72,7 +72,7 @@
 
 通用提示词去 AI 味精修与角色垫图生图管线（2026-11-21）：全量重写 10 份通用提示词（`image-generation`、`proactive-greeting`、`spontaneous-impulse`、`inner-thought`、`nightly-reflection`、`host-care`、`gift-reaction`、`vulnerability-reaction`、`culture-review`、`moment-reply`），彻底剥离通用层的硬编码角色名与 AI 抒情套话；新增 `loadRoleReferenceImages` 并在 `llm/image-generation.ts`、`image_generate` 工具与 `automatic-moment-media.ts` 打通角色垫图（Gemini 多模态生图原生携带 `inlineData` 参考图，纯文生图模型平滑降级为文字外观锚点）。
 
-统一多图垫图装配器与路飞三视图设定图（2026-11-21）：新增 `life/image-gen-prep.ts`（`prepareCompanionImageGen`），按 8 类构图场景（`selfie` / `outing` / `food` / `gift` / `hangout` / `scenery` / `mood` / `cover`）动态组装角色多角度设定图（`visual/ref-sheet-<role>.png`）+ 当前穿着衣物图 + 房间场景图（最多 3 张），纯食物/风景/静物自动跳过人物垫图；自动选择 `aspectRatio`（3:4 / 4:3 / 16:9 / 9:16 / 1:1）并注入防多胞胎克隆与防呆板视线提示；画风锚点解耦至 `RoleProfile.appearance.artStyle`（角色未声明时回退平台中性风格）；落地路飞三视图设定图 `roles/luffy/visual/ref-sheet-luffy.png` 并登记 `companion:policy:image-gen-prep`。
+统一多图垫图装配器与路飞三视图设定图（2026-11-21，2026-12-14 升级至 10 场景 × 9 垫图声明式编排器）：新增 `life/image-ref-policy.ts`（登记为 `companion:policy:image-ref-scenes`）统一声明 10 类生图场景（`studio-item` / `room-evolution` / `try-on` / `daily-selfie` / `item-showcase` / `hangout` / `profile-visual` / `scenery` / `chat-edit` / `freeform`）、单次最多 9 张参考图槽位优先级及显式中文图号说明（含空间底图跨时段重打光声明）；`life/image-gen-prep.ts`（`prepareCompanionImageGen`）支持多单品穿搭（最多 4 件 `garment`）、`targetItemAssetId` 晒物/手持物品、多人同框（最多 4 位 `cast`）与去重，纯食物/风景/单品自动零人物垫图；`application/asset-image-generation.ts` 支持房间空间增量演化（原房间底图 + 最多 8 件归属空间物品图），并区分家居单品白底图与文化角摄影作品；路飞极简素底三视图 `roles/luffy/visual/ref-sheet-luffy-base.png` 与常规三视图 `ref-sheet-luffy.png` 已落地。
 
 ## 架构源码审计与深度二审状态（2026-11-20）
 
