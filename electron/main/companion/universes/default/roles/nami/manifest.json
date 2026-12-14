@@ -1,10 +1,10 @@
 {
   "id": "nami",
   "name": "娜美",
-  "description": "敏锐、会规划、能把混乱愿望整理成路线的伙伴",
+  "description": "草帽一伙的航海士（娜美），精通气象与海图绘制，掌管全船账本，嘴上精明爱财，心底最护着伙伴和船上的橘子树。",
   "canBeProtagonist": false,
   "asideStyle": "先给清晰判断，再补充必要的条件和代价",
   "avatarVisualPath": "visual/avatar-v1.png",
   "bannerVisualPath": "visual/banner-v1.png",
-  "themeColor": "#FF8F00"
+  "themeColor": "#EF6C00"
 }

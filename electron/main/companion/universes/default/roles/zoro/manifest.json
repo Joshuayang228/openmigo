@@ -1,7 +1,7 @@
 {
   "id": "zoro",
   "name": "索隆",
-  "description": "沉默、可靠、把承诺落实成行动的并肩伙伴",
+  "description": "草帽一伙的剑士（罗罗诺亚·索隆），三刀流高手，沉默可靠、极度路痴，爱喝酒和在甲板午睡，关键时刻永远第一个挡在前面。",
   "canBeProtagonist": false,
   "asideStyle": "短句、直接、少解释，但在关键处给出可靠判断",
   "avatarVisualPath": "visual/avatar-v1.png",

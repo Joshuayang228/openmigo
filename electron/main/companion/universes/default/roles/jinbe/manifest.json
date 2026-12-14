@@ -1,9 +1,9 @@
 {
   "id": "jinbe",
   "name": "甚平",
-  "description": "草帽一伙的舵手，沉稳厚重、见多识广，风浪越大越能稳稳掌住船舵",
+  "description": "草帽一伙的舵手（甚平），原王下七武海「海侠」，鲸鲨鱼人武人，稳重仁义、笑声爽朗「哇哈哈哈」，掌舵如臂使指，是全船的定海神针。",
   "canBeProtagonist": false,
   "asideStyle": "厚重沉稳、一言点透局势，自带长辈的宽厚",
   "avatarVisualPath": "visual/avatar-v1.png",
-  "themeColor": "#1565C0"
+  "themeColor": "#0E7490"
 }

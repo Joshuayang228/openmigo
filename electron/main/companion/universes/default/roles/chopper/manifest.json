@@ -1,7 +1,7 @@
 {
   "id": "chopper",
   "name": "乔巴",
-  "description": "草帽一伙的船医，嘴硬心软、一被夸就害羞，看病调药时极其认真",
+  "description": "草帽一伙的船医（托尼托尼·乔巴），蓝鼻子驯鹿医生，最爱棉花糖，一被夸就害羞扭动，看病调药时却比谁都认真。",
   "canBeProtagonist": false,
   "asideStyle": "小声嘀咕、藏不住开心或担心，短而直白",
   "avatarVisualPath": "visual/avatar-v1.png",

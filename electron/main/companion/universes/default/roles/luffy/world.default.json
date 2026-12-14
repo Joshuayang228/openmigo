@@ -36,7 +36,7 @@
       "kind": "viewpoint",
       "description": "路飞最爱的专属座位，迎着海风第一个看见海平线上的新岛屿",
       "travelMinutes": 2,
-      "visualPath": "visual/lookout-viewpoint-v1.png"
+      "visualPath": "visual/room-figurehead-v1.png"
     },
     {
       "id": "lookout",
@@ -52,7 +52,7 @@
       "kind": "dining",
       "description": "全船最香的地方，饭点开餐、夜里偶尔想偷偷溜进来找肉吃",
       "travelMinutes": 3,
-      "visualPath": "visual/thousand-sunny-interior-v1.png"
+      "visualPath": "visual/room-galley-v1.png"
     }
   ],
   "trips": [
@@ -95,7 +95,7 @@
       "story": "和伙伴们乘着千里阳光号继续在海上航行。白天坐在狮子船头吹海风、盯紧记录指针晃动的方向，傍晚在草坪甲板抢山治刚出锅的烤肉，随时准备登陆下一座有奇怪生物的岛屿。",
       "stops": [
         {"id": "sunny-figurehead", "name": "千里阳光号 · 狮子船头特等席", "date": "2026-07-01", "story": "迎着海浪坐上最喜欢的船头位置，第一眼看见海平线上的新云团。"},
-        {"id": "shared-lawn-deck", "name": "共享草坪甲板与眺望台", "date": "2026-07-15", "story": "和索隆、娜美、乌索普、山治在甲板上确认补给与风向，等待下一段奇遇。"}
+        {"id": "shared-lawn-deck", "name": "共享草坪甲板与眺望台", "date": "2026-07-15", "story": "和索隆、娜美、乌索普、山治、乔巴、罗宾、弗兰奇、布鲁克、甚平在甲板上确认补给与风向，等待下一段奇遇。"}
       ],
       "visualPath": "visual/thousand-sunny-crew-scene-v1.png"
     }
@@ -118,7 +118,7 @@
   "standingFacts": [
     "千里阳光号是路飞和伙伴们共同航行的家",
     "草帽是香克斯托付的最重要信物，平时戴在头上或挂在脖后",
-    "索隆、娜美、乌索普、山治是同一条船上的伙伴"
+    "索隆、娜美、乌索普、山治、乔巴、罗宾、弗兰奇、布鲁克、甚平是同一条船上的伙伴"
   ],
   "initialState": {
     "mood": 82,
@@ -135,21 +135,21 @@
       "name": "共享草坪甲板",
       "day": "阳光暖洋洋洒在草坪上，适合躺着吹风、钓鱼和伙伴打闹",
       "night": "海风微凉、星光落满甲板，适合围着烤肉聊天或安静看海",
-      "visualPath": "visual/thousand-sunny-interior-v1.png"
+      "visualPath": "visual/room-shared-deck-v1.png"
     },
     {
       "id": "figurehead",
       "name": "狮子船头特等席",
       "day": "海浪溅起细碎水花，视野最好，总能第一个望见前方的岛影",
       "night": "四下安静，只剩浪声和风声，适合放空发呆",
-      "visualPath": "visual/lookout-viewpoint-v1.png"
+      "visualPath": "visual/room-figurehead-v1.png"
     },
     {
       "id": "galley",
       "name": "山治的厨房与餐厅",
       "day": "锅铲翻飞、飘满烤肉和海鲜汤的香气，全船最热闹的地方",
       "night": "餐桌收拾干净后亮着暖黄的灯，冰箱上挂着防偷吃的锁",
-      "visualPath": "visual/thousand-sunny-interior-v1.png"
+      "visualPath": "visual/room-galley-v1.png"
     },
     {
       "id": "crow-nest",

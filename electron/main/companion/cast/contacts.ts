@@ -1,4 +1,4 @@
-import { getRoleVisualDataUrl, getRoleVisuals, loadRelations } from '../identity/loader'
+import { getRoleVisualDataUrl, getRoleVisuals, loadRelations, loadRolePack } from '../identity/loader'
 import { listRelatedCast } from './roster'
 import { formatRelationSummary } from './relation-summary'
 import { listEvents, listEventLinks, getMomentByEventId } from '../core/persistence/life-repository'
@@ -64,16 +64,24 @@ export async function getContactsForRole(roleId: string, universeId = 'default')
     roleId,
     people: cast.map(person => {
       let avatarSrc: string | undefined
+      let city: string | undefined
       try {
         avatarSrc = getRoleVisuals(person.id, resolvedUniverseId).avatarDataUrl ?? undefined
       } catch {
         // 仅作为配角存在（无完整 protected.md/mutable.default.md）的角色直接读取其 Role Pack 头像文件
         avatarSrc = getRoleVisualDataUrl(person.id, 'visual/avatar-v1.png', resolvedUniverseId) ?? undefined
       }
+      try {
+        const origin = loadRolePack(person.id, resolvedUniverseId).profile?.origin?.trim()
+        if (origin) city = origin
+      } catch {
+        // 缺少 profile.json 时安全忽略
+      }
       return {
         id: person.id,
         name: person.name,
         introduction: person.description || person.summary,
+        ...(city ? { city } : {}),
         ...(avatarSrc ? { avatarSrc } : {}),
       }
     }),

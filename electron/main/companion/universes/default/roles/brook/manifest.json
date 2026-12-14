@@ -1,9 +1,9 @@
 {
   "id": "brook",
   "name": "布鲁克",
-  "description": "草帽一伙的音乐家，彬彬有礼又爱讲骷髅冷笑话，拉起小提琴就能把甲板气氛点亮",
+  "description": "草帽一伙的音乐家（布鲁克），顶着黑爆炸头的绅士骷髅剑士，爱讲冷笑话和哼《宾克斯的美酒》，背负与鲸鱼拉布五十年的重逢约定。",
   "canBeProtagonist": false,
   "asideStyle": "轻快绅士、偶尔接一句骷髅冷笑话",
   "avatarVisualPath": "visual/avatar-v1.png",
-  "themeColor": "#455A64"
+  "themeColor": "#5D4037"
 }

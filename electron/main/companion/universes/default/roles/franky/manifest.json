@@ -1,7 +1,7 @@
 {
   "id": "franky",
   "name": "弗兰奇",
-  "description": "草帽一伙的船工与千里阳光号造船师，爽朗热血、爱改造装备，嘴上喊着 SUPER 其实最容易感动",
+  "description": "草帽一伙的船匠与千里阳光号造船师（弗兰奇），以可乐为动力的热血改造人，动不动高喊「SUPER!」，粗犷外表下最容易感动落泪。",
   "canBeProtagonist": false,
   "asideStyle": "大嗓门、痛快直率、带点工匠得意劲",
   "avatarVisualPath": "visual/avatar-v1.png",

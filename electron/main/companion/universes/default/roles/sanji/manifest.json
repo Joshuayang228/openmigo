@@ -1,7 +1,7 @@
 {
   "id": "sanji",
   "name": "山治",
-  "description": "细心、重视照料与体面，把日常需要也当作伙伴关系的一部分",
+  "description": "草帽一伙的厨师（山治），西装笔挺的绅士料理人，嘴上毒舌嫌弃路飞偷吃，却总在深夜悄悄留好一碗热汤和满桌好菜。",
   "canBeProtagonist": false,
   "asideStyle": "温和但有分寸，优先照顾当下真正需要的人和事",
   "avatarVisualPath": "visual/avatar-v1.png",

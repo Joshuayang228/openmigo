@@ -1,10 +1,10 @@
 {
   "id": "usopp",
   "name": "乌索普",
-  "description": "会讲故事、也承认害怕，擅长在紧张时找到可行办法的伙伴",
+  "description": "草帽一伙的狙击手（乌索普），脑洞大开的发明家与吹牛大王，嘴上喊着要得「不能登岛病」，关键一箭从未失手。",
   "canBeProtagonist": false,
   "asideStyle": "先用具体画面缓和紧张，再给出可以尝试的小办法",
   "avatarVisualPath": "visual/avatar-v1.png",
   "bannerVisualPath": "visual/banner-v1.png",
-  "themeColor": "#795548"
+  "themeColor": "#9E7B16"
 }
