@@ -1,7 +1,7 @@
 # 项目进度
 
 - **人物共创 Skill v2.1 与素图垫图发布闭环（2026-12-14）**：
-  - 升级内置 `electron/skills-builtin/character-system-builder/SKILL.md` 至 `v2.1`：新增「素图垫图资产生成规范」（要求新角色生图显式传 `scene: "freeform"`、生成纯白底极简素白 T + 浅灰短裤 + 光脚三视图 `refSheetImageId` 与配角白底设定图），补齐 `profileJson`（含统一 `artStyle` 画风锚点）、`worldDefaultsJson.rooms`、`starterWardrobe[].visualDescription`、`castJson` 完整字段及发布后一键卡片补图引导。
+  - 升级内置 `electron/skills-builtin/character-system-builder/SKILL.md` 至 `v2.1`：新增「上下文隔离声明（严防当前会话旧伙伴串台）」与「素图垫图资产生成规范」（要求新角色生图显式传 `scene: "freeform"` 且严禁传 `category`/`targetVisualSlot`/`targetAssetId`/`targetMomentId`，生成纯白底极简素白 T + 浅灰短裤 + 光脚三视图 `refSheetImageId` 与配角白底设定图），补齐 `profileJson`（含统一 `artStyle` 画风锚点）、`worldDefaultsJson.rooms`、`starterWardrobe[].visualDescription`、`castJson` 完整字段及发布后一键卡片补图引导。
   - 升级 `companion/authoring/draft-store.ts` 与 `tools/builtins/companion-character-draft.ts`：新增 `refSheetImageId` 分区并自动物化本会话主角素底图与配角图，发布时原子落盘 `visual/ref-sheet-<roleId>-base.png` 及自定义配角 `profile.json`（含 `origin` 出身地与合照参考图）。
 
 - **路飞空间底图与草帽团 9 位配角设定垫图/档案对齐（2026-12-14）**：

@@ -1,6 +1,6 @@
 # 变更日志
 
-2026-12-14 升级内置人物共创技能 `character-system-builder` 至 v2.1 并补齐素图垫图发布链：`SKILL.md` 纳入极简素底三视图与配角白底设定图生成规范（强制 `scene: "freeform"`），补全 `profileJson`（统一 `artStyle`）、`worldDefaultsJson.rooms`、`starterWardrobe[].visualDescription` 与配角 `origin`/`appearance` 骨架；`draft-store.ts` 与 `companion_character_draft` 工具新增 `refSheetImageId` 分区物化与原子落盘（`visual/ref-sheet-<roleId>-base.png`），同步为自定义配角写入结构化 `profile.json`。
+2026-12-14 升级内置人物共创技能 `character-system-builder` 至 v2.1 并补齐素图垫图发布链：`SKILL.md` 纳入防当前会话伙伴串台隔离声明、极简素底三视图与配角白底设定图生成规范（强制 `scene: "freeform"` 且严禁传 `category`/`targetVisualSlot`/`targetAssetId`/`targetMomentId`），补全 `profileJson`（统一 `artStyle`）、`worldDefaultsJson.rooms`、`starterWardrobe[].visualDescription` 与配角 `origin`/`appearance` 骨架；`draft-store.ts` 与 `companion_character_draft` 工具新增 `refSheetImageId` 分区物化与原子落盘（`visual/ref-sheet-<roleId>-base.png`），同步为自定义配角写入结构化 `profile.json`。
 
 2026-12-14 生图工具收口：`image_generate` 与 `companion_take_photo` 新增可选入参 `scene`（10 场景垫图策略）与 `targetItemAssetId`（晒礼物/手持物件垫图）；路飞 `home.visualPath` 切换至无人物 `room-shared-deck-v1.png`、草帽 `straw-hat-v1.png` 升级为纯白底日漫单品图，彻底消除住所总览重绘带人影与草帽垫图带背景问题。
 
