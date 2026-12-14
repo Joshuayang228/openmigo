@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-14 模型连接卡单框下拉回归：同步更新 `__tests__/unit/ui-component-registry.test.ts` 中 `ModelConnectionCard.tsx` 控件断言（移除独立 `SelectField`，保留 Foundation `TextField` + 内嵌下拉菜单），`ui-component-registry`（47/47）、`foundation-enforcement-gate`（27/27）与 `foundation-overlay-primitives`（5/5）全部通过。
+
 2026-12-14 生图分层机制回归：新增 `__tests__/unit/layered-image-gen-20261214.test.ts`（覆盖路飞素底身份图落盘、`visualDescription` 透传至 `CurrentWearingSummary` 及单件白底单品/套装试穿/家居场景生图配方），配合 `ipc-contract-integrity.test.ts`、`foundation-enforcement-gate.test.ts` 与全量门禁全绿通过。
 
 2026-12-14 实机体验 5 项修复回归：新增 `__tests__/unit/chat-ux-bugfixes-20261214.test.ts`（3/3 通过，覆盖独白元占位符过滤、过程块 `capability_*`/`skill_invoke_*` 中文映射与新服装跳过旧穿着垫图），配合 `__tests__/unit/image-generate-tool.test.ts`（17/17 通过）与 `node scripts/debug-inspect.mjs overview` 默认路径实测通过。

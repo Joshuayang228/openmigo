@@ -255,7 +255,7 @@ describe('UI component asset registry', () => {
   it('模型与 MCP 表单实际绑定 Foundation 输入和选择控件，未使用导入与同名遮蔽不算复用', () => {
     const expectedFields = [
       ['src/components/settings/ModelRoutingSettings.tsx', []],
-      ['src/components/settings/ModelConnectionCard.tsx', ['SelectField', 'TextField']],
+      ['src/components/settings/ModelConnectionCard.tsx', ['TextField']],
       ['src/components/settings/ModelAdvancedSettings.tsx', ['TextField']],
       ['src/components/settings/CompanionSettingsContent.tsx', ['SelectField', 'TextField']],
       ['src/components/settings/ModelUsageArrangements.tsx', ['SelectField']],

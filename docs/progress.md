@@ -1,5 +1,7 @@
 # 项目进度
 
+- **模型连接卡「获取已有模型」交互收口（2026-12-14）**：`ModelConnectionCard.tsx` 移除右侧独立的「从已获取模型中添加」下拉框，合并为左侧「填写模型 ID」单框可输入下拉（Combobox）：获取成功后在输入框右侧显示下拉箭头并自动展开一次，支持输入关键字实时过滤、点击直接添加与已添加项灰显，保留手输按回车或点 `+` 添加。
+
 - **生图分层机制补齐 3 块拼图（2026-12-14）**：
   - 素底身份图：新增路飞无草帽无拖鞋极简素底三视图 `ref-sheet-luffy-base.png`（白底 + 素白短袖与浅灰短裤 + 光脚，锁脸不锁衣帽鞋），`image-gen-prep.ts` 优先选用 `ref-sheet-<role>-base.png`。
   - 精细外观描述：`CurrentWearingSummary`、`companion_create_asset` 与 `image-gen-prep.ts` 全链路打通 `visualDescription`，让生图导演与模型拿到版型/颜色/材质细节而非短名称。

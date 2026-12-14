@@ -1,9 +1,8 @@
-import { useEffect, useRef, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, ChevronDown, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { IconButton } from '../foundation/IconButton'
 import { InlineNotice } from '../foundation/InlineNotice'
-import { SelectField } from '../foundation/SelectField'
 import { TextField } from '../foundation/TextField'
 import { SettingSwitch } from './SettingsFields'
 
@@ -26,7 +25,11 @@ export function ModelConnectionCard({ id, name, providerLabel, custom = false, e
   busy?: boolean; editing?: ReactNode; editingTestId?: string; testIdPrefix?: string
 }) {
   const cardRef = useRef<HTMLDivElement>(null)
+  const pickerRef = useRef<HTMLDivElement>(null)
   const wasEditingRef = useRef(Boolean(editing))
+  const prevFetchStateRef = useRef<RequestState>(fetchState)
+  const [pickerOpen, setPickerOpen] = useState(false)
+
   useEffect(() => {
     const isEditing = Boolean(editing)
     if (wasEditingRef.current && !isEditing) {
@@ -35,6 +38,33 @@ export function ModelConnectionCard({ id, name, providerLabel, custom = false, e
     }
     wasEditingRef.current = isEditing
   }, [editing, id, testIdPrefix])
+
+  const hasFetched = fetchState === 'success' && fetchedModels.length > 0
+
+  useEffect(() => {
+    if (prevFetchStateRef.current === 'loading' && fetchState === 'success' && fetchedModels.length > 0) {
+      setPickerOpen(true)
+    } else if (!hasFetched) {
+      setPickerOpen(false)
+    }
+    prevFetchStateRef.current = fetchState
+  }, [fetchState, fetchedModels.length, hasFetched])
+
+  useEffect(() => {
+    if (!pickerOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
+        setPickerOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => document.removeEventListener('mousedown', handlePointerDown)
+  }, [pickerOpen])
+
+  const query = draft.trim().toLowerCase()
+  const filteredFetchedModels = query
+    ? fetchedModels.filter(modelId => modelId.toLowerCase().includes(query))
+    : fetchedModels
 
   const duplicate = models.some(model => model.id === draft.trim())
   const statusColor = testState === 'success' ? 'var(--success)' : testState === 'error' ? 'var(--danger)' : 'var(--text-muted)'
@@ -92,30 +122,83 @@ export function ModelConnectionCard({ id, name, providerLabel, custom = false, e
             </div>)}
           </div>}
       </div>
-      <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
-        <TextField aria-label={`手动添加模型 ${name}`} value={draft} disabled={busy || isEditing} onChange={(event: ChangeEvent<HTMLInputElement>) => onDraftChange(event.target.value)} onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); onSubmitModel() } }} placeholder="填写模型 ID" className="theme-input h-8 min-w-[10rem] flex-1 rounded-[var(--radius-md)] bg-[var(--bg-secondary)] px-3 text-[12px] ring-1 ring-[var(--input-border)]" />
-        <IconButton size={32} label="手动添加模型" disabled={busy || isEditing || !draft.trim() || duplicate} onClick={onSubmitModel} className="rounded-[var(--radius-md)] border text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)] disabled:opacity-40" style={{ borderColor: 'var(--border-subtle)' }}><Plus size={14} /></IconButton>
-        {fetchState === 'success' && fetchedModels.length > 0 && (
-          <SelectField
-            aria-label={`从已获取的模型中选择 ${name}`}
-            value=""
+      <div className="mt-3 flex min-w-0 items-center gap-2">
+        <div ref={pickerRef} className="relative min-w-[10rem] flex-1">
+          <TextField
+            aria-label={`手动添加模型 ${name}`}
+            value={draft}
             disabled={busy || isEditing}
-            data-testid={`${testIdPrefix}-fetched-models-${id}`}
-            className="h-8 w-full rounded-[var(--radius-md)] text-[12px] sm:w-52"
-            onChange={(event) => {
-              const chosen = event.target.value
-              if (chosen) onAddModel(chosen)
+            onFocus={() => { if (hasFetched) setPickerOpen(true) }}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => {
+              onDraftChange(event.target.value)
+              if (hasFetched) setPickerOpen(true)
             }}
-          >
-            <option value="">{`从已获取模型中添加 (${fetchedModels.length})`}</option>
-            {fetchedModels.map(modelId => {
-              const alreadyAdded = models.some(model => model.id === modelId)
-              return <option key={modelId} value={modelId} disabled={alreadyAdded}>
-                {alreadyAdded ? `${modelId}（已添加）` : modelId}
-              </option>
-            })}
-          </SelectField>
-        )}
+            onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+              if (event.key === 'Escape') {
+                setPickerOpen(false)
+                return
+              }
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                setPickerOpen(false)
+                onSubmitModel()
+              }
+            }}
+            placeholder={hasFetched ? `填写或选择模型 ID（已获取 ${fetchedModels.length} 个）` : '填写模型 ID'}
+            className={`theme-input h-8 w-full rounded-[var(--radius-md)] bg-[var(--bg-secondary)] px-3 ${hasFetched ? 'pr-8' : ''} text-[12px] ring-1 ring-[var(--input-border)]`}
+          />
+          {hasFetched && (
+            <div className="absolute right-0.5 top-0 flex h-8 items-center">
+              <IconButton
+                size={28}
+                label={`展开 ${name} 已获取的模型列表`}
+                disabled={busy || isEditing}
+                onClick={() => setPickerOpen(open => !open)}
+                className="text-[var(--text-muted)] hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)]"
+                data-testid={`${testIdPrefix}-fetched-models-toggle-${id}`}
+              >
+                <ChevronDown size={14} className={pickerOpen ? 'rotate-180 transition-transform' : 'transition-transform'} />
+              </IconButton>
+            </div>
+          )}
+          {hasFetched && pickerOpen && (
+            <div
+              role="listbox"
+              aria-label={`从已获取的模型中选择 ${name}`}
+              data-testid={`${testIdPrefix}-fetched-models-${id}`}
+              className="absolute left-0 right-0 top-full z-[var(--z-popover)] mt-1 max-h-56 overflow-y-auto rounded-[var(--radius-md)] border p-1 shadow-lg scrollbar-hover"
+              style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}
+            >
+              {filteredFetchedModels.length === 0 ? (
+                <div className="px-2.5 py-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  无匹配项，按回车或点右侧 + 添加「{draft.trim()}」
+                </div>
+              ) : (
+                filteredFetchedModels.map(modelId => {
+                  const alreadyAdded = models.some(model => model.id === modelId)
+                  return (
+                    <ActionButton
+                      key={modelId}
+                      size="sm"
+                      variant="plain"
+                      disabled={busy || isEditing || alreadyAdded}
+                      onClick={() => {
+                        onAddModel(modelId)
+                        onDraftChange('')
+                        setPickerOpen(false)
+                      }}
+                      className="!h-auto !min-h-0 flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] !px-2.5 !py-1.5 text-left font-mono text-[12px] hover:bg-[var(--hover-overlay)] disabled:opacity-50"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{modelId}</span>
+                      {alreadyAdded && <span className="shrink-0 font-sans text-[11px]" style={{ color: 'var(--text-muted)' }}>已添加</span>}
+                    </ActionButton>
+                  )
+                })
+              )}
+            </div>
+          )}
+        </div>
+        <IconButton size={32} label="手动添加模型" disabled={busy || isEditing || !draft.trim() || duplicate} onClick={() => { setPickerOpen(false); onSubmitModel() }} className="rounded-[var(--radius-md)] border text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)] disabled:opacity-40" style={{ borderColor: 'var(--border-subtle)' }}><Plus size={14} /></IconButton>
       </div>
       {duplicate && <div role="status" className="mt-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>这个模型已在清单中。</div>}
       {fetchState === 'success' && fetchedModels.length === 0 && <div role="status" className="mt-2 text-[12px]" style={{ color: 'var(--text-muted)' }}>没有获取到模型，可手动添加模型 ID。</div>}
