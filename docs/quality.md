@@ -1,6 +1,6 @@
 # 质量总控
 
-2026-12-15 主对话 System Prompt 单层冻结与 Append-Only / Delta-Only `<system-reminder>` 缓存回归：扩展 `__tests__/unit/registered-model-request.test.ts`（18/18 通过），验证 `LIVING_VOICE_BASELINE_PROMPT` 零重复、全动态块下沉 `<system-reminder>`、Delta-Only 省略未变块、Append-Only 历史 `systemReminder` 原样回放、`resolveSessionToolUnlocks` 会话级单调解锁及 `buildAnthropicBody` 倒数第 2 条历史消息 `cache_control` 断点；配合 `prompt-compiler`、`tool-context-filter`、`provider-router`、`prompt-assets`、`prompt-registration-coverage`、`tsc --noEmit` 与全量 `vite build` 全部通过。
+2026-12-15 主对话 System Prompt 单层冻结与 13 项动态字段零污染自动门禁：扩展 `__tests__/unit/registered-model-request.test.ts`（19/19 通过，纳入每次 `pre-commit`/`pre-push` 的 `assets:check`），通过哨兵值强制锁死全部 13 项动态字段（`sessionInfo`/`catchupSummary`/`worldSlice`/`emotionSummary`/`lifeAssetsSlice`/`recentMomentsSlice`/`conversationImpulse`/`memories`/`expertise`/`activeSkillBody`/`replyStance`/`toneControl`/`suppressAside`）零泄漏进 System Prompt，同时验证 `LIVING_VOICE_BASELINE_PROMPT` 零重复、Delta-Only 省略未变块、Append-Only 历史 `systemReminder` 原样回放、`resolveSessionToolUnlocks` 会话级单调解锁及 `buildAnthropicBody` 倒数第 2 条历史消息 `cache_control` 断点。
 
 2026-12-14 人物共创 v2.1 素图与配角档案回归：扩展 `__tests__/unit/character-draft-full-publish.test.ts`（4/4 通过），验证主角 `refSheetImageId` 原子落盘为 `visual/ref-sheet-<roleId>-base.png` 并自动回填 `profile.json#appearance.visualReferencePaths`，以及自定义配角 `origin` / `occupation` / `appearance` / `refSheetImageId` 写入配角 `profile.json`；配合 `tsc --noEmit` 与全量门禁通过。
 

@@ -153,8 +153,10 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
   // 又把 emotionSummary / lifeAssetsSlice / recentMomentsSlice / activeSkillBody 留在 System Prompt 中，导致跨轮频繁击穿缓存。
   // 设计意图：System Prompt 改为单层冻结前缀，所有逐轮或会话中途可能变化的动态块统一经 Delta-Only 过滤后下沉至 <system-reminder>。
   // 关键约束：不改变安全底线与资产注册追踪；未传 previousTurnSnapshot 时保留全量动态块输出以兼容无状态调用。
-  const { replyStance, toneControl, activeSkillBody, ...stableBehavior } = b
+  const { replyStance, toneControl, expertise, activeSkillBody, ...stableBehavior } = b
   const {
+    sessionInfo,
+    catchupSummary,
     worldSlice,
     emotionSummary,
     lifeAssetsSlice,
@@ -164,12 +166,15 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
     ...stableSituation
   } = s ?? {}
   const { delta, nextSnapshot } = computeTurnContextDelta({
+    sessionInfo,
+    catchupSummary,
     worldSlice,
     emotionSummary,
     lifeAssetsSlice,
     recentMomentsSlice,
     conversationImpulse,
     memories,
+    expertise,
     activeSkillBody,
     replyStance,
     toneControl,

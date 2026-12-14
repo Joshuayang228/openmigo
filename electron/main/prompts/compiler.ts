@@ -237,12 +237,15 @@ export function compileMainChatPrompt(input: MainChatPromptRequest): {
 }
 
 export interface MainChatTurnContextInput {
+  sessionInfo?: string
+  catchupSummary?: string
   worldSlice?: string
   emotionSummary?: string
   lifeAssetsSlice?: string
   recentMomentsSlice?: string
   conversationImpulse?: string
   memories?: string
+  expertise?: string
   activeSkillBody?: string
   replyStance?: string
   toneControl?: string
@@ -266,12 +269,15 @@ export function computeTurnContextDelta(
   const delta: MainChatTurnContextInput = {}
 
   const stringKeys = [
+    'sessionInfo',
+    'catchupSummary',
     'worldSlice',
     'emotionSummary',
     'lifeAssetsSlice',
     'recentMomentsSlice',
     'conversationImpulse',
     'memories',
+    'expertise',
     'activeSkillBody',
     'replyStance',
     'toneControl',
@@ -308,6 +314,12 @@ export function computeTurnContextDelta(
  */
 export function buildTurnContextPrompt(input: MainChatTurnContextInput): string {
   const blocks = [
+    input.sessionInfo?.trim()
+      ? `## 会话上下文\n${input.sessionInfo.trim()}`
+      : undefined,
+    input.catchupSummary?.trim()
+      ? `## 近期生活（补叙）\n${input.catchupSummary.trim()}`
+      : undefined,
     input.worldSlice?.trim()
       ? `## 世界状态切片\n${input.worldSlice.trim()}\n（背景底色，仅供语气参考，勿编造额外行程；寒暄或对方未问起时不要机械报备。）`
       : undefined,
@@ -325,6 +337,9 @@ export function buildTurnContextPrompt(input: MainChatTurnContextInput): string 
       : undefined,
     input.memories?.trim()
       ? `## 已记住的上下文\n${input.memories.trim()}`
+      : undefined,
+    input.expertise?.trim()
+      ? `## 解释粒度\n${input.expertise.trim()}`
       : undefined,
     input.activeSkillBody?.trim()
       ? `## 当前激活的 Skill\n${input.activeSkillBody.trim()}`

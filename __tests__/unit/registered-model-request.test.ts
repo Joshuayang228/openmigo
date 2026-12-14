@@ -320,4 +320,44 @@ describe('注册编译请求的模型边界', () => {
     expect(req2.messages[3].content).toContain('不加 `~>` 独白')
     expect(req2.messages[3].content).toContain('[当前时间: 00:52]')
   })
+
+  it('缓存防退化门禁：全部 13 项动态字段变化均严禁泄漏进 System Prompt（每次 pre-commit 自动拦截）', () => {
+    const pack = loadRolePack('luffy')
+    const stablePlatform = { toolNames: ['file_read', 'web_search'], executionMode: 'auto' as const }
+    const makeDynamic = (tag: string, suppressAside: boolean) => compileMainSystem(pack, pack.mutableDefault, {
+      platform: stablePlatform,
+      behavior: {
+        skillSummary: '可用技能：code-review',
+        expertise: `SENTINEL_EXPERTISE_${tag}`,
+        activeSkillBody: `SENTINEL_SKILL_BODY_${tag}`,
+        replyStance: `SENTINEL_STANCE_${tag}`,
+        toneControl: `SENTINEL_TONE_${tag}`,
+      },
+      situation: {
+        userProfile: { identity: '开发者', workflow: '直接', voice: '简洁' },
+        sessionInfo: `SENTINEL_SESSION_INFO_${tag}`,
+        catchupSummary: `SENTINEL_CATCHUP_${tag}`,
+        worldSlice: `SENTINEL_WORLD_${tag}`,
+        emotionSummary: `SENTINEL_EMOTION_${tag}`,
+        lifeAssetsSlice: `SENTINEL_ASSETS_${tag}`,
+        recentMomentsSlice: `SENTINEL_MOMENTS_${tag}`,
+        conversationImpulse: `SENTINEL_IMPULSE_${tag}`,
+        memories: `SENTINEL_MEMORIES_${tag}`,
+      },
+      currentDate: '2026-12-15',
+      suppressAside,
+    })
+
+    const t1 = makeDynamic('T1', false)
+    const t2 = makeDynamic('T2', true)
+    const s1 = readRegisteredSystemText(t1)
+    const s2 = readRegisteredSystemText(t2)
+    expect(s1).toBe(s2)
+    expect(s1).not.toContain('SENTINEL_')
+    const tc1 = readRegisteredSystemTurnContext(t1).turnContext ?? ''
+    for (const key of ['EXPERTISE', 'SKILL_BODY', 'STANCE', 'TONE', 'SESSION_INFO', 'CATCHUP', 'WORLD', 'EMOTION', 'ASSETS', 'MOMENTS', 'IMPULSE', 'MEMORIES']) {
+      expect(tc1).toContain(`SENTINEL_${key}_T1`)
+    }
+    expect(readRegisteredSystemTurnContext(t2).turnContext ?? '').toContain('不加 `~>` 独白')
+  })
 })

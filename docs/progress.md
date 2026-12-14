@@ -1,7 +1,7 @@
 # 项目进度
 
 - **主对话 System Prompt 单层重构与 Append-Only / Delta-Only `<system-reminder>` 全链路缓存优化（2026-12-15）**：
-  - **单层冻结 System Prompt**：`registered-request.ts#compileMainSystem` 移除对主对话的 `composeFeaturePrompt('mainChat', ...)` 二次套娃（彻底消灭双份 `LIVING_VOICE_BASELINE_PROMPT`、`Role Pack` / `main-chat` 等工程黑话与冗余 JSON 壳）；并将 `emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody` 与原有易变字段全部统一剥离至 `<system-reminder>`。
+  - **单层冻结 System Prompt 与 13 项动态字段零污染门禁**：`registered-request.ts#compileMainSystem` 移除对主对话的 `composeFeaturePrompt('mainChat', ...)` 二次套娃（彻底消灭双份 `LIVING_VOICE_BASELINE_PROMPT`、`Role Pack` / `main-chat` 等工程黑话与冗余 JSON 壳）；并将全部 13 项会话中途/逐轮易变字段（含补收口的 `catchupSummary`、`sessionInfo`、`expertise` 与 `emotionSummary`/`lifeAssetsSlice`/`recentMomentsSlice`/`activeSkillBody` 等）统一剥离至 `<system-reminder>`，并在 `registered-model-request.test.ts`（纳入每次 `pre-commit` / `pre-push` 的 `assets:check`）固化哨兵防退化门禁。
   - **Append-Only 锁定 + Delta-Only 去重**：`ChatMessage` 与 `session-store.ts` 幂等新增 `system_reminder` 列（UI 完全隐藏，仅主进程请求回放）；`compiler.ts#computeTurnContextDelta` 仅发送跨轮变化块，`runtime.ts` 在首轮/变动时锁定至当轮 `user` 消息并原样回放，连上一轮回复与工具调用链也 100% 命中 KV-Cache。
   - **会话级工具稳定 + Anthropic 三断点**：`context-filter.ts` 收紧共创正则防误触并新增 `resolveSessionToolUnlocks` 会话级单调解锁（只增不减）；`provider-router.ts#buildAnthropicBody` 补齐倒数第 2 条历史消息 `cache_control: { type: 'ephemeral' }` 断点（凑齐 tools + system + history 三断点）。
 
