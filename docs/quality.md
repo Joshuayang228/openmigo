@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-14 人物共创 v2.1 素图与配角档案回归：扩展 `__tests__/unit/character-draft-full-publish.test.ts`（4/4 通过），验证主角 `refSheetImageId` 原子落盘为 `visual/ref-sheet-<roleId>-base.png` 并自动回填 `profile.json#appearance.visualReferencePaths`，以及自定义配角 `origin` / `occupation` / `appearance` / `refSheetImageId` 写入配角 `profile.json`；配合 `tsc --noEmit` 与全量门禁通过。
+
 2026-12-14 10 场景 × 9 垫图编排器与空间演化回归：新增 `__tests__/unit/image-ref-policy-20261214.test.ts`（8/8 通过，覆盖 10 场景策略与 9 图上限、`studio-item`/`scenery`/`freeform` 零人物垫图、`room-evolution` 1 房间 + 8 摆件、多单品 `try-on` 优先级与去重、默认场景推断、家具单品/空间演化/文化角摄影分类、`image_generate`/`companion_take_photo` 的 `scene`+`targetItemAssetId` schema 校验，以及路飞无人物空间图与 9 位配角 `ref-sheet-*.png` 落盘校验），配合 `layered-image-gen-20261214.test.ts`、`image-generate-tool.test.ts`（28/28 通过）与 `tsc --noEmit` + `vite build` 全绿通过。
 
 2026-12-14 模型连接卡单框下拉回归：同步更新 `__tests__/unit/ui-component-registry.test.ts` 中 `ModelConnectionCard.tsx` 控件断言（移除独立 `SelectField`，保留 Foundation `TextField` + 内嵌下拉菜单），`ui-component-registry`（47/47）、`foundation-enforcement-gate`（27/27）与 `foundation-overlay-primitives`（5/5）全部通过。

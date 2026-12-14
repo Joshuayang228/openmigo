@@ -9,7 +9,7 @@ const SECTIONS = [
   'identity', 'voice', 'world', 'relationships', 'appearance', 'behaviors', 'materials',
   'dramaturgy', 'decisionRules', 'continuity', 'firstContact', 'evidence', 'canon', 'externalEvidence',
   'profileJson', 'worldDefaultsJson', 'lifePresetsJson', 'scenesJson', 'behaviorsJson', 'castJson',
-  'avatarImageId', 'themeColor', 'asideStyle',
+  'avatarImageId', 'refSheetImageId', 'themeColor', 'asideStyle',
 ] as const
 
 /**
@@ -80,13 +80,40 @@ export const companionCharacterDraftTool = buildTool({
       const sectionsArg = args.sections && typeof args.sections === 'object' && !Array.isArray(args.sections)
         ? args.sections as Partial<Record<CharacterDraftSection, string>>
         : undefined
-      const avatarId = args.section === 'avatarImageId' && typeof args.content === 'string'
+      const imageIdsToMaterialize: string[] = []
+      const pushIfId = (val: unknown) => {
+        if (typeof val === 'string' && /^[a-f0-9]{64}$/.test(val.trim())) {
+          imageIdsToMaterialize.push(val.trim())
+        }
+      }
+      if ((args.section === 'avatarImageId' || args.section === 'refSheetImageId') && typeof args.content === 'string') {
+        pushIfId(args.content)
+      }
+      pushIfId(sectionsArg?.avatarImageId)
+      pushIfId(sectionsArg?.refSheetImageId)
+      const castJsonRaw = args.section === 'castJson' && typeof args.content === 'string'
         ? args.content
-        : typeof sectionsArg?.avatarImageId === 'string'
-          ? sectionsArg.avatarImageId
+        : typeof sectionsArg?.castJson === 'string'
+          ? sectionsArg.castJson
           : undefined
-      if (avatarId) {
-        await materializeSessionAvatarIfNeeded(ctx?.sessionId, avatarId)
+      if (castJsonRaw) {
+        try {
+          const parsedCast = JSON.parse(castJsonRaw) as unknown
+          if (Array.isArray(parsedCast)) {
+            for (const item of parsedCast) {
+              if (item && typeof item === 'object') {
+                const rec = item as Record<string, unknown>
+                pushIfId(rec.avatarImageId)
+                pushIfId(rec.refSheetImageId)
+              }
+            }
+          }
+        } catch {
+          // 非法 JSON 交由 saveCharacterDraft 统一报错
+        }
+      }
+      for (const imgId of new Set(imageIdsToMaterialize)) {
+        await materializeSessionAvatarIfNeeded(ctx?.sessionId, imgId)
       }
       const draft = await saveCharacterDraft({
         action: action as 'create' | 'update' | 'submit_for_review',

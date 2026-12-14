@@ -153,4 +153,56 @@ describe('character draft full L1+L2 publish & userData life-presets', () => {
       sections: { lifePresetsJson: '{not valid json' },
     })).rejects.toThrow('lifePresetsJson')
   })
+
+  it('publishes protagonist base refSheetImageId and cast profile.json with origin/appearance/refSheet', async () => {
+    const baseSheetHash = 'b'.repeat(64)
+    const castSheetHash = 'c'.repeat(64)
+    const imgDir = path.join(tmpRoot, 'companion-media', 'images')
+    fs.mkdirSync(imgDir, { recursive: true })
+    fs.writeFileSync(path.join(imgDir, `${baseSheetHash}.png`), Buffer.from([137, 80, 78, 71]))
+    fs.writeFileSync(path.join(imgDir, `${castSheetHash}.png`), Buffer.from([137, 80, 78, 71]))
+
+    const created = await saveCharacterDraft({
+      action: 'create',
+      universeId: 'studio-world',
+      roleId: 'lin-mo',
+      roleName: '林墨',
+      sections: {
+        identity: '25 岁独立插画师。',
+        refSheetImageId: baseSheetHash,
+        profileJson: JSON.stringify({
+          origin: '苏州 · 平江路',
+          appearance: { overall: '短发爽朗青年', artStyle: '清透水彩日系插画风格' },
+        }),
+        castJson: JSON.stringify([
+          {
+            id: 'a-qing',
+            name: '阿青',
+            origin: '南京 · 颐和路',
+            occupation: '旧书店店主',
+            appearance: '圆框眼镜、常穿卡其色针织开衫',
+            description: '巷口旧书店店主阿青，爱泡乌龙茶。',
+            refSheetImageId: castSheetHash,
+          },
+        ]),
+      },
+    })
+    await saveCharacterDraft({ action: 'submit_for_review', draftId: created.id })
+    const published = await publishCharacterDraft(created.id)
+
+    const roleDir = path.join(tmpRoot, 'universes', published.universeId, 'roles', published.roleId)
+    expect(fs.existsSync(path.join(roleDir, 'visual', `ref-sheet-${published.roleId}-base.png`))).toBe(true)
+    const protagonistProfile = JSON.parse(fs.readFileSync(path.join(roleDir, 'profile.json'), 'utf8'))
+    expect(protagonistProfile.appearance.artStyle).toBe('清透水彩日系插画风格')
+    expect(protagonistProfile.appearance.visualReferencePaths).toContain(`visual/ref-sheet-${published.roleId}-base.png`)
+
+    const castRoleId = `${published.universeId}-a-qing`
+    const castDir = path.join(tmpRoot, 'universes', published.universeId, 'roles', castRoleId)
+    expect(fs.existsSync(path.join(castDir, 'visual', `ref-sheet-${castRoleId}.png`))).toBe(true)
+    const castProfile = JSON.parse(fs.readFileSync(path.join(castDir, 'profile.json'), 'utf8'))
+    expect(castProfile.origin).toBe('南京 · 颐和路')
+    expect(castProfile.occupation).toBe('旧书店店主')
+    expect(castProfile.appearance.overall).toContain('圆框眼镜')
+    expect(castProfile.appearance.visualReferencePaths).toContain(`visual/ref-sheet-${castRoleId}.png`)
+  })
 })

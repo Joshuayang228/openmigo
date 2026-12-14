@@ -30,6 +30,7 @@ export type CharacterDraftSection =
   | 'behaviorsJson'
   | 'castJson'
   | 'avatarImageId'
+  | 'refSheetImageId'
   | 'themeColor'
   | 'asideStyle'
 
@@ -55,7 +56,7 @@ const SECTIONS = new Set<CharacterDraftSection>([
   'identity', 'voice', 'world', 'relationships', 'appearance', 'behaviors', 'materials',
   'dramaturgy', 'decisionRules', 'continuity', 'firstContact', 'evidence', 'canon', 'externalEvidence',
   'profileJson', 'worldDefaultsJson', 'lifePresetsJson', 'scenesJson', 'behaviorsJson', 'castJson',
-  'avatarImageId', 'themeColor', 'asideStyle',
+  'avatarImageId', 'refSheetImageId', 'themeColor', 'asideStyle',
 ])
 
 function draftsRoot(): string {
@@ -148,6 +149,11 @@ interface DraftCastMemberSpec {
   description: string
   voice?: string
   protectedPrompt?: string
+  origin?: string
+  occupation?: string
+  appearance?: string
+  avatarImageId?: string
+  refSheetImageId?: string
   relationType?: string
   relationNote?: string
   arc?: { bond: string; friction: string; repair: string; growthSignal?: string }
@@ -164,12 +170,23 @@ function normalizeCastSpecs(raw?: string): DraftCastMemberSpec[] {
     const id = ID_PATTERN.test(rawId) ? rawId : ''
     const name = typeof rec.name === 'string' ? rec.name.trim() : ''
     if (!id || !name) continue
+    const avatarImageId = typeof rec.avatarImageId === 'string' && /^[a-f0-9]{64}$/.test(rec.avatarImageId.trim())
+      ? rec.avatarImageId.trim()
+      : undefined
+    const refSheetImageId = typeof rec.refSheetImageId === 'string' && /^[a-f0-9]{64}$/.test(rec.refSheetImageId.trim())
+      ? rec.refSheetImageId.trim()
+      : undefined
     out.push({
       id,
       name,
       description: typeof rec.description === 'string' && rec.description.trim() ? rec.description.trim() : `${name}，主角身边的同伴。`,
       voice: typeof rec.voice === 'string' && rec.voice.trim() ? rec.voice.trim() : undefined,
       protectedPrompt: typeof rec.protectedPrompt === 'string' && rec.protectedPrompt.trim() ? rec.protectedPrompt.trim() : undefined,
+      origin: typeof rec.origin === 'string' && rec.origin.trim() ? rec.origin.trim() : undefined,
+      occupation: typeof rec.occupation === 'string' && rec.occupation.trim() ? rec.occupation.trim() : undefined,
+      appearance: typeof rec.appearance === 'string' && rec.appearance.trim() ? rec.appearance.trim() : undefined,
+      avatarImageId,
+      refSheetImageId,
       relationType: typeof rec.relationType === 'string' && rec.relationType.trim() ? rec.relationType.trim() : 'friend',
       relationNote: typeof rec.relationNote === 'string' && rec.relationNote.trim() ? rec.relationNote.trim() : undefined,
       arc: rec.arc && typeof rec.arc === 'object' ? rec.arc as DraftCastMemberSpec['arc'] : undefined,
@@ -420,42 +437,61 @@ export async function publishCharacterDraft(id: string): Promise<{ universeId: s
     await mkdir(join(roleRoot, 'behaviors'), { recursive: true })
     await mkdir(join(roleRoot, 'timeline'), { recursive: true })
 
-    // 1. 绑定可选受控头像图片（严格校验 64 位 SHA256，防路径穿越）
-    let avatarVisualPath: string | undefined
-    const avatarId = draft.sections.avatarImageId?.trim()
-    if (avatarId && /^[a-f0-9]{64}$/.test(avatarId)) {
+    // 1. 绑定可选受控头像与极简素底身份三视图（严格校验 64 位 SHA256，防路径穿越）
+    const copyManagedVisual = async (imageId: string | undefined, targetDir: string, baseName: string): Promise<string | undefined> => {
+      const normalized = imageId?.trim()
+      if (!normalized || !/^[a-f0-9]{64}$/.test(normalized)) return undefined
       const candidateExts = ['.png', '.jpg', '.jpeg', '.webp']
       for (const ext of candidateExts) {
-        const srcImg = join(companionImagesRoot(), `${avatarId}${ext}`)
+        const srcImg = join(companionImagesRoot(), `${normalized}${ext}`)
         if (existsSync(srcImg)) {
-          await mkdir(join(roleRoot, 'visual'), { recursive: true })
-          const destRel = `visual/avatar-v1${ext}`
-          await copyFile(srcImg, join(roleRoot, destRel))
-          avatarVisualPath = destRel
-          break
+          await mkdir(join(targetDir, 'visual'), { recursive: true })
+          const destRel = `visual/${baseName}${ext}`
+          await copyFile(srcImg, join(targetDir, destRel))
+          return destRel
         }
       }
+      return undefined
     }
+    const avatarVisualPath = await copyManagedVisual(draft.sections.avatarImageId, roleRoot, 'avatar-v1')
+    const refSheetVisualPath = await copyManagedVisual(draft.sections.refSheetImageId, roleRoot, `ref-sheet-${roleId}-base`)
 
-    // 2. 写入可选配角 Role Pack 与 relations.json 关系弧线
+    // 2. 写入可选配角 Role Pack（含可选头像、白底设定图与结构化 profile.json）与 relations.json 关系弧线
     for (const member of castSpecs) {
       const castRoleId = assertId(`${universeId}-${member.id}`.slice(0, 48), '配角标识')
       if (castRoleId === roleId) continue
       castIds.push(castRoleId)
       const castDir = join(temporaryRoot, 'roles', castRoleId)
       await mkdir(castDir, { recursive: true })
+      const castAvatarRel = await copyManagedVisual(member.avatarImageId, castDir, 'avatar-v1')
+      const castRefSheetRel = await copyManagedVisual(member.refSheetImageId, castDir, `ref-sheet-${castRoleId}`)
       await writeFile(join(castDir, 'manifest.json'), JSON.stringify({
         id: castRoleId,
         name: member.name,
         description: member.description.slice(0, 240),
         canBeProtagonist: false,
         ownership: 'user',
+        ...(castAvatarRel ? { avatarVisualPath: castAvatarRel } : {}),
       }, null, 2), { encoding: 'utf8', signal })
       await writeFile(join(castDir, 'protected.md'), member.protectedPrompt || `你是${member.name}。\n\n${member.description}`, { encoding: 'utf8', signal })
       await writeFile(join(castDir, 'mutable.default.md'), '保持与主角一致的世界观和自然互动。', { encoding: 'utf8', signal })
       await writeFile(join(castDir, 'summary.txt'), member.description.slice(0, 400), { encoding: 'utf8', signal })
       if (member.voice) {
         await writeFile(join(castDir, 'voice.md'), member.voice, { encoding: 'utf8', signal })
+      }
+      const castRefs = [castRefSheetRel, castAvatarRel].filter((v): v is string => Boolean(v))
+      if (member.origin || member.occupation || member.appearance || castRefs.length > 0) {
+        await writeFile(join(castDir, 'profile.json'), JSON.stringify({
+          schemaVersion: 1,
+          ...(member.origin ? { origin: member.origin } : {}),
+          ...(member.occupation ? { occupation: member.occupation } : {}),
+          ...(member.appearance || castRefs.length > 0 ? {
+            appearance: {
+              ...(member.appearance ? { overall: member.appearance } : {}),
+              ...(castRefs.length > 0 ? { visualReferencePath: castRefs[0], visualReferencePaths: castRefs } : {}),
+            },
+          } : {}),
+        }, null, 2), { encoding: 'utf8', signal })
       }
       relationEdges.push({
         from: roleId,
@@ -523,8 +559,20 @@ export async function publishCharacterDraft(id: string): Promise<{ universeId: s
 
     // 7. 写入 L2 结构化档案与世界资产（profile.json / world.default.json / life-presets.json）
     const profileObj = tryParseJsonObject(draft.sections.profileJson)
-    if (profileObj) {
-      await writeFile(join(roleRoot, 'profile.json'), JSON.stringify({ schemaVersion: 1, ...profileObj }, null, 2), { encoding: 'utf8', signal })
+    const protagonistRefs = [refSheetVisualPath, avatarVisualPath].filter((v): v is string => Boolean(v))
+    if (profileObj || protagonistRefs.length > 0) {
+      const mergedProfile: Record<string, unknown> = { schemaVersion: 1, ...(profileObj ?? {}) }
+      if (protagonistRefs.length > 0) {
+        const existingApp = mergedProfile.appearance && typeof mergedProfile.appearance === 'object' && !Array.isArray(mergedProfile.appearance)
+          ? { ...(mergedProfile.appearance as Record<string, unknown>) }
+          : {}
+        if (!existingApp.visualReferencePath) existingApp.visualReferencePath = protagonistRefs[0]
+        if (!Array.isArray(existingApp.visualReferencePaths) || existingApp.visualReferencePaths.length === 0) {
+          existingApp.visualReferencePaths = protagonistRefs
+        }
+        mergedProfile.appearance = existingApp
+      }
+      await writeFile(join(roleRoot, 'profile.json'), JSON.stringify(mergedProfile, null, 2), { encoding: 'utf8', signal })
     }
     const worldDefaultsObj = tryParseJsonObject(draft.sections.worldDefaultsJson)
     const normalizedWorldDefaults = worldDefaultsObj
