@@ -1,6 +1,6 @@
 # 伙伴世界（Companion）
 
-2026-12-14 复核（二）：新增路飞无草帽光脚极简素底三视图 `visual/ref-sheet-luffy-base.png`，`life/image-gen-prep.ts` 优先选用 `ref-sheet-<role>-base.png` 实现锁脸不锁衣帽鞋；`life/assets.ts#resolveCurrentWearingSummary` 透传 `visualDescription` 至生图锚点；新增 `application/asset-image-generation.ts` 提供衣柜白底单品/套装试穿与家居/文化角/足迹一键生图闭环，经 `companion:generate-asset-image` IPC 暴露给人物世界卡片。
+2026-12-14 复核（二）：新增路飞无草帽光脚极简素底三视图 `visual/ref-sheet-luffy-base.png`，`life/image-gen-prep.ts` 优先选用 `ref-sheet-<role>-base.png` 实现锁脸不锁衣帽鞋；`life/assets.ts#resolveCurrentWearingSummary` 透传 `visualDescription` 至生图锚点；新增 `application/asset-image-generation.ts`（经 `utils/generated-image-codec` 归一化图片）提供衣柜白底单品/套装试穿与家居/文化角/足迹一键生图闭环，经 `companion:generate-asset-image` IPC 暴露给人物世界卡片。
 
 2026-12-14 复核：`life/image-gen-prep.ts` 新增 `promptOverridesCurrentOutfit`，当生图描述明确试穿/更换不在当前穿着里的新服装时，保留人物脸部参考图但跳过旧穿着文本锚点与旧衣物垫图，避免旧造型覆盖新衣服描述；`src/shared/aside.ts` 增加 `isMetaAsidePlaceholder` 拦截模型漏出的元指令独白气泡。
 

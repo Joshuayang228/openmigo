@@ -13,7 +13,8 @@
 
 import type { CompanionGenerateAssetImageResult } from '../../../../src/shared/types'
 import { loadImageGenerationConfig } from '../../llm/aux-config'
-import { normalizeGeneratedImage, requestGeneratedImage, type ImageAspectRatio } from '../../llm/image-generation'
+import { requestGeneratedImage, type ImageAspectRatio } from '../../llm/image-generation'
+import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
 import { compileImageGenerationRequest } from '../../prompts/registered-request'
 import { createLogger } from '../../utils/logger'
 import { broadcastCompanionAssetUpdated } from '../adapters/media-broadcast'
