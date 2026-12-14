@@ -24,7 +24,14 @@ import { buildHostCarePrompt, type HostCarePromptInput } from './host-care'
 import type { ChatMessage, PromptAssetKey, PromptAssetKeyList, PromptContextEvidence, RegisteredModelRequest, RegisteredSystemPrompt } from '../../../src/shared/types'
 import type { ImageAttachment } from '../../../src/shared/types'
 import type { RolePack } from '../companion/types'
-import { buildTurnContextPrompt, characterDefinitionFromRolePack, compileMainChatPrompt, type MainChatPromptRequest } from './compiler'
+import {
+  buildTurnContextPrompt,
+  characterDefinitionFromRolePack,
+  compileMainChatPrompt,
+  computeTurnContextDelta,
+  type MainChatPromptRequest,
+  type TurnContextBlockSnapshot,
+} from './compiler'
 import { getCharacterPromptAssetKeys, getSummonSceneAssetKeys } from './dependencies'
 import { PROMPT_KEYS, ROLE_BEHAVIOR_IDS, ROLE_BEHAVIOR_PROMPT_SUFFIX, rolePromptAssetKey } from './keys'
 import { DEFAULT_SYSTEM_PROMPT, EXTRACTION_PROMPT, SESSION_TITLE_SYSTEM_PROMPT, MODEL_SMOKE_PROMPT, MODEL_THINKING_PROBE_PROMPT } from './texts'
@@ -41,7 +48,7 @@ import { composeFeaturePrompt } from './composition'
 
 type SimpleMessage = { role: ChatMessage['role']; content: string }
 type RequestSnapshot = { messages: ChatMessage[]; promptAssetKeys: PromptAssetKeyList; scope: RegisteredModelRequest['scope']; callers: readonly string[]; contextEvidence?: readonly PromptContextEvidence[] }
-const systemProofs = new WeakMap<RegisteredSystemPrompt, { text: string; turnContext?: string; promptAssetKeys: PromptAssetKeyList; scope: RegisteredSystemPrompt['scope']; contextEvidence?: readonly PromptContextEvidence[] }>()
+const systemProofs = new WeakMap<RegisteredSystemPrompt, { text: string; turnContext?: string; turnContextSnapshot?: TurnContextBlockSnapshot; promptAssetKeys: PromptAssetKeyList; scope: RegisteredSystemPrompt['scope']; contextEvidence?: readonly PromptContextEvidence[] }>()
 const requestProofs = new WeakMap<RegisteredModelRequest, RequestSnapshot>()
 const contextProofs = new WeakMap<ChatMessage, string>()
 
@@ -60,10 +67,12 @@ function signSystem(
   scope: RegisteredSystemPrompt['scope'] = 'production',
   contextEvidence?: readonly PromptContextEvidence[],
   turnContext?: string,
+  turnContextSnapshot?: TurnContextBlockSnapshot,
 ): RegisteredSystemPrompt {
   const snapshot = freezeDeep({
     text,
     ...(turnContext?.trim() ? { turnContext } : {}),
+    ...(turnContextSnapshot ? { turnContextSnapshot: { ...turnContextSnapshot } } : {}),
     promptAssetKeys: [keys[0], ...[...new Set(keys)].filter(key => key !== keys[0])] as PromptAssetKeyList,
     scope,
     ...(contextEvidence?.length ? { contextEvidence: [...contextEvidence] } : {}),
@@ -96,14 +105,28 @@ export function readRegisteredSystemText(prompt: RegisteredSystemPrompt): string
   return snapshot.text
 }
 
+export function readRegisteredSystemTurnContext(prompt: RegisteredSystemPrompt): {
+  turnContext?: string
+  turnContextSnapshot?: TurnContextBlockSnapshot
+} {
+  const snapshot = systemProofs.get(prompt)
+  if (!snapshot) throw new Error('System Prompt 必须由已注册的编译入口生成')
+  return {
+    turnContext: snapshot.turnContext,
+    turnContextSnapshot: snapshot.turnContextSnapshot ? { ...snapshot.turnContextSnapshot } : undefined,
+  }
+}
+
 export function compileDefaultSystem(): RegisteredSystemPrompt {
   return signSystem(DEFAULT_SYSTEM_PROMPT, [PROMPT_KEYS.loopDefault])
 }
 
 type MainRuntimeInput = Omit<MainChatPromptRequest, 'character' | 'output' | 'behavior'> & {
   behavior: Omit<MainChatPromptRequest['behavior'], 'key' | 'purpose' | 'policy' | 'characterSupplement'>
-  /** 本轮硬抑制内心独白（冷却期或干活/报错紧绷态），直接不注入 `~>` 格式说明 */
+  /** 本轮硬抑制内心独白（冷却期或干活/报错紧绷态），下沉至 <system-reminder> 不污染 System 前缀 */
   suppressAside?: boolean
+  /** 上一轮动态块快照；传入后仅对发生变化的块生成 Delta-Only <system-reminder> */
+  previousTurnSnapshot?: TurnContextBlockSnapshot
 }
 
 /** 背景：主对话来源容易漏记人物和可选插槽；意图：固定行为定义、自动推导实际依赖；约束：输入只提供运行时插槽，不能覆盖输出协议或添加任意行为正文。 */
@@ -125,22 +148,34 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
   if ([s?.catchupSummary, s?.worldSlice, s?.recentMomentsSlice, s?.bookshelfSlice, s?.lifeAssetsSlice, s?.conversationImpulse, s?.rosterLines, s?.relationshipSummary, s?.emotionSummary, sessionKind === 'summon' ? s?.sessionInfo : ''].some(v => v?.trim())) keys.push(PROMPT_KEYS.companionContext)
   if (['key', 'purpose', 'policy', 'characterSupplement'].some(key => key in b)) throw new Error('主对话编译入口只接受已定义的运行时插槽')
   const character = characterDefinitionFromRolePack(pack, growth)
-  // 背景：DeepSeek / OpenAI 兼容接口按 system → tools → messages 计算 KV-Cache 前缀；
-  // 过去 suppressAside 在 [PROTECTED] 删改 asideStyle、worldSlice/memories/stance/tone 留在 system，
-  // 且 composeFeaturePrompt 把整份 situation 再次 JSON 序列化，导致跨轮缓存停在 ~17%。
-  // 设计意图：System Prompt 只保留跨轮稳定内容（asideStyle 永久留在 [PROTECTED]）；
-  // 逐轮易变字段与旁白冷却统一编译为 turnContext，由 compileAgentRequest 附着到当轮最新 user 消息。
-  // 关键约束：composeFeaturePrompt 仍满足四层契约，但 runtimeData 只放稳定元数据，禁止把易变情境重新塞回 system。
-  const { replyStance, toneControl, ...stableBehavior } = b
-  const { worldSlice, conversationImpulse, memories, ...stableSituation } = s ?? {}
-  const turnContext = buildTurnContextPrompt({
+  // 背景：DeepSeek / OpenAI / Anthropic 均按 tools → system → messages 计算 KV-Cache 前缀；
+  // 过去主对话既被 composeFeaturePrompt 二次套娃（重复注入 LIVING_VOICE_BASELINE_PROMPT 与工程标签），
+  // 又把 emotionSummary / lifeAssetsSlice / recentMomentsSlice / activeSkillBody 留在 System Prompt 中，导致跨轮频繁击穿缓存。
+  // 设计意图：System Prompt 改为单层冻结前缀，所有逐轮或会话中途可能变化的动态块统一经 Delta-Only 过滤后下沉至 <system-reminder>。
+  // 关键约束：不改变安全底线与资产注册追踪；未传 previousTurnSnapshot 时保留全量动态块输出以兼容无状态调用。
+  const { replyStance, toneControl, activeSkillBody, ...stableBehavior } = b
+  const {
     worldSlice,
+    emotionSummary,
+    lifeAssetsSlice,
+    recentMomentsSlice,
     conversationImpulse,
     memories,
+    ...stableSituation
+  } = s ?? {}
+  const { delta, nextSnapshot } = computeTurnContextDelta({
+    worldSlice,
+    emotionSummary,
+    lifeAssetsSlice,
+    recentMomentsSlice,
+    conversationImpulse,
+    memories,
+    activeSkillBody,
     replyStance,
     toneControl,
     suppressAside: input.suppressAside,
-  })
+  }, input.previousTurnSnapshot)
+  const turnContext = buildTurnContextPrompt(delta)
   const compiled = compileMainChatPrompt({
     platform: input.platform,
     situation: s ? stableSituation : undefined,
@@ -148,14 +183,7 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
     behavior: { ...stableBehavior, key: 'main-chat', purpose: '在当前人物与会话情境中回应用户并完成请求。' },
     character,
   })
-  const layered = composeFeaturePrompt('mainChat', {
-    platformRules: '遵守平台权限、事实边界、用户自主和工具安全规则；人物适配不能覆盖这些约束。',
-    featureRules: compiled.text,
-    characterAdapter: `当前人物：${pack.name}\n人物表达与行为适配来自 Role Pack。`,
-    runtimeData: { sessionKind, currentDate: input.currentDate },
-    outputRules: '沿用主对话编译器的自然语言、工具调用和协议输出规则。',
-  })
-  return signSystem(layered, keys, 'production', input.situation?.contextEvidence, turnContext || undefined)
+  return signSystem(compiled.text, keys, 'production', input.situation?.contextEvidence, turnContext || undefined, nextSnapshot)
 }
 
 export function compileSubagentSystem(role: string, sessionKind?: string): RegisteredSystemPrompt {
@@ -225,8 +253,18 @@ export function compileAgentRequest(input: {
     }
     if (message.role === 'system') keys.push(PROMPT_KEYS.compactRestoreContext)
   }
-  // 定位本轮最新一条 user 消息（优先非恢复消息，回退到末条 user 消息），
-  // 将本轮易变情境与冻结时间附着在请求副本上，不污染 System Prompt 与持久化历史。
+  // 1. Append-Only 历史提醒回放：所有已锁定 systemReminder 的历史 user 消息原样回放，绝不回改旧轮次，确保多轮历史 100% 命中 KV-Cache。
+  let hasTimeInReminders = false
+  for (let index = 1; index < messages.length; index++) {
+    const msg = messages[index]
+    if (msg.role === 'user' && msg.systemReminder) {
+      msg.content = `${msg.systemReminder}\n\n${msg.content}`
+      if (msg.systemReminder.includes('[当前时间')) hasTimeInReminders = true
+    }
+  }
+  if (hasTimeInReminders) keys.push(PROMPT_KEYS.loopTimeContext)
+
+  // 2. 兼容无持久化 systemReminder 的调用（如 Eval / 单测）：将冻结时间与 turnContext 附着到当轮最新 user 消息副本。
   let targetUserIndex = -1
   for (let index = messages.length - 1; index >= 1; index--) {
     if (messages[index].role === 'user' && !messages[index].id.startsWith('user-recovery-')) {
@@ -237,7 +275,7 @@ export function compileAgentRequest(input: {
   if (targetUserIndex === -1 && messages.at(-1)?.role === 'user') {
     targetUserIndex = messages.length - 1
   }
-  if (targetUserIndex >= 1) {
+  if (targetUserIndex >= 1 && !input.messages[targetUserIndex]?.systemReminder) {
     const target = messages[targetUserIndex]
     let content = target.content
     if (input.time) {

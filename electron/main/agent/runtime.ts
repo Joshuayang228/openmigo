@@ -18,9 +18,9 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { hasLLMAuthentication } from '../../../src/shared/llm-connection-test'
 import { agentLoop } from './loop'
-import { characterDefinitionFromRolePack } from '../prompts/compiler'
+import { characterDefinitionFromRolePack, type TurnContextBlockSnapshot } from '../prompts/compiler'
 import { buildSummonContextPrompt, buildActiveSkillPrompt } from '../prompts/runtime-context'
-import { compileMainSystem, rehydratePersistedContextMessage } from '../prompts/registered-request'
+import { compileMainSystem, readRegisteredSystemTurnContext, rehydratePersistedContextMessage } from '../prompts/registered-request'
 import { loadConversationAssemblyInput, createConversationApplicationContext, attachConversationPromptContext, buildConversationContextEvidence, resolveConversationRelationshipHints, commitConversationCompletion, settleConversationCompletion, assertConversationSessionRole, resolveConversationCastPresence, formatConversationSummonScene, getConversationDelegationHint, registerConversationStreamingProbe } from './conversation-application-service'
 import { getAgentHostContext, getHostConversationPolicy, loadHostConversationManifest, registerAgentHostTools, resolveAgentHostModel } from '../agent-host/host'
 import { AgentHostScopedToolCatalog } from '../agent-host/scoped-catalog'
@@ -33,7 +33,7 @@ import { maybeExtractProfile } from './profile-extractor'
 import { compressContext, estimateTokens, withQuerySource } from './context-manager'
 import { checkBudget, recordDailyUsage } from './token-budget'
 import { ToolRegistry } from '../tools/registry'
-import { filterToolsForTurn, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
+import { filterToolsForTurn, resolveSessionToolUnlocks, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
 import { listDocuments as listKnowledgeDocuments } from '../rag/index'
 import * as store from '../storage/session-store'
 import * as settings from '../storage/settings-store'
@@ -92,6 +92,8 @@ class AgentRuntime {
   private activeControllers = new Map<string, AbortController>()
   /** 运行期权限降级只属于当前会话，不改写全局默认设置。 */
   private sessionExecutionModes = new Map<string, ExecutionMode>()
+  /** 会话级动态块快照（有界 200 会话），供下一轮计算 Delta-Only <system-reminder>，保历史 Append-Only 缓存命中。 */
+  private sessionTurnContextSnapshots = new Map<string, TurnContextBlockSnapshot>()
 
   constructor() {
     // 供 Companion Orchestrator 门控换角，避免 companion import agent
@@ -467,8 +469,10 @@ class AgentRuntime {
       const effectiveWorkspaceRoot = isolatedWorkspaceRoot || getWorkspaceRoot() || process.cwd()
       const hasGitRepo = existsSync(path.join(effectiveWorkspaceRoot, '.git'))
       const hasKnowledgeDocs = (await listKnowledgeDocuments().catch(() => [])).length > 0
-      const allowCharacterAuthoring = shouldAllowCharacterAuthoring(userMessage.content, getActiveSkill(skillState)?.meta.name)
-      const allowAppIconChange = shouldAllowAppIconChange(userMessage.content)
+      const turnUnlocks = resolveSessionToolUnlocks(sessionId, {
+        allowCharacterAuthoring: shouldAllowCharacterAuthoring(userMessage.content, getActiveSkill(skillState)?.meta.name),
+        allowAppIconChange: shouldAllowAppIconChange(userMessage.content),
+      })
       const selectTurnTools = (allTools: ReturnType<ToolRegistry['getAll']>) => {
         const active = getActiveSkill(skillState)
         const scoped = new AgentHostScopedToolCatalog(agentManifest)
@@ -476,13 +480,14 @@ class AgentRuntime {
         return filterToolsForTurn(scoped, {
           hasGitRepo,
           hasKnowledgeDocs,
-          allowCharacterAuthoring: allowCharacterAuthoring || active?.meta.name === 'character-system-builder',
-          allowAppIconChange,
+          allowCharacterAuthoring: turnUnlocks.allowCharacterAuthoring || active?.meta.name === 'character-system-builder',
+          allowAppIconChange: turnUnlocks.allowAppIconChange,
           skillAllowedTools: active?.meta.allowed_tools,
         })
       }
 
       const promptContext = attachConversationPromptContext(applicationContext, promptContextEvidence)
+      const previousTurnSnapshot = this.sessionTurnContextSnapshots.get(sessionId)
       const systemPrompt = compileMainSystem(pack, mutableBody, {
         platform: {
           toolNames: selectTurnTools(toolRegistry.getAll()).map(t => t.name),
@@ -517,7 +522,28 @@ class AgentRuntime {
         },
         currentDate: new Date().toLocaleDateString('sv-SE'),
         suppressAside: tone.asidePolicy === 'discourage',
+        previousTurnSnapshot,
       }, isSummon ? 'summon' : isWorkspace ? 'workspace' : 'main')
+
+      // Append-Only 锁定本轮 <system-reminder>（含本轮冻结时间 HH:MM）到当前 user 消息，
+      // 既让 UI 保持纯净不展示，又让后续轮次连本轮回复与工具链全部命中 KV-Cache。
+      const { turnContext, turnContextSnapshot } = readRegisteredSystemTurnContext(systemPrompt)
+      if (turnContextSnapshot) {
+        if (this.sessionTurnContextSnapshots.size >= 200 && !this.sessionTurnContextSnapshots.has(sessionId)) {
+          const oldest = this.sessionTurnContextSnapshots.keys().next().value
+          if (oldest) this.sessionTurnContextSnapshots.delete(oldest)
+        }
+        this.sessionTurnContextSnapshots.set(sessionId, turnContextSnapshot)
+      }
+      const turnNow = new Date()
+      const turnTimePrefix = `[当前时间 ${String(turnNow.getHours()).padStart(2, '0')}:${String(turnNow.getMinutes()).padStart(2, '0')}]`
+      const lockedReminder = turnContext ? `${turnContext}\n\n${turnTimePrefix}` : turnTimePrefix
+      userMessage.systemReminder = lockedReminder
+      const lastUserInMemory = [...messages].reverse().find(m => m.id === userMessage.id)
+      if (lastUserInMemory) lastUserInMemory.systemReminder = lockedReminder
+      if (!headless) {
+        await store.updateMessageSystemReminder(userMessage.id, lockedReminder).catch(() => undefined)
+      }
 
       // ── 运行 Agent Loop ──
       // 背景：外部评测需要在独立目录运行工具，不能污染全局 getWorkspaceRoot()。

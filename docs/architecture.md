@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-15 复核：主对话 System Prompt 与多轮缓存架构升级——`registered-request.ts#compileMainSystem` 移除双层 `composeFeaturePrompt('mainChat')` 重复套娃，将全部逐轮/中途可变切片（含 `emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody`）经 `computeTurnContextDelta` 过滤后以 `<system-reminder>` 持久化锁定至 `messages.system_reminder`（UI 不可见，`compileAgentRequest` 全历史 Append-Only 原样回放）；`context-filter.ts` 改为会话级单调解锁防工具前缀震荡；`provider-router.ts#buildAnthropicBody` 补齐倒数第 2 条历史消息 `cache_control` 断点。
+>
 > 2026-12-14 复核：`tools/builtins/image-generate.ts` 在伙伴会话未打开工作区时回退写入应用托管目录 `userData/companion-media/images/`（不改变有工作区路径的沙箱隔离），`life/image-gen-prep.ts` 新增新服装跳过旧穿着垫图判断，分层依赖不变。
 >
 > 2026-12-13 复核（`WISH-054` / `WISH-049`）：`agent/conversation-application-service.ts` 与 `agent/companion-life-ticker.ts` 单向调用 `companion/life/{moment-consistency,co-decision}.ts`，不新增 IPC 通道或 SQLite 表，保持既有分层依赖与事务边界不变。
@@ -41,6 +43,8 @@ Main Process (Node 24)
 2026-12-08 复核（二）：`companion_take_photo` 输出补齐 64 位 `图片 ID` 且 `publish-moment.ts#imageIdsFromSession` 在本会话 `generatedImages` 白名单内支持 `id` / `fileName` 双解析，跨层依赖方向与会话隔离安全边界不变。
 
 2026-12-08 复核：`electron/main/ipc/ipc-security.ts` 仅对 `file:` 协议首段盘符做大小写规范化以兼容 Windows `pathToFileURL` 与 Chromium 主框架 URL 规范化差异，IPC 安全边界与分层依赖不变。
+
+2026-12-15 复核：主对话 System Prompt 与多轮缓存架构升级——`registered-request.ts#compileMainSystem` 移除双层 `composeFeaturePrompt('mainChat')` 重复套娃，将全部逐轮/中途可变切片（含 `emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody`）经 `computeTurnContextDelta` 过滤后以 `<system-reminder>` 持久化锁定至 `messages.system_reminder`（UI 不可见，`compileAgentRequest` 全历史 Append-Only 原样回放）；`context-filter.ts` 改为会话级单调解锁防工具前缀震荡；`provider-router.ts#buildAnthropicBody` 补齐倒数第 2 条历史消息 `cache_control` 断点。
 
 2026-12-14 复核：生图垫图管线升级为 10 场景 × 9 垫图声明式编排器——`companion/life/image-ref-policy.ts`（纯函数无 IO，登记于 `asset-registry.ts`）统一收敛 10 类生图场景槽位优先级与显式中文图号说明；`llm/image-generation.ts` 放开参考图上限至 9 张并内置 OpenAI 兼容端点 >3 图 400/413/422 自动截断降级重试；`image-gen-prep.ts`、`tools/builtins/image-generate.ts`（开放 `scene` 与 `targetItemAssetId` 入参）、`authoring/draft-store.ts`（支持 `refSheetImageId` 素底图与配角 `profile.json` 原子发布）与 `asset-image-generation.ts` 分别消费策略表完成多单品穿搭/多人同框/晒物、自定义角色素底入库与房间增量演化（原房间底图 + 最多 8 件空间摆件），`prompts/compiler.ts#buildPlatformModule` 在 `web_search` 可用时向稳定前缀注入「主动查证与联网搜索」策略（不破坏跨轮 KV-Cache），不改变既有跨层依赖方向。
 

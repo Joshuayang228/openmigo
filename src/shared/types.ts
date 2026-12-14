@@ -40,6 +40,8 @@ export interface ChatMessage {
   compactMetadata?: CompactMetadata
   /** 本轮注入的记忆引用芯片（M29-G1；会话持久化可选，UI 可先挂本地） */
   memoryCitations?: MemoryCitation[]
+  /** 锁定的本轮 <system-reminder> 提醒块（Append-Only 保历史 KV-Cache，仅用于模型请求回放，UI 渲染完全隐藏） */
+  systemReminder?: string
 }
 
 export interface WorkspaceChatFocus {

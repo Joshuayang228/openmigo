@@ -158,10 +158,12 @@ function buildCharacterModules(character: PromptCharacterDefinition): PromptSema
 }
 
 function buildBehaviorModule(behavior: PromptBehaviorDefinition): PromptSemanticModule | undefined {
-  // 背景：replyStance 与 toneControl 每轮随用户消息变化，若放在 session 稳定层之前会击穿后续 skillSummary 与情境切片的 Prompt Cache。
-  // 设计意图：behavior-definition 仅保留跨轮稳定内容，将逐轮易变的立场与语气下沉至 situational-context 尾部。
+  // 背景：replyStance 与 toneControl 每轮随用户消息变化，若放在 session 稳定层之前会击穿后续 skillSummary 与情境切片的 Prompt Cache；
+  //       同时主对话（main-chat）不应向模型暴露「当前行为：main-chat」这类内部工程标签。
+  // 设计意图：behavior-definition 仅保留跨轮稳定内容，将逐轮易变的立场、语气与激活 Skill 正文下沉至 <system-reminder>。
+  const showHeader = behavior.key !== 'main-chat'
   return moduleBlock('behavior-definition', 'session', [
-    `## 当前行为：${behavior.key}\n目的：${behavior.purpose}`,
+    showHeader ? `## 当前行为：${behavior.key}\n目的：${behavior.purpose}` : undefined,
     behavior.policy,
     behavior.characterSupplement ? `## 人物行为补充（增量）\n${behavior.characterSupplement}` : undefined,
     behavior.customInstructions ? `## 用户补充指令\n${behavior.customInstructions}` : undefined,
@@ -236,21 +238,72 @@ export function compileMainChatPrompt(input: MainChatPromptRequest): {
 
 export interface MainChatTurnContextInput {
   worldSlice?: string
+  emotionSummary?: string
+  lifeAssetsSlice?: string
+  recentMomentsSlice?: string
   conversationImpulse?: string
   memories?: string
+  activeSkillBody?: string
   replyStance?: string
   toneControl?: string
   suppressAside?: boolean
 }
 
+export type TurnContextBlockSnapshot = Partial<Record<keyof MainChatTurnContextInput, string>>
+
 /**
- * 组装本轮易变情境与行为控制提示（注入当轮最新 user 消息而非 System Prompt）。
+ * 计算本轮动态上下文相对上一轮的 Delta（仅保留发生变化或新出现的块，未变化项省略）。
  *
- * 背景：DeepSeek / OpenAI 兼容接口按 system → tools → messages 顺序计算 KV-Cache 前缀，
- * 任何逐轮变化的字段留在 System Prompt 都会击穿后面的全部工具 Schema 与对话历史缓存。
- * 设计意图：将每轮必变/易变的世界数值（如 socialNeed）、表达冲动（冷却/一次性反馈）、
- * 向量召回记忆、回复立场、语气与旁白冷却从 System Prompt 剥离，附着到当轮最新 user 消息。
- * 关键约束：仅作为当轮非持久化参考数据与表达提醒，不得覆盖平台规则、工具权限或稳定人物身份；
+ * 背景：Append-Only 锁定 <system-reminder> 能让历史消息 100% 命中 KV-Cache，但每轮重复发送相同切片会浪费上下文空间。
+ * 设计意图：仅对与上一轮快照不同的动态块生成增量提醒，既保住前缀缓存又压低 Token 体积。
+ * 关键约束：纯函数无 IO；`suppressAside` 仅当本轮为 true 时注入，避免无意义布尔噪声。
+ */
+export function computeTurnContextDelta(
+  current: MainChatTurnContextInput,
+  previous?: TurnContextBlockSnapshot,
+): { delta: MainChatTurnContextInput; nextSnapshot: TurnContextBlockSnapshot } {
+  const nextSnapshot: TurnContextBlockSnapshot = { ...(previous ?? {}) }
+  const delta: MainChatTurnContextInput = {}
+
+  const stringKeys = [
+    'worldSlice',
+    'emotionSummary',
+    'lifeAssetsSlice',
+    'recentMomentsSlice',
+    'conversationImpulse',
+    'memories',
+    'activeSkillBody',
+    'replyStance',
+    'toneControl',
+  ] as const
+
+  for (const key of stringKeys) {
+    const val = current[key]?.trim() || ''
+    if (!val) {
+      delete nextSnapshot[key]
+      continue
+    }
+    if (previous?.[key] !== val) {
+      delta[key] = val
+    }
+    nextSnapshot[key] = val
+  }
+
+  if (current.suppressAside) {
+    delta.suppressAside = true
+  }
+
+  return { delta, nextSnapshot }
+}
+
+/**
+ * 组装本轮易变情境与行为控制提示（以 <system-reminder> 附着当轮 user 消息并锁定，绝不污染 System Prompt）。
+ *
+ * 背景：DeepSeek / OpenAI / Anthropic 均按 tools → system → messages 顺序计算 KV-Cache 前缀，
+ * 任何逐轮或会话中途变化的字段留在 System Prompt 都会击穿后面的全部工具 Schema 与对话历史缓存。
+ * 设计意图：将世界切片、情绪线索、穿着/生活资产、近期动态、表达冲动、向量召回记忆、激活 Skill 正文、
+ * 回复立场、语气与旁白冷却统一收敛为 <system-reminder>，附着在当轮 user 消息且 Append-Only 锁定不回改。
+ * 关键约束：仅作为当轮参考数据与表达提醒，不得覆盖平台规则、工具权限或稳定人物身份；
  * 全部字段为空时返回空字符串，不注入空壳包裹。
  */
 export function buildTurnContextPrompt(input: MainChatTurnContextInput): string {
@@ -258,11 +311,23 @@ export function buildTurnContextPrompt(input: MainChatTurnContextInput): string 
     input.worldSlice?.trim()
       ? `## 世界状态切片\n${input.worldSlice.trim()}\n（背景底色，仅供语气参考，勿编造额外行程；寒暄或对方未问起时不要机械报备。）`
       : undefined,
+    input.emotionSummary?.trim()
+      ? `## 情绪线索\n${input.emotionSummary.trim()}`
+      : undefined,
+    input.lifeAssetsSlice?.trim()
+      ? `## 此刻的生活\n${input.lifeAssetsSlice.trim()}`
+      : undefined,
+    input.recentMomentsSlice?.trim()
+      ? `## 近期动态\n${input.recentMomentsSlice.trim()}`
+      : undefined,
     input.conversationImpulse?.trim()
       ? `## 交流冲动与近况心事\n${input.conversationImpulse.trim()}`
       : undefined,
     input.memories?.trim()
       ? `## 已记住的上下文\n${input.memories.trim()}`
+      : undefined,
+    input.activeSkillBody?.trim()
+      ? `## 当前激活的 Skill\n${input.activeSkillBody.trim()}`
       : undefined,
     input.replyStance?.trim()
       ? `## 本轮回复立场\n${input.replyStance.trim()}`
@@ -276,7 +341,7 @@ export function buildTurnContextPrompt(input: MainChatTurnContextInput): string 
   ].filter((block): block is string => Boolean(block))
 
   if (blocks.length === 0) return ''
-  return `[当前情境参考]\n${blocks.join('\n\n')}\n[/当前情境参考]`
+  return `<system-reminder>\n${blocks.join('\n\n')}\n</system-reminder>`
 }
 
 export interface CompanionBehaviorPromptRequest {

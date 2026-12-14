@@ -6,8 +6,11 @@ import {
   compileAgentRequest, compileDefaultSystem, compileEvalSystem,
   compileContextMessage, compileTitleRequest, compilePlaygroundRequest,
   compileMainSystem, compileSubagentSystem, readRegisteredModelRequest,
-  readRegisteredSystemText, compileModelProbeRequest,
+  readRegisteredSystemText, readRegisteredSystemTurnContext, compileModelProbeRequest,
 } from '../../electron/main/prompts/registered-request'
+import { LIVING_VOICE_BASELINE_PROMPT } from '../../electron/main/prompts/composition'
+import { buildAnthropicBody } from '../../electron/main/llm/provider-router'
+import { clearSessionToolUnlocks, resolveSessionToolUnlocks, shouldAllowCharacterAuthoring } from '../../electron/main/tools/context-filter'
 import { loadRolePack } from '../../electron/main/companion/identity/loader'
 import { PROMPT_KEYS } from '../../electron/main/prompts/keys'
 import { DEFAULT_SYSTEM_PROMPT } from '../../electron/main/prompts/texts'
@@ -195,10 +198,13 @@ describe('注册编译请求的模型边界', () => {
 
     const sys1 = readRegisteredSystemText(turn1System)
     const sys2 = readRegisteredSystemText(turn2System)
-    // System Prompt 必须字节级一致（含 [PROTECTED] 内的 asideStyle），不因易变情境或冷却而击穿后续 tools 缓存
+    // System Prompt 必须字节级一致（含 [PROTECTED] 内的 asideStyle），单层无重复套娃，不因易变情境或冷却而击穿后续 tools 缓存
     expect(sys1).toBe(sys2)
     expect(sys1).toContain('## 回复格式')
-    expect(sys1).toContain('最近朋友圈：烤鱼真香')
+    expect(sys1.split(LIVING_VOICE_BASELINE_PROMPT).length - 1).toBe(1)
+    expect(sys1).not.toContain('Role Pack')
+    expect(sys1).not.toContain('当前行为：main-chat')
+    expect(sys1).not.toContain('最近朋友圈：烤鱼真香')
     expect(sys1).not.toContain('社交需求82/100')
     expect(sys1).not.toContain('高光回忆羁绊')
     expect(sys1).not.toContain('召回记忆 A')
@@ -212,12 +218,70 @@ describe('注册编译请求的模型边界', () => {
       deniedCommands: [],
       time: '00:51',
     })
+    expect(req1Step0.messages[1].content).toContain('<system-reminder>')
+    expect(req1Step0.messages[1].content).toContain('最近朋友圈：烤鱼真香')
     expect(req1Step0.messages[1].content).toContain('社交需求82/100')
     expect(req1Step0.messages[1].content).toContain('高光回忆羁绊')
     expect(req1Step0.messages[1].content).toContain('召回记忆 A')
     expect(req1Step0.messages[1].content).toContain('立场 A')
     expect(req1Step0.messages[1].content).toContain('[当前时间: 00:51]')
     expect(req1Step0.messages[1].content).not.toContain('内心独白冷却')
+
+    // Append-Only + Delta-Only 验证：第 2 轮传入上一轮快照时，未变化的 recentMomentsSlice 不重复发，且已锁定在 u1 的 systemReminder 原样回放
+    const snap1 = readRegisteredSystemTurnContext(turn1System).turnContextSnapshot
+    const turn2DeltaSystem = compileMainSystem(pack, pack.mutableDefault, {
+      platform: stablePlatform,
+      behavior: { skillSummary: '可用技能：code-review', activeSkillBody: '## 技能步骤\n1. 先查再写' },
+      situation: {
+        userProfile: stableUserProfile,
+        recentMomentsSlice: '最近朋友圈：烤鱼真香',
+        emotionSummary: '情绪：心情很好',
+      },
+      currentDate: '2026-12-03',
+      previousTurnSnapshot: snap1,
+    })
+    expect(readRegisteredSystemText(turn2DeltaSystem)).toBe(sys1)
+    const deltaCtx = readRegisteredSystemTurnContext(turn2DeltaSystem).turnContext ?? ''
+    expect(deltaCtx).not.toContain('最近朋友圈：烤鱼真香')
+    expect(deltaCtx).toContain('情绪：心情很好')
+    expect(deltaCtx).toContain('## 当前激活的 Skill')
+
+    const u1Locked: ChatMessage = { ...message('user', '你好', 'u1'), systemReminder: '<system-reminder>\n首轮锁定\n</system-reminder>\n\n[当前时间 00:51]' }
+    const u2Locked: ChatMessage = { ...message('user', '接着聊', 'u2'), systemReminder: `${deltaCtx}\n\n[当前时间 00:55]` }
+    const reqLocked2 = compileAgentRequest({
+      systemPrompt: turn2DeltaSystem,
+      messages: [message('system', sys1, 'system'), u1Locked, message('assistant', '来啦', 'a1'), u2Locked],
+      deniedTools: [],
+      deniedCommands: [],
+    })
+    expect(reqLocked2.messages[1].content).toContain('首轮锁定')
+    expect(reqLocked2.messages[3].content).toContain('情绪：心情很好')
+
+    // 会话级单调工具解锁：普通闲聊提「角色」不误触，明确捏人解锁后本会话保持稳定不回撤
+    const sid = 'cache-stability-session'
+    clearSessionToolUnlocks(sid)
+    expect(shouldAllowCharacterAuthoring('我喜欢海贼王里这个角色')).toBe(false)
+    expect(resolveSessionToolUnlocks(sid, { allowCharacterAuthoring: false, allowAppIconChange: false }).allowCharacterAuthoring).toBe(false)
+    expect(shouldAllowCharacterAuthoring('帮我捏一个新伙伴角色')).toBe(true)
+    expect(resolveSessionToolUnlocks(sid, { allowCharacterAuthoring: true, allowAppIconChange: false }).allowCharacterAuthoring).toBe(true)
+    expect(resolveSessionToolUnlocks(sid, { allowCharacterAuthoring: false, allowAppIconChange: false }).allowCharacterAuthoring).toBe(true)
+    clearSessionToolUnlocks(sid)
+
+    // Anthropic 三断点缓存：tools 末尾 + system 末尾 + 倒数第 2 条历史消息均挂 cache_control
+    const anthropic = buildAnthropicBody(
+      { apiKey: 'sk-test', baseUrl: 'https://api.anthropic.com', model: 'claude-3-7-sonnet' },
+      [
+        { role: 'system', content: 'sys' },
+        { role: 'user', content: 'u1' },
+        { role: 'assistant', content: 'a1' },
+        { role: 'user', content: 'u2' },
+      ],
+      [{ type: 'function', function: { name: 'file_read', description: 'read', parameters: { type: 'object', properties: {} } } }],
+      { enablePromptCache: true },
+    )
+    const anthMsgs = anthropic.body.messages as Array<{ content: unknown }>
+    expect(Array.isArray(anthMsgs[1].content)).toBe(true)
+    expect((anthMsgs[1].content as Array<Record<string, unknown>>)[0].cache_control).toEqual({ type: 'ephemeral' })
 
     // 同轮多步工具调用：step 1 末尾为 tool 消息，u1 仍保持与 step 0 字节级一致
     const req1Step1 = compileAgentRequest({

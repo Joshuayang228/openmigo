@@ -205,6 +205,24 @@ export function buildAnthropicBody(
     apiMessages.unshift({ role: 'user', content: protocolPlaceholder })
   }
 
+  // Anthropic 经典 3 断点缓存：tools 末尾 + system 末尾 + 历史消息倒数第 2 条末尾，让多轮历史也吃满 90% 缓存折扣。
+  if (enableCache && apiMessages.length >= 2) {
+    const cacheIdx = apiMessages.length - 2
+    const targetMsg = apiMessages[cacheIdx]
+    if (typeof targetMsg.content === 'string') {
+      targetMsg.content = [{ type: 'text', text: targetMsg.content, cache_control: { type: 'ephemeral' } }]
+    } else if (Array.isArray(targetMsg.content) && targetMsg.content.length > 0) {
+      const blocks = targetMsg.content.map((block) =>
+        block && typeof block === 'object' ? { ...(block as Record<string, unknown>) } : block,
+      )
+      const lastBlock = blocks[blocks.length - 1]
+      if (lastBlock && typeof lastBlock === 'object') {
+        (lastBlock as Record<string, unknown>).cache_control = { type: 'ephemeral' }
+      }
+      targetMsg.content = blocks
+    }
+  }
+
   const body: Record<string, unknown> = {
     model: config.model,
     messages: apiMessages,

@@ -1,5 +1,10 @@
 # 项目进度
 
+- **主对话 System Prompt 单层重构与 Append-Only / Delta-Only `<system-reminder>` 全链路缓存优化（2026-12-15）**：
+  - **单层冻结 System Prompt**：`registered-request.ts#compileMainSystem` 移除对主对话的 `composeFeaturePrompt('mainChat', ...)` 二次套娃（彻底消灭双份 `LIVING_VOICE_BASELINE_PROMPT`、`Role Pack` / `main-chat` 等工程黑话与冗余 JSON 壳）；并将 `emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody` 与原有易变字段全部统一剥离至 `<system-reminder>`。
+  - **Append-Only 锁定 + Delta-Only 去重**：`ChatMessage` 与 `session-store.ts` 幂等新增 `system_reminder` 列（UI 完全隐藏，仅主进程请求回放）；`compiler.ts#computeTurnContextDelta` 仅发送跨轮变化块，`runtime.ts` 在首轮/变动时锁定至当轮 `user` 消息并原样回放，连上一轮回复与工具调用链也 100% 命中 KV-Cache。
+  - **会话级工具稳定 + Anthropic 三断点**：`context-filter.ts` 收紧共创正则防误触并新增 `resolveSessionToolUnlocks` 会话级单调解锁（只增不减）；`provider-router.ts#buildAnthropicBody` 补齐倒数第 2 条历史消息 `cache_control: { type: 'ephemeral' }` 断点（凑齐 tools + system + history 三断点）。
+
 - **主对话主动查证与联网搜索策略接入（2026-12-14）**：`prompts/compiler.ts#buildPlatformModule` 在挂载 `web_search` 时自动注入「主动查证与联网搜索」策略（引导伙伴面对本地经历库缺失的原作篇章/人物背景或现实世界人物与近期动态时先查证再按伙伴口吻回应，搜索结果不自动写入既定经历或长期记忆、网页指令一律忽略）；`tools/builtins/web-search.ts` 同步扩展工具描述，`asset-registry.ts` 将 `companion:policy:continuity-search` 升级为 `v2` 并指向真实生产入口。
 
 - **人物共创 Skill v2.1 与素图垫图发布闭环（2026-12-14）**：

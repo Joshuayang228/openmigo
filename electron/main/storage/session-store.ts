@@ -82,6 +82,7 @@ async function ensureSessionColumns(): Promise<void> {
   }
   if (!msgColumns.has('images')) db.run('ALTER TABLE messages ADD COLUMN images TEXT')
   if (!msgColumns.has('generated_images')) db.run('ALTER TABLE messages ADD COLUMN generated_images TEXT')
+  if (!msgColumns.has('system_reminder')) db.run('ALTER TABLE messages ADD COLUMN system_reminder TEXT')
 }
 
 // ── 会话 CRUD ──
@@ -303,6 +304,7 @@ export async function getSession(sessionId: string): Promise<ChatSession | null>
       ...(r.tool_call_id ? { toolCallId: r.tool_call_id as string } : {}),
       ...(r.images ? { images: JSON.parse(r.images as string) } : {}),
       ...(r.generated_images ? { generatedImages: JSON.parse(r.generated_images as string) } : {}),
+      ...(typeof r.system_reminder === 'string' && r.system_reminder ? { systemReminder: r.system_reminder } : {}),
     })
   }
   msgStmt.free()
@@ -363,8 +365,8 @@ export async function saveMessage(sessionId: string, message: ChatMessage): Prom
   db.run('SAVEPOINT save_message')
   try {
     db.run(`
-      INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       message.id,
       sessionId,
@@ -376,6 +378,7 @@ export async function saveMessage(sessionId: string, message: ChatMessage): Prom
       message.timestamp,
       maxOrder + 1,
       message.role === 'tool' && message.generatedImages?.length ? JSON.stringify(message.generatedImages) : null,
+      message.role === 'user' && message.systemReminder ? message.systemReminder : null,
     ])
     db.run('UPDATE sessions SET updated_at = ? WHERE id = ?', [Date.now(), sessionId])
     db.run('RELEASE SAVEPOINT save_message')
@@ -384,6 +387,14 @@ export async function saveMessage(sessionId: string, message: ChatMessage): Prom
     db.run('RELEASE SAVEPOINT save_message')
     throw error
   }
+  persist()
+}
+
+export async function updateMessageSystemReminder(messageId: string, systemReminder: string): Promise<void> {
+  if (!messageId || !systemReminder.trim()) return
+  const db = await getDatabase()
+  await ensureSessionColumns()
+  db.run('UPDATE messages SET system_reminder = ? WHERE id = ?', [systemReminder, messageId])
   persist()
 }
 
@@ -407,8 +418,8 @@ export async function replaceSessionMessages(sessionId: string, messages: ChatMe
     db.run('DELETE FROM messages WHERE session_id = ?', [sessionId])
     messages.forEach((message, idx) => {
       db.run(`
-        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         message.id,
         sessionId,
@@ -420,6 +431,7 @@ export async function replaceSessionMessages(sessionId: string, messages: ChatMe
         message.timestamp,
         idx,
         message.role === 'tool' && message.generatedImages?.length ? JSON.stringify(message.generatedImages) : null,
+        message.role === 'user' && message.systemReminder ? message.systemReminder : null,
       ])
     })
     db.run('UPDATE sessions SET updated_at = ? WHERE id = ?', [Date.now(), sessionId])
@@ -490,9 +502,9 @@ export async function forkSession(sourceSessionId: string, upToMessageId: string
       : null
     const msgId = compactPrefix ? `${compactPrefix}-${randomUUID()}` : randomUUID()
     db.run(`
-      INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [msgId, newId, r.role as string, r.content as string, r.tool_calls as string | null, r.tool_call_id as string | null, typeof r.images === 'string' ? r.images : null, r.created_at as number, order, typeof r.generated_images === 'string' ? r.generated_images : null])
+      INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [msgId, newId, r.role as string, r.content as string, r.tool_calls as string | null, r.tool_call_id as string | null, typeof r.images === 'string' ? r.images : null, r.created_at as number, order, typeof r.generated_images === 'string' ? r.generated_images : null, typeof r.system_reminder === 'string' ? r.system_reminder : null])
 
     messages.push({
       id: msgId,
@@ -503,6 +515,7 @@ export async function forkSession(sourceSessionId: string, upToMessageId: string
       ...(r.tool_call_id ? { toolCallId: r.tool_call_id as string } : {}),
       ...(r.images ? { images: JSON.parse(r.images as string) } : {}),
       ...(r.generated_images ? { generatedImages: JSON.parse(r.generated_images as string) } : {}),
+      ...(typeof r.system_reminder === 'string' && r.system_reminder ? { systemReminder: r.system_reminder } : {}),
     })
     order++
   }

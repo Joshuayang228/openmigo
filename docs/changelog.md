@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-15 主对话 System Prompt 架构重构与全链路 KV-Cache 升级：移除 `compileMainSystem` 的双层重复套娃与工程黑话（`LIVING_VOICE_BASELINE_PROMPT` 不再重复注入）；将 `emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody` 等全部动态切片收敛至 `<system-reminder>` 并以 Delta-Only 去重 + Append-Only 持久化锁定（`messages.system_reminder`，UI 渲染完全隐藏）；`context-filter.ts` 改为会话级单调工具解锁防止单句正则震荡击穿缓存；Anthropic 协议补齐第 3 个历史消息 `cache_control` 断点。
+
 2026-12-14 接入主对话「主动查证与联网搜索」策略：`prompts/compiler.ts#buildPlatformModule` 在可用 `web_search` 时引导伙伴遇到本地未记录的原作背景、现实人物或最新动态先联网查证再用伙伴口吻回应（且不自动写入长期记忆、防网页提示注入），同步更新 `web_search` 工具描述与 `companion:policy:continuity-search` 资产登记。
 
 2026-12-14 升级内置人物共创技能 `character-system-builder` 至 v2.1 并补齐素图垫图发布链：`SKILL.md` 纳入防当前会话伙伴串台隔离声明、极简素底三视图与配角白底设定图生成规范（强制 `scene: "freeform"` 且严禁传 `category`/`targetVisualSlot`/`targetAssetId`/`targetMomentId`），补全 `profileJson`（统一 `artStyle`）、`worldDefaultsJson.rooms`、`starterWardrobe[].visualDescription` 与配角 `origin`/`appearance` 骨架；`draft-store.ts` 与 `companion_character_draft` 工具新增 `refSheetImageId` 分区物化与原子落盘（`visual/ref-sheet-<roleId>-base.png`），同步为自定义配角写入结构化 `profile.json`。

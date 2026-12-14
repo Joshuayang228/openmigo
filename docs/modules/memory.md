@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-15 复核：`storage/session-store.ts` 为 `messages` 表幂等新增 `system_reminder TEXT` 列，用于 Append-Only 持久化锁定每轮发给模型的 `<system-reminder>`（含召回记忆与动态切片，仅模型请求回放使用、UI 隐藏）；长期记忆表结构、向量召回与画像提炼契约保持不变。
+
 2026-12-11 复核（v0.1.1）：`storage/settings-store.ts` 仅新增 `webSearchProvider`、`webSearchApiKey`（`safeStorage` 加密）、`companionAutonomousLifeEnabled`、`companionAutonomousLifeDecision` 与 `companionWorldDailyAuxBudget` 设置项，记忆表结构、召回契约与向量存储逻辑无变化。
 
 2026-12-09 复核：`storage/settings-store.ts` 仅调整伙伴自动发朋友圈默认参数（上限 `2` 条/天、间隔 `360` 分钟、勿扰 `23:00–08:00`），记忆表结构、召回契约与向量存储逻辑无变化。

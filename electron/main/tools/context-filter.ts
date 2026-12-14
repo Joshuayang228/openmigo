@@ -16,8 +16,11 @@ export interface TurnToolFilterContext {
 const GIT_TOOLS = new Set(['git_status', 'git_diff', 'git_log', 'git_commit', 'git_branch'])
 const DEFAULT_CONVERGED_OUT_TOOLS = new Set(['think', 'apply_patch'])
 
-const CHARACTER_AUTHORING_RE = /角色|伙伴|人物|人设|role\s*pack|捏人|定制.*(?:角色|伙伴|人物)|创造.*(?:角色|伙伴|人物)|新建.*(?:角色|伙伴|人物)/i
+const CHARACTER_AUTHORING_RE = /捏人|role\s*pack|(?:创建|新建|定制|设计|共创|打造|做个|做一个|捏一个|捏个).*(?:角色|伙伴|人物|人设)/i
 const APP_ICON_RE = /应用图标|桌面图标|托盘图标|换.*图标|app\s*icon/i
+
+const MAX_TRACKED_SESSIONS = 200
+const sessionUnlockedTools = new Map<string, Set<string>>()
 
 export function shouldAllowCharacterAuthoring(userText: string, activeSkillName?: string): boolean {
   if (activeSkillName === 'character-system-builder') return true
@@ -26,6 +29,35 @@ export function shouldAllowCharacterAuthoring(userText: string, activeSkillName?
 
 export function shouldAllowAppIconChange(userText: string): boolean {
   return APP_ICON_RE.test(userText)
+}
+
+/**
+ * 会话级单调解锁低频工具（只增不减），避免按单句正则来回开关工具导致 KV-Cache 前缀每轮全量击穿。
+ */
+export function resolveSessionToolUnlocks(
+  sessionId: string | undefined,
+  turnFlags: { allowCharacterAuthoring: boolean; allowAppIconChange: boolean },
+): { allowCharacterAuthoring: boolean; allowAppIconChange: boolean } {
+  if (!sessionId) return turnFlags
+  let unlocked = sessionUnlockedTools.get(sessionId)
+  if (!unlocked) {
+    if (sessionUnlockedTools.size >= MAX_TRACKED_SESSIONS) {
+      const oldest = sessionUnlockedTools.keys().next().value
+      if (oldest) sessionUnlockedTools.delete(oldest)
+    }
+    unlocked = new Set<string>()
+    sessionUnlockedTools.set(sessionId, unlocked)
+  }
+  if (turnFlags.allowCharacterAuthoring) unlocked.add('companion_character_draft')
+  if (turnFlags.allowAppIconChange) unlocked.add('companion_set_app_icon')
+  return {
+    allowCharacterAuthoring: unlocked.has('companion_character_draft'),
+    allowAppIconChange: unlocked.has('companion_set_app_icon'),
+  }
+}
+
+export function clearSessionToolUnlocks(sessionId: string): void {
+  sessionUnlockedTools.delete(sessionId)
 }
 
 /**
