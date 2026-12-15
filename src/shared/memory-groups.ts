@@ -1,9 +1,9 @@
 import type { MemoryCategory } from './types'
 
 export const MEMORY_GROUPS = [
-  { id: 'identity', label: '身份信息', category: 'identity' },
+  { id: 'identity', label: '关于我', category: 'identity' },
   { id: 'collaboration', label: '工作方式', category: 'workflow' },
-  { id: 'communication', label: '沟通偏好', category: 'voice' },
+  { id: 'communication', label: '偏好习惯', category: 'voice' },
   { id: 'relationship', label: '我们之间', category: 'feedback' },
 ] as const satisfies readonly { id: string; label: string; category: MemoryCategory }[]
 

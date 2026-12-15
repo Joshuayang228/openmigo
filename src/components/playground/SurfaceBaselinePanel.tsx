@@ -108,7 +108,7 @@ interface MemoryPreviewGroupDefinition {
 const MEMORY_PREVIEW_GROUPS: MemoryPreviewGroupDefinition[] = [
   {
     id: 'identity',
-    label: '身份信息',
+    label: '关于我',
     memories: [
       { id: 'memory-user-identity', category: 'identity', content: '正在做一款人格化桌面 Agent。', createdAt: NOW - 12 * 86_400_000, updatedAt: NOW - 12 * 86_400_000 },
       { id: 'memory-user-background', category: 'identity', content: '既懂产品，也愿意亲自理解工程实现。', createdAt: NOW - 10 * 86_400_000, updatedAt: NOW - 10 * 86_400_000 },
@@ -127,7 +127,7 @@ const MEMORY_PREVIEW_GROUPS: MemoryPreviewGroupDefinition[] = [
   },
   {
     id: 'communication',
-    label: '沟通偏好',
+    label: '偏好习惯',
     memories: [
       { id: 'memory-user-voice', category: 'voice', content: '偏好直接、清楚、有判断依据的回答。', createdAt: NOW - 5 * 86_400_000, updatedAt: NOW - 5 * 86_400_000 },
       { id: 'memory-relationship-purpose', category: 'feedback', content: '希望新增卡片和入口前，先说明它解决什么问题。', createdAt: NOW - 6 * 86_400_000, updatedAt: NOW - 6 * 86_400_000 },

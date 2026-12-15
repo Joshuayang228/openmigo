@@ -1,5 +1,7 @@
 # 项目进度
 
+- **OpenMigo v0.1.5 正式发布（2026-12-16）**：汇总 4 层动态上下文与人物世界统一三圈渐进式披露、零向量 7 类昼夜记忆系统（本地 BM25 + 增量游标 CRUD 提取 + 周期做梦整理）、全仓移除 `vectra` 与旧无 UI 向量 RAG 残留、以及「设置 → 记忆」分组文案优化（「关于我」「工作方式」「偏好习惯」「我们之间」），升级 `package.json` 至 `0.1.5`、更新根目录 `CHANGELOG.md` 并推送 `v0.1.5` Tag 触发双端云打包。
+
 - **彻底下线旧向量 RAG 与 Embedding 残留，实现全仓零向量依赖（2026-12-16）**：经用户确认，移除无 UI 入口的旧 `rag/`、`ipc/rag.ts`、`tools/builtins/rag-search.ts` 及 `memory/{embeddings,vector-store,index-sync}.ts`、`package.json` 中的 `vectra` 依赖与 8 个历史向量/RAG 测试文件；同步清理 preload/`vite-env.d.ts`、`agent-host/host.ts`、`context-filter.ts`、`subagent-roles.ts`、`prompts/{keys,registry}.ts` 与 `memory/strategy-registry.ts`（将 `vector-lifecycle` 升级为真实 `dream-consolidation` 策略资产），并将「零向量个人资料库（Agentic 文件检索）」记入 `docs/wishlist.md`。
 
 - **全量双端 TypeCheck 自检修复与方法论沉淀（2026-12-16）**：运行 `npm run typecheck`（含 `tsconfig.node.json` 主进程）与 `npm run build` 自检并修复 4 处主进程类型/残留问题（`runtime.ts` 移除旧 `vector-index-user` 恢复处理器对 `addToVectorStore` 的残留引用改为优雅空恢复、`hot-hooks.ts` 与 `companion-life.ts` 改读 `CompanionAsset.payload.status/updatedAt`、`settings-store.ts` 登记 `memoryDreamLastConsolidatedAt`、`dream-consolidation.ts` 修正 `loadAuxLLMConfig()` 无参调用）；同步更新 `methodology/m06-system-prompt-engineering.md`、`m08-memory-system.md` 与 `m23-world-architecture.md` 沉淀 4 层动态上下文、三圈渐进式披露与零向量昼夜记忆方法论。

@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-16 **v0.1.5 发布前回归**：「设置 → 记忆」分组文案更新为「关于我 / 工作方式 / 偏好习惯 / 我们之间」，同步更新 `__tests__/e2e/chat.test.ts` 断言并验证 `memory-groups.test.ts`、`npm run typecheck`、`npm run build` 及全量 Git Hook 门禁全绿。
+
 2026-12-16 彻底下线旧向量 RAG 外壳与 Embedding 残留：删除 8 个已废弃的向量/RAG 专项测试（`rag-{chunker,config,search}`、`embedding-auth`、`vector-embedding-skip`、`memory-aging`、`memory-index-recovery` Unit/E2E），更新 12 个共享单测断言并验证 13 组关联单测（103/103）、`npm run typecheck`、`npm run build`、`assets:check`（135/135）、`arch:check`（18/18）与 `audit:fuzz`（7/7）全部通过。
 
 2026-12-16 主进程双端 `npm run typecheck`（`tsconfig.json` + `tsconfig.node.json`）与 `npm run build` 全绿验收，同步修复 `runtime.ts`、`hot-hooks.ts`、`companion-life.ts`、`dream-consolidation.ts` 与 `settings-store.ts` 4 处主进程类型问题。

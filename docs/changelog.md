@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 **OpenMigo v0.1.5** 正式发布：升级 `package.json` 至 `0.1.5` 并更新根目录 `CHANGELOG.md`，优化「设置 → 记忆」分组文案（「身份信息」→「关于我」、「沟通偏好」→「偏好习惯」），推送 `v0.1.5` Tag 触发 GitHub Actions Windows + macOS 双端云打包与 Release 发布。
+
 2026-12-16 彻底下线旧向量 RAG 外壳与 Embedding 残留：删除 `electron/main/rag/`、`ipc/rag.ts`、`tools/builtins/rag-search.ts`、`memory/{embeddings,vector-store,index-sync}.ts` 及 `package.json` 的 `vectra` 依赖，同步清理 IPC 桥接、工具过滤、子代理白名单与提示词/策略注册表（将 `vector-lifecycle` 替换为 `dream-consolidation`），实现全仓零 Embedding 外部依赖。
 
 2026-12-16 自检修复主进程双端 `typecheck` 4 处残留问题（`runtime.ts` 旧 `vector-index-user` 任务恢复改空处理器、`hot-hooks.ts`/`companion-life.ts` 读取 `CompanionAsset.payload`、`settings-store.ts` 登记 `memoryDreamLastConsolidatedAt`、`dream-consolidation.ts` 修正 `loadAuxLLMConfig()` 调用），同步沉淀 `methodology/{m06,m08,m23}` 方法论文档。
