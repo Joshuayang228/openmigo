@@ -1,6 +1,6 @@
 # 质量总控
 
-2026-12-16 零向量记忆系统重构回归：新增 `__tests__/unit/memory-local-recall-and-dream.test.ts`（5/5，覆盖本地 BM25 中英切词、意图门控、`episode` 角色隔离、会话级 ID 去重、凭据过滤、做梦整理 24h/量门控及 `parseDreamOperations` 安全校验）；同步更新 `prompt-assets.test.ts`（`profile-extraction` v1.2.0），配合 `assets:check`（135/135）、`arch:check`（18/18）与 `tsc --noEmit` 全绿通过。
+2026-12-16 零向量记忆系统重构回归：新增 `__tests__/unit/memory-local-recall-and-dream.test.ts`（5/5，覆盖本地 BM25 中英切词、意图门控、`episode` 角色隔离、会话级 ID 去重、凭据过滤、做梦整理 24h/量门控及 `parseDreamOperations` 安全校验）；同步更新 `prompt-assets.test.ts`（`profile-extraction` v1.2.0）并为 `memory-strategy-registry.test.ts` 补齐冷加载 15s 超时（4/4 通过），配合 `assets:check`（135/135）、`arch:check`（18/18）与 `tsc --noEmit` 全绿通过。
 
 2026-12-15 清理 44 个过期 Debug v3 历史 E2E 文件（`__tests__/e2e/debug-*.test.ts`），`playwright.config.ts` `ui` 项目收口为 9 组核心 UI 回归套件。
 
