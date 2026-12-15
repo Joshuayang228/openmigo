@@ -5,7 +5,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 704 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
     await page.getByTestId('playground-nav').getByRole('button', { name: '人物世界', exact: true }).click()
     await page.getByTestId('world-tab-cast').click()
     const panel = page.getByTestId('world-cast-fixture')

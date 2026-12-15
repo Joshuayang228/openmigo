@@ -28,7 +28,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
       })
       Object.assign(state.electronAPI.companion, { proactiveEvidenceQuery: (query: Record<string, unknown>) => querySaved(query, true) })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
     for (const [label, view] of [['行为日志', 'activity'], ['主动消息证据', 'proactive'], ['调用链', 'traces'], ['实时事件', 'events']]) {
       await page.evaluate(() => { (window as unknown as { __savedMode: string }).__savedMode = 'fail' })

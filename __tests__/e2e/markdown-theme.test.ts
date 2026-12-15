@@ -18,7 +18,7 @@ test('代码高亮跟随局部深浅主题而非 html', async ({ page }) => {
 
 test('Foundation Markdown 故事真实展示四主题共享图表', async ({ page }, testInfo) => {
   await page.goto('/')
-  await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+  await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
   await page.getByTestId('playground-nav').getByRole('button', { name: '基础组件', exact: true }).click()
   await page.getByRole('tab', { name: 'Markdown 与资产', exact: true }).click()
   const gallery = page.getByTestId('foundation-markdown-themes')
@@ -27,7 +27,6 @@ test('Foundation Markdown 故事真实展示四主题共享图表', async ({ pag
     await expect(scope.locator('svg.flowchart')).toHaveCount(1)
     await expect(scope.locator('svg .node rect').first()).toHaveCSS('fill', rgb(study.colors.panel))
     await expectSharedCodeSurface(scope)
-    await expect(scope.locator('pre').first()).toHaveCSS('background-color', rgb(study.colors.panel))
   }
   await gallery.screenshot({ path: testInfo.outputPath('foundation-markdown.png') })
 })
@@ -43,7 +42,6 @@ for (const width of [1166, 600]) {
       colors.push(await scope.locator('pre .token').first().evaluate((node) => getComputedStyle(node).color))
       await expect(scope.locator('svg .node rect').first()).toHaveCSS('fill', rgb(study.colors.panel))
       await expectSharedCodeSurface(scope)
-      await expect(scope.locator('pre').first()).toHaveCSS('background-color', rgb(study.colors.panel))
       await expect(scope.locator('pre code').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       expect(await scope.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
     }

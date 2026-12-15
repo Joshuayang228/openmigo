@@ -22,7 +22,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
     await panel.getByRole('navigation').getByRole('button', { name: '生活事件关联', exact: true }).click()
     const links = panel.getByTestId('debug-evidence-links'), rows = links.locator('[data-record-id]'), search = links.getByRole('textbox', { name: '搜索当前页证据' }), detail = links.getByRole('article', { name: '领域证据详情' })

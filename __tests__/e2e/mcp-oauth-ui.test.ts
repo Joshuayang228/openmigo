@@ -5,7 +5,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1166, 
     await page.setViewportSize({ width, height: 731 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
     await page.getByTestId('playground-nav').getByRole('button', { name: '设置', exact: true }).click()
     const candidate = page.getByTestId('settings-surface-candidate')
     await candidate.getByTestId(`settings-candidate-theme-${theme}`).click()

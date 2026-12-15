@@ -20,7 +20,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel'), nav = panel.getByRole('navigation')
     await nav.getByRole('button', { name: '用户记忆', exact: true }).click()
     const memory = panel.getByTestId('debug-evidence-memories'), detail = memory.getByRole('article', { name: '记忆详情' }), search = memory.getByRole('textbox', { name: '搜索记忆' }), category = memory.getByRole('combobox', { name: '记忆类别' })

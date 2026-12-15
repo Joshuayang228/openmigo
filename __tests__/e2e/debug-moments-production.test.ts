@@ -25,7 +25,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel'), nav = panel.getByRole('navigation')
     await nav.getByRole('button', { name: '朋友圈', exact: true }).click()
     const moments = panel.getByTestId('debug-evidence-moments'), detail = moments.getByRole('article', { name: '领域证据详情' }), search = moments.getByRole('textbox', { name: '搜索当前页证据' }), date = moments.getByLabel('动态发布日', { exact: true })

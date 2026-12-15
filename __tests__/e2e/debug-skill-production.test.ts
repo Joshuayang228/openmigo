@@ -30,7 +30,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         evalRunStart: async () => { state.__skill.executions++; throw new Error('must remain readonly') },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
     await panel.getByRole('navigation').getByRole('button', { name: 'Skill 验收', exact: true }).click()
     const skill = panel.getByTestId('skill-eval-panel'), history = skill.getByRole('combobox', { name: 'Skill Eval 历史报告' }), report = skill.getByTestId('skill-eval-report')

@@ -5,7 +5,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 704 })
     await page.addInitScript(theme => { localStorage.setItem('theme', theme); localStorage.setItem('playground.active-tab', 'debug') }, theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
     const panel = page.getByTestId('debug-candidate')
     await panel.getByRole('navigation').getByRole('button', { name: '成长与反思', exact: true }).click()
     const growth = panel.getByTestId('debug-evidence-growth')

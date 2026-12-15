@@ -26,7 +26,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
     const nav = panel.getByRole('navigation')
     await nav.getByRole('button', { name: '人物档案', exact: true }).click()

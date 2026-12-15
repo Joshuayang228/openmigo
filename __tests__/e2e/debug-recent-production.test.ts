@@ -22,7 +22,7 @@ for (const view of ['recent', 'activity'] as const) for (const theme of ['porcel
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
     const openEventView = async () => {
       await panel.getByRole('navigation').getByRole('button', { name: label, exact: true }).click()

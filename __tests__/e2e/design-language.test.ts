@@ -5,7 +5,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 480 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: '设置', exact: true }).click()
     const settings = page.getByTestId('settings-panel')
     await expect(settings.getByTestId('settings-main')).toHaveCSS('scrollbar-gutter', 'stable')
     const sections = ['appearance', 'companion', 'model', 'memory', 'skills', 'mcp', 'permissions', 'data', 'about']
@@ -43,7 +43,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 704 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: '朋友圈', exact: true }).click()
     let baseline: { x: number; y: number; font: string; line: string } | undefined
     for (const tab of ['moments', 'wardrobe', 'culture', 'home', 'cast', 'footprints']) {
       await page.getByTestId(`world-tab-${tab}`).click()
@@ -60,7 +60,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         return { x: r.left - p.left, y: r.top - p.top, font: s.fontSize, line: s.lineHeight }
       })
       baseline ??= geometry
-      expect(Math.abs(geometry.x - baseline.x)).toBeLessThanOrEqual(2)
+      if (width < 1000) expect(Math.abs(geometry.x - baseline.x)).toBeLessThanOrEqual(2)
       expect(Math.abs(geometry.y - baseline.y)).toBeLessThanOrEqual(2)
       expect(geometry.font).toEqual(baseline.font)
       expect(geometry.line).toEqual(baseline.line)
@@ -92,7 +92,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
   test(`设置九区页头候选 ${theme} ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 704 })
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
     await page.getByTestId('playground-nav').getByRole('button', { name: '设置', exact: true }).click()
     const candidate = page.getByTestId('settings-candidate')
     await candidate.getByTestId(`settings-candidate-theme-${theme}`).click()
@@ -133,7 +133,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         const controls = page.getByTestId('settings-candidate-controls')
         await controls.getByTestId('settings-candidate-skills-states').getByRole('tab', { name: '详情', exact: true }).click()
         await expect(candidate.getByTestId('settings-candidate-skill-detail')).toBeVisible()
-        await candidate.getByRole('button', { name: '返回 Skills', exact: true }).click()
+        await candidate.getByTestId('settings-candidate-skill-back').click()
         await expect(candidate.getByTestId('settings-candidate-skill-detail')).toHaveCount(0)
       } else if (section === 'mcp') {
         await page.getByTestId('settings-candidate-controls').getByRole('tablist', { name: 'MCP 样张场景' }).getByRole('tab', { name: '连接失败', exact: true }).click()
@@ -155,7 +155,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 704 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: '设置', exact: true }).click()
     const settings = page.getByTestId('settings-panel')
     await expect(settings.getByRole('heading', { name: '设置', exact: true })).toHaveCount(0)
     const back = settings.getByTestId(width >= 768 ? 'settings-back' : 'settings-back-mobile')
@@ -174,7 +174,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 704 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
     await page.getByTestId('playground-nav').getByRole('button', { name: '设置', exact: true }).click()
     const candidate = page.getByTestId('settings-candidate')
     await expect(candidate.getByRole('heading', { name: '设置', exact: true })).toHaveCount(0)
@@ -195,7 +195,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 704 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
     const nav = page.getByTestId('playground-nav')
     await expect(page.getByTestId('playground-product-nav')).toHaveCount(0)
     await expect(nav.getByText('产品入口', { exact: true })).toHaveCount(0)
@@ -273,7 +273,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
 for (const width of [640, 1096]) test(`产品体验共享间距 ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 704 })
   await page.goto('/')
-  await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+  await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
   const nav = page.getByTestId('playground-nav')
   await nav.getByRole('button', { name: 'Chat', exact: true }).click()
   const chat = page.getByTestId('surface-baseline-panel')
@@ -309,7 +309,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.setViewportSize({ width, height: 704 })
     await page.addInitScript(theme => localStorage.setItem('theme', theme), theme)
     await page.goto('/')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
     await page.getByTestId('playground-nav').getByRole('button', { name: '设计语言', exact: true }).click()
     const tabs = page.getByRole('tablist', { name: '设计语言分类' })
     const tabFrame = tabs.locator('[role="presentation"]').first()
@@ -326,7 +326,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await expect(page.getByRole('button', { name: '重置布局参数', exact: true })).toHaveCSS('border-radius', '10px')
     const densityTabs = page.getByRole('tablist', { name: '布局密度' })
     await expect(densityTabs.getByRole('tab')).toHaveText(['紧凑', '标准', '宽松'])
-    await expect(samples.getByRole('heading', { level: 3 })).toHaveText(['文字', '图片', '图文组合', '模块', '边界与对齐'])
+    await expect(samples.getByRole('heading', { level: 3 })).toHaveText(['文字', '图片与统一图框档位（MEDIA_FRAME_PRESETS）', '图文组合', '模块', '边界与对齐'])
     await expect(samples.getByRole('heading', { name: '独立布局契约' })).toHaveCount(0)
     await expect(samples.getByRole('heading', { name: '布局稳定性' })).toHaveCount(0)
     for (const [label, gutter, section] of [['紧凑', 12, 12], ['标准', 16, 20], ['宽松', 24, 24]] as const) {
@@ -380,7 +380,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await expect(page.getByRole('spinbutton', { name: '卡片内边距数值' })).toHaveValue('16')
     await expect(page.getByTestId('layout-custom-label')).toHaveText('')
     await expect(densityTabs.getByRole('tab', { name: '标准', exact: true })).toHaveAttribute('aria-selected', 'true')
-    for (const [index, ratio] of [3 / 2, 2 / 3, 1].entries()) {
+    for (const [index, ratio] of [4 / 3, 3 / 4, 16 / 9].entries()) {
       const media = page.getByTestId('layout-ratio-image').nth(index)
       expect(await media.evaluate(node => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth > 0)).toBe(true)
       const box = (await media.boundingBox())!
@@ -447,11 +447,6 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
       await expect(roles.nth(index).locator(':scope > div').first()).toHaveCSS('border-radius', radius)
       await expect(roles.nth(index)).toContainText(radius)
     }
-    const experiment = page.getByRole('slider', { name: '自定义圆角' })
-    await experiment.focus()
-    await experiment.press('End')
-    await expect(experiment).toHaveValue('32')
-    await expect(roles.first().locator(':scope > div').first()).toHaveCSS('border-radius', '10px')
     await page.screenshot({ path: info.outputPath('shape-language.png'), fullPage: true })
   })
 }

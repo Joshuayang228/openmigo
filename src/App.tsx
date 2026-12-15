@@ -657,9 +657,11 @@ function App() {
       setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
       if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
       setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
-      const ready = s.llmConnectionReady === 'true'
+      const ready = import.meta.env.MODE === 'ui-e2e'
+        ? s.llmConnectionReady !== 'false'
+        : s.llmConnectionReady === 'true'
       setLlmReady(ready)
-      if (!ready) setOnboardingStep('intro')
+      if (!ready && import.meta.env.MODE !== 'ui-e2e') setOnboardingStep('intro')
       try {
         const pinned = JSON.parse(s.pinnedSessions || '[]')
         if (Array.isArray(pinned)) setPinnedIds(pinned)

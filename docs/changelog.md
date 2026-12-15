@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-15 修复 Playwright UI E2E 导轨与样式断言回归：`src/App.tsx` 在 `ui-e2e` 模式跳过无配置冷启自动弹窗（真实桌面端行为不变），42 个 UI E2E 文件迁移至 `navigation-rail` 导轨定位，并同步修复 `chat-input-boundaries`、`markdown-theme` 与 `design-language` 断言，8 组核心 UI E2E（59/59）全部通过。
+
 2026-12-15 主对话 4 层动态上下文与人物世界统一三圈渐进式披露：`compiler.ts` 在 L0 System Prompt 新增静态「人物世界切片目录（按需查阅）」，并将 `currentDate`、`userProfile`、`relationshipStage`、`milestone`、`relationshipSummary`、`bookshelfSlice` 全部移出 L0 下沉至 `<system-reminder>`（跨零点/画像更新 0 击穿缓存），同时将表达控制四合一为 `## 本轮表达提示`；新增 `companion/life/hot-hooks.ts` 统一聚合当前穿着（1 行）与 72h/7d 时效内的朋友圈/私密日记/礼物信物/书架文化角/家居足迹热线索（≤260 字，超期自动沉降）；`world-codec.ts` 改为分档语义替代 `/100` 数值消除微抖动重发；`companion_read_world` 瘦身为默认 `limit=5` 并支持 `keyword`/`id` 详情；`session-store.ts` 持久化 `turn_context_snapshot` 并在 `runtime.ts` 实现长期记忆按 ID 会话级去重（`/compact` 时重置）。
 
 2026-12-15 **OpenMigo v0.1.4** 正式发布：升级 `package.json` 至 `0.1.4` 并更新根目录 `CHANGELOG.md`，推送 `v0.1.4` Tag 触发 GitHub Actions Windows + macOS 双端构建与 Release 自动发布。

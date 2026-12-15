@@ -30,7 +30,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel'), nav = panel.getByRole('navigation')
     await nav.getByRole('button', { name: '文化角', exact: true }).click()
     const culture = panel.getByTestId('debug-evidence-items'), detail = culture.getByRole('article', { name: '领域证据详情' }), search = culture.getByRole('textbox', { name: '搜索当前页证据' }), tabs = culture.getByRole('tablist', { name: '文化分类' })

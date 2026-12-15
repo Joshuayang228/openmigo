@@ -1,5 +1,7 @@
 # 项目进度
 
+- **UI E2E 导轨迁移与核心 8 组套件修复（2026-12-15）**：`src/App.tsx` 在 `ui-e2e` 隔离模式下避免无 `llmConnectionReady` 夹具自动弹出冷启遮罩（不改变真实桌面端冷启行为）；批量将 42 个 UI E2E 文件的旧 `primary-sidebar` / `button[title="设置"]` 定位更新至双栏 `navigation-rail`；修正 `chat-input-boundaries.test.ts`（`outline-style: none` + `朋友圈` 入口）、`shared-code-surface.ts` / `markdown-theme.test.ts`（适配半透明毛玻璃代码块表面）与 `design-language.test.ts`（窄列宽、Skills 返回按钮与 `MEDIA_FRAME_PRESETS` 标题），8 组核心 UI E2E（59/59）全部变绿。
+
 - **主对话 4 层动态上下文与人物世界统一三圈渐进式披露（2026-12-15）**：
   - **L0 永久冻结层 + 统一切片目录（Ring 0）**：`prompts/compiler.ts#buildPlatformModule` 新增静态「人物世界切片目录（按需查阅）」（覆盖 `companion_read_world` 全部 6 切面与 `capability_companion_runtime_read`）；`registered-request.ts#compileMainSystem` 将 `currentDate`、`userProfile`、`relationshipStage`、`milestone`、`relationshipSummary`、`bookshelfSlice` 全部移出 L0 System Prompt，下沉至 `<system-reminder>`，跨零点/画像更新/书架翻页 0 击穿缓存；`replyStance`/`toneControl`/`expertise`/`suppressAside` 四合一为 `## 本轮表达提示`。
   - **统一热钩子（Ring 1 / L1）+ 分档世界切片（L2）**：新增 `companion/life/hot-hooks.ts` 统一聚合当前穿着（1 行）与 72h/7d 时效内的朋友圈/私密日记/礼物信物/书架文化角/家居足迹热线索（最多 5 条、≤260 字，超期自动沉降回 Ring 2），替换主对话旧的全量列表硬灌；`world-codec.ts#formatWorldSliceForPrompt` 去掉精确 `/100` 数值改用语义分档，消除 1 点微抖动破坏 Delta 去重。

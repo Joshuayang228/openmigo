@@ -25,7 +25,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel'), nav = panel.getByRole('navigation')
     await nav.getByRole('button', { name: '衣柜', exact: true }).click()
     const wardrobe = panel.getByTestId('debug-evidence-wardrobe'), detail = wardrobe.getByRole('article', { name: '领域证据详情' }), search = wardrobe.getByRole('textbox', { name: '搜索当前页证据' })

@@ -12,7 +12,7 @@ test('正式人格报告快速切换保留当前选择', async ({ page }) => {
       personaEvalHumanReviewsList: async () => [], evalRunPlans: async () => [], evalRunStatus: async () => ({ state: 'idle', output: '' }),
     } }
   })
-  await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+  await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
   const panel = page.getByTestId('dev-panel')
   await panel.getByRole('navigation').getByRole('button', { name: '人格验收', exact: true }).click()
   const persona = panel.getByTestId('persona-eval-panel'), history = persona.getByRole('combobox', { name: '选择 Eval 历史报告' })
@@ -54,7 +54,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         evalRunCancel: async (id: string) => { if (id !== 'run-exact') throw new Error('wrong run'); if (state.__persona.mode === 'stop-fail') throw new Error('private stop path'); state.__persona.emit({ state: 'cancelled', suite: 'persona-real', runId: id, output: '已取消输出' }); return { ok: true } },
       } }
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
     await panel.getByRole('navigation').getByRole('button', { name: '人格验收', exact: true }).click()
     const persona = panel.getByTestId('persona-eval-panel'), history = persona.getByRole('combobox', { name: '选择 Eval 历史报告' }), report = persona.getByTestId('persona-eval-report')

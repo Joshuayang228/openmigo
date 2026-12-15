@@ -21,7 +21,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
         },
       })
     })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
     await panel.getByRole('navigation').getByRole('button', { name: '用户画像', exact: true }).click()
     const profile = panel.getByTestId('debug-evidence-profile'), detail = profile.getByRole('article', { name: '画像来源详情' })
