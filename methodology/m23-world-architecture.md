@@ -168,4 +168,13 @@ Why 7 日：细补太长贵且无感；太短则「休假一个月回来像失�
 - **生活与成长表集中归口**：所有 `companion/life/*` 与 `companion/growth/*` 表结构统一维护在 `companion/core/persistence/life-schema.ts`，并强制 100% 纳入备份恢复链。
 - **聊天共鸣反哺与防重守卫（`life/chat-resonance.ts`）**：对话中随口提到的书籍/影视/生活灵感会自动反哺人物世界，且结算前注入角色已有文化角作品清单（`existingCultureTitles`），配 `isVagueCultureTargetName` 与 `matchesExistingCultureTitle` 双重硬守卫，防止口语代称或聊起旧书重复建档。
 
+## 2026-12-15 演进补充：人物世界统一「三圈渐进式披露」与分档防抖
+
+1. **为什么需要三圈渐进式披露**：全量灌入衣柜/家居/书架/朋友圈/轨迹会让上下文臃肿并诱发「报菜名」；全藏在工具后又会让伙伴在日常闲聊时「失忆」或频繁查库出戏。
+2. **统一三圈架构（所有切面一视同仁，含私密日记）**：
+   - **Ring 0 · 世界地图（L0 冻结层）**：在 `prompts/compiler.ts#buildPlatformModule` 静态展示 `companion_read_world` 全部 6 切面（`assets` [wardrobe/home/furniture/bookshelf/culture/footprint]、`moments`、`journal`、`gifts`、`contacts`、`timeline`）与 `capability_companion_runtime_read` 的查阅纪律，0 缓存损耗。
+   - **Ring 1 · 脑海热钩子（`life/hot-hooks.ts`，L1 首轮底色）**：统一聚合「当前穿着 1 行 + 72h（礼物/在读书目 7d）内最多 5 条跨切面短线索（硬封顶 ≤ 260 字）」，保证日常闲聊 0 工具调用且自然接梗；超期自动沉降回 Ring 2。
+   - **Ring 2 · 轻量按需翻抽屉（`companion_read_world`）**：默认 `limit = 5`（1–20），新增 `keyword` 模糊筛选与 `id` 单条详情模式，列表态紧凑截断避免历史消息膨胀。
+3. **L2 分档语义防抖（`life/world-codec.ts`）**：`formatWorldSliceForPrompt` 移除精确 `/100` 数值，改为心情/精力/社交需求语义分档，后台心跳 1 点微抖动不再触发 Delta-Only 无意义重发。
+
 代码走读见 `m23-world-architecture-code.md`。

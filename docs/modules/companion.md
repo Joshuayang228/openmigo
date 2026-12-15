@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-16 复核：`life/hot-hooks.ts` 收齐 `CompanionAsset` 严格类型契约（从 `payload.status` 读取在读/活跃状态、从 `acquiredAt` 读取时间），人物世界三圈渐进式披露与事务边界不变。
+
 2026-12-15 复核：人物世界接入统一「三圈渐进式披露」——Ring 0 在 L0 System Prompt 静态展示全切面查阅目录；Ring 1 新增 `life/hot-hooks.ts` 统一聚合当前穿着（1 行）与 72h/7d 内的朋友圈/私密日记/礼物信物/书架文化角/家居足迹热钩子（最多 5 条、≤260 字，超期自动沉降），`life/world-codec.ts` 将心情/精力/社交需求改为分档语义消除 1 点微抖动；Ring 2 将 `companion_read_world` 默认 `limit` 瘦身至 5 并支持 `keyword` 筛选与 `id` 单条详情，人物世界读写与事务边界不变。
 
 2026-12-14 复核（二）：新增路飞无草帽光脚极简素底三视图 `visual/ref-sheet-luffy-base.png`，`life/image-gen-prep.ts` 优先选用 `ref-sheet-<role>-base.png` 实现锁脸不锁衣帽鞋；`life/assets.ts#resolveCurrentWearingSummary` 透传 `visualDescription` 至生图锚点；新增 `application/asset-image-generation.ts`（经 `utils/generated-image-codec` 归一化图片）提供衣柜白底单品/套装试穿与家居/文化角/足迹一键生图闭环，经 `companion:generate-asset-image` IPC 暴露给人物世界卡片。

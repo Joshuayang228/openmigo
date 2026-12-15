@@ -256,3 +256,16 @@ Skill 是用户激活的能力扩展（比如"代码审查模式"），应该放
 2. **Prompt 单一事实源与编译配方强约束**：
    - 生产 `streamChat` / `chatComplete` 只接受 `prompts/registered-request.ts` 固定配方签发的 `RegisteredModelRequest`，禁止原始裸 `messages` 或手填裸字符串 key；
    - `prompt-registration-coverage` 与 `prompt-call-coverage` 单测在每次 `pre-commit` 自动扫描所有生产 Prompt 定义与调用归属，确保 Debug「提示词管理器」与真实运行路径 100% 同源。
+
+## 2026-12-15 架构演进补充（v2）：4 层动态上下文与 Append-Only / Delta-Only 全链路缓存
+
+1. **L0 永久冻结层（会话全程 0 击穿）**：
+   - 移除主对话上多余的 `composeFeaturePrompt('mainChat', ...)` 二次套娃，消除双份表达底线与工程标签；
+   - 将 `currentDate`、`userProfile`、`relationshipStage`、`milestone`、`relationshipSummary`、`bookshelfSlice` 等半静态项连同全部逐轮易变字段（共 19 项 + 跨零点日期）统一下沉至 `<system-reminder>`，并在 `registered-model-request.test.ts`（纳入 `pre-commit` `assets:check`）固化哨兵防退化门禁；
+   - 在 L0 静态层挂载「人物世界切片目录（按需查阅）」，实现 0 缓存损耗的渐进式披露。
+2. **Append-Only 锁定 + Delta-Only 去重 + 快照持久化**：
+   - 每轮 `<system-reminder>`（含冻结时间 `[当前时间 YYYY-MM-DD HH:MM]`）持久化至 `messages.system_reminder`（UI 完全隐藏），后续轮次原样回放历史消息不回改，实测多轮 KV-Cache 命中率稳定在 **94%–95%**；
+   - `computeTurnContextDelta` 仅发送跨轮变化块，快照持久化至 `sessions.turn_context_snapshot`（重启 App 续聊免全量重打，`/compact` 时自动清空重置）；
+   - 将 `replyStance` / `toneControl` / `expertise` / `suppressAside` 四合一为紧凑的 `## 本轮表达提示`。
+3. **工具前缀单调稳定 + 多 Provider 缓存断点**：
+   - `tools/context-filter.ts#resolveSessionToolUnlocks` 保证高阶工具在会话内只增不减；Anthropic 协议补齐倒数第 2 条历史消息 `cache_control: { type: 'ephemeral' }` 断点（凑齐 tools + system + history 三断点）。

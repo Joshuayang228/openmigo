@@ -1,5 +1,7 @@
 # 项目进度
 
+- **全量双端 TypeCheck 自检修复与方法论沉淀（2026-12-16）**：运行 `npm run typecheck`（含 `tsconfig.node.json` 主进程）与 `npm run build` 自检并修复 4 处主进程类型/残留问题（`runtime.ts` 移除旧 `vector-index-user` 恢复处理器对 `addToVectorStore` 的残留引用改为优雅空恢复、`hot-hooks.ts` 与 `companion-life.ts` 改读 `CompanionAsset.payload.status/updatedAt`、`settings-store.ts` 登记 `memoryDreamLastConsolidatedAt`、`dream-consolidation.ts` 修正 `loadAuxLLMConfig()` 无参调用）；同步更新 `methodology/m06-system-prompt-engineering.md`、`m08-memory-system.md` 与 `m23-world-architecture.md` 沉淀 4 层动态上下文、三圈渐进式披露与零向量昼夜记忆方法论。
+
 - **零向量记忆系统重构：7 类记忆 + 本地 BM25 召回 + 增量游标 CRUD 提取 + 做梦整理（2026-12-16）**：
   - **7 类记忆与 L1/L3 拆层**：`MemoryCategory` 新增 `episode`（共同经历摘要，按角色隔离，纳入设置页「我们之间」）；`memory-store.ts#buildUserProfile` 收敛为 L1 有界核心画像（仅 `identity`/`workflow`/`voice`/本角色 `feedback`，上限 40 条），`fact`/`preference`/`episode` 全部进入 L3 按需召回池。
   - **彻底下线记忆链路 Vectra / `/embeddings`，改用零依赖本地 BM25**：新增 `memory/local-recall.ts`（Okapi BM25 + 中英双字切词 + 意图门控跳过寒暄 + `episode` 时间衰减 + 角色隔离），`runtime.ts` 移除 `vector-index-user` 与外部 `/embeddings` 召回，`index.ts` 停止启动 `startMemoryIndexSync`，`recall` 工具新增 `query` 与 `limit` 走本地 BM25 精准检索。

@@ -109,7 +109,14 @@ export async function collectCompanionHotHooks(
     listKeepsakes(roleId).catch(() => []),
   ])
 
-  const equippedOutfit = assets.find((item) => item.kind === 'wardrobe' && item.status === 'wearing')
+  const assetStatus = (item: { payload: Record<string, unknown> }) =>
+    typeof item.payload.status === 'string' ? item.payload.status : ''
+  const assetTimestamp = (item: { payload: Record<string, unknown>; acquiredAt: number }) =>
+    typeof item.payload.updatedAt === 'number' && Number.isFinite(item.payload.updatedAt)
+      ? item.payload.updatedAt
+      : item.acquiredAt
+
+  const equippedOutfit = assets.find((item) => item.kind === 'wardrobe' && (item.payload.wearing === true || assetStatus(item) === 'wearing'))
     ?? assets.find((item) => item.kind === 'wardrobe')
   const currentOutfit = equippedOutfit?.name?.trim() || undefined
 
@@ -169,17 +176,17 @@ export async function collectCompanionHotHooks(
   const activeCulture = assets
     .filter((item) => item.kind === 'bookshelf' || item.kind === 'culture')
     .sort((a, b) => {
-      const aActive = a.status === 'active' || a.status === 'reading' ? 1 : 0
-      const bActive = b.status === 'active' || b.status === 'reading' ? 1 : 0
+      const aActive = assetStatus(a) === 'active' || assetStatus(a) === 'reading' ? 1 : 0
+      const bActive = assetStatus(b) === 'active' || assetStatus(b) === 'reading' ? 1 : 0
       if (aActive !== bActive) return bActive - aActive
-      return b.updatedAt - a.updatedAt
+      return assetTimestamp(b) - assetTimestamp(a)
     })[0]
   if (activeCulture) {
     candidates.push({
       slice: 'culture',
       label: activeCulture.kind === 'bookshelf' ? '在读' : '文化角',
       snippet: activeCulture.name,
-      timestamp: activeCulture.updatedAt || now,
+      timestamp: assetTimestamp(activeCulture) || now,
       extendedWindow: true,
     })
   }
@@ -187,13 +194,13 @@ export async function collectCompanionHotHooks(
   // 5. 家居 / 足迹 / 新添物件（72h）
   const recentSpaceAsset = assets
     .filter((item) => item.kind === 'home' || item.kind === 'furniture' || item.kind === 'footprint')
-    .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    .sort((a, b) => assetTimestamp(b) - assetTimestamp(a))[0]
   if (recentSpaceAsset) {
     candidates.push({
       slice: 'asset',
       label: recentSpaceAsset.kind === 'footprint' ? '足迹' : '新添物件',
       snippet: recentSpaceAsset.name,
-      timestamp: recentSpaceAsset.updatedAt,
+      timestamp: assetTimestamp(recentSpaceAsset),
     })
   }
 

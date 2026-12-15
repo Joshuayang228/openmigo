@@ -30,7 +30,7 @@ Main Process (Node 24)
         ├─► llm/（多 Provider 路由 · KV-Cache 动静分离 · 统一配置工厂）
         ├─► tools/（ToolRegistry · 统一 ToolErrorCode · 单源作用域沙箱 · MCP · Skills）
         ├─► companion/（Role Pack · LifeEngine · Outbox · 12 切面投影 · 带图管线）
-        ├─► memory/（结构化记忆 · 本地向量召回 · 按角色隔离）
+        ├─► memory/（结构化 7 类记忆 · 本地 BM25 零向量召回 · 做梦整理 · 按角色隔离）
         └─► storage/（原生 node:sqlite + WAL + synchronous=FULL + 在线热备）
 ```
 

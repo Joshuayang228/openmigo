@@ -104,7 +104,7 @@ export async function maybeRunMemoryDreamConsolidation(
       return { ran: false, updated: 0, deleted: 0 }
     }
 
-    const config = await loadAuxLLMConfig('companion')
+    const config = await loadAuxLLMConfig()
     if (!hasLLMAuthentication(config)) {
       return { ran: false, updated: 0, deleted: 0 }
     }

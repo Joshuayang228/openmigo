@@ -112,7 +112,7 @@ Debug 专用只读查询按已登记人物读取其记忆与显式共享桶；�
 
 正式模型配置现经专用双键保存及失败恢复；该补偿仅作用于 modelConnections / modelRoutes，不改变记忆 CRUD 或向量同步的事务边界。
 
-**做**：用户与关系的结构化长期记忆（画像/偏好/事实/约定）、向量语义召回、remember/recall/forget 工具、MemoryPanel、对话索引、注入 L3。
+**做**：用户与关系的结构化 7 类长期记忆（画像/偏好/事实/约定/共同经历）、本地 BM25 零向量召回、会话游标增量 CRUD 提取、低频做梦整理、remember/recall/forget 工具、MemoryPanel、注入 L1/L3。
 **不做**：Agent 生活世界的原始事件（朋友圈、衣柜、文化角、家居、通讯录、足迹由伙伴世界承载；schema v15 的 `companion_moment_user_interactions` 也属于生活面用户态，不进入记忆存储、召回或画像）；当前任务 / 工具动作 / 运行轨迹（由 Chat、工作区和 Debug 承载）；项目文档 RAG 库（见 rag）；Skill 手册；会话内短期上下文压缩（见 context-manager，属运行时）。
 
 ## 短 Why

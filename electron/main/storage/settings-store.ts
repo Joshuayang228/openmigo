@@ -147,6 +147,8 @@ export interface AppSettings {
   companionGrowthStartedAtByRole: string
   /** 关系里程碑（按 role）：JSON Record<roleId, MilestoneKind[]>（M30-G1） */
   companionMilestonesByRole: string
+  /** 上次记忆做梦整理（Dream Consolidation）时间戳 ms */
+  memoryDreamLastConsolidatedAt: string
   /** 新 Moment 应用内轻提示是否静音（M31-G1）：true|false */
   companionMomentTipsMuted: string
   /** 上次 Moment 轻提示时间戳 ms（M31-G1 冷却） */
@@ -254,6 +256,7 @@ function getDefaults(): AppSettings {
     companionGrowthStartedAt: '',
     companionGrowthStartedAtByRole: '{}',
     companionMilestonesByRole: '{}',
+    memoryDreamLastConsolidatedAt: '',
     companionMomentTipsMuted: 'false',
     companionMomentTipsLastAt: '',
     companionMomentTipsQuietStart: '22',

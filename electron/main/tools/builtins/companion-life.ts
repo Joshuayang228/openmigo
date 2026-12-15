@@ -131,7 +131,7 @@ export const companionReadWorldTool = buildTool({
             id: row.id,
             kind: row.kind,
             name: row.name,
-            status: row.status,
+            status: typeof row.payload.status === 'string' ? row.payload.status : undefined,
             description: typeof row.payload.description === 'string' ? row.payload.description.slice(0, detailMode ? 500 : 180) : '',
           })),
           nextOffset: filtered.length > offset + limit ? offset + limit : null,

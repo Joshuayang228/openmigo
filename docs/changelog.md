@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 自检修复主进程双端 `typecheck` 4 处残留问题（`runtime.ts` 旧 `vector-index-user` 任务恢复改空处理器、`hot-hooks.ts`/`companion-life.ts` 读取 `CompanionAsset.payload`、`settings-store.ts` 登记 `memoryDreamLastConsolidatedAt`、`dream-consolidation.ts` 修正 `loadAuxLLMConfig()` 调用），同步沉淀 `methodology/{m06,m08,m23}` 方法论文档。
+
 2026-12-16 零向量记忆系统全面重构：新增 `episode`（共同经历摘要）构成 7 类记忆，L1 核心画像收敛为 `identity`/`workflow`/`voice`/本角色 `feedback`（≤40 条），`fact`/`preference`/`episode` 改为 L3 按需召回；记忆链路彻底下线 Vectra 与外部 `/embeddings` 依赖，新增纯本地 Okapi BM25 检索（`memory/local-recall.ts`，支持中文切词、意图门控、时间衰减与角色隔离）并升级 `recall(query)` 工具；`profile-extractor.ts` 升级为按会话游标增量提取（支持 `add`/`update`/`delete` 与共同经历单会话覆盖更新），新增 `memory/dream-consolidation.ts`（24h + 累积量门控后台做梦整理）接入 `companion-life-ticker.ts`。
 
 2026-12-15 清理 44 个已过期的 Debug v3 历史 E2E 文件（原指向已下线 Playground `debug-candidate` 及旧 26 平铺侧栏），同步收口 `playwright.config.ts` 的 `ui` 测试套件清单。

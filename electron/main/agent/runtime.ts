@@ -1,5 +1,5 @@
 import { generateSmartTitle } from './session-title-service'
-import { completedTurnCheckpoint, conversationIndexId, resolveCompletedTurn } from './session-turn-recovery'
+import { completedTurnCheckpoint, resolveCompletedTurn } from './session-turn-recovery'
 /**
  * Agent Runtime — 统一管理会话生命周期和后台任务。
  *
@@ -1191,20 +1191,8 @@ function registerTaskRecoveryHandlers(): void {
     return async () => maybeExtractProfile(turn.messages, llmConfig, turn.reply.content, { roleId: session.roleId, sessionId: task.sessionId })
   })
 
-  taskQueue.registerRecoveryHandler('vector-index-user', async task => {
-    const session = await store.getSession(task.sessionId)
-    const user = session && resolveCompletedTurn(session, task.checkpoint)?.user
-    if (!user || user.content.length <= 20) return null
-    const embeddingConfig = await runtime.getLLMConfig('main')
-    return async () => addToVectorStore({
-      id: conversationIndexId(task.sessionId, user.id),
-      text: user.content.slice(0, 500),
-      category: 'conversation',
-      sessionId: task.sessionId,
-      roleId: session.roleId,
-      timestamp: user.timestamp,
-    }, embeddingConfig, { retryOnFailure: true })
-  })
+  // 记忆已切换为零向量本地 BM25；保留空恢复处理器，使升级前遗留在任务队列中的旧 vector-index-user 任务优雅跳过而非报错
+  taskQueue.registerRecoveryHandler('vector-index-user', async () => null)
 
   taskQueue.registerRecoveryHandler('persona-reflection', async task => {
     const session = await store.getSession(task.sessionId)
