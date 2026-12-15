@@ -1,5 +1,7 @@
 # 项目进度
 
+- **清理旧 Debug v3 历史 E2E 债务（2026-12-15）**：经用户确认，移除已下线 Playground `debug-candidate` 与旧 26 平铺侧栏 Debug v3 对应的 44 个历史 `debug-*.test.ts` 用例，并同步收口 `playwright.config.ts` 的 `ui` 项目清单为 9 个核心产品 UI 套件。
+
 - **UI E2E 导轨迁移与核心 8 组套件修复（2026-12-15）**：`src/App.tsx` 在 `ui-e2e` 隔离模式下避免无 `llmConnectionReady` 夹具自动弹出冷启遮罩（不改变真实桌面端冷启行为）；批量将 42 个 UI E2E 文件的旧 `primary-sidebar` / `button[title="设置"]` 定位更新至双栏 `navigation-rail`；修正 `chat-input-boundaries.test.ts`（`outline-style: none` + `朋友圈` 入口）、`shared-code-surface.ts` / `markdown-theme.test.ts`（适配半透明毛玻璃代码块表面）与 `design-language.test.ts`（窄列宽、Skills 返回按钮与 `MEDIA_FRAME_PRESETS` 标题），8 组核心 UI E2E（59/59）全部变绿。
 
 - **主对话 4 层动态上下文与人物世界统一三圈渐进式披露（2026-12-15）**：
