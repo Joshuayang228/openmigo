@@ -51,11 +51,6 @@ vi.mock('../../electron/main/storage/database', () => {
   }
 })
 
-vi.mock('../../electron/main/memory/vector-store', () => ({
-  addToVectorStore: vi.fn(async () => {}),
-  removeFromVectorStore: vi.fn(async () => {}),
-}))
-
 vi.mock('../../electron/main/storage/settings-store', () => ({
   getAllSettings: vi.fn(async () => ({
     llmApiKey: 'test-key',

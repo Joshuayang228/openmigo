@@ -34,7 +34,6 @@ import { compressContext, estimateTokens, withQuerySource } from './context-mana
 import { checkBudget, recordDailyUsage } from './token-budget'
 import { ToolRegistry } from '../tools/registry'
 import { filterToolsForTurn, resolveSessionToolUnlocks, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
-import { listDocuments as listKnowledgeDocuments } from '../rag/index'
 import * as store from '../storage/session-store'
 import * as settings from '../storage/settings-store'
 import * as memory from '../storage/memory-store'
@@ -481,7 +480,6 @@ class AgentRuntime {
       const isolatedWorkspaceRoot = headless?.workspaceRoot?.trim() || undefined
       const effectiveWorkspaceRoot = isolatedWorkspaceRoot || getWorkspaceRoot() || process.cwd()
       const hasGitRepo = existsSync(path.join(effectiveWorkspaceRoot, '.git'))
-      const hasKnowledgeDocs = (await listKnowledgeDocuments().catch(() => [])).length > 0
       const turnUnlocks = resolveSessionToolUnlocks(sessionId, {
         allowCharacterAuthoring: shouldAllowCharacterAuthoring(userMessage.content, getActiveSkill(skillState)?.meta.name),
         allowAppIconChange: shouldAllowAppIconChange(userMessage.content),
@@ -492,7 +490,6 @@ class AgentRuntime {
           .filter(allTools, active?.meta.allowed_tools)
         return filterToolsForTurn(scoped, {
           hasGitRepo,
-          hasKnowledgeDocs,
           allowCharacterAuthoring: turnUnlocks.allowCharacterAuthoring || active?.meta.name === 'character-system-builder',
           allowAppIconChange: turnUnlocks.allowAppIconChange,
           skillAllowedTools: active?.meta.allowed_tools,
@@ -696,7 +693,6 @@ class AgentRuntime {
             auxConfig,
             {
               roleId: assembleRoleId,
-              embeddingConfig: llmConfig,
             },
           )
         }
@@ -808,7 +804,7 @@ class AgentRuntime {
     reply: ChatMessage,
     lastUserMsg: ChatMessage | undefined,
     llmConfig: LLMConfig,
-    companion?: { roleId: string; embeddingConfig?: LLMConfig },
+    companion?: { roleId: string },
   ): Promise<void> {
     const checkpoint = completedTurnCheckpoint(reply, lastUserMsg)
     await taskQueue.enqueue(sessionId, 'profile-extract', async () => {

@@ -16,7 +16,6 @@ import { buildOpenAICompatibleMessages } from '../../electron/main/llm/request-b
 import { buildAnthropicBody, buildGeminiBody } from '../../electron/main/llm/provider-router'
 import { streamChat } from '../../electron/main/llm/index'
 import { compileAgentRequest, compileDefaultSystem, readRegisteredSystemText } from '../../electron/main/prompts/registered-request'
-import { chunkText } from '../../electron/main/rag/index'
 import { applyPatchTool } from '../../electron/main/tools/builtins/apply-patch'
 import { checkFileReadSandbox, checkFileWriteSandbox, resolveToolFilePath } from '../../electron/main/sandbox/file-path-guard'
 import { isBypassImmuneDeleteTarget } from '../../electron/main/tools/builtins/file-delete'
@@ -145,25 +144,6 @@ describe('Property-Based Invariants (fast-check fuzzing)', () => {
         assertNoOrphanToolMessages(compressed)
       }),
       { numRuns: 60 },
-    )
-  })
-
-  it('RAG chunkText ALWAYS bounds chunk size on arbitrary ASCII/CJK/single-newline texts', () => {
-    const textArb = fc.oneof(
-      fc.string({ minLength: 1, maxLength: 3500 }),
-      fc.array(fc.constantFrom('海贼王草帽一伙航行在新世界。', 'log-entry-abc=123 ', '\n', '\n\n'), { minLength: 10, maxLength: 260 }).map(a => a.join('')),
-    )
-
-    fc.assert(
-      fc.property(textArb, (text) => {
-        const chunks = chunkText(text)
-        for (const chunk of chunks) {
-          expect(chunk.length).toBeGreaterThan(0)
-          // CHUNK_SIZE(800) + CHUNK_OVERLAP(100) + '\n\n'(2) = 902
-          expect(chunk.length).toBeLessThanOrEqual(950)
-        }
-      }),
-      { numRuns: 150 },
     )
   })
 

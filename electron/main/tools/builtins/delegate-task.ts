@@ -36,7 +36,7 @@ export function resolveDelegateTaskMetadata(args: Record<string, unknown>) {
 
 export const delegateTaskTool = buildTool({
   name: 'delegate_task',
-  description: "把独立技术或调研子任务委派给隔离上下文的后台子代理执行，返回结果由主对话用当前人物口吻自然转述。\n\n适用场景：\n- 并发查询多个数据源或分析多个独立文件\n- 先研究再实现的拆分任务，或边界清晰、不依赖当前对话上下文的子任务\n\n不适用场景：\n- 简单单次工具调用（直接调工具即可）\n- 需要多轮追问用户澄清的任务（子代理不能向用户提问）\n- 需要持续累积同一份对话上下文的任务\n\n预设角色：\n- researcher：只读研究（file_read、code_search、web_search、url_fetch、rag_search）\n- coder：代码修改（file_read、file_edit、file_write、apply_patch、code_search、shell_exec）\n- analyst：只读分析（file_read、code_search、rag_search）\n其他 role 作为自由角色描述处理，默认只给只读工具。\n\n如需带着原上下文继续同一个子代理，用返回的 Agent ID 调用 continue_task(agent_id, message)。",
+  description: "把独立技术或调研子任务委派给隔离上下文的后台子代理执行，返回结果由主对话用当前人物口吻自然转述。\n\n适用场景：\n- 并发查询多个数据源或分析多个独立文件\n- 先研究再实现的拆分任务，或边界清晰、不依赖当前对话上下文的子任务\n\n不适用场景：\n- 简单单次工具调用（直接调工具即可）\n- 需要多轮追问用户澄清的任务（子代理不能向用户提问）\n- 需要持续累积同一份对话上下文的任务\n\n预设角色：\n- researcher：只读研究（file_read、code_search、web_search、url_fetch）\n- coder：代码修改（file_read、file_edit、file_write、apply_patch、code_search、shell_exec）\n- analyst：只读分析（file_read、code_search）\n其他 role 作为自由角色描述处理，默认只给只读工具。\n\n如需带着原上下文继续同一个子代理，用返回的 Agent ID 调用 continue_task(agent_id, message)。",
   parameters: {
     type: 'object',
     properties: {

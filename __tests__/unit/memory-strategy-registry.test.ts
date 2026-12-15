@@ -7,8 +7,8 @@ import {
   PROFILE_EXTRACTION_MIN_USER_MESSAGES,
   isSafeExtractedProfileItem,
 } from '../../electron/main/agent/profile-extractor'
-import { MEMORY_SEMANTIC_DEDUP_THRESHOLD } from '../../electron/main/storage/memory-store'
-import { MEMORY_INDEX_SYNC_POLICY } from '../../electron/main/memory/index-sync'
+import { MAX_CORE_PROFILE_MEMORIES, MEMORY_SEMANTIC_DEDUP_THRESHOLD } from '../../electron/main/storage/memory-store'
+import { DREAM_MIN_INTERVAL_MS, DREAM_MIN_NEW_MEMORIES } from '../../electron/main/memory/dream-consolidation'
 
 vi.mock('electron', () => ({
   app: { getPath: () => 'C:/tmp/my-agent-test' },
@@ -31,7 +31,7 @@ describe('记忆策略生产资产目录', () => {
       'memory-strategy:semantic-deduplication',
       'memory-strategy:feedback-bucket',
       'memory-strategy:vector-recall',
-      'memory-strategy:vector-lifecycle',
+      'memory-strategy:dream-consolidation',
       'memory-strategy:citation-correction',
     ])
     expect(new Set(keys).size).toBe(keys.length)
@@ -57,9 +57,13 @@ describe('记忆策略生产资产目录', () => {
     expect(extraction.maxContentLength).toBe(PROFILE_EXTRACTION_MAX_CONTENT_LENGTH)
     expect(extraction.sensitivePolicy).toContain('自动画像跳过')
     expect(dedupe.similarityThreshold).toBe(MEMORY_SEMANTIC_DEDUP_THRESHOLD)
-    const lifecycle = assets.find(asset => asset.key === 'memory-strategy:vector-lifecycle')!
-    expect(lifecycle.version).toBe('1.3.0')
-    expect(JSON.parse(lifecycle.content!).structuredMemoryRecovery).toEqual(MEMORY_INDEX_SYNC_POLICY)
+    const dream = assets.find(asset => asset.key === 'memory-strategy:dream-consolidation')!
+    expect(dream.version).toBe('1.0.0')
+    expect(JSON.parse(dream.content!)).toMatchObject({
+      minIntervalMs: DREAM_MIN_INTERVAL_MS,
+      minNewMemories: DREAM_MIN_NEW_MEMORIES,
+      coreProfileCap: MAX_CORE_PROFILE_MEMORIES,
+    })
     const recall = assets.find(asset => asset.key === 'memory-strategy:vector-recall')!
     expect(recall.version).toBe('2.0.0')
     expect(JSON.parse(recall.content!).engine).toBe('local-bm25')

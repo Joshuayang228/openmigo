@@ -21,7 +21,6 @@ import { buildAnthropicBody, buildGeminiBody } from '../../electron/main/llm/pro
 import { fileReadTool } from '../../electron/main/tools/builtins/file-read'
 import { fileDeleteTool } from '../../electron/main/tools/builtins/file-delete'
 import { applyPatchTool } from '../../electron/main/tools/builtins/apply-patch'
-import { chunkText } from '../../electron/main/rag/index'
 
 const dummyConfig: LLMConfig = {
   apiKey: 'test-key',
@@ -329,18 +328,6 @@ describe('Core Bugfix Regressions', () => {
       } finally {
         await fs.rm(tmpDir, { recursive: true, force: true })
       }
-    })
-
-    it('RAG chunkText splits oversized single-newline paragraphs and avoids duplicating full CJK chunks', () => {
-      const giantLog = Array.from({ length: 40 }, (_, i) => `2026-12-03 INFO log-entry-${i} ${'a'.repeat(50)}`).join('\n')
-      const chunks = chunkText(giantLog)
-      expect(chunks.length).toBeGreaterThan(2)
-      expect(chunks.every(c => c.length <= 950)).toBe(true)
-
-      const cjk = `${'海贼王草帽一伙在千里阳光号甲板上迎风航行。'.repeat(25)}\n\n${'娜美正在海图室核对新世界的永久指针航线。'.repeat(25)}`
-      const cjkChunks = chunkText(cjk)
-      expect(cjkChunks.length).toBeGreaterThanOrEqual(2)
-      expect(cjkChunks[1].length).toBeLessThan(cjk.length * 0.75)
     })
   })
 })

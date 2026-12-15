@@ -5,19 +5,17 @@ import { describe, expect, it } from 'vitest'
 import { planCitationCorrection } from '../../electron/main/memory/citation-correct'
 
 describe('planCitationCorrection', () => {
-  it('无改正：有 SQLite → 删库（含向量）', () => {
+  it('无改正：有 SQLite → 删库', () => {
     expect(planCitationCorrection(true)).toEqual({
       action: 'delete',
       sqlite: true,
-      vector: true,
     })
   })
 
-  it('无改正：仅向量 hit → 只删向量', () => {
+  it('无改正：无 SQLite → 标记跳过删库', () => {
     expect(planCitationCorrection(false)).toEqual({
       action: 'delete',
       sqlite: false,
-      vector: true,
     })
   })
 
@@ -27,7 +25,7 @@ describe('planCitationCorrection', () => {
     })
   })
 
-  it('改正：无 SQLite → 删向量并记 fact', () => {
+  it('改正：无 SQLite → 记新 fact', () => {
     expect(planCitationCorrection(false, ' 正确 ')).toEqual({
       action: 'replace-as-fact',
     })

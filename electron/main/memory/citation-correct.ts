@@ -2,24 +2,23 @@
  * 本轮引用记忆一键纠错（M29-G2）
  *
  * 背景：芯片能指认还不够——用户说「记错了」必须真删库，口头道歉不够。
- * 意图：按 id 双写清理（SQLite 有则删/改；向量始终清）；改正时可写入新 fact。
+ * 意图：按 id 操作 SQLite 记忆（有则删/改；改正时若原记录不存在可写入新 fact）。
  * 约束：不调 LLM；companion/agent 不互相 import；纯 plan 函数可单测。
  */
 
 import { addMemory, deleteMemory, getMemory, updateMemory } from '../storage/memory-store'
-import { removeFromVectorStore } from './vector-store'
 import { recordAssetUsage } from '../utils/asset-usage'
 import { MEMORY_STRATEGY_ASSET_KEYS } from './asset-keys'
 
 export type CitationCorrectPlan =
-  | { action: 'delete'; sqlite: boolean; vector: boolean }
+  | { action: 'delete'; sqlite: boolean }
   | { action: 'update-sqlite' }
   | { action: 'replace-as-fact' }
 
 /**
  * 决定纠错动作（纯函数）。
- * replacement 有值 → 有 SQLite 则 update，否则删向量并记一条 fact；
- * 无 replacement → 有 SQLite 则 deleteMemory（含向量），否则只删向量。
+ * replacement 有值 → 有 SQLite 则 update，否则记一条新 fact；
+ * 无 replacement → 有 SQLite 则 deleteMemory。
  */
 export function planCitationCorrection(
   hasSqlite: boolean,
@@ -29,7 +28,7 @@ export function planCitationCorrection(
   if (text) {
     return hasSqlite ? { action: 'update-sqlite' } : { action: 'replace-as-fact' }
   }
-  return { action: 'delete', sqlite: hasSqlite, vector: true }
+  return { action: 'delete', sqlite: hasSqlite }
 }
 
 export interface CorrectCitationResult {
@@ -69,7 +68,6 @@ export async function correctCitedMemory(
   }
 
   if (plan.action === 'replace-as-fact') {
-    await removeFromVectorStore(memId)
     const entry = await addMemory('fact', opts!.replacement!.trim(), {
       provenance: { origin: 'user', sourceType: 'memory-citation-correction', sourceId: memId, occurredAt: Date.now() },
     })
@@ -80,8 +78,6 @@ export async function correctCitedMemory(
   // delete
   if (plan.sqlite) {
     await deleteMemory(memId)
-  } else {
-    await removeFromVectorStore(memId)
   }
   recordCorrection('delete')
   return { ok: true, action: 'deleted', id: memId }

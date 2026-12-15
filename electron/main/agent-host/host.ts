@@ -72,7 +72,6 @@ export const DOMAIN_TOOL_POLICIES: Readonly<Record<string, { domainKey: string; 
   recall: { domainKey: 'memory', capabilityKey: 'memory.recall', requiredPermissions: ['memory.read'] },
   remember: { domainKey: 'memory', capabilityKey: 'memory.remember', requiredPermissions: ['memory.write'] },
   forget: { domainKey: 'memory', capabilityKey: 'memory.forget', requiredPermissions: ['memory.write'] },
-  rag_search: { domainKey: 'workspace', capabilityKey: 'workspace.rag.search', requiredPermissions: ['workspace.read'] },
 }
 
 /**

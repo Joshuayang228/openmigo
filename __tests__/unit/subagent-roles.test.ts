@@ -29,7 +29,6 @@ function makeParentRegistry(): ToolRegistry {
   r.register(fakeTool('code_search', { isReadOnly: true, isDestructive: false }))
   r.register(fakeTool('web_search', { isReadOnly: true, isDestructive: false }))
   r.register(fakeTool('url_fetch', { isReadOnly: true, isDestructive: false }))
-  r.register(fakeTool('rag_search', { isReadOnly: true, isDestructive: false }))
   r.register(fakeTool('file_write', { isReadOnly: false, isDestructive: true }))
   r.register(fakeTool('file_edit', { isReadOnly: false, isDestructive: true }))
   r.register(fakeTool('apply_patch', { isReadOnly: false, isDestructive: true }))

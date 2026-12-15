@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核（二）：经用户确认彻底下线旧无 UI 向量 RAG 与 Embedding 残留（移除 `electron/main/rag/`、`ipc/rag.ts`、`tools/builtins/rag-search.ts`、`memory/{embeddings,vector-store,index-sync}.ts` 及 `vectra` 依赖），全仓实现零 `/embeddings` 外部依赖；`memory/strategy-registry.ts` 以 `dream-consolidation` 替代原 `vector-lifecycle`，分层依赖不变。
+>
 > 2026-12-16 复核：记忆系统全面切换为零向量架构——主对话记忆召回与 `recall(query)` 工具统一改走纯本地 SQLite + Okapi BM25（`memory/local-recall.ts`），停止启动 `startMemoryIndexSync` 与 `vector-index-user`（知识库 RAG 仍独立保留）；`MemoryCategory` 扩展为 7 类（新增按角色隔离的 `episode` 共同经历摘要），`profile-extractor.ts` 升级为会话游标增量 CRUD，`memory/dream-consolidation.ts` 接入 `companion-life-ticker.ts` 低频整理，不新增 SQLite 表，分层依赖不变。
 >
 > 2026-12-15 复核（二）：落地 4 层动态上下文与人物世界统一三圈渐进式披露——L0 System Prompt 移除 `currentDate`/`userProfile`/`relationshipStage`/`milestone`/`relationshipSummary`/`bookshelfSlice` 并新增静态「人物世界切片目录」实现会话全程 0 击穿；新增 `companion/life/hot-hooks.ts` 统一聚合 6 切面热钩子（≤260 字）替代全量列表硬灌；`world-codec.ts` 改用分档语义消除微抖动；`sessions` 表幂等新增 `turn_context_snapshot TEXT` 持久化 Delta 快照与已召回记忆 ID（`/compact` 时清空）；`companion_read_world` 瘦身为默认 `limit=5` 支持 `keyword`/`id` 详情，分层依赖不变。

@@ -39,7 +39,6 @@ export const PROMPT_KEYS = {
   memoryDreamConsolidation: promptKey('memory-dream-consolidation'),
   userProfileContext: promptKey('user-profile-context'),
   memoryRecallContext: promptKey('memory-recall-context'),
-  embeddingInput: promptKey('embedding-input'),
   sessionTitle: promptKey('session-title'),
   connectionTest: promptKey('connection-test'),
   settingsSystemPrompt: promptKey('settings-system-prompt'),

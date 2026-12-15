@@ -177,7 +177,7 @@ describe('Agent Host 内置 Domain', () => {
     expect(record?.details).toMatchObject({ version: '1.0.0', source: 'builtin', capabilityKeys: ['capability_persona_read'] })
   })
 
-  it('内置领域工具（companion_* / remember / recall / forget / rag_search）同样受 Manifest domainKeys、deny 与 grantedPermissions 双重约束（B02）', async () => {
+  it('内置领域工具（companion_* / remember / recall / forget）同样受 Manifest domainKeys、deny 与 grantedPermissions 双重约束（B02）', async () => {
     const base = createCompanionAgentManifest({ id: 'lin', personaKey: 'role:lin' })
     const registry = new ToolRegistry()
     const createProbe = (name: string, isReadOnly = true) => ({
@@ -190,11 +190,9 @@ describe('Agent Host 内置 Domain', () => {
     const readWorld = createProbe('companion_read_world', true)
     const createAsset = createProbe('companion_create_asset', false)
     const remember = createProbe('remember', false)
-    const ragSearch = createProbe('rag_search', true)
     registry.register(readWorld)
     registry.register(createAsset)
     registry.register(remember)
-    registry.register(ragSearch)
 
     const noCompanionManifest = { ...base, domainKeys: ['persona', 'memory'] }
     const visibleNoCompanion = new AgentHostScopedToolCatalog(noCompanionManifest).filter(registry.getAll())
@@ -205,7 +203,7 @@ describe('Agent Host 内置 Domain', () => {
       grantedPermissions: ['persona.read', 'memory.read', 'companion.read', 'workspace.read'],
     }
     const visibleReadOnly = new AgentHostScopedToolCatalog(readOnlyMemoryManifest).filter(registry.getAll())
-    expect(visibleReadOnly.map(t => t.name)).toEqual(['companion_read_world', 'rag_search'])
+    expect(visibleReadOnly.map(t => t.name)).toEqual(['companion_read_world'])
 
     const [blockedCreate, blockedRemember, allowedRead] = await registry.executeAll(
       [

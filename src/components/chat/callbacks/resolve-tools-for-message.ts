@@ -192,7 +192,6 @@ const TOOL_SUMMARY_LABELS: Record<string, string> = {
   remember: '记下记忆',
   recall: '回忆记忆',
   forget: '遗忘记忆',
-  rag_search: '检索知识库',
   task_plan: '规划任务',
   delegate_task: '委派子任务',
   continue_task: '续跑子任务',

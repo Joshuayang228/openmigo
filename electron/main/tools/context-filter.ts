@@ -3,8 +3,6 @@ import type { ToolDefinition } from '../../../src/shared/types'
 export interface TurnToolFilterContext {
   /** 当前工作区是否包含 .git 目录 */
   hasGitRepo: boolean
-  /** 知识库是否存在已索引文档 */
-  hasKnowledgeDocs: boolean
   /** 当前回合是否处于角色共创上下文（已激活 character-system-builder Skill 或用户意图明确要求定制角色） */
   allowCharacterAuthoring: boolean
   /** 当前回合用户是否明确提及应用图标调整 */
@@ -78,7 +76,6 @@ export function filterToolsForTurn(
     if (explicitAllowed.has(tool.name)) return true
     if (DEFAULT_CONVERGED_OUT_TOOLS.has(tool.name)) return false
     if (!ctx.hasGitRepo && GIT_TOOLS.has(tool.name)) return false
-    if (!ctx.hasKnowledgeDocs && tool.name === 'rag_search') return false
     if (!ctx.allowCharacterAuthoring && tool.name === 'companion_character_draft') return false
     if (!ctx.allowAppIconChange && tool.name === 'companion_set_app_icon') return false
     return true

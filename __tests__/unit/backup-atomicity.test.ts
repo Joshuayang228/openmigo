@@ -29,7 +29,6 @@ vi.mock('../../electron/main/storage/database', async (importOriginal) => ({
   },
   getDatabase: async () => db, persist: state.persist,
 }))
-vi.mock('../../electron/main/memory/vector-store', () => ({ addToVectorStore: state.vector, removeFromVectorStore: vi.fn() }))
 vi.mock('../../electron/main/llm/aux-config', () => ({ loadMainLLMConfig: async () => ({ apiKey: 'test-only' }) }))
 vi.mock('../../electron/main/utils/asset-usage', () => ({ recordAssetUsage: vi.fn() }))
 import { isValidExportData, registerDataExportIPC } from '../../electron/main/ipc/data-export'

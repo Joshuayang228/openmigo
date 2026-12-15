@@ -4,6 +4,6 @@ export const MEMORY_STRATEGY_ASSET_KEYS = {
   semanticDeduplication: 'memory-strategy:semantic-deduplication',
   feedbackBucket: 'memory-strategy:feedback-bucket',
   vectorRecall: 'memory-strategy:vector-recall',
-  vectorLifecycle: 'memory-strategy:vector-lifecycle',
+  dreamConsolidation: 'memory-strategy:dream-consolidation',
   citationCorrection: 'memory-strategy:citation-correction',
 } as const

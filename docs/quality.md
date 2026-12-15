@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-16 彻底下线旧向量 RAG 外壳与 Embedding 残留：删除 8 个已废弃的向量/RAG 专项测试（`rag-{chunker,config,search}`、`embedding-auth`、`vector-embedding-skip`、`memory-aging`、`memory-index-recovery` Unit/E2E），更新 12 个共享单测断言并验证 13 组关联单测（103/103）、`npm run typecheck`、`npm run build`、`assets:check`（135/135）、`arch:check`（18/18）与 `audit:fuzz`（7/7）全部通过。
+
 2026-12-16 主进程双端 `npm run typecheck`（`tsconfig.json` + `tsconfig.node.json`）与 `npm run build` 全绿验收，同步修复 `runtime.ts`、`hot-hooks.ts`、`companion-life.ts`、`dream-consolidation.ts` 与 `settings-store.ts` 4 处主进程类型问题。
 
 2026-12-16 零向量记忆系统重构回归：新增 `__tests__/unit/memory-local-recall-and-dream.test.ts`（5/5，覆盖本地 BM25 中英切词、意图门控、`episode` 角色隔离、会话级 ID 去重、凭据过滤、做梦整理 24h/量门控及 `parseDreamOperations` 安全校验）；同步更新 `prompt-assets.test.ts`（`profile-extraction` v1.2.0）并为 `memory-strategy-registry.test.ts` 补齐冷加载 15s 超时（4/4 通过），配合 `assets:check`（135/135）、`arch:check`（18/18）与 `tsc --noEmit` 全绿通过。

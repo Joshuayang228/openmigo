@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-16 复核（三）：下线无 UI 旧 RAG 工具与 IPC（移除 `rag_search`、`ipc/rag.ts`、preload `rag` 通道、`agent-host/host.ts` 对应策略、`context-filter.ts#hasKnowledgeDocs`、`subagent-roles.ts` 对应项及 `runtime.ts` 知识库查询），权限与沙箱边界不变。
+
 2026-12-16 复核（二）：主进程严格类型自检收口——`runtime.ts` 将历史 `vector-index-user` 队列恢复处理器收口为优雅 no-op（彻底清除对旧向量入库的编译依赖）；`settings-store.ts` 补齐 `memoryDreamLastConsolidatedAt` 持久化字段；`dream-consolidation.ts` 对齐 `loadAuxLLMConfig()` 无参签名；`companion-life.ts` 对齐 `CompanionAsset.payload` 状态与 `acquiredAt` 字段，权限与沙箱边界不变。
 
 2026-12-16 复核：`agent/runtime.ts` 将每轮自动记忆召回切换为零向量本地 BM25（`memory/local-recall.ts`）并移除 `vector-index-user` 后台任务；`index.ts` 不再启动 `startMemoryIndexSync`；`agent/profile-extractor.ts` 升级为按会话游标增量提取（支持 `add`/`update`/`delete` 与 `episode`）；`agent/companion-life-ticker.ts` 接入 `memory/dream-consolidation.ts` 低频做梦整理；`tools/builtins/memory-manage.ts` 的 `recall` 工具新增 `query`/`limit` 走本地 BM25 检索，权限与沙箱边界不变。

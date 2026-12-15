@@ -12,7 +12,7 @@ export const AGENT_ROLES: Record<string, AgentRole> = {
     labelZh: '研究专家',
     descriptionZh: '收集、核对并综合信息，只读返回证据。',
     systemPromptAddon: '你是研究专家。请全面收集并综合信息，使用文件路径、行号、来源等具体证据报告发现。不要修改任何内容。',
-    defaultAllowedTools: ['file_read', 'code_search', 'web_search', 'url_fetch', 'rag_search'],
+    defaultAllowedTools: ['file_read', 'code_search', 'web_search', 'url_fetch'],
     defaultReadOnly: true,
   },
   coder: {
@@ -26,7 +26,7 @@ export const AGENT_ROLES: Record<string, AgentRole> = {
     labelZh: '分析专家',
     descriptionZh: '分析结构、模式和证据，只读返回结论。',
     systemPromptAddon: '你是数据与代码分析专家。请分析结构与模式，基于证据得出结论。不要修改任何内容。',
-    defaultAllowedTools: ['file_read', 'code_search', 'rag_search'],
+    defaultAllowedTools: ['file_read', 'code_search'],
     defaultReadOnly: true,
   },
 }

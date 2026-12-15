@@ -131,11 +131,6 @@ declare global {
           change: { path: string; toolName: string; updatedAt: number; hasBefore: boolean; beforeTruncated?: boolean }
         }) => void) => () => void
       }
-      rag: {
-        list: () => Promise<Array<{ id: string; name: string; filePath: string; chunkCount: number; createdAt: number }>>
-        ingest: () => Promise<Array<{ id: string; name: string; filePath: string; chunkCount: number; createdAt: number }>>
-        delete: (docId: string) => Promise<void>
-      }
       scheduler: {
         list: () => Promise<Array<{ id: string; name: string; prompt: string; cron?: string; intervalMs?: number; enabled: boolean; lastRunAt?: number; nextRunAt?: number; createdAt: number }>>
         create: (opts: { name: string; prompt: string; cron?: string; intervalMs?: number }) => Promise<

@@ -118,7 +118,7 @@ it('所有内置伙伴/记忆/知识库领域工具必须全部纳入 Agent Host
     const content = fs.readFileSync(file, 'utf8')
     for (const match of content.matchAll(/\bname\s*:\s*['"]([a-z0-9_]+)['"]/g)) {
       const name = match[1]
-      if (name.startsWith('companion_') || ['remember', 'recall', 'forget', 'rag_search'].includes(name)) {
+      if (name.startsWith('companion_') || ['remember', 'recall', 'forget'].includes(name)) {
         domainTools.add(name)
       }
     }

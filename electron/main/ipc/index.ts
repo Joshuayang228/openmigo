@@ -9,7 +9,6 @@ import { registerDebugIPC } from './debug'
 import { registerDataExportIPC } from './data-export'
 import { registerSkillsIPC } from './skills'
 import { registerSchedulerIPC } from './scheduler'
-import { registerRagIPC } from './rag'
 import { registerProjectIPC } from './project'
 import { registerTasksIPC } from './tasks'
 import { registerSessionChangesIPC } from './session-changes'
@@ -29,7 +28,6 @@ export function registerAllIPC(toolRegistry: ToolRegistry): void {
   registerDataExportIPC()
   registerSkillsIPC(toolRegistry)
   registerSchedulerIPC()
-  registerRagIPC()
   registerProjectIPC()
   registerTasksIPC()
   registerSessionChangesIPC()

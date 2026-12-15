@@ -984,12 +984,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }> => ipcRenderer.invoke('debug:model-test-status'),
   },
 
-  rag: {
-    list: () => ipcRenderer.invoke('rag:list'),
-    ingest: () => ipcRenderer.invoke('rag:ingest'),
-    delete: (docId: string) => ipcRenderer.invoke('rag:delete', docId),
-  },
-
   scheduler: {
     list: () => ipcRenderer.invoke('scheduler:list'),
     create: (opts: { name: string; prompt: string; cron?: string; intervalMs?: number }) =>

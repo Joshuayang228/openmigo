@@ -13,7 +13,6 @@ import { codeSearchTool } from './code-search'
 import { urlFetchTool } from './url-fetch'
 import { delegateTaskTool } from './delegate-task'
 import { continueTaskTool } from './continue-task'
-import { ragSearchTool } from './rag-search'
 import { gitStatusTool, gitDiffTool, gitLogTool, gitCommitTool, gitBranchTool } from './git-tools'
 import { thinkTool } from './think'
 import { companionTakePhotoTool, imageGenerateTool } from './image-generate'
@@ -45,7 +44,6 @@ const BUILTIN_TOOL_ENTRIES: Array<{ tool: ToolDefinition; source: string }> = [
   { tool: taskPlanTool, source: 'electron/main/tools/builtins/task-plan.ts' },
   { tool: delegateTaskTool, source: 'electron/main/tools/builtins/delegate-task.ts' },
   { tool: continueTaskTool, source: 'electron/main/tools/builtins/continue-task.ts' },
-  { tool: ragSearchTool, source: 'electron/main/tools/builtins/rag-search.ts' },
   { tool: thinkTool, source: 'electron/main/tools/builtins/think.ts' },
   { tool: imageGenerateTool, source: 'electron/main/tools/builtins/image-generate.ts' },
   { tool: companionTakePhotoTool, source: 'electron/main/tools/builtins/image-generate.ts' },
