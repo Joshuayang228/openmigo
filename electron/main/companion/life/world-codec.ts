@@ -167,6 +167,13 @@ export function serializeWorldState(world: CompanionWorldState): string {
   })
 }
 
+/**
+ * 将世界运行态格式化为 L2 分档语义切片。
+ *
+ * 背景：过去直接拼接 `精力82/100；心情75/100`，导致后台心跳 1 点微抖动就会破坏 Delta-Only 去重并整块重发。
+ * 设计意图：心情、精力、社交需求统一转为粗粒度语义分档，只有地点/活动改变或跨档变化时才触发新一轮增量刷新。
+ * 关键约束：纯函数无副作用；不暴露原始数值，避免模型照念分数。
+ */
 export function formatWorldSliceForPrompt(world: CompanionWorldState): string {
   const bits: string[] = []
   if (world.home) bits.push(`居所${world.home}`)
@@ -175,7 +182,7 @@ export function formatWorldSliceForPrompt(world: CompanionWorldState): string {
     bits.push(`当前地点${world.currentLocation}${world.locationDetail ? `（${world.locationDetail}）` : ''}`)
   }
   if (world.currentActivity) bits.push(`正在${world.currentActivity}`)
-  bits.push(`心情${world.mood}/100（${narrativeMood(world.mood)}）；精力${world.energy}/100；社交需求${world.socialNeed}/100`)
+  bits.push(`心情${narrativeMood(world.mood)}；${narrativeEnergy(world.energy)}；${narrativeSocialNeed(world.socialNeed)}`)
   if (world.statusTags.length > 0) bits.push(`状态${world.statusTags.join('、')}`)
   if (world.situation) bits.push(`近况${world.situation}`)
   return bits.join(' · ')
@@ -187,6 +194,19 @@ export function narrativeMood(score: number): string {
   if (score >= 45) return '平静'
   if (score >= 25) return '有些低落或疲惫'
   return '明显沉重，需要放慢节奏'
+}
+
+export function narrativeEnergy(score: number): string {
+  if (score >= 75) return '精力充沛'
+  if (score >= 45) return '精力正常'
+  if (score >= 20) return '有点累'
+  return '很困疲惫'
+}
+
+export function narrativeSocialNeed(score: number): string {
+  if (score >= 70) return '很想找人聊聊'
+  if (score >= 35) return '愿意聊两句'
+  return '偏想静一静'
 }
 
 export const __test = { boundedScore, statusTags }

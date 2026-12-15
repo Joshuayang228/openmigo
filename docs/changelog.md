@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-15 主对话 4 层动态上下文与人物世界统一三圈渐进式披露：`compiler.ts` 在 L0 System Prompt 新增静态「人物世界切片目录（按需查阅）」，并将 `currentDate`、`userProfile`、`relationshipStage`、`milestone`、`relationshipSummary`、`bookshelfSlice` 全部移出 L0 下沉至 `<system-reminder>`（跨零点/画像更新 0 击穿缓存），同时将表达控制四合一为 `## 本轮表达提示`；新增 `companion/life/hot-hooks.ts` 统一聚合当前穿着（1 行）与 72h/7d 时效内的朋友圈/私密日记/礼物信物/书架文化角/家居足迹热线索（≤260 字，超期自动沉降）；`world-codec.ts` 改为分档语义替代 `/100` 数值消除微抖动重发；`companion_read_world` 瘦身为默认 `limit=5` 并支持 `keyword`/`id` 详情；`session-store.ts` 持久化 `turn_context_snapshot` 并在 `runtime.ts` 实现长期记忆按 ID 会话级去重（`/compact` 时重置）。
+
 2026-12-15 **OpenMigo v0.1.4** 正式发布：升级 `package.json` 至 `0.1.4` 并更新根目录 `CHANGELOG.md`，推送 `v0.1.4` Tag 触发 GitHub Actions Windows + macOS 双端构建与 Release 自动发布。
 
 2026-12-15 主对话 System Prompt 架构重构与全链路 KV-Cache 升级：移除 `compileMainSystem` 的双层重复套娃与工程黑话（`LIVING_VOICE_BASELINE_PROMPT` 不再重复注入）；将全部 13 项易变切片（含 `catchupSummary`、`sessionInfo`、`expertise`、`emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody` 等）收敛至 `<system-reminder>` 并以 Delta-Only 去重 + Append-Only 持久化锁定（`messages.system_reminder`，UI 渲染完全隐藏）；在 `registered-model-request.test.ts` 固化 13 项动态字段零污染 System Prompt 永久门禁（随 `pre-commit` 自动拦截）；`context-filter.ts` 改为会话级单调工具解锁；Anthropic 协议补齐第 3 个历史消息 `cache_control` 断点。

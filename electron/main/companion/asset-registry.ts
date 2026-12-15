@@ -258,6 +258,13 @@ export function getCompanionAssetCatalog(universeId = DEFAULT_UNIVERSE): ModelCo
     assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
     content: jsonContent({ defaultIntervalMs: 300_000, minDelayMs: 3000, eventAlignmentSlackMs: 500, broadcastChannel: 'companion:timeline-updated' }),
   }), makeCompanionAsset({
+    key: 'companion:policy:world-hot-hooks', name: '人物世界三圈渐进式披露热钩子策略',
+    purpose: '统一聚合人物世界各切面近期热线索（当前穿着 + 72h/7d 朋友圈/日记/礼物/书架文化角/家居足迹），超期自动沉降至 companion_read_world 按需翻阅',
+    role: 'platform', description: 'Ring 0 L0 静态目录 + Ring 1 最多 5 条 ≤260 字热钩子 + Ring 2 工具按需深查；所有切面统一处理。',
+    source: 'electron/main/companion/life/hot-hooks.ts#buildCompanionHotHooks', version: 'hot-hooks-v1',
+    assetType: 'companion-life', contentKind: 'schema', ownership: 'builtin',
+    content: jsonContent({ defaultWindowHours: 72, extendedWindowDays: 7, maxItems: 5, maxTotalChars: 260, slices: ['moment', 'journal', 'gift', 'culture', 'asset'] }),
+  }), makeCompanionAsset({
     key: 'companion:policy:culture-review-loop', name: '文化心愿体验闭环与主动反馈策略',
     purpose: '文化心愿体验完成时生成角色专属评语并形成下次主动聊天的自然引子',
     role: 'platform', description: '当吸收的生活心愿或作品体验完成后，自动生成第一人称感悟并更新文化资产状态，在后续对话中作为表达冲动自然带出。',

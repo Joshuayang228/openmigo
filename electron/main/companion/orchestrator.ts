@@ -227,8 +227,10 @@ export async function loadRoleAssembleInput(
   pack: RolePack
   mutableBody: string
   catchupSummary?: string
-  /** M23-G2：居所/时区/近况一行 */
+  /** M23-G2：居所/时区/分档近况一行 */
   worldSlice?: string
+  /** Ring 1 渐进式披露：全人物世界统一热钩子（当前穿着 + 72h/7d 鲜活索引，≤260字） */
+  worldHotHooks?: string
   /** M24-G1：近 1–3 条 Moment 薄锚点 */
   recentMomentsSlice?: string
   /** M25 旁路：书架薄切片 */
@@ -250,6 +252,7 @@ export async function loadRoleAssembleInput(
   const roster = formatRosterForPrompt(buildRosterLines(roleId, uid))
   // 延迟 import，避免 orchestrator ↔ life 启动环
   const { ensureWorldState, formatWorldSliceForPrompt } = await import('./life/world-state')
+  const { collectCompanionHotHooks } = await import('./life/hot-hooks')
   const { collectRecentMomentsSlice } = await import('./life/moment-consistency')
   const { collectBookshelfSlice, collectLifeAssetsSlice } = await import('./life/assets')
   const { listEvents: listEvents, listRelationshipStates: listRelationshipStates, listEmotionEvents: listEmotionEvents } = await import('./core/persistence/life-repository')
@@ -257,6 +260,7 @@ export async function loadRoleAssembleInput(
   const { pickNostalgicReminiscence } = await import('./life/nostalgia')
   const world = await ensureWorldState(roleId)
   const worldSlice = formatWorldSliceForPrompt(world) || undefined
+  const worldHotHooks = await collectCompanionHotHooks(roleId).catch(() => undefined)
   const { slice: recentMomentsSlice } = await collectRecentMomentsSlice(roleId)
   const { slice: bookshelfSlice } = await collectBookshelfSlice(roleId)
   const { slice: lifeAssetsSlice } = await collectLifeAssetsSlice(roleId)
@@ -286,6 +290,7 @@ export async function loadRoleAssembleInput(
     mutableBody,
     catchupSummary,
     worldSlice,
+    worldHotHooks,
     recentMomentsSlice: recentMomentsSlice || undefined,
     bookshelfSlice: bookshelfSlice || undefined,
     lifeAssetsSlice: lifeAssetsSlice || undefined,
@@ -302,6 +307,7 @@ export async function loadActiveAssembleInput(): Promise<{
   mutableBody: string
   catchupSummary?: string
   worldSlice?: string
+  worldHotHooks?: string
   recentMomentsSlice?: string
   bookshelfSlice?: string
   /** 当前穿着 / 在读在看在听 / 进行中旅程 */

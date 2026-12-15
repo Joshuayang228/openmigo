@@ -73,21 +73,35 @@ describe('world-codec', () => {
     expect(world.timezone).toBe('Asia/Shanghai')
   })
 
-  it('formatWorldSliceForPrompt 拼一行', () => {
-    const line = formatWorldSliceForPrompt({
+  it('formatWorldSliceForPrompt 拼一行且以分档语义替代原始分数', () => {
+    const base = {
       ...defaultWorldState('lin'),
       home: '城西小公寓',
       timezone: 'Asia/Shanghai',
       situation: '午饭散步@附近街道',
       currentLocation: '附近街道',
       currentActivity: '午饭散步',
+      mood: 60,
+      energy: 60,
+      socialNeed: 50,
       updatedAt: 1,
-    })
+    }
+    const line = formatWorldSliceForPrompt(base)
     expect(line).toContain('居所城西小公寓')
     expect(line).toContain('时区Asia/Shanghai')
     expect(line).toContain('近况午饭散步@附近街道')
-    expect(line).toContain('心情60/100')
+    expect(line).toContain('心情平静；精力正常；愿意聊两句')
+    expect(line).not.toContain('/100')
     expect(line).toContain('当前地点附近街道')
+
+    // 微抖动（同档位内波动）不改变字符串，避免破坏 Delta-Only 缓存
+    const jittered = formatWorldSliceForPrompt({ ...base, mood: 61, energy: 59, socialNeed: 51 })
+    expect(jittered).toBe(line)
+
+    // 跨档位变化会产出新字符串，触发 L2 增量刷新
+    const tired = formatWorldSliceForPrompt({ ...base, energy: 15 })
+    expect(tired).not.toBe(line)
+    expect(tired).toContain('很困疲惫')
   })
 
   it('parseWorldJson 坏 JSON 直接重置为当前角色出厂世界', () => {

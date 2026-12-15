@@ -1,5 +1,10 @@
 # 项目进度
 
+- **主对话 4 层动态上下文与人物世界统一三圈渐进式披露（2026-12-15）**：
+  - **L0 永久冻结层 + 统一切片目录（Ring 0）**：`prompts/compiler.ts#buildPlatformModule` 新增静态「人物世界切片目录（按需查阅）」（覆盖 `companion_read_world` 全部 6 切面与 `capability_companion_runtime_read`）；`registered-request.ts#compileMainSystem` 将 `currentDate`、`userProfile`、`relationshipStage`、`milestone`、`relationshipSummary`、`bookshelfSlice` 全部移出 L0 System Prompt，下沉至 `<system-reminder>`，跨零点/画像更新/书架翻页 0 击穿缓存；`replyStance`/`toneControl`/`expertise`/`suppressAside` 四合一为 `## 本轮表达提示`。
+  - **统一热钩子（Ring 1 / L1）+ 分档世界切片（L2）**：新增 `companion/life/hot-hooks.ts` 统一聚合当前穿着（1 行）与 72h/7d 时效内的朋友圈/私密日记/礼物信物/书架文化角/家居足迹热线索（最多 5 条、≤260 字，超期自动沉降回 Ring 2），替换主对话旧的全量列表硬灌；`world-codec.ts#formatWorldSliceForPrompt` 去掉精确 `/100` 数值改用语义分档，消除 1 点微抖动破坏 Delta 去重。
+  - **工具瘦身（Ring 2）+ 快照持久化 + 记忆会话级去重**：`companion_read_world` 默认 `limit=5`（支持 `keyword` 与 `id` 详情），列表态紧凑截断防历史上下文膨胀；`session-store.ts` 新增 `sessions.turn_context_snapshot` 持久化 Delta 快照（重启续聊免全量重打）；`runtime.ts` 实现长期记忆按 ID 会话级去重并在 `/compact` 时清空重置，时间锚点升级为 `[当前时间 YYYY-MM-DD HH:MM]`；`registered-model-request.test.ts` 防退化守卫升级覆盖全部 19 字段 + 跨零点日期 + L0 世界目录。
+
 OpenMigo v0.1.4 正式发布（2026-12-15）：汇总 10 场景 × 9 垫图声明式参考图编排器与房间增量演化、路飞 4 大无人物日漫风空间底图与草帽团 9/9 配角白底设定图及完整档案、人物共创 Skill v2.1 素底图与防串台、主对话主动联网查证、模型连接卡单框下拉优化，以及主对话 System Prompt 单层重构与 Append-Only/Delta-Only `<system-reminder>`（实测多轮 KV-Cache 命中率 94%–95%），升级 `package.json` 至 `0.1.4`、更新根目录 `CHANGELOG.md` 并推送 `v0.1.4` Tag 触发双端云打包。
 
 - **主对话 System Prompt 单层重构与 Append-Only / Delta-Only `<system-reminder>` 全链路缓存优化（2026-12-15）**：

@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-15 复核：主对话升级 4 层动态上下文与渐进式披露——`prompts/compiler.ts#buildPlatformModule` 静态挂载「人物世界切片目录（按需查阅）」，`registered-request.ts#compileMainSystem` 将 `currentDate`/`userProfile`/`relationshipStage`/`milestone`/`relationshipSummary`/`bookshelfSlice` 全部下沉至 `<system-reminder>` 并四合一表达提示；`runtime.ts` 接入 `worldHotHooks` 替代全量列表灌入、持久化并恢复 `sessions.turn_context_snapshot`、按记忆 ID 会话级去重并在 `/compact` 时重置快照，时间锚点升级为 `[当前时间 YYYY-MM-DD HH:MM]`；`tools/builtins/companion-life.ts#companion_read_world` 默认 `limit=5` 并支持 `keyword`/`id` 详情，权限与沙箱边界不变。
+
 2026-12-14 复核（二）：四处同步新增 `companion:generate-asset-image` IPC（经 `companion-facade.ts#generateAndAttachWorldAssetImage` 调用，`companion_create_asset` 补充 `visualDescription` 参数说明），分层依赖与沙箱边界不变。
 
 2026-12-14 复核：`tools/builtins/image-generate.ts` 在伙伴会话未打开工作区且省略 `path` 或显式绑定 `targetAssetId`/`targetMomentId`/`targetVisualSlot` 时，自动落盘至应用托管目录 `userData/companion-media/images/`（保持无显式工作区传工作区路径时的原有拒写安全边界）；`resolve-tools-for-message.ts` 补全 `capability_*` 等工具中文展示名；`scripts/lib/debug-inspect-core.mjs` 默认优先读取 `openmigo/my-agent.db`。

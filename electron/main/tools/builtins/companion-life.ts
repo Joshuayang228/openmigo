@@ -30,16 +30,19 @@ type CompanionAssetKind = (typeof ASSET_KINDS)[number]
  */
 export const companionReadWorldTool = buildTool({
   name: 'companion_read_world',
-  description: '读取当前会话人物的世界记录（朋友圈含点赞评论、生活资产、日记、送出与收到的礼物、通讯录、今日轨迹），返回真实 ID 和摘要。聊到日记/礼物/动态评论或操作已有记录前先查询，绝不凭空猜测。',
+  description: '读取当前会话人物的世界记录（朋友圈含点赞评论、生活资产、日记、送出与收到的礼物、通讯录、今日轨迹），默认返回最近 5 条紧凑摘要与真实 ID，可传 keyword 筛选或传 id 读取单条完整正文。聊到日记/礼物/动态评论/衣柜/书架或操作已有记录前先查询，绝不凭空猜测。',
   parameters: {
     type: 'object',
     properties: {
       view: {
         type: 'string',
         enum: [...COMPANION_WORLD_READ_VIEWS],
-        description: '要读取的人物世界切面：moments（朋友圈含评论）、assets（衣柜/文化角/家居/足迹）、journal（日记与深夜反思）、gifts（送出的信物与收到的礼物）、contacts（通讯录与伙伴关系）、timeline（今日轨迹）。',
+        description: '要读取的人物世界切面：moments（朋友圈含评论）、assets（衣柜/文化角/家居/足迹/书架）、journal（日记与深夜反思）、gifts（送出的信物与收到的礼物）、contacts（通讯录与伙伴关系）、timeline（今日轨迹）。',
       },
       kind: { type: 'string', enum: [...ASSET_KINDS], description: '当 view=assets 时可按资产类型筛选。' },
+      keyword: { type: 'string', description: '可选：按关键词模糊筛选标题、名称或正文。' },
+      id: { type: 'string', description: '可选：指定记录 ID 读取完整正文详情。' },
+      limit: { type: 'integer', description: '返回条数上限（1–20），默认 5。' },
       offset: { type: 'integer', description: '分页起点，默认 0。' },
     },
     required: ['view'],
@@ -50,14 +53,28 @@ export const companionReadWorldTool = buildTool({
     if (!roleId) return '当前会话没有绑定人物，暂时不能读取人物世界。'
     const offset = args.offset === undefined ? 0 : args.offset
     if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0 || offset > 10000) return '分页起点必须是 0–10000 的整数。'
+    const rawLimit = args.limit === undefined ? 5 : args.limit
+    if (typeof rawLimit !== 'number' || !Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 20) return '返回条数上限必须是 1–20 的整数。'
+    const limit = rawLimit
+    const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : ''
+    const targetId = typeof args.id === 'string' ? args.id.trim() : ''
+    const detailMode = Boolean(targetId)
     const view = args.view as CompanionWorldReadView
     const handlers: Record<CompanionWorldReadView, () => Promise<string>> = {
       moments: async () => {
+        const fetchLimit = keyword || targetId ? 60 : offset + limit + 1
         const [rows, interactions] = await Promise.all([
-          listMoments(roleId, { offset, limit: 21 }),
+          listMoments(roleId, { offset: keyword || targetId ? 0 : offset, limit: fetchLimit }),
           listMomentUserInteractionsForRole(roleId),
         ])
-        const items = rows.slice(0, 20).map((row) => {
+        const filtered = rows.filter((row) => {
+          if (targetId && row.id !== targetId) return false
+          if (keyword && !row.text.toLowerCase().includes(keyword)) return false
+          return true
+        })
+        const pageRows = keyword || targetId ? filtered.slice(offset, offset + limit) : filtered.slice(0, limit)
+        const hasMore = keyword || targetId ? filtered.length > offset + limit : filtered.length > limit
+        const items = pageRows.map((row) => {
           const momentInteractions = interactions.filter((item) => item.momentId === row.id)
           const likes = momentInteractions.filter((item) => item.kind === 'like')
           const userAndProtagonistComments = momentInteractions
@@ -84,48 +101,63 @@ export const companionReadWorldTool = buildTool({
           const coframedCast = parsedCast
             .filter((item) => item.kind === 'coframe')
             .map((item) => item.castName)
+          const allComments = [...castComments, ...userAndProtagonistComments]
           return {
             id: row.id,
-            text: row.text.slice(0, 2000),
+            text: row.text.slice(0, detailMode ? 2000 : 220),
             publishedAt: row.publishedAt,
             likeCount: likes.length,
             likedByUser: likes.some((item) => item.actorType === 'user'),
             ...(coframedCast.length > 0 ? { coframedCast } : {}),
-            comments: [...castComments, ...userAndProtagonistComments].slice(-20),
+            comments: allComments.slice(-(detailMode ? 20 : 5)),
           }
         })
-        return JSON.stringify({ roleId, items, nextOffset: rows.length > 20 ? offset + 20 : null })
+        return JSON.stringify({ roleId, items, nextOffset: hasMore ? offset + limit : null })
       },
       assets: async () => {
         if (args.kind !== undefined && !ASSET_KINDS.includes(args.kind as CompanionAssetKind)) return '资产类型无效。'
         const rows = await listAssets(roleId, { kind: args.kind as string | undefined })
+        const filtered = rows.filter((row) => {
+          if (targetId && row.id !== targetId) return false
+          if (keyword) {
+            const desc = typeof row.payload.description === 'string' ? row.payload.description : ''
+            if (!`${row.name} ${desc}`.toLowerCase().includes(keyword)) return false
+          }
+          return true
+        })
         return JSON.stringify({
           roleId,
-          items: rows.slice(offset, offset + 20).map((row) => ({
+          items: filtered.slice(offset, offset + limit).map((row) => ({
             id: row.id,
             kind: row.kind,
             name: row.name,
-            description: typeof row.payload.description === 'string' ? row.payload.description.slice(0, 500) : '',
+            status: row.status,
+            description: typeof row.payload.description === 'string' ? row.payload.description.slice(0, detailMode ? 500 : 180) : '',
           })),
-          nextOffset: rows.length > offset + 20 ? offset + 20 : null,
+          nextOffset: filtered.length > offset + limit ? offset + limit : null,
         })
       },
       journal: async () => {
-        const thoughts = await listInnerThoughts(roleId, Math.min(100, offset + 21))
-        const slice = thoughts.slice(offset, offset + 20)
+        const thoughts = await listInnerThoughts(roleId, Math.min(100, keyword || targetId ? 100 : offset + limit + 1))
+        const filtered = thoughts.filter((item) => {
+          if (targetId && item.id !== targetId) return false
+          if (keyword && !`${item.title ?? ''} ${item.content}`.toLowerCase().includes(keyword)) return false
+          return true
+        })
+        const slice = filtered.slice(offset, offset + limit)
         return JSON.stringify({
           roleId,
           items: slice.map((item) => ({
             id: item.id,
             title: item.title,
-            content: item.content.slice(0, 1200),
+            content: item.content.slice(0, detailMode ? 1200 : 220),
             epiphany: item.epiphany ?? null,
             mood: item.mood ?? null,
             location: item.location ?? null,
             thoughtType: item.thoughtType,
             createdAt: item.createdAt,
           })),
-          nextOffset: thoughts.length > offset + 20 ? offset + 20 : null,
+          nextOffset: filtered.length > offset + limit ? offset + limit : null,
         })
       },
       gifts: async () => {
@@ -133,39 +165,54 @@ export const companionReadWorldTool = buildTool({
           listKeepsakes(roleId),
           listReceivedGifts(roleId, 50),
         ])
+        const filteredSent = sent.filter((item) => {
+          if (targetId && item.id !== targetId) return false
+          if (keyword && !`${item.name} ${item.description}`.toLowerCase().includes(keyword)) return false
+          return true
+        })
+        const filteredReceived = received.filter((item) => {
+          if (targetId && item.id !== targetId) return false
+          if (keyword && !`${item.giftName} ${item.userNote ?? ''} ${item.companionReaction}`.toLowerCase().includes(keyword)) return false
+          return true
+        })
         return JSON.stringify({
           roleId,
-          sent: sent.map((item) => ({
+          sent: filteredSent.slice(offset, offset + limit).map((item) => ({
             id: item.id,
             name: item.name,
-            description: item.description.slice(0, 400),
-            lore: item.lore?.slice(0, 400) ?? null,
-            giftMessage: item.giftMessage?.slice(0, 400) ?? null,
+            description: item.description.slice(0, detailMode ? 400 : 160),
+            lore: item.lore?.slice(0, detailMode ? 400 : 160) ?? null,
+            giftMessage: item.giftMessage?.slice(0, detailMode ? 400 : 160) ?? null,
             giftReason: item.giftReason?.slice(0, 200) ?? null,
             acquiredAt: item.acquiredAt,
           })),
-          received: received.map((item) => ({
+          received: filteredReceived.slice(offset, offset + limit).map((item) => ({
             id: item.id,
             giftName: item.giftName,
             giverName: item.giverName || '你',
             category: item.category,
-            note: item.userNote?.slice(0, 300) ?? null,
-            reaction: item.companionReaction.slice(0, 400),
+            note: item.userNote?.slice(0, detailMode ? 300 : 140) ?? null,
+            reaction: item.companionReaction.slice(0, detailMode ? 400 : 160),
             createdAt: item.createdAt,
           })),
         })
       },
       contacts: async () => {
         const contacts = await getContactsForRole(roleId, resolveRoleUniverseId(roleId))
+        const filteredPeople = contacts.people.filter((person) => {
+          if (targetId && person.id !== targetId) return false
+          if (keyword && !`${person.name} ${person.introduction}`.toLowerCase().includes(keyword)) return false
+          return true
+        })
         return JSON.stringify({
           roleId,
-          people: contacts.people.map((person) => ({
+          people: filteredPeople.slice(offset, offset + (keyword || targetId ? limit : 20)).map((person) => ({
             id: person.id,
             name: person.name,
-            introduction: person.introduction.slice(0, 300),
+            introduction: person.introduction.slice(0, detailMode ? 300 : 160),
           })),
           relations: contacts.relations,
-          recentExperiences: contacts.experiences.slice(0, 10),
+          recentExperiences: contacts.experiences.slice(0, limit),
         })
       },
       timeline: async () => {

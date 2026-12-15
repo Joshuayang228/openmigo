@@ -283,9 +283,7 @@ class AgentRuntime {
         mutableBody,
         catchupSummary,
         worldSlice,
-        recentMomentsSlice,
-        bookshelfSlice,
-        lifeAssetsSlice,
+        worldHotHooks,
         conversationImpulse,
         pendingResonanceFeedbackId,
         rosterLines,
@@ -319,9 +317,24 @@ class AgentRuntime {
         sessionKind: sessionMeta?.sessionKind || 'main',
       })
 
-      const { text: vectorContext, citations: memoryCitations } = (isWorkspace || isSummon)
-        ? { text: undefined, citations: [] }
-        : await this.safeVectorSearch(lastUserMsg?.content, llmConfig, assembleRoleId)
+      let previousTurnSnapshot = this.sessionTurnContextSnapshots.get(sessionId)
+      if (!previousTurnSnapshot && !headless) {
+        const persistedRaw = await store.getSessionTurnContextSnapshot(sessionId).catch(() => null)
+        if (persistedRaw) {
+          try {
+            const parsed = JSON.parse(persistedRaw) as TurnContextBlockSnapshot
+            if (parsed && typeof parsed === 'object') {
+              previousTurnSnapshot = parsed
+              this.sessionTurnContextSnapshots.set(sessionId, parsed)
+            }
+          } catch { /* ignore malformed snapshot */ }
+        }
+      }
+      const alreadyRecalledMemoryIds = new Set(previousTurnSnapshot?.recalledMemoryIds ?? [])
+
+      const { text: vectorContext, citations: memoryCitations, newIds: recalledMemoryIdsThisTurn } = (isWorkspace || isSummon)
+        ? { text: undefined, citations: [], newIds: [] as string[] }
+        : await this.safeVectorSearch(lastUserMsg?.content, llmConfig, assembleRoleId, alreadyRecalledMemoryIds)
       if (!isWorkspace && !isSummon && memoryCitations.length > 0) {
         yield { type: 'memory_citations', items: memoryCitations, sessionId }
       }
@@ -487,7 +500,6 @@ class AgentRuntime {
       }
 
       const promptContext = attachConversationPromptContext(applicationContext, promptContextEvidence)
-      const previousTurnSnapshot = this.sessionTurnContextSnapshots.get(sessionId)
       const systemPrompt = compileMainSystem(pack, mutableBody, {
         platform: {
           toolNames: selectTurnTools(toolRegistry.getAll()).map(t => t.name),
@@ -508,35 +520,40 @@ class AgentRuntime {
           userProfile: userProfile ?? undefined,
           memories: vectorContext,
           sessionInfo: sessionInfoParts.length ? sessionInfoParts.join('\n\n') : undefined,
-          // 召唤不注入生活追赶 / 世界薄片 / 近 Moment（不启用对方生活世界）
+          // 召唤不注入生活追赶 / 世界薄片 / 热钩子（不启用对方生活世界）
           catchupSummary: isSummon ? undefined : catchupSummary,
           worldSlice: isSummon ? undefined : worldSlice,
-          recentMomentsSlice: isSummon ? undefined : recentMomentsSlice,
-          bookshelfSlice: isSummon ? undefined : bookshelfSlice,
-          lifeAssetsSlice: isSummon ? undefined : lifeAssetsSlice,
+          worldHotHooks: isSummon ? undefined : worldHotHooks,
           conversationImpulse: isSummon ? undefined : conversationImpulse,
           rosterLines,
           relationshipSummary,
           emotionSummary: isSummon ? undefined : emotionSummary,
           contextEvidence: promptContext.prompt.contextEvidence,
         },
-        currentDate: new Date().toLocaleDateString('sv-SE'),
         suppressAside: tone.asidePolicy === 'discourage',
         previousTurnSnapshot,
       }, isSummon ? 'summon' : isWorkspace ? 'workspace' : 'main')
 
-      // Append-Only 锁定本轮 <system-reminder>（含本轮冻结时间 HH:MM）到当前 user 消息，
+      // Append-Only 锁定本轮 <system-reminder>（含本轮冻结日期时间 YYYY-MM-DD HH:MM）到当前 user 消息，
       // 既让 UI 保持纯净不展示，又让后续轮次连本轮回复与工具链全部命中 KV-Cache。
       const { turnContext, turnContextSnapshot } = readRegisteredSystemTurnContext(systemPrompt)
       if (turnContextSnapshot) {
+        const mergedRecalled = [...alreadyRecalledMemoryIds, ...recalledMemoryIdsThisTurn].slice(-100)
+        const nextSnapshot: TurnContextBlockSnapshot = mergedRecalled.length > 0
+          ? { ...turnContextSnapshot, recalledMemoryIds: mergedRecalled }
+          : turnContextSnapshot
         if (this.sessionTurnContextSnapshots.size >= 200 && !this.sessionTurnContextSnapshots.has(sessionId)) {
           const oldest = this.sessionTurnContextSnapshots.keys().next().value
           if (oldest) this.sessionTurnContextSnapshots.delete(oldest)
         }
-        this.sessionTurnContextSnapshots.set(sessionId, turnContextSnapshot)
+        this.sessionTurnContextSnapshots.set(sessionId, nextSnapshot)
+        if (!headless) {
+          void store.updateSessionTurnContextSnapshot(sessionId, JSON.stringify(nextSnapshot)).catch(() => undefined)
+        }
       }
       const turnNow = new Date()
-      const turnTimePrefix = `[当前时间 ${String(turnNow.getHours()).padStart(2, '0')}:${String(turnNow.getMinutes()).padStart(2, '0')}]`
+      const turnDate = turnNow.toLocaleDateString('sv-SE')
+      const turnTimePrefix = `[当前时间 ${turnDate} ${String(turnNow.getHours()).padStart(2, '0')}:${String(turnNow.getMinutes()).padStart(2, '0')}]`
       const lockedReminder = turnContext ? `${turnContext}\n\n${turnTimePrefix}` : turnTimePrefix
       userMessage.systemReminder = lockedReminder
       const lastUserInMemory = [...messages].reverse().find(m => m.id === userMessage.id)
@@ -746,8 +763,9 @@ class AgentRuntime {
     query: string | undefined,
     llmConfig: LLMConfig,
     roleId?: string,
-  ): Promise<{ text?: string; citations: MemoryCitation[] }> {
-    if (!query) return { citations: [] }
+    excludeIds?: ReadonlySet<string>,
+  ): Promise<{ text?: string; citations: MemoryCitation[]; newIds: string[] }> {
+    if (!query) return { citations: [], newIds: [] }
     try {
       const results = await searchVectorStore(query, llmConfig, { topK: 5, minScore: 0.6, roleId })
       void recordAssetUsage({
@@ -757,18 +775,22 @@ class AgentRuntime {
         status: 'success',
         metadata: { attempted: true, resultCount: results.length },
       })
-      // G5 去重（排除 SQLite 镜像）+ G2 老化告警，逻辑抽在 formatRecallForInjection 纯函数
-      const output = formatRecallForInjection(results)
-      const citations = extractMemoryCitations(results)
+      const freshResults = excludeIds && excludeIds.size > 0
+        ? results.filter((item) => !excludeIds.has(item.id))
+        : results
+      // G5 去重（排除 SQLite 镜像 + 本会话已注入记忆）+ G2 老化告警，逻辑抽在 formatRecallForInjection 纯函数
+      const output = formatRecallForInjection(freshResults)
+      const citations = extractMemoryCitations(freshResults)
       if (output) {
         log.info('Vector recall', {
           query: query.slice(0, 50),
           resultCount: results.length,
+          freshCount: freshResults.length,
           citationCount: citations.length,
         })
-        return { text: output, citations }
+        return { text: output, citations, newIds: freshResults.map((item) => item.id) }
       }
-      return { citations: [] }
+      return { citations: [], newIds: [] }
     } catch (err) {
       log.warn('Vector search skipped', { error: String(err) })
       void recordAssetUsage({
@@ -777,7 +799,7 @@ class AgentRuntime {
         metadata: { attempted: true, resultCount: 0 },
       })
     }
-    return { citations: [] }
+    return { citations: [], newIds: [] }
   }
 
   /** 将对话完成后的后台任务加入 TaskQueue（M09 任务生命周期） */
@@ -1137,6 +1159,8 @@ class AgentRuntime {
         }
       }
       await store.replaceSessionMessages(sessionId, compressed)
+      this.sessionTurnContextSnapshots.delete(sessionId)
+      await store.updateSessionTurnContextSnapshot(sessionId, null).catch(() => undefined)
       return {
         ok: true,
         preTokens,

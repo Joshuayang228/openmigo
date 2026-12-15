@@ -92,10 +92,10 @@ describe('功能 Prompt 合同', () => {
         situation: { worldSlice: '工作台旁' },
         currentDate: '2026-11-08',
       }))
-      expect(mainSystem).toContain('## 平台约束')
-      expect(mainSystem).toContain(`当前人物：${pack.name}`)
-      expect(mainSystem.indexOf('## 平台约束')).toBeLessThan(mainSystem.indexOf('## 人物适配'))
-      expect(mainSystem.indexOf('## 人物适配')).toBeLessThan(mainSystem.indexOf('## 输出协议'))
+      expect(mainSystem).toContain('## 能力边界')
+      expect(mainSystem).toContain(`保持 ${pack.name} 的身份`)
+      expect(mainSystem.indexOf('## 能力边界')).toBeLessThan(mainSystem.indexOf('[PROTECTED]'))
+      expect(mainSystem.indexOf('[PROTECTED]')).toBeLessThan(mainSystem.indexOf('[输出边界]'))
 
       const momentText = readRegisteredModelRequest(compileMomentRequest(pack, {
         roleName: pack.name,

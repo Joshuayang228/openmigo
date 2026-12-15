@@ -69,6 +69,7 @@ async function ensureSessionColumns(): Promise<void> {
   }
   if (!columns.has('parent_session_id')) db.run('ALTER TABLE sessions ADD COLUMN parent_session_id TEXT')
   if (!columns.has('session_kind')) db.run("ALTER TABLE sessions ADD COLUMN session_kind TEXT NOT NULL DEFAULT 'main'")
+  if (!columns.has('turn_context_snapshot')) db.run('ALTER TABLE sessions ADD COLUMN turn_context_snapshot TEXT')
 
   const msgInfoStmt = db.prepare('PRAGMA table_info(messages)')
   const msgColumns = new Set<string>()
@@ -441,6 +442,34 @@ export async function replaceSessionMessages(sessionId: string, messages: ChatMe
     db.run('RELEASE SAVEPOINT replace_session_messages')
     throw error
   }
+  persist()
+}
+
+/** 读取会话最近一轮的动态上下文 Delta 快照 JSON（用于重启 App 后免全量重发）。 */
+export async function getSessionTurnContextSnapshot(sessionId: string): Promise<string | null> {
+  const db = await getDatabase()
+  await ensureSessionColumns()
+  const stmt = db.prepare('SELECT turn_context_snapshot FROM sessions WHERE id = ?')
+  stmt.bind([sessionId])
+  try {
+    if (!stmt.step()) return null
+    const row = stmt.getAsObject() as { turn_context_snapshot?: unknown }
+    return typeof row.turn_context_snapshot === 'string' && row.turn_context_snapshot.trim()
+      ? row.turn_context_snapshot
+      : null
+  } finally {
+    stmt.free()
+  }
+}
+
+/** 持久化会话最近一轮的动态上下文 Delta 快照 JSON；传入 null 时清空（如 /compact 后重置）。 */
+export async function updateSessionTurnContextSnapshot(
+  sessionId: string,
+  snapshotJson: string | null,
+): Promise<void> {
+  const db = await getDatabase()
+  await ensureSessionColumns()
+  db.run('UPDATE sessions SET turn_context_snapshot = ? WHERE id = ?', [snapshotJson, sessionId])
   persist()
 }
 

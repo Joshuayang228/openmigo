@@ -79,6 +79,7 @@ export function buildConversationContextEvidence(input: {
     ...(input.includeLifeContext && domain.relationshipSummary ? [{ key: 'companion.relationship', source: 'companion.relationship-state', scope: 'turn' as const, maxChars: 4000 }] : []),
     ...(input.includeLifeContext && domain.emotionSummary ? [{ key: 'companion.emotion', source: 'companion.emotion-events', scope: 'turn' as const, maxChars: 4000 }] : []),
     ...(input.includeLifeContext && domain.worldSlice ? [{ key: 'companion.world-state', source: 'companion.runtime-state', scope: 'turn' as const, maxChars: 4000 }] : []),
+    ...(input.includeLifeContext && domain.worldHotHooks ? [{ key: 'companion.world-hot-hooks', source: 'companion.hot-hooks-read-model', scope: 'turn' as const, maxChars: 2000 }] : []),
     ...(input.includeLifeContext && domain.recentMomentsSlice ? [{ key: 'companion.recent-moments', source: 'companion.moments-read-model', scope: 'turn' as const, maxChars: 4000 }] : []),
     ...(input.includeLifeContext && domain.lifeAssetsSlice ? [{ key: 'companion.life-assets', source: 'companion.assets-read-model', scope: 'turn' as const, maxChars: 4000 }] : []),
     ...(input.includeLifeContext && domain.conversationImpulse ? [{ key: 'companion.conversation-impulse', source: 'companion.relationship-and-memory', scope: 'turn' as const, maxChars: 4000 }] : []),

@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-15 主对话 4 层动态上下文与人物世界统一三圈渐进式披露回归：扩展 `__tests__/unit/registered-model-request.test.ts`（19/19 通过，纳入每次 `pre-commit` 的 `assets:check` 135/135），将哨兵门禁升级为锁死全部 19 项动态/半静态字段及跨零点 `currentDate` 零泄漏进 L0 System Prompt，同时验证 L0 静态「人物世界切片目录」存在；新增 `__tests__/unit/companion-hot-hooks.test.ts`（3/3，覆盖 6 切面统一热钩子、72h/7d 衰减与 260 字预算）；更新 `world-state.test.ts`（12/12，验证分档语义消除 1 点微抖动）与 `prompt-feature-contracts.test.ts`（5/5）；配合 `companion-life-tools.test.ts`（20/20）、`arch:check`（18/18）与 `tsc --noEmit` 全绿通过。
+
 2026-12-15 主对话 System Prompt 单层冻结与 13 项动态字段零污染自动门禁：扩展 `__tests__/unit/registered-model-request.test.ts`（19/19 通过，纳入每次 `pre-commit`/`pre-push` 的 `assets:check`），通过哨兵值强制锁死全部 13 项动态字段（`sessionInfo`/`catchupSummary`/`worldSlice`/`emotionSummary`/`lifeAssetsSlice`/`recentMomentsSlice`/`conversationImpulse`/`memories`/`expertise`/`activeSkillBody`/`replyStance`/`toneControl`/`suppressAside`）零泄漏进 System Prompt，同时验证 `LIVING_VOICE_BASELINE_PROMPT` 零重复、Delta-Only 省略未变块、Append-Only 历史 `systemReminder` 原样回放、`resolveSessionToolUnlocks` 会话级单调解锁及 `buildAnthropicBody` 倒数第 2 条历史消息 `cache_control` 断点。
 
 2026-12-14 人物共创 v2.1 素图与配角档案回归：扩展 `__tests__/unit/character-draft-full-publish.test.ts`（4/4 通过），验证主角 `refSheetImageId` 原子落盘为 `visual/ref-sheet-<roleId>-base.png` 并自动回填 `profile.json#appearance.visualReferencePaths`，以及自定义配角 `origin` / `occupation` / `appearance` / `refSheetImageId` 写入配角 `profile.json`；配合 `tsc --noEmit` 与全量门禁通过。

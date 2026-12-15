@@ -145,19 +145,32 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
   if (b.skillSummary?.trim() || b.activeSkillBody?.trim()) keys.push(PROMPT_KEYS.skillContext)
   if (s?.userProfile && Object.values(s.userProfile).some(v => v.trim())) keys.push(PROMPT_KEYS.userProfileContext)
   if (s?.memories?.trim()) keys.push(PROMPT_KEYS.memoryRecallContext)
-  if ([s?.catchupSummary, s?.worldSlice, s?.recentMomentsSlice, s?.bookshelfSlice, s?.lifeAssetsSlice, s?.conversationImpulse, s?.rosterLines, s?.relationshipSummary, s?.emotionSummary, sessionKind === 'summon' ? s?.sessionInfo : ''].some(v => v?.trim())) keys.push(PROMPT_KEYS.companionContext)
+  if ([s?.catchupSummary, s?.worldSlice, s?.worldHotHooks, s?.recentMomentsSlice, s?.bookshelfSlice, s?.lifeAssetsSlice, s?.conversationImpulse, s?.rosterLines, s?.relationshipSummary, s?.emotionSummary, sessionKind === 'summon' ? s?.sessionInfo : ''].some(v => v?.trim())) keys.push(PROMPT_KEYS.companionContext)
   if (['key', 'purpose', 'policy', 'characterSupplement'].some(key => key in b)) throw new Error('主对话编译入口只接受已定义的运行时插槽')
   const character = characterDefinitionFromRolePack(pack, growth)
   // 背景：DeepSeek / OpenAI / Anthropic 均按 tools → system → messages 计算 KV-Cache 前缀；
-  // 过去主对话既被 composeFeaturePrompt 二次套娃（重复注入 LIVING_VOICE_BASELINE_PROMPT 与工程标签），
-  // 又把 emotionSummary / lifeAssetsSlice / recentMomentsSlice / activeSkillBody 留在 System Prompt 中，导致跨轮频繁击穿缓存。
-  // 设计意图：System Prompt 改为单层冻结前缀，所有逐轮或会话中途可能变化的动态块统一经 Delta-Only 过滤后下沉至 <system-reminder>。
+  // 过去主对话既把 emotionSummary / lifeAssetsSlice 留在 System Prompt，也把跨零点会变的 currentDate、
+  // 会话中途异步更新的 userProfile / relationshipSummary / bookshelfSlice 留在 System Prompt，均会击穿前缀缓存。
+  // 设计意图：L0 System Prompt 仅保留永久冻结前缀（平台规则 + 世界切片目录 + 稳定人设 + 角色名册 + Skill 目录），
+  // 其余 L1 首轮底色、L2 分档状态与 L3 逐轮增量统一经 Delta-Only 过滤后下沉至 <system-reminder>。
   // 关键约束：不改变安全底线与资产注册追踪；未传 previousTurnSnapshot 时保留全量动态块输出以兼容无状态调用。
-  const { replyStance, toneControl, expertise, activeSkillBody, ...stableBehavior } = b
   const {
+    replyStance,
+    toneControl,
+    expertise,
+    activeSkillBody,
+    relationshipStage,
+    milestone,
+    ...stableBehavior
+  } = b
+  const {
+    userProfile,
+    relationshipSummary,
+    bookshelfSlice,
     sessionInfo,
     catchupSummary,
     worldSlice,
+    worldHotHooks,
     emotionSummary,
     lifeAssetsSlice,
     recentMomentsSlice,
@@ -165,12 +178,25 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
     memories,
     ...stableSituation
   } = s ?? {}
+  const formattedUserProfile = userProfile
+    ? [
+        userProfile.identity?.trim() ? `### 关于用户\n${userProfile.identity.trim()}` : '',
+        userProfile.workflow?.trim() ? `### 工作方式\n${userProfile.workflow.trim()}` : '',
+        userProfile.voice?.trim() ? `### 沟通风格\n${userProfile.voice.trim()}` : '',
+      ].filter(Boolean).join('\n\n') || undefined
+    : undefined
   const { delta, nextSnapshot } = computeTurnContextDelta({
+    userProfile: formattedUserProfile,
+    relationshipStage,
+    milestone,
+    relationshipSummary,
     sessionInfo,
     catchupSummary,
     worldSlice,
+    worldHotHooks,
     emotionSummary,
     lifeAssetsSlice,
+    bookshelfSlice,
     recentMomentsSlice,
     conversationImpulse,
     memories,
@@ -184,7 +210,6 @@ export function compileMainSystem(pack: RolePack, growth: string, input: MainRun
   const compiled = compileMainChatPrompt({
     platform: input.platform,
     situation: s ? stableSituation : undefined,
-    currentDate: input.currentDate,
     behavior: { ...stableBehavior, key: 'main-chat', purpose: '在当前人物与会话情境中回应用户并完成请求。' },
     character,
   })
