@@ -154,7 +154,7 @@ describe('debug prompt assets', () => {
     expect(result.assets.map((asset) => asset.key)).toEqual(['profile-extraction', 'l3-collapse'])
     expect(result.assets[0]).toMatchObject({
       source: 'electron/main/prompts/texts.ts',
-      version: '1.1.0',
+      version: '1.2.0',
       locale: 'zh-CN',
     })
     expect(result.unknownKeys).toEqual(['missing-prompt-key'])

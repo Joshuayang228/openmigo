@@ -1298,7 +1298,7 @@ export interface DataImportStats {
 
 // ── 记忆 ──
 
-export type MemoryCategory = 'identity' | 'preference' | 'fact' | 'workflow' | 'voice' | 'feedback'
+export type MemoryCategory = 'identity' | 'preference' | 'fact' | 'workflow' | 'voice' | 'feedback' | 'episode'
 
 export interface MemoryEntry {
   id: string

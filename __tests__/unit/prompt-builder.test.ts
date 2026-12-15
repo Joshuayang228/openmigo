@@ -109,8 +109,7 @@ describe('buildSystemPrompt', () => {
       prompt.indexOf('## 能力边界'),
       prompt.indexOf('[PROTECTED]'),
       prompt.indexOf('[MUTABLE]'),
-      prompt.indexOf('## 当前行为'),
-      prompt.indexOf('[动态上下文]'),
+      prompt.indexOf('[输出边界]'),
     ]
 
     for (let i = 1; i < indices.length; i++) {

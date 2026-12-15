@@ -11,12 +11,13 @@
 import { buildTool } from '../builder'
 import type { ToolMetadata } from '../../../../src/shared/types'
 import { addMemory, listMemories, deleteMemory, type MemoryCategory } from '../../storage/memory-store'
+import { searchLocalMemories } from '../../memory/local-recall'
 import {
   detectSensitiveKinds,
   formatSensitiveRememberNote,
 } from '../../../../src/shared/sensitive-memory'
 
-const VALID_CATEGORIES = ['identity', 'preference', 'fact', 'workflow', 'voice', 'feedback'] as const
+const VALID_CATEGORIES = ['identity', 'preference', 'fact', 'workflow', 'voice', 'feedback', 'episode'] as const
 const MAX_MEMORY_CONTENT_LENGTH = 20_000
 const MAX_MEMORY_ID_LENGTH = 200
 
@@ -39,7 +40,7 @@ export const rememberTool = buildTool({
     properties: {
       category: {
         type: 'string',
-        description: "类别：identity（身份）、workflow（工作方式）、voice（沟通风格）、preference（偏好）、fact（事实）、feedback（用户对工作方式的纠正与确认）。",
+        description: "类别：identity（身份）、workflow（工作方式）、voice（沟通风格）、preference（偏好）、fact（事实）、feedback（纠正与正向确认）、episode（共同经历摘要）。",
         enum: [...VALID_CATEGORIES],
       },
       content: {
@@ -70,9 +71,9 @@ export const rememberTool = buildTool({
       return '错误：为保护安全，密码、API Key、Token、私钥等凭据原文不会写入长期记忆。'
     }
 
-    const roleId = category === 'feedback' ? ctx?.roleId?.trim() : undefined
+    const roleId = (category === 'feedback' || category === 'episode') ? ctx?.roleId?.trim() : undefined
     const existing = await listMemories(category as MemoryCategory)
-    const pool = category === 'feedback' && roleId
+    const pool = (category === 'feedback' || category === 'episode') && roleId
       ? existing.filter((m) => (m.roleId || '') === roleId)
       : existing
     const isDuplicate = pool.some(m => m.content.toLowerCase() === content.toLowerCase())
@@ -91,13 +92,21 @@ export const rememberTool = buildTool({
 
 export const recallTool = buildTool({
   name: 'recall',
-  description: "搜索关于用户的长期记忆。回答前需要确认已知用户信息时使用。",
+  description: "搜索关于用户的长期记忆与共同经历。优先传入 query 做本地关键词/BM25 精准检索；省略 query 时按类别返回最近条目。",
   parameters: {
     type: 'object',
     properties: {
+      query: {
+        type: 'string',
+        description: "可选：要回忆的关键词、主题或问题（走本地 BM25 精准检索，强烈推荐填写）。",
+      },
       category: {
         type: 'string',
-        description: "可选：按 identity、workflow、voice、preference、fact、feedback 类别过滤；省略时搜索全部。",
+        description: "可选：按 identity、workflow、voice、preference、fact、feedback、episode 类别过滤。",
+      },
+      limit: {
+        type: 'integer',
+        description: "可选：返回条数上限（1–30），默认 10。",
       },
     },
     required: [],
@@ -107,22 +116,42 @@ export const recallTool = buildTool({
     isConcurrencySafe: true,
   },
   execute: async (args, ctx) => {
+    const query = typeof args.query === 'string' ? args.query.trim() : ''
     const category = args.category as string | undefined
     const validCat = category && VALID_CATEGORIES.includes(category as MemoryCategory)
       ? category as MemoryCategory
       : undefined
+    const rawLimit = typeof args.limit === 'number' && Number.isInteger(args.limit) ? args.limit : 10
+    const limit = Math.max(1, Math.min(30, rawLimit))
+
+    if (query) {
+      const hits = await searchLocalMemories(query, {
+        topK: limit,
+        minScore: 0.2,
+        roleId: ctx?.roleId,
+        categories: validCat ? new Set([validCat]) : undefined,
+        skipIntentGate: true,
+      })
+      if (hits.length === 0) {
+        return `未找到与 "${query}" 相关的长期记忆。`
+      }
+      const lines = hits.map((m) => `- [${m.category}] ${m.text} (id: ${m.id})`)
+      return `找到 ${hits.length} 条相关记忆：\n${lines.join('\n')}`
+    }
 
     const allMemories = await listMemories(validCat)
-    // 角色专属 feedback 记忆严格按 ctx.roleId 隔离，避免跨角色泄露
+    // 角色专属 feedback / episode 记忆严格按 ctx.roleId 隔离，避免跨角色泄露
     const memories = ctx?.roleId
-      ? allMemories.filter(m => m.category !== 'feedback' || !m.roleId || m.roleId === ctx.roleId)
+      ? allMemories.filter((m) => (m.category !== 'feedback' && m.category !== 'episode') || !m.roleId || m.roleId === ctx.roleId)
       : allMemories
     if (memories.length === 0) {
       return validCat ? `类别中没有记忆： "${validCat}".` : '尚未存储任何记忆。'
     }
 
-    const lines = memories.map(m => `- [${m.category}] ${m.content} (id: ${m.id})`)
-    return `找到 ${memories.length} 条记忆：\n${lines.join('\n')}`
+    const slice = memories.slice(0, limit)
+    const lines = slice.map((m) => `- [${m.category}] ${m.content} (id: ${m.id})`)
+    const more = memories.length > slice.length ? `\n（共 ${memories.length} 条，已展示最近 ${slice.length} 条；传 query 可精准检索。）` : ''
+    return `找到 ${memories.length} 条记忆：\n${lines.join('\n')}${more}`
   },
 })
 

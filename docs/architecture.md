@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核：记忆系统全面切换为零向量架构——主对话记忆召回与 `recall(query)` 工具统一改走纯本地 SQLite + Okapi BM25（`memory/local-recall.ts`），停止启动 `startMemoryIndexSync` 与 `vector-index-user`（知识库 RAG 仍独立保留）；`MemoryCategory` 扩展为 7 类（新增按角色隔离的 `episode` 共同经历摘要），`profile-extractor.ts` 升级为会话游标增量 CRUD，`memory/dream-consolidation.ts` 接入 `companion-life-ticker.ts` 低频整理，不新增 SQLite 表，分层依赖不变。
+>
 > 2026-12-15 复核（二）：落地 4 层动态上下文与人物世界统一三圈渐进式披露——L0 System Prompt 移除 `currentDate`/`userProfile`/`relationshipStage`/`milestone`/`relationshipSummary`/`bookshelfSlice` 并新增静态「人物世界切片目录」实现会话全程 0 击穿；新增 `companion/life/hot-hooks.ts` 统一聚合 6 切面热钩子（≤260 字）替代全量列表硬灌；`world-codec.ts` 改用分档语义消除微抖动；`sessions` 表幂等新增 `turn_context_snapshot TEXT` 持久化 Delta 快照与已召回记忆 ID（`/compact` 时清空）；`companion_read_world` 瘦身为默认 `limit=5` 支持 `keyword`/`id` 详情，分层依赖不变。
 >
 > 2026-12-15 复核：主对话 System Prompt 与多轮缓存架构升级——`registered-request.ts#compileMainSystem` 移除双层 `composeFeaturePrompt('mainChat')` 重复套娃，将全部 13 项逐轮/中途可变切片（含 `sessionInfo`、`catchupSummary`、`expertise`、`emotionSummary`、`lifeAssetsSlice`、`recentMomentsSlice`、`activeSkillBody` 等）经 `computeTurnContextDelta` 过滤后以 `<system-reminder>` 持久化锁定至 `messages.system_reminder`（UI 不可见，`compileAgentRequest` 全历史 Append-Only 原样回放），并由 `registered-model-request.test.ts` 永久门禁随 `assets:check` 强制锁死；`context-filter.ts` 改为会话级单调解锁防工具前缀震荡；`provider-router.ts#buildAnthropicBody` 补齐倒数第 2 条历史消息 `cache_control` 断点。

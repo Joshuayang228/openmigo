@@ -12,6 +12,12 @@ import { planCitationCorrection } from './citation-correct'
 import { FEEDBACK_MEMORY_LIMIT, MEMORY_SEMANTIC_DEDUP_THRESHOLD } from '../storage/memory-store'
 import { DEFAULT_VECTOR_RECALL_MIN_SCORE, DEFAULT_VECTOR_RECALL_TOP_K, MAX_CONVERSATION_VECTORS, MEMORY_STALE_THRESHOLD_DAYS } from './vector-store'
 import { modelContextFingerprint } from '../prompts/fingerprint'
+import {
+  DEFAULT_LOCAL_RECALL_MIN_SCORE,
+  DEFAULT_LOCAL_RECALL_TOP_K,
+  ON_DEMAND_RECALL_CATEGORIES,
+} from './local-recall'
+import { DREAM_MIN_INTERVAL_MS, DREAM_MIN_NEW_MEMORIES } from './dream-consolidation'
 import { MEMORY_STRATEGY_ASSET_KEYS } from './asset-keys'
 import { MEMORY_INDEX_SYNC_POLICY } from './index-sync'
 import { getEmbeddingMetadata } from './embeddings'
@@ -139,18 +145,19 @@ export function getMemoryStrategyAssetCatalog(): ModelContextAsset[] {
     }),
     strategyAsset({
       key: MEMORY_STRATEGY_ASSET_KEYS.vectorRecall,
-      version: '1.1.0',
-      name: '记忆策略 · 向量召回',
-      purpose: '决定语义检索命中哪些记忆并如何进入主 Prompt',
-      role: 'vector-store',
-      source: 'electron/main/memory/vector-store.ts',
-      dependencies: ['memory-recall-context', 'embedding-input'],
+      version: '2.0.0',
+      name: '记忆策略 · 本地 BM25 按需召回',
+      purpose: '零向量本地 BM25 检索 fact / preference / episode 并注入 L3 <system-reminder>',
+      role: 'local-recall',
+      source: 'electron/main/memory/local-recall.ts',
+      dependencies: ['memory-recall-context'],
       content: jsonContent({
-        topK: DEFAULT_VECTOR_RECALL_TOP_K,
-        minScore: DEFAULT_VECTOR_RECALL_MIN_SCORE,
-        embeddingIdentityFields,
-        excludeSqliteMirrorIds: 'mem-*',
+        engine: 'local-bm25',
+        topK: DEFAULT_LOCAL_RECALL_TOP_K,
+        minScore: DEFAULT_LOCAL_RECALL_MIN_SCORE,
+        onDemandCategories: [...ON_DEMAND_RECALL_CATEGORIES],
         staleThresholdDays: MEMORY_STALE_THRESHOLD_DAYS,
+        dreamConsolidation: { minIntervalMs: DREAM_MIN_INTERVAL_MS, minNewMemories: DREAM_MIN_NEW_MEMORIES },
         filePathMemory: '使用前必须通过 file_read 或 code_search 验证路径仍存在',
       }),
     }),

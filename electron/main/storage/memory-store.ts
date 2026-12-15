@@ -342,9 +342,16 @@ export async function updateMemory(id: string, content: string, provenance?: Con
   notifyMemoryCommitted()
 }
 
+export const MAX_CORE_PROFILE_MEMORIES = 40
+
 /**
- * 构建三维用户画像，供 prompt-builder L3 层使用。
- * @param roleId 若提供：feedback 只注入该主角桶，避免协作默契串味
+ * 构建 L1 常驻核心画像（有界，最多 40 条）。
+ *
+ * 背景：过去将全部 SQLite 记忆（含几百条零散 fact/preference）无上限硬塞进首轮 Prompt，
+ * 导致上下文臃肿且和按需召回重复。
+ * 设计意图：L1 仅保留决定“你是谁、怎么说话、怎么配合”的 4 类高密度核心记忆
+ * （identity / workflow / voice / 本角色 feedback），其余 fact / preference / episode 交给 L3 本地 BM25 按需召回。
+ * 关键约束：feedback 按 roleId 严格隔离，凭据原文永不注入；单类按最新优先裁剪，总条数不超过 MAX_CORE_PROFILE_MEMORIES。
  */
 export async function buildUserProfile(roleId?: string): Promise<{
   identity: string
@@ -355,19 +362,25 @@ export async function buildUserProfile(roleId?: string): Promise<{
   if (memories.length === 0) return null
 
   const byCategory: Record<string, string[]> = {}
+  let total = 0
   for (const m of memories) {
+    if (total >= MAX_CORE_PROFILE_MEMORIES) break
     if (detectSensitiveKinds(m.content).includes('credentials')) continue
+    if (m.category !== 'identity' && m.category !== 'workflow' && m.category !== 'voice' && m.category !== 'feedback') {
+      continue
+    }
     if (m.category === 'feedback' && roleId) {
       if ((m.roleId || '') !== roleId) continue
     }
     if (!byCategory[m.category]) byCategory[m.category] = []
     byCategory[m.category].push(`- ${m.content}`)
+    total++
   }
 
-  const identity = [...(byCategory.identity ?? []), ...(byCategory.fact ?? [])].join('\n')
-  // feedback（用户对协作方式的纠正与确认）归入 workflow —— 本质是"该怎么跟用户配合"的知识
+  const identity = (byCategory.identity ?? []).join('\n')
+  // feedback（用户对协作方式的纠正与正向确认）归入 workflow
   const workflow = [...(byCategory.workflow ?? []), ...(byCategory.feedback ?? [])].join('\n')
-  const voice = [...(byCategory.voice ?? []), ...(byCategory.preference ?? [])].join('\n')
+  const voice = (byCategory.voice ?? []).join('\n')
 
   if (!identity && !workflow && !voice) return null
   return { identity, workflow, voice }

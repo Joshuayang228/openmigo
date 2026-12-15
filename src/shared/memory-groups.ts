@@ -16,5 +16,5 @@ export type MemoryGroup = typeof MEMORY_GROUPS[number]['id']
  */
 export const MEMORY_CATEGORY_GROUP: Record<MemoryCategory, MemoryGroup> = {
   identity: 'identity', fact: 'identity', workflow: 'collaboration',
-  voice: 'communication', preference: 'communication', feedback: 'relationship',
+  voice: 'communication', preference: 'communication', feedback: 'relationship', episode: 'relationship',
 }

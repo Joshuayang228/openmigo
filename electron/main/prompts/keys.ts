@@ -36,6 +36,7 @@ export const PROMPT_KEYS = {
   l4Autocompact: promptKey('l4-autocompact'),
   profileExtraction: promptKey('profile-extraction'),
   profileExtractionInput: promptKey('profile-extraction-input'),
+  memoryDreamConsolidation: promptKey('memory-dream-consolidation'),
   userProfileContext: promptKey('user-profile-context'),
   memoryRecallContext: promptKey('memory-recall-context'),
   embeddingInput: promptKey('embedding-input'),

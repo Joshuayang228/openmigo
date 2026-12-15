@@ -63,7 +63,7 @@ const MAX_IMPORTED_ASSET_NAME_LENGTH = 40
 // 单资产保留足够的有界容量而不截断正文；整份导入仍先受 MAX_IMPORT_BYTES 限制。
 const MAX_IMPORTED_ASSET_PAYLOAD_CHARS = 6_000_000
 const EXPORT_MESSAGE_ROLES = new Set(['user', 'assistant', 'system', 'tool'])
-const EXPORT_MEMORY_CATEGORIES = new Set<MemoryCategory>(['identity', 'preference', 'fact', 'workflow', 'voice', 'feedback'])
+const EXPORT_MEMORY_CATEGORIES = new Set<MemoryCategory>(['identity', 'preference', 'fact', 'workflow', 'voice', 'feedback', 'episode'])
 const EXPORT_LIVING_ASSET_KINDS = new Set<string>(BACKUP_LIVING_ASSET_KINDS)
 
 /**

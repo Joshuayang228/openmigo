@@ -15,7 +15,6 @@ import { pruneEmptyDraftSessions } from './storage/session-store'
 import { startDiagnosticHistory, stopDiagnosticHistory } from './debug/diagnostic-history-service'
 import { startProactiveEvidence, stopProactiveEvidence, registerProactiveGreetingWindow } from './companion/adapters/proactive-evidence'
 import { recoverPendingBackupMedia } from './storage/backup-recovery'
-import { startMemoryIndexSync } from './memory/index-sync'
 import { llmDebugStore } from './storage/llm-debug-store'
 import { assetUsageStore } from './storage/asset-usage-store'
 import { createModelContextAssetResolver } from './debug/model-context-assets'
@@ -294,7 +293,6 @@ function showWindow() {
 }
 
 let isQuitting = false
-let memoryIndexSync: ReturnType<typeof startMemoryIndexSync> | undefined
 
 // ── Auto Update ──
 
@@ -422,7 +420,6 @@ app.whenReady().then(async () => {
   catch { log.warn('Backup media startup reconciliation deferred') }
   try { await pruneEmptyDraftSessions() }
   catch (err) { log.warn('Failed to prune empty draft sessions', { errorType: err instanceof Error ? err.name : 'unknown' }) }
-  memoryIndexSync = startMemoryIndexSync()
   await createWindow()
   createTray()
   setupAutoUpdater()
@@ -496,7 +493,6 @@ app.on('will-quit', (event) => {
   event.preventDefault()
   stopDiagnosticHistory()
   stopProactiveEvidence()
-  memoryIndexSync?.stop()
   globalShortcut.unregisterAll()
   shutdownScheduler()
   stopLifeTicker()

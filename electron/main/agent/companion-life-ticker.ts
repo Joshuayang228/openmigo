@@ -19,6 +19,7 @@ import { checkAndPerformContextualDressing } from '../companion/life/autonomous-
 import { checkAndProgressTravelJourney } from '../companion/life/travel-progression'
 import { checkAndTriggerVulnerability } from '../companion/life/vulnerability'
 import { checkAndTriggerNightlyReflection } from '../companion/life/nightly-reflection'
+import { maybeRunMemoryDreamConsolidation } from '../memory/dream-consolidation'
 import { checkAndReplanIfExhausted } from '../companion/life/replan'
 import { checkAndTriggerHostCare } from '../companion/life/host-presence'
 import { checkAndTriggerScheduledCoDecision } from '../companion/life/co-decision'
@@ -138,6 +139,7 @@ export function startLifeTicker(defaultIntervalMs = DEFAULT_INTERVAL_MS): void {
                 { label: 'travel progression', userFacing: false, action: () => checkAndProgressTravelJourney(tickRoleId, now) },
                 { label: 'vulnerability', userFacing: true, action: () => checkAndTriggerVulnerability(tickRoleId, now) },
                 { label: 'nightly reflection', userFacing: false, action: () => checkAndTriggerNightlyReflection(tickRoleId, now, { requireSignificantEvent: true }) },
+                { label: 'memory dream consolidation', userFacing: false, action: () => maybeRunMemoryDreamConsolidation(now) },
                 { label: 'replan', userFacing: false, action: () => checkAndReplanIfExhausted(tickRoleId, now) },
                 { label: 'scheduled co-decision', userFacing: true, action: () => checkAndTriggerScheduledCoDecision(tickRoleId, now) },
                 { label: 'host care', userFacing: true, action: () => checkAndTriggerHostCare(tickRoleId, now) },

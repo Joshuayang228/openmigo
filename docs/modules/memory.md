@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-16 复核：落地零向量 7 类记忆与昼夜双节奏架构——新增 `episode`（共同经历摘要，按 `roleId` 隔离，归入设置页「我们之间」）；`storage/memory-store.ts#buildUserProfile` 收敛为 L1 有界核心画像（仅 `identity`/`workflow`/`voice`/本角色 `feedback`，上限 40 条）；`fact`/`preference`/`episode` 统一由 `memory/local-recall.ts`（Okapi BM25 + 中英切词 + 意图门控 + `episode` 时间衰减 + 会话 ID 去重）按需召回；`profile-extractor.ts` 改为会话游标增量 CRUD，`memory/dream-consolidation.ts` 负责 24h + 累积量门控的周期做梦整理（合并重复、相对日期转绝对日期、清理矛盾项）；记忆链路彻底停用 Vectra 与 `/embeddings` 同步。
+
 2026-12-15 复核（二）：`storage/session-store.ts` 为 `sessions` 表幂等新增 `turn_context_snapshot TEXT` 列持久化 Delta 快照与本会话已注入记忆 ID 集合；`agent/runtime.ts#safeVectorSearch` 按记忆 ID 做会话级去重（避免多轮重复注入同一记忆），`/compact` 压缩会话时同步清空快照与去重表，长期记忆表结构与向量存储契约不变。
 
 2026-12-15 复核：`storage/session-store.ts` 为 `messages` 表幂等新增 `system_reminder TEXT` 列，用于 Append-Only 持久化锁定每轮发给模型的 `<system-reminder>`（含召回记忆与动态切片，仅模型请求回放使用、UI 隐藏）；长期记忆表结构、向量召回与画像提炼契约保持不变。

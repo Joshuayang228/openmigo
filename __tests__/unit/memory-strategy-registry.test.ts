@@ -61,8 +61,8 @@ describe('记忆策略生产资产目录', () => {
     expect(lifecycle.version).toBe('1.3.0')
     expect(JSON.parse(lifecycle.content!).structuredMemoryRecovery).toEqual(MEMORY_INDEX_SYNC_POLICY)
     const recall = assets.find(asset => asset.key === 'memory-strategy:vector-recall')!
-    expect(recall.version).toBe('1.1.0')
-    expect(JSON.parse(recall.content!).embeddingIdentityFields).toEqual(['embeddingSpace', 'embeddingModel', 'embeddingDimensions'])
+    expect(recall.version).toBe('2.0.0')
+    expect(JSON.parse(recall.content!).engine).toBe('local-bm25')
   })
 
 
@@ -79,7 +79,7 @@ describe('记忆策略生产资产目录', () => {
     const recall = assets.find((asset) => asset.key === 'memory-strategy:vector-recall')
 
     expect(recall).toMatchObject({ category: 'memory', assetType: 'memory-strategy' })
-    expect(recall?.dependencies).toEqual(['memory-recall-context', 'embedding-input'])
+    expect(recall?.dependencies).toEqual(['memory-recall-context'])
     expect(assets.some((asset) => asset.content?.includes('用户最近换工作'))).toBe(false)
   })
 })

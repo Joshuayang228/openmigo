@@ -40,11 +40,11 @@ import * as settings from '../storage/settings-store'
 import * as memory from '../storage/memory-store'
 import { markInterruptedAgentTurns, startAgentTurn, updateAgentTurn } from '../storage/agent-turn-ledger'
 import {
-  searchVectorStore,
-  addToVectorStore,
-  extractMemoryCitations,
-  formatRecallForInjection,
-} from '../memory/vector-store'
+  searchLocalMemories,
+  extractLocalMemoryCitations,
+  formatLocalRecallForInjection,
+  ON_DEMAND_RECALL_CATEGORIES,
+} from '../memory/local-recall'
 import type { MemoryCitation } from '../../../src/shared/types'
 import { recordAssetUsage } from '../utils/asset-usage'
 import { MEMORY_STRATEGY_ASSET_KEYS } from '../memory/asset-keys'
@@ -334,7 +334,7 @@ class AgentRuntime {
 
       const { text: vectorContext, citations: memoryCitations, newIds: recalledMemoryIdsThisTurn } = (isWorkspace || isSummon)
         ? { text: undefined, citations: [], newIds: [] as string[] }
-        : await this.safeVectorSearch(lastUserMsg?.content, llmConfig, assembleRoleId, alreadyRecalledMemoryIds)
+        : await this.safeLocalMemoryRecall(lastUserMsg?.content, assembleRoleId, alreadyRecalledMemoryIds)
       if (!isWorkspace && !isSummon && memoryCitations.length > 0) {
         yield { type: 'memory_citations', items: memoryCitations, sessionId }
       }
@@ -756,35 +756,34 @@ class AgentRuntime {
   }
 
   /**
-   * 安全的向量搜索（失败静默）。
-   * 同时返回注入文本与可指认芯片（M29-G1）。
+   * 零向量本地 BM25 记忆召回（0 网络请求、0 外部 Embedding 依赖，失败静默）。
+   * 仅检索按需池（fact / preference / episode），自动按 roleId 隔离并跳过本会话已注入记忆 ID。
    */
-  private async safeVectorSearch(
+  private async safeLocalMemoryRecall(
     query: string | undefined,
-    llmConfig: LLMConfig,
     roleId?: string,
     excludeIds?: ReadonlySet<string>,
   ): Promise<{ text?: string; citations: MemoryCitation[]; newIds: string[] }> {
     if (!query) return { citations: [], newIds: [] }
     try {
-      const results = await searchVectorStore(query, llmConfig, { topK: 5, minScore: 0.6, roleId })
+      const freshResults = await searchLocalMemories(query, {
+        topK: 5,
+        roleId,
+        categories: ON_DEMAND_RECALL_CATEGORIES,
+        excludeIds,
+      })
       void recordAssetUsage({
         assetKey: MEMORY_STRATEGY_ASSET_KEYS.vectorRecall,
         relation: 'used',
         usageKind: 'memory-operation',
         status: 'success',
-        metadata: { attempted: true, resultCount: results.length },
+        metadata: { attempted: true, engine: 'local-bm25', resultCount: freshResults.length },
       })
-      const freshResults = excludeIds && excludeIds.size > 0
-        ? results.filter((item) => !excludeIds.has(item.id))
-        : results
-      // G5 去重（排除 SQLite 镜像 + 本会话已注入记忆）+ G2 老化告警，逻辑抽在 formatRecallForInjection 纯函数
-      const output = formatRecallForInjection(freshResults)
-      const citations = extractMemoryCitations(freshResults)
+      const output = formatLocalRecallForInjection(freshResults)
+      const citations = extractLocalMemoryCitations(freshResults)
       if (output) {
-        log.info('Vector recall', {
+        log.info('Local BM25 memory recall', {
           query: query.slice(0, 50),
-          resultCount: results.length,
           freshCount: freshResults.length,
           citationCount: citations.length,
         })
@@ -792,11 +791,11 @@ class AgentRuntime {
       }
       return { citations: [], newIds: [] }
     } catch (err) {
-      log.warn('Vector search skipped', { error: String(err) })
+      log.warn('Local memory recall skipped', { error: String(err) })
       void recordAssetUsage({
         assetKey: MEMORY_STRATEGY_ASSET_KEYS.vectorRecall,
         relation: 'used', usageKind: 'memory-operation', status: 'error',
-        metadata: { attempted: true, resultCount: 0 },
+        metadata: { attempted: true, engine: 'local-bm25', resultCount: 0 },
       })
     }
     return { citations: [], newIds: [] }
@@ -826,18 +825,6 @@ class AgentRuntime {
         await generateSmartTitle(sessionId, lastUserMsg?.content || '', reply.content, llmConfig)
       })
     }, checkpoint)
-
-    if (lastUserMsg?.content && lastUserMsg.content.length > 20) {
-      const embeddingConfig = companion?.embeddingConfig ?? llmConfig
-      await taskQueue.enqueue(sessionId, 'vector-index-user', () => addToVectorStore({
-        id: conversationIndexId(sessionId, lastUserMsg.id),
-        text: lastUserMsg.content.slice(0, 500),
-        category: 'conversation',
-        sessionId,
-        roleId: companion?.roleId,
-        timestamp: lastUserMsg.timestamp,
-      }, embeddingConfig, { retryOnFailure: true }), checkpoint)
-    }
 
     // G1 自我强化循环修复：不再把 assistant 原始回复写入向量库。
     // 只索引用户消息作为语义召回源。

@@ -4,7 +4,7 @@ import { correctCitedMemory } from '../memory/citation-correct'
 import * as memory from '../storage/memory-store'
 import type { MemoryCategory } from '../storage/memory-store'
 
-const MEMORY_CATEGORIES = new Set<MemoryCategory>(['identity', 'preference', 'fact', 'workflow', 'voice', 'feedback'])
+const MEMORY_CATEGORIES = new Set<MemoryCategory>(['identity', 'preference', 'fact', 'workflow', 'voice', 'feedback', 'episode'])
 const MAX_MEMORY_CONTENT_LENGTH = memory.MAX_MEMORY_CONTENT_LENGTH
 const MAX_MEMORY_ID_LENGTH = 200
 

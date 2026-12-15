@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-16 零向量记忆系统重构回归：新增 `__tests__/unit/memory-local-recall-and-dream.test.ts`（5/5，覆盖本地 BM25 中英切词、意图门控、`episode` 角色隔离、会话级 ID 去重、凭据过滤、做梦整理 24h/量门控及 `parseDreamOperations` 安全校验）；同步更新 `prompt-assets.test.ts`（`profile-extraction` v1.2.0），配合 `assets:check`（135/135）、`arch:check`（18/18）与 `tsc --noEmit` 全绿通过。
+
 2026-12-15 清理 44 个过期 Debug v3 历史 E2E 文件（`__tests__/e2e/debug-*.test.ts`），`playwright.config.ts` `ui` 项目收口为 9 组核心 UI 回归套件。
 
 2026-12-15 Playwright UI E2E 核心 8 组回归修复：`src/App.tsx` 增加 `ui-e2e` 冷启自动弹窗守卫，42 个 UI E2E 迁移至 `navigation-rail` 定位，并修正 `chat-input-boundaries.test.ts`、`shared-code-surface.ts`、`markdown-theme.test.ts` 与 `design-language.test.ts` 断言；`chat-input-boundaries`（4/4）、`checkbox`（8/8）、`contacts-candidate`（4/4）、`mcp-oauth-ui`（4/4）、`ui-concurrency-and-layout-sweep`（1/1）、`ui-consistency-regression`（3/3）、`markdown-theme`（5/5）与 `design-language`（30/30）共 8 组 59/59 全部通过。

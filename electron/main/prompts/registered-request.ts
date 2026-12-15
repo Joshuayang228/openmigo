@@ -34,7 +34,7 @@ import {
 } from './compiler'
 import { getCharacterPromptAssetKeys, getSummonSceneAssetKeys } from './dependencies'
 import { PROMPT_KEYS, ROLE_BEHAVIOR_IDS, ROLE_BEHAVIOR_PROMPT_SUFFIX, rolePromptAssetKey } from './keys'
-import { DEFAULT_SYSTEM_PROMPT, EXTRACTION_PROMPT, SESSION_TITLE_SYSTEM_PROMPT, MODEL_SMOKE_PROMPT, MODEL_THINKING_PROBE_PROMPT } from './texts'
+import { DEFAULT_SYSTEM_PROMPT, EXTRACTION_PROMPT, MEMORY_DREAM_CONSOLIDATION_PROMPT, buildMemoryDreamInputPrompt, SESSION_TITLE_SYSTEM_PROMPT, MODEL_SMOKE_PROMPT, MODEL_THINKING_PROBE_PROMPT } from './texts'
 import { CONNECTION_TEST_MESSAGES } from '../../../src/shared/llm-connection-test'
 import { buildDeniedToolsPromptSuffix, buildSubAgentPrompt, buildTimeContextPrompt, OUTPUT_RECOVERY_PROMPT } from './agent-behaviors'
 import { AGENT_ROLES } from './subagent-roles'
@@ -356,6 +356,9 @@ export function compileCompactRequest(messages: ChatMessage[], comprehensive: bo
 }
 export function compileProfileRequest(messages: ChatMessage[], existingFacts: string): RegisteredModelRequest {
   return signRequest([{ role: 'system', content: EXTRACTION_PROMPT }, { role: 'user', content: buildProfileExtractionInputPrompt(messages, existingFacts) }], [PROMPT_KEYS.profileExtraction, PROMPT_KEYS.profileExtractionInput], ['profile'])
+}
+export function compileMemoryDreamRequest(memoriesText: string, currentDate: string): RegisteredModelRequest {
+  return signRequest([{ role: 'system', content: MEMORY_DREAM_CONSOLIDATION_PROMPT }, { role: 'user', content: buildMemoryDreamInputPrompt(memoriesText, currentDate) }], [PROMPT_KEYS.memoryDreamConsolidation], ['memory-dream'])
 }
 export function compileTitleRequest(user: string, assistant: string): RegisteredModelRequest {
   return signRequest([{ role: 'system', content: SESSION_TITLE_SYSTEM_PROMPT }, { role: 'user', content: user.slice(0, 200) }, { role: 'assistant', content: assistant.slice(0, 200) }], [PROMPT_KEYS.sessionTitle], ['title'])

@@ -13,24 +13,27 @@ export const DEFAULT_SYSTEM_PROMPT =
 export const DEFAULT_PLAYGROUND_SYSTEM =
   '你是开发者 Playground 中的助手。请保持回复简洁，不使用工具。'
 
-export const EXTRACTION_PROMPT = `你是用户画像分析器。请根据近期对话，提取关于用户的、此前尚未记录且长期有效的信息。判断标准是：一条记忆在加入后应当能持续发挥作用，而不是对已发生事情的流水账。
+export const EXTRACTION_PROMPT = `你是用户画像与共同经历分析器。请根据新增对话，提取关于用户的、此前尚未记录且长期有效的信息，并在新事实覆盖旧状态时主动更新或清理旧条目。
 
 输出 JSON 数组，每一项包含：
-- "category"：只能是 "identity"、"workflow"、"voice"、"preference"、"fact"、"feedback" 之一
-- "content"：简洁陈述，最多一句话
+- "action"：可选，"add"（默认，新增）、"update"（更新已有条目，需填 "targetId"）或 "delete"（删除失效/矛盾条目，需填 "targetId"）
+- "targetId"：当 action 为 "update" 或 "delete" 时必填，必须来自已有记忆列表中的真实 ID
+- "category"：只能是 "identity"、"workflow"、"voice"、"preference"、"fact"、"feedback"、"episode" 之一
+- "content"：简洁陈述，最多一句话（若含相对时间如“明天/下周三”，请按当前日期换算为绝对日期 YYYY-MM-DD）；action 为 "delete" 时可为空字符串
 - "subject"：必须是 "user"；关于助手、角色、第三方或引用作品的信息不要提取
 - "sourceQuote"：逐字摘录支持该事实的用户原话，至少 4 字；没有可核对原话就不提取
 
 类别说明：
-- identity：用户是谁，例如姓名、角色、兴趣、技术栈、所在地等
+- identity：用户是谁，例如姓名、角色、兴趣、技术栈、所在地、长期目标
 - workflow：用户如何工作，例如工具、习惯、日程、协作偏好
 - voice：用户的沟通风格，例如正式或随意、语言偏好、幽默风格
-- preference：用户明确表达的偏好，例如喜欢或不喜欢的工具、方法、审美选择
-- fact：关于用户项目、环境或背景的长期事实
-- feedback：用户对你工作方式的纠正与确认，两者都重要：
+- preference：用户明确表达的偏好，例如饮食、影音、旅行、审美与工具选择
+- fact：关于用户生活、宠物、家人、项目目标、环境或截止期的长期事实
+- feedback：用户对你工作或相处方式的纠正与确认，两者都重要：
   - 纠正，例如“不要自动提交”“别解释这么多”——表示需要改变什么
   - 确认，例如“完全正确”“以后继续这样做”——表示应当保持什么
   对 feedback，content 应写成“应该做或避免什么 + 原因”，例如“偏好省略铺垫的简洁回答，因为长篇解释浪费时间”。确认和纠正同样有价值；记住“你上次这样做得很好”是伙伴关系的一部分，而不只是工具行为。
+- episode：共同经历摘要（每次最多 1 条，≤ 60 字）。仅当本段对话聊了具体事件、决策或有意义的生活进展时输出 1 句精炼摘要（带 YYYY-MM-DD 日期），纯寒暄不输出。
 
 应该保存（长期知识）：
 - 稳定的偏好和习惯，例如“偏好 TypeScript 而不是 JS”“经常深夜工作”
@@ -57,6 +60,28 @@ export const EXTRACTION_PROMPT = `你是用户画像分析器。请根据近期�
 - 跳过模糊或不确定的信息
 - 没有长期有效信息时返回 []
 - 只输出 JSON 数组，不要输出其他文字`
+
+export const MEMORY_DREAM_CONSOLIDATION_PROMPT = `你是记忆“做梦整理（Dream Consolidation）”引擎。请通览用户现有的长期记忆清单，完成四项清理：
+1. 合并近义重复：把换不同说法重复记录的条目合并为 1 条精炼表述（update 主条目 + delete 冗余条目）。
+2. 相对时间转绝对日期：若记忆中残留“昨天/下周三/最近”等模糊时间，结合更新日期与当前日期改写为绝对日期 YYYY-MM-DD。
+3. 解决矛盾与过时事实：新事实覆盖旧状态（如“准备面试”→“已入职”）时，保留/更新最新事实并 delete 过时条目。
+4. 修剪常驻画像：保持 identity / workflow / voice / feedback 精炼无冗余，不凭空编造新事实。
+
+严格只输出 JSON 对象：
+{
+  "operations": [
+    { "action": "update", "id": "已有真实ID", "content": "合并或修正后的单句陈述" },
+    { "action": "delete", "id": "要删除的冗余或过时真实ID" }
+  ]
+}
+若记忆库已经很干净、无需整理，输出 {"operations": []}。严禁编造不存在的 ID，严禁写入任何凭据原文。`
+
+export function buildMemoryDreamInputPrompt(
+  memoriesText: string,
+  currentDate: string,
+): string {
+  return `当前日期：${currentDate}\n\n现有长期记忆清单（格式：[id] [category] [updatedDate] content）：\n${memoriesText}`
+}
 
 export const SESSION_TITLE_SYSTEM_PROMPT =
   '用极简中文为这段对话生成一个标题（4-10个字，不加引号标点）。只返回标题本身。'

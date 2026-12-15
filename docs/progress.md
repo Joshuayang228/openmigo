@@ -1,5 +1,10 @@
 # 项目进度
 
+- **零向量记忆系统重构：7 类记忆 + 本地 BM25 召回 + 增量游标 CRUD 提取 + 做梦整理（2026-12-16）**：
+  - **7 类记忆与 L1/L3 拆层**：`MemoryCategory` 新增 `episode`（共同经历摘要，按角色隔离，纳入设置页「我们之间」）；`memory-store.ts#buildUserProfile` 收敛为 L1 有界核心画像（仅 `identity`/`workflow`/`voice`/本角色 `feedback`，上限 40 条），`fact`/`preference`/`episode` 全部进入 L3 按需召回池。
+  - **彻底下线记忆链路 Vectra / `/embeddings`，改用零依赖本地 BM25**：新增 `memory/local-recall.ts`（Okapi BM25 + 中英双字切词 + 意图门控跳过寒暄 + `episode` 时间衰减 + 角色隔离），`runtime.ts` 移除 `vector-index-user` 与外部 `/embeddings` 召回，`index.ts` 停止启动 `startMemoryIndexSync`，`recall` 工具新增 `query` 与 `limit` 走本地 BM25 精准检索。
+  - **昼夜双节奏维护（增量游标提取 + 做梦整理）**：`profile-extractor.ts` 改为按会话游标增量扫描（支持 `add`/`update`/`delete`、单会话覆盖更新 `episode`、相对日期转绝对日期并保留 `sourceQuote` 护栏）；新增 `memory/dream-consolidation.ts`（24h 时间门控 + ≥5 新增记忆量门控 + 互斥锁，接入 `companion-life-ticker.ts`），周期性合并重复、转绝对日期并清理过时矛盾项。
+
 - **清理旧 Debug v3 历史 E2E 债务（2026-12-15）**：经用户确认，移除已下线 Playground `debug-candidate` 与旧 26 平铺侧栏 Debug v3 对应的 44 个历史 `debug-*.test.ts` 用例，并同步收口 `playwright.config.ts` 的 `ui` 项目清单为 9 个核心产品 UI 套件。
 
 - **UI E2E 导轨迁移与核心 8 组套件修复（2026-12-15）**：`src/App.tsx` 在 `ui-e2e` 隔离模式下避免无 `llmConnectionReady` 夹具自动弹出冷启遮罩（不改变真实桌面端冷启行为）；批量将 42 个 UI E2E 文件的旧 `primary-sidebar` / `button[title="设置"]` 定位更新至双栏 `navigation-rail`；修正 `chat-input-boundaries.test.ts`（`outline-style: none` + `朋友圈` 入口）、`shared-code-surface.ts` / `markdown-theme.test.ts`（适配半透明毛玻璃代码块表面）与 `design-language.test.ts`（窄列宽、Skills 返回按钮与 `MEDIA_FRAME_PRESETS` 标题），8 组核心 UI E2E（59/59）全部变绿。

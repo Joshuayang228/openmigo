@@ -90,6 +90,12 @@ export const LLM_CALLER_CATALOG: Readonly<Record<string, LLMCallerInfo>> = {
     description: '每日夜间汇总当天生活事件与体验复盘',
     category: 'companion',
   },
+  'memory-dream': {
+    id: 'memory-dream',
+    label: '记忆做梦整理',
+    description: '周期性合并重复记忆、转换绝对日期并清理过时矛盾项',
+    category: 'memory',
+  },
   'moment-comment': {
     id: 'moment-comment',
     label: '朋友圈评论',

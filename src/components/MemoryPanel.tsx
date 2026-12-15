@@ -24,6 +24,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   preference: <Star size={12} />,
   fact: <Pin size={12} />,
   feedback: <ThumbsUp size={12} />,
+  episode: <Brain size={12} />,
 }
 
 const CATEGORIES: { id: MemoryCategory; label: string; icon: React.ReactNode; color: MemoryColor }[] = [
@@ -33,6 +34,7 @@ const CATEGORIES: { id: MemoryCategory; label: string; icon: React.ReactNode; co
   { id: 'preference', label: '偏好', icon: CATEGORY_ICONS.preference, color: 'muted' },
   { id: 'fact', label: '事实', icon: CATEGORY_ICONS.fact, color: 'muted' },
   { id: 'feedback', label: '反馈', icon: CATEGORY_ICONS.feedback, color: 'muted' },
+  { id: 'episode', label: '共同经历', icon: CATEGORY_ICONS.episode, color: 'muted' },
 ]
 
 const COLOR_MAP: Record<MemoryColor, { bg: string; border: string; text: string; badge: string }> = {
