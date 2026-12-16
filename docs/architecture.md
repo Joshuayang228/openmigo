@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核（十）：新增运行中用户插话队列（`chat:steer`/`chat:cancelSteer` → `runtime.steeringQueues` → `agentLoop` 工具间隙消费 + `steering_applied` 推流）与侧边聊天 `workspace` 会话默认只读隔离（防并发写文件冲突）、卸载仅中止流不删库及一键「引用到主对话」，分层依赖与 IPC 四处同步契约不变。
+>
 > 2026-12-16 复核（九）：Agent Runtime 审计 Batch 2 落地——多轮工具 Thinking/Reasoning 块回传（OpenAI `reasoning_content` / Anthropic `thinking+signature`）、`tools/file-read-tracker.ts` 会话级文件 `mtime` 防过期覆盖、`shell_exec` `spawn` 流式输出 + Unix 进程组回收，以及 `runtime.ts` 消费 `agent_turns` 崩溃恢复摘要，分层依赖不变。
 >
 > 2026-12-16 复核（八）：Agent Runtime 全面审计 Batch 1 收口——补齐三端流式建连/空闲超时与 `reader` 释放、4xx 不可重试与 413 跳过 Failover 直达压缩、Gemini `x-goog-api-key` 请求头、大输出先落盘后 64KB 兜底顺序修正、`agentLoop` 逐轮预算/Doom-Loop 熔断与权限拒绝下沉保 KV-Cache，以及 SubAgent 超时信号下传与 `continueSubAgent` 记账，分层依赖不变。

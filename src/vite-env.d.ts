@@ -926,6 +926,8 @@ declare global {
         send: (sessionId: string, userMessage: ChatMessage, context?: import('./shared/types').WorkspaceChatContext) => Promise<void>
         parseAttachment: (payload: { fileName: string; dataBase64: string }) => Promise<import('./shared/types').ChatAttachmentParseResult>
         abort: (sessionId?: string) => Promise<void>
+        steer: (sessionId: string, userMessage: ChatMessage) => Promise<{ queued: boolean; queueLength: number }>
+        cancelSteer: (sessionId: string, messageId?: string) => Promise<{ removed: number; queueLength: number }>
         compact: (sessionId: string) => Promise<import('./shared/types').CompactSessionResult>
         onEvent: (callback: (event: AgentStreamEvent) => void) => () => void
         onConfirmRequest: (callback: (data: { requestId: string; name: string; args: Record<string, unknown>; sessionId: string }) => void) => () => void

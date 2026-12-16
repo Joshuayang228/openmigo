@@ -164,6 +164,7 @@ export async function* agentLoop(
     skillActivations,
     onCompactBoundary,
     checkBudget,
+    drainSteeringMessages,
   } = options
   let ledgerStepIndex = 0
 
@@ -617,6 +618,18 @@ export async function* agentLoop(
         content: content || '',
         timestamp: Date.now(),
       })
+      // 若用户在生成最终文本期间已入队插话消息，无缝衔接下一轮，避免丢失用户追问
+      if (drainSteeringMessages && !signal?.aborted) {
+        const drained = await drainSteeringMessages()
+        if (drained.length > 0) {
+          state.messages.push(...drained)
+          state.identicalToolBatchStreak = 0
+          state.consecutiveAllErrorTurns = 0
+          log.info('Mid-turn steering drained before completion, continuing loop', { count: drained.length })
+          yield { type: 'steering_applied', messages: drained }
+          continue
+        }
+      }
       yield { type: 'done', reason: 'completed' }
       return
     }
@@ -1002,6 +1015,18 @@ export async function* agentLoop(
       }
       yield { type: 'done', reason: 'doom_loop' }
       return
+    }
+
+    // ── Mid-Turn Steering：工具批次完成后、下一轮 LLM 推理前消费用户插话队列 ──
+    if (drainSteeringMessages && !signal?.aborted) {
+      const drained = await drainSteeringMessages()
+      if (drained.length > 0) {
+        state.messages.push(...drained)
+        state.identicalToolBatchStreak = 0
+        state.consecutiveAllErrorTurns = 0
+        log.info('Mid-turn steering drained between tool turns', { count: drained.length })
+        yield { type: 'steering_applied', messages: drained }
+      }
     }
 
     log.debug('Context updated, entering next turn', {

@@ -150,6 +150,34 @@ class AgentRuntime {
    * 主入口 — 启动会话的 Agent 循环。
    * 返回 AsyncGenerator 让 IPC 层消费事件并转发到渲染进程。
    */
+  /** 运行中用户插话队列（Mid-Turn Steering，按 sessionId 隔离，单会话最多 10 条） */
+  private steeringQueues = new Map<string, ChatMessage[]>()
+
+  enqueueSteeringMessage(sessionId: string, message: ChatMessage): { queued: boolean; queueLength: number } {
+    if (!this.activeControllers.has(sessionId)) return { queued: false, queueLength: 0 }
+    const queue = this.steeringQueues.get(sessionId) ?? []
+    if (queue.length >= 10) return { queued: false, queueLength: queue.length }
+    queue.push(message)
+    this.steeringQueues.set(sessionId, queue)
+    log.info('Mid-turn steering message queued', { sessionId, messageId: message.id, queueLength: queue.length })
+    return { queued: true, queueLength: queue.length }
+  }
+
+  cancelSteeringMessage(sessionId: string, messageId?: string): { removed: number; queueLength: number } {
+    const queue = this.steeringQueues.get(sessionId)
+    if (!queue || queue.length === 0) return { removed: 0, queueLength: 0 }
+    if (!messageId) {
+      const removed = queue.length
+      this.steeringQueues.delete(sessionId)
+      return { removed, queueLength: 0 }
+    }
+    const next = queue.filter((m) => m.id !== messageId)
+    const removed = queue.length - next.length
+    if (next.length === 0) this.steeringQueues.delete(sessionId)
+    else this.steeringQueues.set(sessionId, next)
+    return { removed, queueLength: next.length }
+  }
+
   /**
    * 会话中心化入口：只接收本轮用户消息，历史从 session-store 加载。
    * UI 不再作为会话真相源（M13/架构：会话 Runtime 中心化）。
@@ -207,6 +235,7 @@ class AgentRuntime {
       )
     } finally {
       this.activeControllers.delete(sessionId)
+      this.steeringQueues.delete(sessionId)
     }
   }
 
@@ -594,6 +623,8 @@ class AgentRuntime {
         parentSpanId: chatSpan.id,  // 调用链嵌套（子 Agent span 可挂到父 span）
         registry: toolRegistry,     // 工具注册表（delegate_task 需要）
         executionMode,              // 父执行模式（子 Agent 权限只降不升，G4）
+        // 侧边聊天（workspace）默认锁定只读，避免与并行运行的主会话发生并发写文件冲突
+        ...(isWorkspace ? { readOnly: true } : {}),
         roleId: assembleRoleId,     // feedback 记忆分桶（M22-G2）
         sessionKind: sessionMeta?.sessionKind || 'main', // M26-G2：子 Agent 任务工边界；workspace 禁止长期记忆副作用
         skillActivations: activeSkillTrace ? [activeSkillTrace] : [],
@@ -631,8 +662,23 @@ class AgentRuntime {
           toolContext,
           interactionSpanId: chatSpan.id,  // 传入父 span ID，使 loop 内的子 span 形成调用链树
           turnId: turnStarted ? turnId : undefined,
-          filterTools: selectTurnTools,
+          filterTools: (allTools) => {
+            const selected = selectTurnTools(allTools)
+            return isWorkspace ? selected.filter((t) => t.metadata.isReadOnly === true) : selected
+          },
           checkBudget: headless ? undefined : () => checkBudget(sessionId),
+          drainSteeringMessages: async () => {
+            const queued = this.steeringQueues.get(sessionId)
+            if (!queued || queued.length === 0) return []
+            const drained = queued.splice(0, queued.length)
+            this.steeringQueues.delete(sessionId)
+            if (!headless) {
+              for (const msg of drained) {
+                await store.saveMessage(sessionId, msg).catch(() => undefined)
+              }
+            }
+            return drained
+          },
           onCompactBoundary: headless ? undefined : async (boundary) => {
             await store.setSessionCompactBoundary(sessionId, boundary)
             this.sessionTurnContextSnapshots.delete(sessionId)
@@ -653,6 +699,19 @@ class AgentRuntime {
             mode: ev.mode,
             reason: ev.reason,
           })
+        }
+        if (ev.type === 'steering_applied') {
+          // 若插话发生在模型输出完文本后，先把前段 assistant 回复落库再重置缓冲，避免两段回复拼接
+          if (assistantContent && !assistantSaved && !headless) {
+            const priorReply: ChatMessage = {
+              id: `assistant-${randomUUID()}`,
+              role: 'assistant',
+              content: assistantContent,
+              timestamp: Date.now(),
+            }
+            await store.saveMessage(sessionId, priorReply).catch(() => undefined)
+            assistantContent = ''
+          }
         }
         if (ev.type === 'done') {
           terminalReason = ev.reason
@@ -1187,6 +1246,7 @@ class AgentRuntime {
       }
     } finally {
       this.activeControllers.delete(sessionId)
+      this.steeringQueues.delete(sessionId)
     }
   }
 

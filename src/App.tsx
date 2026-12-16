@@ -2,7 +2,7 @@ import { buildImageDraftPrompt, buildWorldAssetImageDraftPrompt } from './shared
 import { useChatTurnStore } from './stores/chat-turn-store'
 import { useSessionStore } from './stores/session-store'
 import { useCompanionStore } from './stores/companion-store'
-import { buildUserMessageContent, executeChatTurn, prepareAttachmentFiles } from './services/chat-send-service'
+import { buildUserMessageContent, cancelMidTurnSteer, dispatchMidTurnSteer, executeChatTurn, prepareAttachmentFiles } from './services/chat-send-service'
 import { hydrateCompanionState, mountCompanionIpcBridge } from './services/companion-ipc-bridge'
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
 import { flushSync } from 'react-dom'
@@ -1116,22 +1116,14 @@ function App() {
     if (!llmReady && (text || hasAttachments)) { setOnboardingStep('setup'); return }
     if (isFromComposer && isStreaming) {
       if (text || hasAttachments) {
-        setQueuedMessages((prev) => [
-          ...prev,
-          {
-            id: crypto.randomUUID(),
-            text,
-            ...(effectiveImages.length > 0 ? { images: [...effectiveImages] } : {}),
-            ...(effectiveAttachedFiles.length > 0 ? { attachedFiles: [...effectiveAttachedFiles] } : {}),
-            ...(effectiveMentionedFiles.length > 0 ? { mentionedFiles: [...effectiveMentionedFiles] } : {}),
-            ...(effectiveAnnotations.length > 0 ? { annotations: [...effectiveAnnotations] } : {}),
-          },
-        ])
+        const queuedId = crypto.randomUUID()
+        setQueuedMessages((prev) => [...prev, { id: queuedId, text, ...(effectiveImages.length > 0 ? { images: [...effectiveImages] } : {}), ...(effectiveAttachedFiles.length > 0 ? { attachedFiles: [...effectiveAttachedFiles] } : {}), ...(effectiveMentionedFiles.length > 0 ? { mentionedFiles: [...effectiveMentionedFiles] } : {}), ...(effectiveAnnotations.length > 0 ? { annotations: [...effectiveAnnotations] } : {}) }])
         setInput('')
         if (pendingImages.length > 0) setPendingImages([])
         if (attachedFiles.length > 0) setAttachedFiles([])
         if (mentionedFiles.length > 0) setMentionedFiles([])
         if (pendingAnnotations.length > 0) clearWorkspaceAnnotations()
+        dispatchMidTurnSteer({ sessionId: useSessionStore.getState().activeSessionId, queuedId, text, images: effectiveImages, attachedFiles: effectiveAttachedFiles, mentionedFiles: effectiveMentionedFiles, annotations: effectiveAnnotations })
       }
       return
     }
@@ -1578,7 +1570,7 @@ function App() {
                         label="取消排队"
                         title=""
                         size={24}
-                        onClick={() => setQueuedMessages((prev) => prev.filter((q) => q.id !== item.id))}
+                        onClick={() => { setQueuedMessages((prev) => prev.filter((q) => q.id !== item.id)); cancelMidTurnSteer(activeSessionId, item.id) }}
                         className="text-[var(--text-muted)] hover:!text-[var(--danger)]"
                       >
                         <X size={13} aria-hidden="true" />

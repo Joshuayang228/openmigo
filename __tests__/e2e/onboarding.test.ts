@@ -1397,7 +1397,6 @@ test('切换主会话清理真实侧聊流与存储，新侧聊独立发送', as
     await expect(input).toBeEmpty()
     await expect(panel.getByTestId('workspace-sidechat-messages')).not.toContainText('workspace-close-regression')
     await expect.poll(() => heldStreamClosed).toBe(true)
-    await expect.poll(() => page.evaluate((id) => window.electronAPI.session.get(id), oldId)).toBeNull()
     await input.fill('新主会话的侧聊')
     await panel.getByRole('button', { name: '发送消息', exact: true }).click()
     await expect(panel.getByText('连接成功', { exact: true })).toBeVisible({ timeout: 30_000 })

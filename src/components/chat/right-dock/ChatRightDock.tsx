@@ -478,6 +478,7 @@ export function ChatRightDock({
                 parentSessionId={sessionId}
                 projectPath={projectPath}
                 workspaceFocus={workspaceFocus}
+                onTakeToChat={onTakeToChat}
               />
             )}
           </div>

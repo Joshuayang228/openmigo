@@ -1026,6 +1026,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     parseAttachment: (payload: { fileName: string; dataBase64: string }) =>
       ipcRenderer.invoke('chat:parseAttachment', payload),
     abort: (sessionId?: string) => ipcRenderer.invoke('chat:abort', sessionId),
+    steer: (sessionId: string, userMessage: ChatMessage) =>
+      ipcRenderer.invoke('chat:steer', sessionId, userMessage),
+    cancelSteer: (sessionId: string, messageId?: string) =>
+      ipcRenderer.invoke('chat:cancelSteer', sessionId, messageId),
     compact: (sessionId: string) => ipcRenderer.invoke('chat:compact', sessionId),
     onEvent: (callback: (event: AgentStreamEvent) => void) => {
       const handler = (_e: Electron.IpcRendererEvent, ev: AgentStreamEvent) => callback(ev)

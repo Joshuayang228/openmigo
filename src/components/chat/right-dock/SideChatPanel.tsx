@@ -1,6 +1,6 @@
-import { ArrowUp, Eraser, LoaderCircle, MessageCircle, Square } from 'lucide-react'
+import { ArrowUp, CornerUpLeft, Eraser, LoaderCircle, MessageCircle, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import type { AgentStreamEvent, ChatMessage, WorkspaceChatFocus } from '../../../shared/types'
 import { MarkdownRenderer } from '../../MarkdownRenderer'
 import { PermissionConfirmCard } from '../PermissionConfirmCard'
@@ -24,11 +24,13 @@ interface SideChatPanelProps {
   parentSessionId: string | null
   projectPath: string | null
   workspaceFocus?: WorkspaceChatFocus
+  /** 一键把侧聊回复引用回主对话输入框 */
+  onTakeToChat?: (opts: { text: string; directSend?: boolean }) => void
   /** Playground / 测试专用只读样张；存在时完全跳过 session/chat IPC。 */
   previewData?: SideChatPanelPreviewData
 }
 
-export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, previewData }: SideChatPanelProps) {
+export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, onTakeToChat, previewData }: SideChatPanelProps) {
   const [sessionId, setSessionId] = useState<string | null>(() => previewData ? 'preview-sidechat' : null)
   const [messages, setMessages] = useState<ChatMessage[]>(() => previewData ? [...previewData.initialMessages] : [])
   const [activeTools, setActiveTools] = useState<ToolCallbackItem[]>([])
@@ -105,13 +107,11 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, pr
     return () => {
       disposed = true
       const activeSessionId = sessionRef.current
-      // 背景：侧边聊天依附于工作区，面板关闭时用户已经结束这次临时交互；若只解绑监听，
-      // 主进程仍会继续持有流并在后台写入已不可见的响应。
-      // 设计意图：复用主进程已有的删除门禁，由它串行完成中止、等待收尾和删除；放弃让渲染层
-      // 分别调用 abort 与 delete，因为两次 IPC 会在流收尾时产生竞态。
-      // 关键约束：仅针对当前侧聊会话调用删除，不能影响主会话或其他工作区；删除失败必须留给
-      // 主进程日志和后续重试处理，不能阻塞 React 卸载。
-      if (activeSessionId) void window.electronAPI?.session.delete(activeSessionId).catch(() => undefined)
+      // 背景：侧聊按 parentSessionId 持久化绑定（getOrCreateWorkspace），卸载时不能删库，
+      // 否则切走主会话或关闭右坞再打开后历史全丢；但必须中止可能仍在跑的流，避免后台继续占用模型。
+      // 设计意图：卸载仅调用 chat.abort 中止活跃流并解绑监听；清空记录由用户显式点击「新起侧聊」触发 clearWorkspace。
+      // 关键约束：仅针对当前侧聊会话调用 abort，不能影响主会话，也不能阻塞 React 卸载。
+      if (activeSessionId) void window.electronAPI?.chat.abort(activeSessionId).catch(() => undefined)
       cleanup?.()
       sessionRef.current = null
     }
@@ -195,6 +195,12 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, pr
     }
   }
 
+  const handleInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    if (!sending) void send()
+  }
+
   const liveHostId = findLiveToolHostId(messages, activeTools, sending)
   const renderTools = (tools: ToolCallbackItem[]) => {
     const displayed = tools.map(tool => Object.prototype.hasOwnProperty.call(toolCollapse, tool.callId) ? { ...tool, collapsed: toolCollapse[tool.callId] } : tool)
@@ -222,6 +228,18 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, pr
       {messages.filter(message => message.role !== 'tool').map(message => <div key={message.id} className={message.role === 'user' ? 'ml-auto w-fit max-w-[88%] rounded-2xl px-3.5 py-2 text-[12.5px] leading-relaxed' : 'min-w-0 text-[13px] leading-relaxed'} style={{ background: message.role === 'user' ? 'var(--msg-user-bg)' : undefined, color: message.role === 'user' ? 'var(--text-primary)' : undefined }}>
         {message.content && <MarkdownRenderer content={message.content} />}
         {message.role === 'assistant' && renderTools(resolveToolsForAssistant(message, messages, { liveHostId, liveTools: activeTools }))}
+        {message.role === 'assistant' && message.content && !sending && onTakeToChat && (
+          <div className="mt-1.5 flex items-center">
+            <ActionButton
+              size="sm"
+              variant="plain"
+              onClick={() => onTakeToChat({ text: message.content })}
+            >
+              <CornerUpLeft size={11} aria-hidden="true" />
+              <span>引用到主对话</span>
+            </ActionButton>
+          </div>
+        )}
       </div>)}
       {!liveHostId && activeTools.length > 0 && renderTools(activeTools)}
       {sending && <div className="flex items-center gap-2 text-[11px]" role="status"><LoaderCircle size={13} className="animate-spin" />正在生成</div>}
@@ -244,7 +262,7 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, pr
           </div>
         )}
         <div className="flex items-end gap-2">
-          <TextField appearance="embedded" multiline aria-label="侧边聊天消息" rows={2} placeholder="继续聊聊…" className="flex-1 resize-none !text-[12.5px]" value={input} disabled={loading || !sessionId} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setInput(event.target.value)} />
+          <TextField appearance="embedded" multiline aria-label="侧边聊天消息" rows={2} placeholder="只读追问，Enter 发送 / Shift+Enter 换行…" className="flex-1 resize-none !text-[12.5px]" value={input} disabled={loading || !sessionId} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setInput(event.target.value)} onKeyDown={handleInputKeyDown} />
           <IconButton type="button" label={sending ? '停止生成' : '发送消息'} size={28} className="!rounded-full transition" style={{ background: sending ? 'var(--danger)' : (loading || !sessionId || !input.trim()) ? 'var(--bg-tertiary)' : 'var(--accent-emphasis)', color: sending || !(loading || !sessionId || !input.trim()) ? 'var(--bg-primary)' : 'var(--text-muted)' }} disabled={loading || !sessionId || (!sending && !input.trim())} onClick={() => { if (sending) stop(); else void send() }}>{sending ? <Square size={11} fill="currentColor" /> : <ArrowUp size={14} />}</IconButton>
         </div>
       </form>

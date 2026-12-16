@@ -271,3 +271,36 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
     void input.onReloadSessions()
   }
 }
+
+/**
+ * 将流式运行中入队的用户消息同步发往主进程 Mid-Turn Steering 队列。
+ */
+export function dispatchMidTurnSteer(input: {
+  sessionId: string | null
+  queuedId: string
+  images?: ChatMessage['images']
+} & Omit<Parameters<typeof buildUserMessageContent>[0], 'readProjectFile'>): void {
+  const { sessionId, queuedId, text, images, attachedFiles, mentionedFiles, annotations } = input
+  if (!sessionId || !window.electronAPI?.chat?.steer) return
+  void buildUserMessageContent({
+    text,
+    annotations: annotations && annotations.length > 0 ? annotations : undefined,
+    attachedFiles,
+    mentionedFiles,
+    readProjectFile: (filePath) => window.electronAPI.project.readFile(filePath),
+  }).then((steerContent) => {
+    const steerMsg: ChatMessage = {
+      id: queuedId,
+      role: 'user',
+      content: steerContent,
+      timestamp: Date.now(),
+      ...(images && images.length > 0 ? { images: [...images] } : {}),
+    }
+    return window.electronAPI.chat.steer(sessionId, steerMsg)
+  }).catch(() => undefined)
+}
+
+export function cancelMidTurnSteer(sessionId: string | null, messageId?: string): void {
+  if (!sessionId || !window.electronAPI?.chat?.cancelSteer) return
+  void window.electronAPI.chat.cancelSteer(sessionId, messageId).catch(() => undefined)
+}

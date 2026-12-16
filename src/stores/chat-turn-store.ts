@@ -100,6 +100,7 @@ export function formatStreamEventDetail(ev: AgentStreamEvent): string {
   if (ev.type === 'usage') return `in:${ev.promptTokens} out:${ev.completionTokens}`
   if (ev.type === 'thinking') return ev.content.slice(0, 80)
   if (ev.type === 'memory_citations') return `${ev.items.length} refs`
+  if (ev.type === 'steering_applied') return `${ev.messages.length} steered`
   return ''
 }
 
@@ -161,6 +162,16 @@ export function reduceAgentStreamEvent(
 
     case 'process':
       return { ...state, eventLog, modeChangeNotice: ev.message }
+
+    case 'steering_applied': {
+      const appliedIds = new Set(ev.messages.map((m) => m.id))
+      return {
+        ...state,
+        eventLog,
+        messages: [...state.messages, ...ev.messages],
+        queuedMessages: state.queuedMessages.filter((q) => !appliedIds.has(q.id)),
+      }
+    }
 
     case 'done':
       return {

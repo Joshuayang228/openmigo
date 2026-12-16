@@ -1104,6 +1104,8 @@ export interface AgentLoopOptions {
   turnId?: string
   /** 每轮 LLM 调用前的 Token 预算检查回调，超限时立即终止循环 */
   checkBudget?: () => Promise<{ allowed: boolean; warning?: string }>
+  /** 工具间隙/收尾前拉取运行中用户插话队列的回调（Mid-Turn Steering） */
+  drainSteeringMessages?: () => Promise<ChatMessage[]>
   /**
    * 覆盖默认 streamChat 实现，主要供 eval / 集成测试使用。
    * 传入时 loop 不调真实 LLM，而是走这个函数。
@@ -1137,6 +1139,7 @@ export type AgentStreamEvent =
   | { type: 'error'; message: string; code?: string }
   | { type: 'execution_mode_changed'; mode: ExecutionMode; reason: string }
   | { type: 'process'; message: string }
+  | { type: 'steering_applied'; messages: ChatMessage[] }
   | {
       /** M29-G1：本轮注入 Prompt 的记忆引用（供 UI 芯片） */
       type: 'memory_citations'

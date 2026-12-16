@@ -99,6 +99,32 @@ export function registerChatIPC(toolRegistry: ToolRegistry): void {
     activeChatSenders.get(normalizedSessionId)?.cancel()
   })
 
+  handle('chat:steer', (event, sessionId: string, userMessage: ChatMessage) => {
+    if (typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > MAX_CHAT_ID_LENGTH) {
+      throw new Error('会话 ID 无效')
+    }
+    if (!isValidChatMessage(userMessage)) {
+      throw new Error('消息参数无效或内容过长')
+    }
+    if (deletingSessions.has(sessionId)) return { queued: false, queueLength: 0 }
+    if (activeChatSenders.get(sessionId)?.senderId !== event.sender.id) {
+      return { queued: false, queueLength: 0 }
+    }
+    recordUserActivity(Date.now())
+    return runtime.enqueueSteeringMessage(sessionId, userMessage)
+  })
+
+  handle('chat:cancelSteer', (event, sessionId: string, messageId?: string) => {
+    if (typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > MAX_CHAT_ID_LENGTH) {
+      return { removed: 0, queueLength: 0 }
+    }
+    if (activeChatSenders.get(sessionId)?.senderId !== event.sender.id) {
+      return { removed: 0, queueLength: 0 }
+    }
+    const validMsgId = typeof messageId === 'string' && messageId.length <= MAX_CHAT_ID_LENGTH ? messageId : undefined
+    return runtime.cancelSteeringMessage(sessionId, validMsgId)
+  })
+
   handle('chat:compact', async (event, sessionId: string) => {
     if (typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > MAX_CHAT_ID_LENGTH) {
       return { ok: false as const, error: '会话 ID 无效' }
