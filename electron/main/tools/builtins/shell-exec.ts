@@ -1,5 +1,5 @@
 import { buildTool } from '../builder'
-import { exec, execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { decodeProcessOutput } from '../../utils/process-output'
@@ -13,8 +13,11 @@ import type { ToolContext } from '../../../../src/shared/types'
 
 const log = createLogger('ShellExec')
 
-const TIMEOUT_MS = 30_000
-const MAX_OUTPUT_CHARS = 30_000
+const DEFAULT_TIMEOUT_MS = 30_000
+const MIN_TIMEOUT_MS = 1_000
+const MAX_TIMEOUT_MS = 180_000
+/** 单流内存缓冲上限（512KB）：超过后停止继续堆积内存，同时放行给外层 resultPersistenceMiddleware 完整落盘 */
+const MAX_STREAM_BUFFER_BYTES = 512 * 1024
 const MAX_COMMAND_LENGTH = 100_000
 const MAX_CWD_LENGTH = 4_096
 
@@ -48,6 +51,10 @@ export const shellExecTool = buildTool({
         type: 'string',
         description: "命令的工作目录，默认为当前目录。",
       },
+      timeout_ms: {
+        type: 'number',
+        description: "可选超时毫秒数（默认 30000，范围 1000–180000）。",
+      },
     },
     required: ['command'],
   },
@@ -58,6 +65,11 @@ export const shellExecTool = buildTool({
   metadata: {
     isDestructive: true,
   },
+  resolveMetadata: (args) => (
+    typeof args.timeout_ms === 'number' && args.timeout_ms > DEFAULT_TIMEOUT_MS
+      ? { longRunning: true }
+      : {}
+  ),
   execute: async (args, ctx?: ToolContext) => {
     const command = args.command
     const requestedCwd = args.cwd
@@ -66,6 +78,12 @@ export const shellExecTool = buildTool({
     if (requestedCwd !== undefined && (typeof requestedCwd !== 'string' || requestedCwd.length > MAX_CWD_LENGTH)) {
       return '错误：工作目录参数无效或过长'
     }
+    if (args.timeout_ms !== undefined && (typeof args.timeout_ms !== 'number' || !Number.isFinite(args.timeout_ms))) {
+      return '错误：timeout_ms 必须是有限数字'
+    }
+    const timeoutMs = args.timeout_ms !== undefined
+      ? Math.min(Math.max(Math.round(args.timeout_ms), MIN_TIMEOUT_MS), MAX_TIMEOUT_MS)
+      : DEFAULT_TIMEOUT_MS
 
     const mode = await resolveToolSandboxMode(ctx)
     const workspaceRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
@@ -136,40 +154,92 @@ export const shellExecTool = buildTool({
         if (isWin) {
           execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => {})
         } else {
-          try { process.kill(pid, 'SIGKILL') } catch { /* already exited */ }
+          // Unix 侧以 detached 独立进程组启动，优先用负 PID 回收整棵子进程树
+          try {
+            process.kill(-pid, 'SIGKILL')
+          } catch {
+            try { process.kill(pid, 'SIGKILL') } catch { /* already exited */ }
+          }
         }
       }
 
-      const handleCompletion = (error: (Error & { code?: string | number | null; killed?: boolean }) | null, stdout: Buffer, stderr: Buffer) => {
+      const spawnOpts = {
+        cwd,
+        env: sanitizedEnv,
+        stdio: ['ignore', 'pipe', 'pipe'] as ['ignore', 'pipe', 'pipe'],
+        detached: !isWin,
+        windowsHide: true,
+      }
+      const child = osSandbox.wrapped
+        ? spawn(osSandbox.executable, osSandbox.argv, spawnOpts)
+        : isWin
+          ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', actualCommand], spawnOpts)
+          : spawn('/bin/sh', ['-c', command], spawnOpts)
+
+      const stdoutChunks: Buffer[] = []
+      const stderrChunks: Buffer[] = []
+      let stdoutBytes = 0
+      let stderrBytes = 0
+      let stdoutTruncated = false
+      let stderrTruncated = false
+      let timedOut = false
+      let settled = false
+
+      const appendChunk = (
+        chunk: Buffer,
+        stream: 'stdout' | 'stderr',
+      ) => {
+        const text = decodeProcessOutput(chunk)
+        if (text) ctx?.onProgress?.({ stream, text })
+        if (stream === 'stdout') {
+          if (stdoutBytes < MAX_STREAM_BUFFER_BYTES) {
+            const remaining = MAX_STREAM_BUFFER_BYTES - stdoutBytes
+            const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk
+            stdoutChunks.push(slice)
+            stdoutBytes += slice.length
+            if (chunk.length > remaining) stdoutTruncated = true
+          } else {
+            stdoutTruncated = true
+          }
+        } else {
+          if (stderrBytes < MAX_STREAM_BUFFER_BYTES) {
+            const remaining = MAX_STREAM_BUFFER_BYTES - stderrBytes
+            const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk
+            stderrChunks.push(slice)
+            stderrBytes += slice.length
+            if (chunk.length > remaining) stderrTruncated = true
+          } else {
+            stderrTruncated = true
+          }
+        }
+      }
+
+      child.stdout?.on('data', (chunk: Buffer) => appendChunk(chunk, 'stdout'))
+      child.stderr?.on('data', (chunk: Buffer) => appendChunk(chunk, 'stderr'))
+
+      const finish = (exitCode: number | null, spawnErr?: Error) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
         ctx?.signal?.removeEventListener('abort', onAbort)
-        if (error?.killed && child.pid) {
-          killTree(child.pid)
-        }
+
         const parts: string[] = []
-
-        const decodedOut = decodeProcessOutput(stdout)
+        const decodedOut = decodeProcessOutput(Buffer.concat(stdoutChunks))
         if (decodedOut) {
-          let out = decodedOut
-          if (out.length > MAX_OUTPUT_CHARS) {
-            out = out.slice(0, MAX_OUTPUT_CHARS) + `\n[... 已在 ${MAX_OUTPUT_CHARS} 个字符处截断]`
-          }
-          parts.push(out)
+          parts.push(stdoutTruncated ? `${decodedOut}\n[... stdout 超过 512KB 内存缓冲上限，已截断尾部]` : decodedOut)
         }
-
-        const decodedErr = decodeProcessOutput(stderr)
+        const decodedErr = decodeProcessOutput(Buffer.concat(stderrChunks))
         if (decodedErr) {
-          let err = decodedErr
-          if (err.length > MAX_OUTPUT_CHARS) {
-            err = err.slice(0, MAX_OUTPUT_CHARS) + `\n[... 已截断]`
-          }
-          parts.push(`[标准错误]\n${err}`)
+          parts.push(`[标准错误]\n${stderrTruncated ? `${decodedErr}\n[... stderr 超过 512KB 上限，已截断]` : decodedErr}`)
         }
 
-        if (error) {
-          const exitCode = error.code ?? 'unknown'
-          parts.push(`[退出码：${exitCode}]`)
-          if (error.killed) parts.push('[进程因超时被终止]')
-          log.warn('Command failed', { commandHash: hashForLog(command), commandLength: command.length, exitCode })
+        if (spawnErr) {
+          parts.push(`[启动失败：${spawnErr.message}]`)
+          log.warn('Command spawn failed', { commandHash: hashForLog(command), error: spawnErr.message })
+        } else if (timedOut || (exitCode !== null && exitCode !== 0)) {
+          parts.push(`[退出码：${exitCode ?? 'unknown'}]`)
+          if (timedOut) parts.push(`[进程因超时（${timeoutMs}ms）被终止]`)
+          log.warn('Command failed', { commandHash: hashForLog(command), commandLength: command.length, exitCode, timedOut })
         } else {
           log.info('Command completed', { commandHash: hashForLog(command), commandLength: command.length })
         }
@@ -177,13 +247,18 @@ export const shellExecTool = buildTool({
         resolve(parts.join('\n') || '（无输出）')
       }
 
-      const execOpts = { timeout: TIMEOUT_MS, signal: ctx?.signal, cwd, maxBuffer: 2 * 1024 * 1024, env: sanitizedEnv, encoding: 'buffer' as const }
-      const child = osSandbox.wrapped
-        ? execFile(osSandbox.executable, osSandbox.argv, execOpts, handleCompletion)
-        : exec(actualCommand, execOpts, handleCompletion)
+      const timer = setTimeout(() => {
+        timedOut = true
+        killTree(child.pid)
+      }, timeoutMs)
 
-      const onAbort = () => { killTree(child.pid) }
+      const onAbort = () => {
+        killTree(child.pid)
+      }
       ctx?.signal?.addEventListener('abort', onAbort, { once: true })
+
+      child.on('error', (err) => finish(null, err))
+      child.on('close', (code) => finish(code))
     })
   },
 })

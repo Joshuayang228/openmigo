@@ -5,6 +5,7 @@ import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-p
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
+import { checkFileStaleConflict, recordFileReadSnapshot } from '../file-read-tracker'
 import type { ToolContext } from '../../../../src/shared/types'
 
 const log = createLogger('FileEdit')
@@ -84,6 +85,8 @@ export const fileEditTool = buildTool({
       const stat = await fs.stat(resolved)
       if (!stat.isFile()) return '读取文件失败：目标不是普通文件。'
       if (stat.size > MAX_EDIT_FILE_SIZE) return '读取文件失败：文件超过 5MB，请改用更小范围的补丁。'
+      const staleError = checkFileStaleConflict(ctx?.sessionId, resolved, stat)
+      if (staleError) return staleError
       original = await fs.readFile(resolved, 'utf-8')
     } catch (err) {
       log.warn('Edit target read failed', { pathHash: hashForLog(resolved), errorType: err instanceof Error ? err.name : 'unknown' })
@@ -131,6 +134,7 @@ export const fileEditTool = buildTool({
     try {
       ctx?.signal?.throwIfAborted()
       await fs.writeFile(resolved, result, 'utf-8')
+      try { recordFileReadSnapshot(ctx?.sessionId, resolved, await fs.stat(resolved)) } catch { /* ignore */ }
     } catch (err) {
       log.warn('Edit target write failed', { pathHash: hashForLog(resolved), errorType: err instanceof Error ? err.name : 'unknown' })
       return '写入编辑目标失败，请检查文件权限或磁盘状态。'

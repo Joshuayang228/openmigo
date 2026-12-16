@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 Agent Runtime 全面审计 Batch 2 收口：新增多轮工具 Thinking/Reasoning 块回传（OpenAI/DeepSeek `reasoning_content` 与 Anthropic `thinking+signature`/`redacted_thinking`）；新增会话级文件 `mtime` 过期冲突守卫防止覆盖外部修改；`shell_exec` 升级为 `spawn` 实时流式输出、支持 `timeout_ms`（最高 180s）与 Unix 进程组清理；`runtime.ts` 自动消费并确认 `agent_turns` 崩溃恢复摘要。
+
 2026-12-16 Agent Runtime 全面审计 Batch 1 加固：补齐三端 SSE 建连/空闲超时与 `reader` 释放、修复 4xx 不可重试与 413 被 Failover 截胡、Anthropic SSE `error` 上抛与缓存 Token 补全、Gemini `x-goog-api-key` 请求头；修复大输出落盘与 64KB 兜底顺序倒置并补充首尾预览；新增 `agentLoop` 逐轮预算检查、Doom-Loop 熔断、可中断退避、权限拒绝下沉保 KV-Cache、`file_edit` 歧义拦截及 SubAgent 超时信号下传与续跑记账。
 
 2026-12-16 新增 macOS / Linux OS 级进程沙箱（`sandbox/os-sandbox.ts` + `shell_exec`）：macOS 自动经系统 `/usr/bin/sandbox-exec`（Seatbelt）施加内核级写隔离与凭据目录读隔离，Linux 自动经 `bwrap`（Bubblewrap）只读根挂载 + 敏感目录遮罩，Windows 与 `full-access` 平滑回退至应用层五层护栏。

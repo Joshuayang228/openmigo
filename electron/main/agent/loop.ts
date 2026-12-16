@@ -350,6 +350,8 @@ export async function* agentLoop(
     const llmStart = Date.now()
     let lastErr: unknown = null
     let stopReason: string | undefined
+    let reasoning: string | undefined
+    let thinkingBlocks: ChatMessage['thinkingBlocks']
     // 服务端 retry-after（毫秒），由上一次失败的 LLMError 传入下一轮重试
     let nextRetryAfterMs: number | undefined
 
@@ -408,6 +410,8 @@ export async function* agentLoop(
         content = result.content
         toolCalls = result.toolCalls
         stopReason = result.stopReason
+        reasoning = result.reasoning
+        thinkingBlocks = result.thinkingBlocks
 
         if (result.usage?.promptTokens) {
           state.lastPromptTokens = result.usage.promptTokens
@@ -601,6 +605,8 @@ export async function* agentLoop(
         content: '',
         timestamp: Date.now(),
         toolCalls,
+        ...(reasoning ? { reasoning } : {}),
+        ...(thinkingBlocks?.length ? { thinkingBlocks } : {}),
       })
       yield { type: 'tool_calls', calls: toolCalls }
     } else {

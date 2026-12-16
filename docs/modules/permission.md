@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-16 复核（四）：新增 `tools/file-read-tracker.ts` 会话级文件 `(mtimeMs, size)` 过期冲突检测并接入 `file_read`/`file_edit`/`file_write`/`apply_patch`；`shell-exec.ts` 升级为 `spawn` 流式执行、支持 `timeout_ms`（≤180s）与 Unix 进程组 `-pid` 清理，既有沙箱与 OS 进程隔离边界不变。
+
 2026-12-16 复核（三）：`tools/builtins/file-edit.ts` 补齐多处匹配歧义保护（省略 `count` 且 `occurrences > 1` 时拒绝静默只替换首处）；`prompts/registered-request.ts` 将权限拒绝摘要下沉至尾部 `tool`/`user` 消息保持 System Prompt 前缀稳定，权限裁决与沙箱边界不变。
 
 2026-12-16 复核（二）：新增 OS 级进程沙箱包装器 `sandbox/os-sandbox.ts` 并接入 `shell_exec`——macOS 在 `read-only` / `workspace-write` 下自动经 `/usr/bin/sandbox-exec`（Seatbelt）施加内核级写隔离（仅放行 `/tmp` 与工作区，禁止写 `.git` 及读 `~/.ssh`/`~/.aws`/`~/.kube`/`~/.gnupg`）；Linux 自动经 `bwrap`（Bubblewrap）只读根挂载 + 工作区可写绑定 + 敏感目录 tmpfs 遮罩；Windows、`full-access` 及无 `bwrap` 环境平滑回退至既有应用层五层护栏。

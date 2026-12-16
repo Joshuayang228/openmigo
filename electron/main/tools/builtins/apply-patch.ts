@@ -5,6 +5,7 @@ import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-p
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
+import { checkFileStaleConflict, recordFileReadSnapshot } from '../file-read-tracker'
 import type { ToolContext } from '../../../../src/shared/types'
 import { resolvePatchTarget } from '../../utils/patch-target'
 
@@ -170,6 +171,8 @@ export const applyPatchTool = buildTool({
       const stat = await fs.stat(resolved)
       if (!stat.isFile()) return '错误：目标路径不是普通文件'
       if (stat.size > 5 * 1024 * 1024) return '错误：目标文件超过 5MB，不适合使用 apply_patch'
+      const staleError = checkFileStaleConflict(ctx?.sessionId, resolved, stat)
+      if (staleError) return staleError
       original = await fs.readFile(resolved, 'utf-8')
     } catch (err) {
       log.warn('Patch target read failed', { pathHash: hashForLog(resolved), errorType: err instanceof Error ? err.name : 'unknown' })
@@ -185,6 +188,7 @@ export const applyPatchTool = buildTool({
     try {
       ctx?.signal?.throwIfAborted()
       await fs.writeFile(resolved, result, 'utf-8')
+      try { recordFileReadSnapshot(ctx?.sessionId, resolved, await fs.stat(resolved)) } catch { /* ignore */ }
     } catch (err) {
       log.warn('Patch target write failed', { pathHash: hashForLog(resolved), errorType: err instanceof Error ? err.name : 'unknown' })
       return '写入补丁目标失败，请检查文件权限或磁盘状态。'

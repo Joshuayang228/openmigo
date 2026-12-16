@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-16 **Agent Runtime 全面审计 Batch 2 回归**：新增 `__tests__/unit/runtime-audit-batch2-20261216.test.ts`（4/4，覆盖 OpenAI `reasoning_content` 与 Anthropic `thinking+signature`/`redacted_thinking` 多轮回传、`file_read → 外部修改 → file_edit 拒绝 → 重读后成功` 过期冲突守卫、`shell_exec` `spawn` `onProgress` 实时流式输出与 `timeout_ms`、以及 `formatRecoverableTurnNotice` 崩溃恢复摘要），配合双端 `typecheck`、`vite build` 与全量 Git Hook 门禁全绿通过。
+
 2026-12-16 **Agent Runtime 全面审计 Batch 1（P0 + 高收益 P1）回归**：新增 `__tests__/unit/runtime-audit-hardening-20261216.test.ts`（6/6，覆盖 4xx 不可重试分类、`retry-after` 60s 上限与 `isContextLengthLLMError` 误判修复、`compileAgentRequest` 权限拒绝不破坏 `messages[0]`、`mergeConsecutiveRoles` 保留 `systemReminder`、`ToolRegistry` 排序/非对象参数拦截/完整中文大输出落盘首尾预览、`file_edit` 多处歧义拒绝及 `agentLoop` 逐轮 `budget_exceeded` 与 `doom_loop` 熔断），同步更新 `__tests__/unit/provider-router.test.ts` 校验 Gemini `x-goog-api-key` 请求头，配合全量 Git Hook 与构建验证通过。
 
 2026-12-16 **OS 级沙箱包装器与 macOS 真机内核冒烟门禁**：新增 `__tests__/unit/os-sandbox.test.ts`（覆盖 Seatbelt 路径转义防注入、macOS `read-only`/`workspace-write` 策略生成、Linux `bwrap` 参数构造、跨平台降级逻辑，以及 `darwin` 下真实调用 `/usr/bin/sandbox-exec` 的内核隔离验证）与 `.github/workflows/macos-sandbox-smoke.yml`（`macos-latest` 自动实测工作区内可写、工作区外与 `.git` 禁写、`~/.ssh` 禁读与 `read-only` 禁写），配合 `typecheck`、`build` 与全量 Git Hook 门禁全绿通过。

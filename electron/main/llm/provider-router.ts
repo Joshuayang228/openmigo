@@ -171,6 +171,16 @@ export function buildAnthropicBody(
         }
       })
       const content: unknown[] = []
+      // Anthropic Extended Thinking 要求 assistant 工具轮次先回传 thinking/redacted_thinking 块，再放 text 与 tool_use
+      if (Array.isArray(m._thinkingBlocks)) {
+        for (const tb of m._thinkingBlocks as Array<Record<string, unknown>>) {
+          if (tb?.type === 'thinking' && typeof tb.thinking === 'string' && typeof tb.signature === 'string' && tb.signature) {
+            content.push({ type: 'thinking', thinking: tb.thinking, signature: tb.signature })
+          } else if (tb?.type === 'redacted_thinking' && typeof tb.data === 'string' && tb.data) {
+            content.push({ type: 'redacted_thinking', data: tb.data })
+          }
+        }
+      }
       if (typeof m.content === 'string' && m.content) {
         content.push({ type: 'text', text: m.content })
       } else if (Array.isArray(m.content)) {

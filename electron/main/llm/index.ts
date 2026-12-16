@@ -10,6 +10,7 @@ import type {
   PromptAssetKeyList,
   RegisteredModelRequest,
   SkillActivationTrace,
+  ThinkingBlock,
 } from '../../../src/shared/types'
 import { detectProvider, buildAnthropicBody, buildGeminiBody } from './provider-router'
 import {
@@ -347,6 +348,8 @@ export interface StreamChatResult {
   usage: { promptTokens: number; completionTokens: number; cacheReadTokens?: number; cacheCreationTokens?: number } | null
   /** Provider 返回的 reasoning/thinking 正文（若有） */
   reasoning?: string
+  /** Anthropic Extended Thinking 完整思考块（含 signature / redacted_thinking，供多轮工具调用回传） */
+  thinkingBlocks?: ThinkingBlock[]
   /** LLM 停止原因：stop=正常结束, length/max_tokens=截断, tool_calls=工具调用 */
   stopReason?: string
 }
@@ -914,7 +917,7 @@ async function* streamChatAnthropic(
 ): AsyncGenerator<AgentStreamEvent, StreamChatResult> {
   const { config, messages, tools, signal, enablePromptCache } = options
   const stripImages = isVisionDenied(config) || !hasImages(messages)
-  const apiMessages = buildOpenAICompatibleMessages(messages, { stripImages })
+  const apiMessages = buildOpenAICompatibleMessages(messages, { stripImages, includeAnthropicThinking: true })
   const openaiTools = tools ? tools.map(toOpenAITool) : undefined
   const { url, headers, body } = buildAnthropicBody(config, apiMessages, openaiTools, { enablePromptCache })
 
@@ -936,6 +939,7 @@ async function* streamChatAnthropic(
   let buffer = ''
   let contentAcc = ''
   let reasoningAcc = ''
+  const thinkingBlocksAcc: Map<number, ThinkingBlock> = new Map()
   const toolCallsAcc: Map<string, { id: string; name: string; arguments: string }> = new Map()
   let usage: StreamChatResult['usage'] = null
   let stopReason: string | undefined
@@ -976,6 +980,16 @@ async function* streamChatAnthropic(
 
       if (eventType === 'content_block_start') {
         const contentBlock = parsed.content_block as Record<string, unknown>
+        const blockIdx = typeof parsed.index === 'number' ? parsed.index : Number(parsed.index)
+        if (contentBlock?.type === 'thinking') {
+          thinkingBlocksAcc.set(blockIdx, {
+            type: 'thinking',
+            thinking: typeof contentBlock.thinking === 'string' ? contentBlock.thinking : '',
+            ...(typeof contentBlock.signature === 'string' ? { signature: contentBlock.signature } : {}),
+          })
+        } else if (contentBlock?.type === 'redacted_thinking' && typeof contentBlock.data === 'string') {
+          thinkingBlocksAcc.set(blockIdx, { type: 'redacted_thinking', data: contentBlock.data })
+        }
         if (contentBlock?.type === 'tool_use') {
           const idx = String(parsed.index)
           const initialArgs = contentBlock.input && typeof contentBlock.input === 'object' && Object.keys(contentBlock.input as Record<string, unknown>).length > 0
@@ -1001,7 +1015,24 @@ async function* streamChatAnthropic(
           const thinking = delta.thinking as string | undefined
           if (thinking) {
             reasoningAcc += thinking
+            const blockIdx = typeof parsed.index === 'number' ? parsed.index : Number(parsed.index)
+            const existingThinking = thinkingBlocksAcc.get(blockIdx)
+            if (existingThinking && existingThinking.type === 'thinking') {
+              existingThinking.thinking += thinking
+            } else {
+              thinkingBlocksAcc.set(blockIdx, { type: 'thinking', thinking })
+            }
             yield { type: 'thinking', content: thinking }
+          }
+        }
+        if (delta?.type === 'signature_delta') {
+          const sig = delta.signature as string | undefined
+          if (sig) {
+            const blockIdx = typeof parsed.index === 'number' ? parsed.index : Number(parsed.index)
+            const existingThinking = thinkingBlocksAcc.get(blockIdx)
+            if (existingThinking && existingThinking.type === 'thinking') {
+              existingThinking.signature = (existingThinking.signature ?? '') + sig
+            }
           }
         }
         if (delta?.type === 'input_json_delta') {
@@ -1073,7 +1104,18 @@ async function* streamChatAnthropic(
   }))
   stopReason ??= toolCalls.length > 0 ? 'tool_calls' : contentAcc ? 'stop' : 'unknown'
 
-  return { content: contentAcc || null, toolCalls, usage, reasoning: reasoningAcc || undefined, stopReason }
+  const thinkingBlocks = Array.from(thinkingBlocksAcc.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([, block]) => block)
+
+  return {
+    content: contentAcc || null,
+    toolCalls,
+    usage,
+    reasoning: reasoningAcc || undefined,
+    ...(thinkingBlocks.length > 0 ? { thinkingBlocks } : {}),
+    stopReason,
+  }
 }
 
 // ── 非流式便捷入口 ──

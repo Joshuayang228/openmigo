@@ -212,3 +212,31 @@ export async function getRecoverableTurnSummary(sessionId: string): Promise<Reco
     abortedSteps: steps.filter((s) => s.status === 'aborted' || s.status === 'denied'),
   }
 }
+
+/**
+ * 标记崩溃恢复摘要已被消费，避免后续每轮重复注入。
+ */
+export async function acknowledgeRecoverableTurn(turnId: string): Promise<void> {
+  const db = await getDatabase()
+  db.run(
+    `UPDATE agent_turns SET status = 'aborted', updated_at = ? WHERE turn_id = ? AND status = 'needs_recovery'`,
+    [Date.now(), turnId],
+  )
+}
+
+/**
+ * 将崩溃恢复摘要格式化为简洁事实状态块，供下一轮注入上下文提醒模型核实未决写步骤。
+ */
+export function formatRecoverableTurnNotice(summary: RecoverableTurnSummary): string | null {
+  const parts: string[] = []
+  if (summary.needsVerificationSteps.length > 0) {
+    const names = summary.needsVerificationSteps.map((s) => s.toolName).join(', ')
+    parts.push(`中断前有写入步骤状态未决（需先核实实际文件/外部状态再决定是否重做）：${names}`)
+  }
+  if (summary.retryableSteps.length > 0) {
+    const names = summary.retryableSteps.map((s) => s.toolName).join(', ')
+    parts.push(`中断前有只读步骤未完成（可安全重试）：${names}`)
+  }
+  if (parts.length === 0) return null
+  return `[上次会话异常中断恢复摘要] ${parts.join('；')}`
+}

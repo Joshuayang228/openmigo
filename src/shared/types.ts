@@ -23,6 +23,11 @@ export type ChatAttachmentParseResult =
   | { ok: true; text: string; truncated: boolean }
   | { ok: false; error: string }
 
+/** Anthropic Extended Thinking 块（多轮 tool_use 回传必需，含 signature 与 redacted_thinking） */
+export type ThinkingBlock =
+  | { type: 'thinking'; thinking: string; signature?: string }
+  | { type: 'redacted_thinking'; data: string }
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system' | 'tool'
@@ -30,6 +35,10 @@ export interface ChatMessage {
   timestamp: number
   /** assistant 消息可能携带工具调用 */
   toolCalls?: ToolCall[]
+  /** assistant 工具轮次附带的推理正文（DeepSeek Reasoner 等 OpenAI 兼容协议回传 reasoning_content） */
+  reasoning?: string
+  /** assistant 工具轮次附带的结构化思考块（Anthropic Extended Thinking 多轮回传） */
+  thinkingBlocks?: ThinkingBlock[]
   /** tool 消息关联的 tool_call id */
   toolCallId?: string
   /** 图片附件（多模态消息） */
@@ -768,6 +777,8 @@ export interface ToolContext {
   sessionId: string
   /** 取消信号 */
   signal?: AbortSignal
+  /** 工具执行期间的流式进度输出回调（供 shell_exec 等长耗时工具实时回传 stdout/stderr） */
+  onProgress?: (chunk: { stream: 'stdout' | 'stderr' | 'status'; text: string }) => void
   /** 父 span ID，用于调用链嵌套（M7 tracing） */
   parentSpanId?: string
   /**

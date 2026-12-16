@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-16 复核（五）：`storage/agent-turn-ledger.ts` 新增 `acknowledgeRecoverableTurn` / `formatRecoverableTurnNotice` 供 `runtime.ts` 消费崩溃恢复摘要，长期记忆存储、本地 BM25 召回与做梦整理契约不变。
+
 2026-12-16 复核（四）：`storage/session-store.ts` 为 `sessions` 表幂等新增 `compact_boundary TEXT` 列持久化自动压缩边界锚点（手动 `/compact` 替换消息时同步清空），长期记忆存储、本地 BM25 召回与做梦整理契约不变。
 
 2026-12-16 复核（三）：`storage/settings-store.ts` 仅新增 `safeStorage` 加密键 `mcpOAuthTokens`（对 Renderer 不可见、不入备份），记忆表结构、本地 BM25 召回与做梦整理契约不变。

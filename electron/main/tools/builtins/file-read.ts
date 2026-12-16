@@ -6,6 +6,7 @@ import { checkFileReadSandbox, resolveToolFilePath, resolveToolReadPath } from '
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import type { ToolContext } from '../../../../src/shared/types'
+import { recordFileReadSnapshot } from '../file-read-tracker'
 
 const log = createLogger('FileRead')
 
@@ -120,6 +121,7 @@ export const fileReadTool = buildTool({
         content = content.slice(0, MAX_RESULT_CHARS) + `\n\n[... 已在 ${MAX_RESULT_CHARS} 个字符处截断]`
       }
 
+      recordFileReadSnapshot(ctx?.sessionId, realPath, stat)
       return content
     } catch (err) {
       log.error('Read failed', { pathHash: hashForLog(realPath), errorType: err instanceof Error ? err.name : 'unknown' })

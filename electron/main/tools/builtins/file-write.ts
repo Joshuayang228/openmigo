@@ -7,6 +7,7 @@ import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { toolError, toolOk } from '../result'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
+import { checkFileStaleConflict, recordFileReadSnapshot } from '../file-read-tracker'
 import type { ToolContext } from '../../../../src/shared/types'
 
 const log = createLogger('FileWrite')
@@ -68,6 +69,15 @@ export const fileWriteTool = buildTool({
 
     try {
       ctx?.signal?.throwIfAborted()
+      if (!append) {
+        try {
+          const existingStat = await fs.stat(resolved)
+          const staleError = checkFileStaleConflict(ctx?.sessionId, resolved, existingStat)
+          if (staleError) return toolError(staleError, 'execution_failed')
+        } catch {
+          // 新文件不存在，无需过期冲突检查
+        }
+      }
       await fs.mkdir(path.dirname(resolved), { recursive: true })
       ctx?.signal?.throwIfAborted()
 
@@ -78,6 +88,7 @@ export const fileWriteTool = buildTool({
       }
 
       const stat = await fs.stat(resolved)
+      recordFileReadSnapshot(ctx?.sessionId, resolved, stat)
       return toolOk(`文件${append ? '追加' : '写入'}成功： ${resolved} (${stat.size} bytes)`)
     } catch (err) {
       if (ctx?.signal?.aborted) {

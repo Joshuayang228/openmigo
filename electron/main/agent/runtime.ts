@@ -37,7 +37,14 @@ import { filterToolsForTurn, getSessionUnlockedMcpTools, resolveSessionToolUnloc
 import * as store from '../storage/session-store'
 import * as settings from '../storage/settings-store'
 import * as memory from '../storage/memory-store'
-import { markInterruptedAgentTurns, startAgentTurn, updateAgentTurn } from '../storage/agent-turn-ledger'
+import {
+  acknowledgeRecoverableTurn,
+  formatRecoverableTurnNotice,
+  getRecoverableTurnSummary,
+  markInterruptedAgentTurns,
+  startAgentTurn,
+  updateAgentTurn,
+} from '../storage/agent-turn-ledger'
 import {
   searchLocalMemories,
   extractLocalMemoryCitations,
@@ -549,10 +556,23 @@ class AgentRuntime {
           void store.updateSessionTurnContextSnapshot(sessionId, JSON.stringify(nextSnapshot)).catch(() => undefined)
         }
       }
+      let recoveryNotice: string | null = null
+      if (!headless) {
+        try {
+          const recoverable = await getRecoverableTurnSummary(sessionId)
+          if (recoverable) {
+            recoveryNotice = formatRecoverableTurnNotice(recoverable)
+            await acknowledgeRecoverableTurn(recoverable.turnId)
+          }
+        } catch {
+          // 恢复摘要读取失败不阻塞本轮对话
+        }
+      }
       const turnNow = new Date()
       const turnDate = turnNow.toLocaleDateString('sv-SE')
       const turnTimePrefix = `[当前时间 ${turnDate} ${String(turnNow.getHours()).padStart(2, '0')}:${String(turnNow.getMinutes()).padStart(2, '0')}]`
-      const lockedReminder = turnContext ? `${turnContext}\n\n${turnTimePrefix}` : turnTimePrefix
+      const reminderParts = [turnContext, recoveryNotice, turnTimePrefix].filter(Boolean)
+      const lockedReminder = reminderParts.join('\n\n')
       userMessage.systemReminder = lockedReminder
       const lastUserInMemory = [...messages].reverse().find(m => m.id === userMessage.id)
       if (lastUserInMemory) lastUserInMemory.systemReminder = lockedReminder

@@ -16,10 +16,11 @@ import type {
 /** 将 ChatMessage[] 转为 OpenAI 兼容消息格式，供三家适配器继续转换。 */
 export function buildOpenAICompatibleMessages(
   messages: ChatMessage[],
-  opts?: { stripImages?: boolean },
+  opts?: { stripImages?: boolean; includeAnthropicThinking?: boolean },
 ): Record<string, unknown>[] {
   const result: Record<string, unknown>[] = []
   const stripImages = opts?.stripImages ?? false
+  const includeAnthropicThinking = opts?.includeAnthropicThinking ?? false
 
   const pendingToolPreviewImages: Array<{ dataUrl: string; fileName?: string }> = []
   const flushToolPreviewImages = (): void => {
@@ -75,6 +76,11 @@ export function buildOpenAICompatibleMessages(
       const apiMsg: Record<string, unknown> = { role: 'assistant' }
       if (msg.content) apiMsg.content = msg.content
       if (msg.toolCalls && msg.toolCalls.length > 0) {
+        // DeepSeek Reasoner 等推理模型要求工具调用后的多轮续推回传 reasoning_content
+        if (msg.reasoning) apiMsg.reasoning_content = msg.reasoning
+        if (includeAnthropicThinking && msg.thinkingBlocks && msg.thinkingBlocks.length > 0) {
+          apiMsg._thinkingBlocks = msg.thinkingBlocks
+        }
         apiMsg.tool_calls = msg.toolCalls.map((tc) => ({
           id: tc.id,
           type: 'function',
