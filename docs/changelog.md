@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 上下文压缩吸收 Codex 用户原话保留策略：`context-manager.ts` 在 L3/L4 压缩摘要末尾以 2,400 字预算自动附带被压区间的真实用户原话锚点（剥离 `<system-reminder>`、零额外模型调用），防多轮压缩稀释用户原意。
+
 2026-12-16 新增运行中用户插话队列（Mid-Turn Steering）与侧边聊天 4 项修复升级：运行中发消息可实时入队 `chat:steer` 并在工具间隙由 Agent Loop 即时消费纠偏（支持撤销）；侧边聊天修复卸载误删库 Bug 保留会话持久化、补齐 `Enter` 发送 / `Shift+Enter` 换行、默认锁定只读防与主会话写文件冲突，并新增一键「引用到主对话」。
 
 2026-12-16 Agent Runtime 全面审计 Batch 2 收口：新增多轮工具 Thinking/Reasoning 块回传（OpenAI/DeepSeek `reasoning_content` 与 Anthropic `thinking+signature`/`redacted_thinking`）；新增会话级文件 `mtime` 过期冲突守卫防止覆盖外部修改；`shell_exec` 升级为 `spawn` 实时流式输出、支持 `timeout_ms`（最高 180s）与 Unix 进程组清理；`runtime.ts` 自动消费并确认 `agent_turns` 崩溃恢复摘要。

@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-16 复核（十二）：吸收 Codex 压缩原话保护策略——`agent/context-manager.ts` 新增 `appendVerbatimUserAnchors`（有界 2,400 字预算、自动剥离 `<system-reminder>` 与 `user-recovery-*`），在 L3/L4 压缩摘要末尾自动附带被压区间的真实用户原话锚点并随 `compact_boundary` 持久化，防止多轮压缩稀释用户原始诉求与口吻。
+
 2026-12-16 复核（十一）：运行中用户插话队列（Mid-Turn Steering）与侧边聊天审计修复——① 四处同步新增 `chat:steer` / `chat:cancelSteer` IPC，`runtime.ts` 维护会话级 `steeringQueues`（每会话上限 10 条），`agentLoop` 在工具批次间隙与最终回复收尾前自动 `drainSteeringMessages()` 落库、派发 `steering_applied` 事件并拼入 `state.messages` 即时纠偏，`chat-turn-store.ts` 与 `App.tsx` 同步将待发队列气泡实时转为正式用户消息并支持撤销；② 侧边聊天（`workspace` 会话）在 `runtime.ts` 默认锁定只读（`readOnly: true` + 仅暴露 `isReadOnly === true` 工具）防与主会话并发写文件冲突，`SideChatPanel.tsx` 修复卸载误删库 Bug（改为仅 `chat.abort` 保留持久化历史）、补齐 `Enter` 发送 / `Shift+Enter` 换行，并接入 `ChatRightDock` 的 `onTakeToChat` 提供一键「引用到主对话」。
 
 2026-12-16 复核（十）：Agent Runtime 全面审计 Batch 2 收口——① 多轮工具 Thinking/Reasoning 块回传闭环（`llm/index.ts` 捕获 Anthropic `thinking_delta`/`signature_delta`/`redacted_thinking`，`loop.ts` 在工具轮次保留 `reasoning`/`thinkingBlocks`，`request-builders.ts` 回传 `reasoning_content`，`provider-router.ts` 原样回填 Anthropic `thinking`+`signature` 块）；② 新增 `tools/file-read-tracker.ts` 会话级 `(mtimeMs, size)` 过期冲突守卫，接入 `file_read`/`file_edit`/`file_write`/`apply_patch` 防覆盖外部新改动；③ `shell-exec.ts` 升级为 `spawn` 实时流式输出（`ctx.onProgress`）、支持可配置 `timeout_ms`（1s–180s）与 Unix 独立进程组 `-pid` 清理，并放宽单流内存缓冲至 512KB 让大输出直通外层落盘；④ `agent-turn-ledger.ts` 新增 `acknowledgeRecoverableTurn`/`formatRecoverableTurnNotice` 并接入 `runtime.ts` 消费崩溃恢复摘要。

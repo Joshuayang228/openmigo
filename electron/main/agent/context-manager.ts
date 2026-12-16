@@ -467,6 +467,52 @@ function buildFileRestoreMessage(files: RestoredFile[], activeSkillName?: string
   return { message: compileContextMessage('files', rawBody), rawBody }
 }
 
+const MAX_VERBATIM_USER_CHARS = 2_400
+const MAX_SINGLE_VERBATIM_USER_CHARS = 400
+
+/**
+ * 提取被压缩区间内的用户原话锚点（参考 OpenAI Codex 的 verbatim user message 保留策略）。
+ *
+ * 背景：多轮连续压缩后，LLM 摘要容易像“电话传话”一样稀释用户最初的诉求、限制条件与说话口吻。
+ * 设计意图：按有界字符预算从新到旧抽取真实 user 消息原话（排除内部 recovery 占位与 system-reminder），
+ *           按时间顺序附在压缩摘要末尾，零额外模型调用且自动随 compact_boundary 持久化。
+ * 关键约束：总字符严格受 maxChars 限制，避免挤占压缩后的上下文恢复预算。
+ */
+export function appendVerbatimUserAnchors(
+  summaryContent: string,
+  summarizedMessages: ChatMessage[],
+  maxChars = MAX_VERBATIM_USER_CHARS,
+): string {
+  const userEntries: string[] = []
+  let usedChars = 0
+
+  for (let i = summarizedMessages.length - 1; i >= 0; i--) {
+    const m = summarizedMessages[i]
+    if (m.role !== 'user' || m.id.startsWith('user-recovery-')) continue
+    const cleaned = (m.content || '')
+      .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!cleaned) continue
+    const clipped = cleaned.length > MAX_SINGLE_VERBATIM_USER_CHARS
+      ? `${cleaned.slice(0, MAX_SINGLE_VERBATIM_USER_CHARS)}…`
+      : cleaned
+    const line = `- ${clipped}`
+    if (usedChars + line.length + 1 > maxChars) {
+      if (userEntries.length === 0 && maxChars > 20) {
+        userEntries.push(`- ${clipped.slice(0, maxChars - 4)}…`)
+      }
+      break
+    }
+    userEntries.push(line)
+    usedChars += line.length + 1
+  }
+
+  if (userEntries.length === 0) return summaryContent
+  userEntries.reverse()
+  return `${summaryContent}\n\n[压缩区间用户原话锚点]\n${userEntries.join('\n')}`
+}
+
 /**
  * 紧急截断 — 压缩熔断后的降级策略。
  *
@@ -728,6 +774,7 @@ async function collapse(
   } else {
     summaryContent = buildRuleSummary(middleMessages)
   }
+  summaryContent = appendVerbatimUserAnchors(summaryContent, middleMessages)
 
   // A2: 恢复压缩前最近读取的文件与活跃技能
   const fileRestore = buildFileRestoreMessage(preCompactFileReads, activeSkillName)
@@ -802,6 +849,7 @@ async function autoCompact(
     log.warn('L4 AutoCompact LLM summary failed', { error: String(err) })
     summaryContent = buildRuleSummary(toSummarize)
   }
+  summaryContent = appendVerbatimUserAnchors(summaryContent, toSummarize)
 
   // A2: 恢复压缩前最近读取的文件与活跃技能
   const fileRestore = buildFileRestoreMessage(preCompactFileReads, activeSkillName)

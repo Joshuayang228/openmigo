@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  appendVerbatimUserAnchors,
   clearExpiredToolResults,
   compressContext,
   estimateTokens,
@@ -169,5 +170,20 @@ describe('context compaction hardening (2026-12-16)', () => {
     const summary = out.find(m => m.compactMetadata)
     expect(summary?.compactMetadata?.boundaryAnchorMessageId).toBeTruthy()
     expect(summary?.compactMetadata?.fileRestoreContent).toContain('character-system-builder')
+    expect(summary?.content).toContain('[压缩区间用户原话锚点]')
+  })
+
+  it('appendVerbatimUserAnchors 剥离 system-reminder、跳过 recovery 并遵守总字符预算', () => {
+    const msgs: ChatMessage[] = [
+      msg({ id: 'u1', role: 'user', content: '<system-reminder>内部提醒</system-reminder>我要深蓝主题、不要动数据库' }),
+      msg({ id: 'user-recovery-1', role: 'user', content: '请继续' }),
+      msg({ id: 'u2', role: 'user', content: '另外按钮要圆角' }),
+    ]
+    const out = appendVerbatimUserAnchors('[摘要]', msgs, 200)
+    expect(out).toContain('[压缩区间用户原话锚点]')
+    expect(out).toContain('我要深蓝主题、不要动数据库')
+    expect(out).toContain('另外按钮要圆角')
+    expect(out).not.toContain('内部提醒')
+    expect(out).not.toContain('请继续')
   })
 })

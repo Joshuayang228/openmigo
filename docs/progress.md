@@ -1,5 +1,7 @@
 # 项目进度
 
+- **上下文压缩补齐 Codex 式用户原话锚点（2026-12-16）**：`context-manager.ts` 新增 `appendVerbatimUserAnchors`（≤2,400 字预算，零额外模型调用），在 L3/L4 压缩摘要末尾保留被压区间的真实用户原话锚点，防止长对话多轮压缩后稀释用户原始意图与口吻。
+
 - **运行中用户插话队列（Mid-Turn Steering）与侧边聊天审计修复（2026-12-16）**：四处同步新增 `chat:steer` / `chat:cancelSteer` IPC，将前端原“等结束后再发”队列升级为真正的运行中工具间隙实时纠偏队列（`agentLoop` 自动消费并推 `steering_applied`）；修复侧边聊天 `SideChatPanel` 切主会话/卸载误删库 Bug（改为仅 `abort` 保留历史）、补齐 `Enter` 发送快捷键、默认锁定只读工具防与主会话并发写文件冲突，并接入一键「引用到主对话」。
 
 - **Agent Runtime 全面审计 Batch 2 收口（2026-12-16）**：补齐多轮工具 Thinking/Reasoning 块回传（DeepSeek `reasoning_content` 与 Anthropic `thinking+signature`/`redacted_thinking`）、会话级文件 `mtime` 先读后改防冲突（`file-read-tracker.ts`）、`shell_exec` 升级为 `spawn` 实时流式输出 + 可配置 `timeout_ms` + Unix 进程组清理，以及 `runtime.ts` 自动消费 `agent_turns` 崩溃恢复账本摘要。

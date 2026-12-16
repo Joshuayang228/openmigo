@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-16 **Codex 式用户原话锚点压缩回归**：扩展 `__tests__/unit/context-estimate.test.ts` 验证 `appendVerbatimUserAnchors` 剥离 `<system-reminder>`、跳过 `user-recovery-*`、遵守字符预算及 L3 Collapse 自动附带 `[压缩区间用户原话锚点]`，配合上下文压缩全套测试与 Git Hook 门禁通过。
+
 2026-12-16 **运行中用户插话队列与侧边聊天回归**：新增 `__tests__/unit/steering-and-sidechat-20261216.test.ts`（4/4，覆盖 `agentLoop` 工具间隙与收尾前消费插话队列、`reduceAgentStreamEvent` 处理 `steering_applied` 及 `SideChatPanel` 卸载仅 abort / `Enter` 发送 / `onTakeToChat` 契约），配合 `ipc-contract-integrity`（5/5）、`workspace-backend-contract`（4/4）、`workspace-foundation-control-audit`（4/4）、`foundation-enforcement-gate`（27/27）、`npm run build` 及全量 Git Hook 门禁全绿通过。
 
 2026-12-16 **Agent Runtime 全面审计 Batch 2 回归**：新增 `__tests__/unit/runtime-audit-batch2-20261216.test.ts`（4/4，覆盖 OpenAI `reasoning_content` 与 Anthropic `thinking+signature`/`redacted_thinking` 多轮回传、`file_read → 外部修改 → file_edit 拒绝 → 重读后成功` 过期冲突守卫、`shell_exec` `spawn` `onProgress` 实时流式输出与 `timeout_ms`、以及 `formatRecoverableTurnNotice` 崩溃恢复摘要），配合双端 `typecheck`、`vite build` 与全量 Git Hook 门禁全绿通过。
