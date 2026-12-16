@@ -1,5 +1,7 @@
 # 项目进度
 
+- **发布 `v0.1.6`（2026-12-17）**：升级 `package.json` 至 `0.1.6` 并打 tag `v0.1.6` 触发全平台打包发布，覆盖 OS 级进程沙箱、Agent Runtime 全链路加固、运行中用户插话队列、Codex 式用户原话压缩、外围子系统/Electron 壳/伙伴引擎/前端渲染层 4 路全仓审计修复。
+
 - **前端渲染层竞态、ErrorBoundary 与热路径审计收口（2026-12-17）**：新增 `RootErrorBoundary` 兜底渲染异常；补齐 `isSubmitting` 同步发送锁与每轮 `activeTurnToken`/`bgTurnToken`，彻底修复排队消息并发双发反杀实时流与 `A → B → A` 后台流切回脱钩；`session-store` 与 `companion-ipc-bridge` 补齐单调加载序号与流态保护防止过期 `session.get()` 覆盖实时流；`confirmQueue` 绑定 `sessionId` 并在切会话/终态清理；修复 `SideChatPanel` 流式切主会话 `sending` 永久卡死及 `App.tsx` 60Hz 流式热路径冗余开销。
 
 - **Companion 伙伴引擎与备份完整性审计收口（2026-12-17）**：修复信物/礼物异步生图将多 MB base64 直接写入 SQLite 导致后续备份校验永久失败的 P0 问题（改为受控磁盘落盘 + `managed-image:<sha256>` 短引用 + 事务/取消信号）；补齐 `companion_co_decisions` 备份恢复与 `companion_moment_media` 唯一约束判重；修复 `didDeliverUserFacingAction` 漏认共同决策绕过每日主动预算、修复 `vulnerability`/`co-decision`/`nightly-reflection`/`inner-thoughts` 并发竞态双发消息/日记、修复 `world-evolution` 共享自动生图并发超发及日剧本 LLM 失败误吞共同决策。

@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-17 **发布 `v0.1.6`**：整合全栈深度审计与体验升级——① 新增 macOS Seatbelt / Linux Bubblewrap OS 级进程沙箱与五层应用护栏加固；② Agent Runtime 全面加固（三端 SSE 超时与缓存计账、多轮 Thinking/Reasoning 回传、`file_read` mtime 防冲突守卫、`shell_exec` 流式 spawn、崩溃恢复消费、Codex 式用户原话锚点压缩）；③ 新增运行中用户插话队列（Mid-Turn Steering）与侧边聊天只读隔离/持久化/一键引用；④ 外围子系统全量收口（Skill `allowed_tools` 与 SubAgent 隔离、定时任务/队列超时与退避、外部 Eval 鉴权与子进程/监听句柄回收、日志轮转与凭据脱敏）；⑤ 伙伴引擎并发锁与定情信物/礼物磁盘落盘修复备份恢复、共同决策入备份；⑥ 前端新增 `RootErrorBoundary` 并根治排队双发/旧会话覆盖/后台流切回与 `SideChatPanel` 卡死问题。
+
 2026-12-17 前端渲染层竞态与稳定性审计修复：新增根级 `RootErrorBoundary` 防渲染异常白屏；`App.tsx` 与 `chat-turn-store.ts`/`chat-send-service.ts` 补齐同步发送锁 `isSubmitting`、轮次令牌 `activeTurnToken`/`bgTurnToken` 与 `confirmQueue` 跨会话清理，修复多条排队消息并发双发反杀实时流问题；`session-store.ts` 与 `companion-ipc-bridge.ts` 增加单调 `sessionLoadSeq` 与流态保护，防过期 `session.get()` 覆盖实时流并支持 `A → B → A` 切回后台流无损接续；`SideChatPanel.tsx` 修复切主会话后 `sending` 永久卡死；`App.tsx` 优化流式期间滚动、预览与自动展开热路径。
 
 2026-12-17 Companion 伙伴引擎与备份完整性审计修复：定情信物与收到礼物异步生图改存受控目录短引用 `managed-image:<sha256>` 并接事务与取消信号，修复原内联大 base64 导致备份无法导入的 P0 缺陷；`companion-backup.ts` 补齐 `companion_co_decisions` 备份恢复链、兼容历史 `data:image/` URL 并修复 `companion_moment_media` `UNIQUE(event_id, id)` 冲突；`proactive-budget.ts` 识别 `CompanionCoDecisionRecord`；`vulnerability.ts`/`co-decision.ts`/`nightly-reflection.ts`/`inner-thoughts.ts` 补齐并发锁与条件更新防重复消息/日记；`world-evolution.ts` 共享自动生图先写 `started` 占位防超发；`script-generator.ts`/`engine.ts` 将共同决策吸收推迟至日剧本 LLM 成功后事务提交。
