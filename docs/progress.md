@@ -1,5 +1,7 @@
 # 项目进度
 
+- **Companion 伙伴引擎与备份完整性审计收口（2026-12-17）**：修复信物/礼物异步生图将多 MB base64 直接写入 SQLite 导致后续备份校验永久失败的 P0 问题（改为受控磁盘落盘 + `managed-image:<sha256>` 短引用 + 事务/取消信号）；补齐 `companion_co_decisions` 备份恢复与 `companion_moment_media` 唯一约束判重；修复 `didDeliverUserFacingAction` 漏认共同决策绕过每日主动预算、修复 `vulnerability`/`co-decision`/`nightly-reflection`/`inner-thoughts` 并发竞态双发消息/日记、修复 `world-evolution` 共享自动生图并发超发及日剧本 LLM 失败误吞共同决策。
+
 - **Electron 壳 / Workspace / IPC / Debug / Utils 全面审计收口（2026-12-17）**：封堵外部 Eval 控制器未鉴权本地 RCE（Bearer Token + 禁 Origin + loopback Host + JSON + MCP 门禁）；补齐 `will-quit` 与页面重载对终端进程树、Eval 子进程、`fs.FSWatcher` 的统一回收；`<webview>` 补齐 `will-redirect` 协议校验；`project:openExternal` 拦截可执行后缀改用 `showItemInFolder`，移除 `process.chdir` 并修复无焦点 `dialog` 崩溃；封堵 `debug:eval-unified-run` 费用确认绕过与渲染层 `baseUrl` 注入；补齐日志 16MB 轮转与复合凭据/路径脱敏、`office-pdf-converter` 环境变量脱敏。
 
 - **外围子系统（skills / scheduler / tools / storage / IPC / SubAgent）全面审计收口（2026-12-16）**：修复全部 6 项 P0 与 9 项 P1——封堵 Skill `allowed_tools` 切 Skill 与 SubAgent 越权逃逸、L0 Skill 摘要防注入与 6K 预算、拒绝符号链接与覆盖内置 Skill；为定时任务与后台队列补齐超时、失败指数退避、休眠唤醒错峰与 headless 循环内预算；修复 `delegate_task` 布尔 `read_only`、`apply_patch` 省略 `path` 绕过中间件、Windows `verifyMiddleware` 失效、`code_search`/`web_search` 取消信号；修复迁移备份字典序误删新备份、WAL 回收统计及 `ipc/chat.ts` 16ms 流式帧合并。

@@ -14,7 +14,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase, persist, withDatabaseTransaction } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { loadAuxLLMConfig } from '../../llm/aux-config'
@@ -27,6 +27,8 @@ import { loadImageGenerationConfig } from '../../llm/aux-config'
 import { requestGeneratedImage } from '../../llm/image-generation'
 import { compileImageGenerationRequest } from '../../prompts/registered-request'
 import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
+import { getExecutionSignal } from '../../utils/execution-cancellation'
+import { readManagedCompanionImageDataUrl, saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
 import { prepareCompanionImageGen } from '../life/image-gen-prep'
 import { ensureMainSessionForRole } from '../../storage/session-store'
 import { tryRecordMilestone } from './milestones'
@@ -62,6 +64,9 @@ function resolveKeepsakeImageUrl(roleId: string, rawUrl: string | null | undefin
   const candidate = rawUrl?.trim()
     || getPresetKeepsakes(roleId).find((item) => item.key === keepsakeId || item.name === name)?.visualPath
   if (!candidate) return undefined
+  if (candidate.startsWith('managed-image:')) {
+    return readManagedCompanionImageDataUrl(candidate.slice('managed-image:'.length)) ?? undefined
+  }
   if (candidate.startsWith('data:image/')) return candidate
   if (candidate.startsWith('visual/')) {
     return getRoleVisualDataUrl(roleId, candidate, resolveRoleUniverseId(roleId)) ?? undefined
@@ -71,6 +76,8 @@ function resolveKeepsakeImageUrl(roleId: string, rawUrl: string | null | undefin
 
 async function scheduleKeepsakeImageGeneration(roleId: string, keepsakeId: string, name: string, description: string): Promise<void> {
   try {
+    const signal = getExecutionSignal()
+    if (signal?.aborted) return
     const config = await loadImageGenerationConfig()
     if (!config) return
     const prepared = await prepareCompanionImageGen({
@@ -81,14 +88,15 @@ async function scheduleKeepsakeImageGeneration(roleId: string, keepsakeId: strin
     const response = await requestGeneratedImage(
       config,
       compileImageGenerationRequest(prepared.prompt, prepared.visualAnchor),
-      undefined,
+      signal,
       { referenceImages: prepared.referenceImages, aspectRatio: '4:3' },
     )
     const normalized = await normalizeGeneratedImage(response.bytes)
-    const dataUrl = `data:image/png;base64,${normalized.bytes.toString('base64')}`
-    const db = await getDatabase()
-    db.run('UPDATE companion_keepsakes SET image_url = ? WHERE id = ? AND role_id = ?', [dataUrl, keepsakeId, roleId])
-    persist()
+    // 落盘至受控图片目录并在 DB 仅存短引用 managed-image:<sha256>，避免多 MB base64 撑爆 SQLite 及破坏备份恢复。
+    const ref = saveManagedCompanionImageBytes(normalized.bytes, normalized.width, normalized.height)
+    await withDatabaseTransaction(async (db) => {
+      db.run('UPDATE companion_keepsakes SET image_url = ? WHERE id = ? AND role_id = ?', [`managed-image:${ref.id}`, keepsakeId, roleId])
+    })
   } catch (err) {
     log.warn('Async keepsake image generation skipped', { roleId, keepsakeId, error: String(err) })
   }

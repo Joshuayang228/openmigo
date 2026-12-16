@@ -90,3 +90,18 @@ export function saveManagedCompanionImageBytes(bytes: Buffer, width: number, hei
     byteLength: bytes.byteLength,
   }
 }
+
+/** 按 SHA-256 ID 读取受控 companion-media/images/<id>.png 并编码为 Data URL（防路径穿越）。 */
+export function readManagedCompanionImageDataUrl(imageId: string): string | null {
+  const cleanId = imageId.trim().toLowerCase()
+  if (!/^[a-f0-9]{64}$/.test(cleanId)) return null
+  try {
+    const targetPath = path.join(resolveStarterImagesDir(), `${cleanId}.png`)
+    if (!fs.existsSync(targetPath)) return null
+    const bytes = fs.readFileSync(targetPath)
+    if (bytes.byteLength < 24 || bytes.byteLength > GENERATED_IMAGE_LIMITS.bytes) return null
+    return `data:image/png;base64,${bytes.toString('base64')}`
+  } catch {
+    return null
+  }
+}

@@ -202,6 +202,21 @@ export interface BackupAutonomousDressingRecord {
   createdAt: number
 }
 
+export interface BackupCoDecisionRecord {
+  id: string
+  roleId: string
+  title: string
+  dilemma: string
+  optionsJson: string
+  status: string
+  selectedOptionId: string | null
+  selectedOptionLabel: string | null
+  companionReaction: string | null
+  createdAt: number
+  resolvedAt: number | null
+  absorbedInScript: number
+}
+
 export interface BackupMomentMediaRecord {
   id: string
   roleId: string
@@ -227,6 +242,7 @@ export interface CompanionBackupSnapshot {
   lifeResonances?: BackupLifeResonanceRecord[]
   travelProgressions?: BackupTravelProgressionRecord[]
   autonomousDressings?: BackupAutonomousDressingRecord[]
+  coDecisions?: BackupCoDecisionRecord[]
   momentMedia?: BackupMomentMediaRecord[]
 }
 
@@ -292,12 +308,16 @@ export function isValidCompanionBackupSnapshot(value: unknown): value is Compani
     && isOptionalText(r.mood, 200) && isOptionalText(r.weather, 200) && isOptionalText(r.location, 500) && isOptionalText(r.activity, 500)
     && isNumber(r.isFavorite) && isNumber(r.createdAt) && isText(r.thoughtType, 80) && isOptionalText(r.epiphany, 4000)
     && isText(r.sourceType, 120) && isOptionalText(r.sourceId) && isOptionalText(r.traceId))) return false
+  const isValidBackupImageUrl = (v: unknown): boolean =>
+    v === null || v === undefined
+    || (typeof v === 'string' && (v.length <= 2000 || (v.startsWith('data:image/') && v.length <= 4 * 1024 * 1024)))
   if (!validateArray(value.keepsakes, (r): r is BackupKeepsakeRecord =>
     isObject(r) && isText(r.id) && isText(r.roleId) && isText(r.name, 200) && isText(r.description, 4000) && isText(r.lore, 10_000)
-    && isText(r.giftMessage, 10_000) && isText(r.giftReason, 2000) && isText(r.iconName, 120) && isOptionalText(r.imageUrl, 2000) && isNumber(r.acquiredAt))) return false
+    && isText(r.giftMessage, 10_000) && isText(r.giftReason, 2000) && isText(r.iconName, 120) && isValidBackupImageUrl(r.imageUrl) && isNumber(r.acquiredAt))) return false
   if (!validateArray(value.receivedGifts, (r): r is BackupReceivedGiftRecord =>
     isObject(r) && isText(r.id) && isText(r.roleId) && isText(r.giftKey, 120) && isText(r.giftName, 200) && isText(r.category, 80)
-    && isOptionalText(r.userNote, 2000) && isText(r.companionReaction, 10_000) && isOptionalText(r.vitalsBuffJson, 2000) && isNumber(r.createdAt))) return false
+    && isOptionalText(r.userNote, 2000) && isText(r.companionReaction, 10_000) && isOptionalText(r.vitalsBuffJson, 2000)
+    && isOptionalText(r.giverName, 200) && isValidBackupImageUrl(r.imageUrl) && isNumber(r.createdAt))) return false
   if (!validateArray(value.vulnerabilities, (r): r is BackupVulnerabilityRecord =>
     isObject(r) && isText(r.id) && isText(r.roleId) && isText(r.title, 500) && isText(r.moodState, 80) && isText(r.triggerContext, 1000)
     && isText(r.vulnerabilityText, MAX_TEXT) && isOptionalText(r.comfortPromptHint, 2000) && isText(r.status, 40)
@@ -313,6 +333,12 @@ export function isValidCompanionBackupSnapshot(value: unknown): value is Compani
     && isText(r.stopDate, 80) && isText(r.story, MAX_TEXT) && isText(r.triggerReason, 120) && isNumber(r.createdAt))) return false
   if (!validateArray(value.autonomousDressings, (r): r is BackupAutonomousDressingRecord =>
     isObject(r) && isText(r.id) && isText(r.roleId) && isText(r.assetId) && isText(r.outfitName, 200) && isText(r.triggerReason, 120) && isNumber(r.outfitVersion) && isNumber(r.createdAt))) return false
+  if (!validateArray(value.coDecisions, (r): r is BackupCoDecisionRecord =>
+    isObject(r) && isText(r.id) && isText(r.roleId) && isText(r.title, 500) && isText(r.dilemma, 4000)
+    && typeof r.optionsJson === 'string' && r.optionsJson.length <= 20_000 && isText(r.status, 40)
+    && isOptionalText(r.selectedOptionId, 200) && isOptionalText(r.selectedOptionLabel, 500)
+    && isOptionalText(r.companionReaction, 10_000) && isNumber(r.createdAt)
+    && (r.resolvedAt === null || isNumber(r.resolvedAt)) && isNumber(r.absorbedInScript))) return false
   if (!validateArray(value.momentMedia, (r): r is BackupMomentMediaRecord =>
     isObject(r) && isText(r.id) && isText(r.roleId) && isText(r.eventId) && isText(r.momentId) && isBackupImageReference(r.image) && r.image.id === r.id && isNumber(r.createdAt))) return false
 
@@ -535,6 +561,23 @@ export function collectCompanionBackupSnapshot(db: Database): {
       }))
     : []
 
+  const coDecisions: BackupCoDecisionRecord[] = tableExists(db, 'companion_co_decisions')
+    ? queryRows(db, 'SELECT * FROM companion_co_decisions ORDER BY created_at ASC, id ASC').map(r => ({
+        id: String(r.id),
+        roleId: String(r.role_id),
+        title: String(r.title),
+        dilemma: String(r.dilemma),
+        optionsJson: String(r.options_json ?? '[]'),
+        status: String(r.status ?? 'pending'),
+        selectedOptionId: r.selected_option_id ? String(r.selected_option_id) : null,
+        selectedOptionLabel: r.selected_option_label ? String(r.selected_option_label) : null,
+        companionReaction: r.companion_reaction ? String(r.companion_reaction) : null,
+        createdAt: Number(r.created_at) || 0,
+        resolvedAt: r.resolved_at === null || r.resolved_at === undefined ? null : Number(r.resolved_at),
+        absorbedInScript: Number(r.absorbed_in_script) || 0,
+      }))
+    : []
+
   const momentMedia: BackupMomentMediaRecord[] = []
   const momentMediaSources: ImageReferenceCollection[] = []
   if (tableExists(db, 'companion_moment_media')) {
@@ -575,6 +618,7 @@ export function collectCompanionBackupSnapshot(db: Database): {
     ...(lifeResonances.length ? { lifeResonances } : {}),
     ...(travelProgressions.length ? { travelProgressions } : {}),
     ...(autonomousDressings.length ? { autonomousDressings } : {}),
+    ...(coDecisions.length ? { coDecisions } : {}),
     ...(momentMedia.length ? { momentMedia } : {}),
   }
 
@@ -658,6 +702,20 @@ function ensureCompanionBackupTables(db: Database): void {
       created_at INTEGER NOT NULL,
       PRIMARY KEY (role_id, moment_id, id),
       UNIQUE(event_id, id)
+    );
+    CREATE TABLE IF NOT EXISTS companion_co_decisions (
+      id TEXT PRIMARY KEY,
+      role_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      dilemma TEXT NOT NULL,
+      options_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      selected_option_id TEXT,
+      selected_option_label TEXT,
+      companion_reaction TEXT,
+      created_at INTEGER NOT NULL,
+      resolved_at INTEGER,
+      absorbed_in_script INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS companion_mutable (
       role_id    TEXT PRIMARY KEY,
@@ -932,10 +990,24 @@ export function importCompanionBackupSnapshot(
     undo.push(() => { db.run('DELETE FROM companion_autonomous_dressings WHERE id = ?', [row.id]) })
   }
 
+  for (const row of snapshot.coDecisions ?? []) {
+    if (exists('SELECT 1 FROM companion_co_decisions WHERE id = ?', [row.id])) continue
+    db.run(
+      `INSERT INTO companion_co_decisions
+         (id, role_id, title, dilemma, options_json, status, selected_option_id, selected_option_label, companion_reaction, created_at, resolved_at, absorbed_in_script)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [row.id, row.roleId, row.title, row.dilemma, row.optionsJson, row.status, row.selectedOptionId, row.selectedOptionLabel, row.companionReaction, row.createdAt, row.resolvedAt, row.absorbedInScript],
+    )
+    undo.push(() => { db.run('DELETE FROM companion_co_decisions WHERE id = ?', [row.id]) })
+  }
+
   for (const row of snapshot.momentMedia ?? []) {
     const restored = imageReferences?.get(row.id)
     const targetId = restored?.id ?? row.id
-    if (exists('SELECT 1 FROM companion_moment_media WHERE role_id = ? AND moment_id = ? AND id = ?', [row.roleId, row.momentId, targetId])) continue
+    if (exists(
+      'SELECT 1 FROM companion_moment_media WHERE (role_id = ? AND moment_id = ? AND id = ?) OR (event_id = ? AND id = ?)',
+      [row.roleId, row.momentId, targetId, row.eventId, targetId],
+    )) continue
     if (!restored) continue
     db.run(
       `INSERT INTO companion_moment_media

@@ -245,7 +245,7 @@ export function parseDayScriptPayload(
  */
 export async function collectDayScriptLifeContext(
   roleId: string,
-  opts?: { deferAbsorb?: boolean; pendingResonanceIds?: string[] },
+  opts?: { deferAbsorb?: boolean; pendingResonanceIds?: string[]; pendingCoDecisionIds?: string[] },
 ): Promise<string> {
   const parts: string[] = []
   try {
@@ -288,7 +288,11 @@ export async function collectDayScriptLifeContext(
     const resolvedCoDecision = await getRecentResolvedCoDecision(roleId)
     if (resolvedCoDecision) {
       parts.push(`【用户作出的共同重大抉择】：针对困境「${resolvedCoDecision.title}」，用户替你明确选择了「${resolvedCoDecision.selectedOptionLabel}」。请将该决定作为今日首要目标或活动核心线索展开！`)
-      await markCoDecisionAbsorbed(resolvedCoDecision.id)
+      if (opts?.deferAbsorb) {
+        opts.pendingCoDecisionIds?.push(resolvedCoDecision.id)
+      } else {
+        await markCoDecisionAbsorbed(resolvedCoDecision.id)
+      }
     }
 
     const { listRecentUserMessagesForRole } = await import('../../storage/session-store')
@@ -322,7 +326,7 @@ export async function generateDayScriptViaLlm(
   roleId: string,
   date: string,
   llmConfig: LLMConfig,
-  opts?: { universeId?: string; deferAbsorb?: boolean; pendingResonanceIds?: string[] },
+  opts?: { universeId?: string; deferAbsorb?: boolean; pendingResonanceIds?: string[]; pendingCoDecisionIds?: string[] },
 ): Promise<DayScriptPayload | null> {
   if (!hasLLMAuthentication(llmConfig)) return null
   try {
@@ -334,9 +338,11 @@ export async function generateDayScriptViaLlm(
       : ''
     const characterHint = [profileHint, worldHint].filter(Boolean).join('\n')
     const pendingResonanceIds: string[] = []
+    const pendingCoDecisionIds: string[] = []
     const lifeContext = await collectDayScriptLifeContext(roleId, {
       deferAbsorb: true,
       pendingResonanceIds,
+      pendingCoDecisionIds,
     })
     const raw = await chatComplete({
       config: {
@@ -367,6 +373,14 @@ export async function generateDayScriptViaLlm(
         await markResonancesAbsorbed(pendingResonanceIds)
       }
     }
+    if (pendingCoDecisionIds.length) {
+      if (opts?.deferAbsorb && opts.pendingCoDecisionIds) {
+        opts.pendingCoDecisionIds.push(...pendingCoDecisionIds)
+      } else {
+        const { markCoDecisionAbsorbed } = await import('./co-decision')
+        for (const id of pendingCoDecisionIds) await markCoDecisionAbsorbed(id)
+      }
+    }
     return parsed
   } catch (err) {
     log.warn('Day script LLM failed', { roleId, date, error: String(err) })
@@ -388,17 +402,19 @@ export async function resolveDayScript(
   roleId: string,
   date: string,
   opts?: ResolveDayScriptOpts,
-): Promise<{ payload: DayScriptPayload; source: 'llm' | 'hash'; absorbedResonanceIds?: string[] }> {
+): Promise<{ payload: DayScriptPayload; source: 'llm' | 'hash'; absorbedResonanceIds?: string[]; absorbedCoDecisionIds?: string[] }> {
   if (opts?.preferLlm && opts.llmConfig && hasLLMAuthentication(opts.llmConfig)) {
     const pendingResonanceIds: string[] = []
+    const pendingCoDecisionIds: string[] = []
     const llm = await generateDayScriptViaLlm(roleId, date, opts.llmConfig, {
       universeId: opts.universeId,
       deferAbsorb: opts.deferAbsorb,
       pendingResonanceIds,
+      pendingCoDecisionIds,
     })
-    if (llm) return { payload: llm, source: 'llm', absorbedResonanceIds: pendingResonanceIds }
+    if (llm) return { payload: llm, source: 'llm', absorbedResonanceIds: pendingResonanceIds, absorbedCoDecisionIds: pendingCoDecisionIds }
   }
-  return { payload: generateDayScript(roleId, date), source: 'hash', absorbedResonanceIds: [] }
+  return { payload: generateDayScript(roleId, date), source: 'hash', absorbedResonanceIds: [], absorbedCoDecisionIds: [] }
 }
 
 export const __test = {

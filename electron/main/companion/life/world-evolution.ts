@@ -72,6 +72,17 @@ async function maybeAttachSharedAutoImageToAsset(
   const config = await loadImageGenerationConfig().catch(() => null)
   if (!config) return false
   const eventId = `world-evo:${asset.id}`
+  // 先落盘 started 占位，防止并发自动生图同时通过每日 1 张配额检查造成双倍生图费用。
+  await recordMomentMediaAttempt({
+    roleId,
+    eventId,
+    momentId: null,
+    status: 'started',
+    reason: `world-evolution:${asset.kind}`,
+    imageId: null,
+    attemptedAt: now,
+    completedAt: null,
+  })
   try {
     const signal = getExecutionSignal()
     const prepared = await prepareCompanionImageGen({ roleId, description, category })

@@ -28,6 +28,7 @@ import { compileCoDecisionReactionRequest } from '../../prompts/registered-reque
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack } from '../identity/loader'
 import { ensureMainSessionForRole } from '../../storage/session-store'
+import { isActiveRole } from '../../storage/settings-store'
 import type {
   CompanionCoDecisionRecord,
   CompanionCoDecisionEvent,
@@ -38,6 +39,7 @@ import { recordCompanionEventAndNotify } from '../application/record-event-notif
 import { enqueueCompanionSessionMessage } from '../application/session-outbox'
 
 const log = createLogger('CoDecision')
+const inFlightResolveDecisionIds = new Set<string>()
 
 interface CoDecisionDbRow {
   id: string
@@ -222,6 +224,10 @@ export async function resolveCoDecision(
   }
 
   const roleId = row.role_id
+  if (!(await isActiveRole(roleId))) return null
+  if (inFlightResolveDecisionIds.has(decisionId)) return null
+  inFlightResolveDecisionIds.add(decisionId)
+  try {
   let reactionText = ''
 
   // 1. 尝试使用 LLM 生成生动第一人称回响
@@ -285,12 +291,13 @@ export async function resolveCoDecision(
            selected_option_label = ?,
            companion_reaction = ?,
            resolved_at = ?
-       WHERE id = ?`,
+       WHERE id = ? AND status = 'pending'`,
       [optionId, selectedOption.label, reactionText, now, decisionId],
     )
 
     persist()
 
+    if (db.getRowsModified() !== 1) return null
     const selectStmt = db.prepare('SELECT * FROM companion_co_decisions WHERE id = ?')
     let updatedRow: CoDecisionDbRow | null = null
     try {
@@ -352,6 +359,9 @@ export async function resolveCoDecision(
 
     return record
   })
+  } finally {
+    inFlightResolveDecisionIds.delete(decisionId)
+  }
 }
 
 /** 创建一条新的共同求助事项（如果已有待决事项则直接返回它） */
@@ -397,6 +407,8 @@ export async function createCoDecision(
   const now = Date.now()
 
   return await commitLifeAction(async () => {
+    const latestPending = await getPendingCoDecision(roleId)
+    if (latestPending) return latestPending
     db.run(
       `INSERT INTO companion_co_decisions (
         id, role_id, title, dilemma, options_json, status, created_at, absorbed_in_script

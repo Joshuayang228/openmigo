@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-17 复核（七）：`storage/companion-backup.ts` 补齐 `companion_co_decisions` 备份恢复链、兼容历史 `data:image/` URL 并修复 `companion_moment_media` `UNIQUE(event_id, id)` 冲突，长期记忆存储与本地 BM25 召回契约不变。
+
 2026-12-16 复核（六）：`storage/database.ts` 迁移前备份改为按末尾时间戳升序裁剪避免误删 `v10+` 新备份，`storage/storage-maintenance.ts` 在 `VACUUM` 后补齐 `PRAGMA wal_checkpoint(TRUNCATE)` 并计入 `-wal`/`-shm` 体积，记忆表结构与召回契约不变。
 
 2026-12-16 复核（五）：`storage/agent-turn-ledger.ts` 新增 `acknowledgeRecoverableTurn` / `formatRecoverableTurnNotice` 供 `runtime.ts` 消费崩溃恢复摘要，长期记忆存储、本地 BM25 召回与做梦整理契约不变。

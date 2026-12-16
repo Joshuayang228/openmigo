@@ -100,7 +100,7 @@ export async function ensureDayScripts(
       }
       continue
     }
-    const { payload, source, absorbedResonanceIds } = await resolveDayScript(roleId, date, {
+    const { payload, source, absorbedResonanceIds, absorbedCoDecisionIds } = await resolveDayScript(roleId, date, {
       preferLlm: opts?.preferLlm,
       llmConfig,
       universeId: opts?.universeId,
@@ -114,6 +114,10 @@ export async function ensureDayScripts(
       if (absorbedResonanceIds?.length) {
         const { markResonancesAbsorbed } = await import('./chat-resonance')
         await markResonancesAbsorbed(absorbedResonanceIds)
+      }
+      if (absorbedCoDecisionIds?.length) {
+        const { markCoDecisionAbsorbed } = await import('./co-decision')
+        for (const id of absorbedCoDecisionIds) await markCoDecisionAbsorbed(id)
       }
       return true
     })

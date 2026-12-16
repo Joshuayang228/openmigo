@@ -346,7 +346,12 @@ export async function triggerInnerThought(
   return record
 }
 
+const inFlightInnerThoughtRoles = new Set<string>()
+
 export async function checkAndGenerateInnerThought(roleId: string, now = Date.now()): Promise<void> {
+  if (inFlightInnerThoughtRoles.has(roleId)) return
+  inFlightInnerThoughtRoles.add(roleId)
+  try {
   await ensureInnerThoughtTable()
   const db = await getDatabase()
 
@@ -385,5 +390,8 @@ export async function checkAndGenerateInnerThought(roleId: string, now = Date.no
   if (decision.allow) {
     log.info('Life ticker triggering automatic inner thought', { roleId, localHour, thoughtsToday })
     await triggerInnerThought(roleId, '生活时钟驱动的日常独白反思', now)
+  }
+  } finally {
+    inFlightInnerThoughtRoles.delete(roleId)
   }
 }

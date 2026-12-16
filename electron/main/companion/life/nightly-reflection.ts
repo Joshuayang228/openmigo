@@ -87,12 +87,17 @@ function getFallbackReflection(roleId: string): NightlyReflectionResult {
   }
 }
 
+const inFlightNightlyRoles = new Set<string>()
+
 export async function checkAndTriggerNightlyReflection(
   roleId: string,
   now = Date.now(),
   opts?: { force?: boolean; requireSignificantEvent?: boolean },
 ): Promise<CompanionInnerThoughtRecord | null> {
   if (!(await isActiveRole(roleId))) return null
+  if (inFlightNightlyRoles.has(roleId)) return null
+  inFlightNightlyRoles.add(roleId)
+  try {
   const hour = new Date(now).getHours()
   const isNightTime = hour >= 22 || hour < 4
 
@@ -135,7 +140,10 @@ export async function checkAndTriggerNightlyReflection(
     if (!decision.allowed) return null
   }
 
-  return triggerNightlyReflection(roleId, now, opts)
+  return await triggerNightlyReflection(roleId, now, opts)
+  } finally {
+    inFlightNightlyRoles.delete(roleId)
+  }
 }
 
 export async function triggerNightlyReflection(

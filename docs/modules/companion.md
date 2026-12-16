@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-17 复核：Companion 引擎与备份完整性全面审计收口——① `relationship-keepsake.ts` 与 `gifting.ts` 异步生图改为经 `saveManagedCompanionImageBytes` 落盘受控目录并仅存 `managed-image:<sha256>`，接入 `getExecutionSignal()` 与 `withDatabaseTransaction`；`starter-visual-media.ts` 新增 `readManagedCompanionImageDataUrl` 防路径穿越回读；② `companion-backup.ts` 纳入 `companion_co_decisions` 备份恢复链、兼容历史 `data:image/` URL 与修复 `companion_moment_media` `UNIQUE(event_id, id)` 冲突；③ `proactive-budget.ts` 识别 `CompanionCoDecisionRecord` 防止绕过每日主动预算；④ `vulnerability.ts`/`co-decision.ts`/`nightly-reflection.ts`/`inner-thoughts.ts` 补齐并发锁与条件更新防重复消息/日记；⑤ `world-evolution.ts` 共享自动生图先写 `started` 占位；⑥ `script-generator.ts`/`engine.ts` 将共同决策吸收推迟至日剧本 LLM 成功后的 `withCompanionUnitOfWork` 事务提交。
+
 2026-12-16 复核：`life/hot-hooks.ts` 收齐 `CompanionAsset` 严格类型契约（从 `payload.status` 读取在读/活跃状态、从 `acquiredAt` 读取时间），人物世界三圈渐进式披露与事务边界不变。
 
 2026-12-15 复核：人物世界接入统一「三圈渐进式披露」——Ring 0 在 L0 System Prompt 静态展示全切面查阅目录；Ring 1 新增 `life/hot-hooks.ts` 统一聚合当前穿着（1 行）与 72h/7d 内的朋友圈/私密日记/礼物信物/书架文化角/家居足迹热钩子（最多 5 条、≤260 字，超期自动沉降），`life/world-codec.ts` 将心情/精力/社交需求改为分档语义消除 1 点微抖动；Ring 2 将 `companion_read_world` 默认 `limit` 瘦身至 5 并支持 `keyword` 筛选与 `id` 单条详情，人物世界读写与事务边界不变。

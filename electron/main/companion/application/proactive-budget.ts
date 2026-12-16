@@ -17,6 +17,7 @@ export function didDeliverUserFacingAction(result: unknown): boolean {
   return value.greeted === true || value.triggered === true || value.notified === true
     || (typeof value.kind === 'string' && typeof value.message === 'string')
     || (value.status === 'active' && typeof value.vulnerabilityText === 'string')
+    || (value.status === 'pending' && typeof value.dilemma === 'string' && Array.isArray(value.options))
 }
 
 async function getProactiveLimit(now: number): Promise<number | null> {

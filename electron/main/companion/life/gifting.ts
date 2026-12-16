@@ -19,7 +19,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase, persist, withDatabaseTransaction } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { loadAuxLLMConfig, loadImageGenerationConfig } from '../../llm/aux-config'
@@ -28,6 +28,8 @@ import { chatComplete } from '../../llm'
 import { requestGeneratedImage } from '../../llm/image-generation'
 import { compileGiftReactionRequest, compileImageGenerationRequest } from '../../prompts/registered-request'
 import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
+import { getExecutionSignal } from '../../utils/execution-cancellation'
+import { readManagedCompanionImageDataUrl, saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
 import { prepareCompanionImageGen } from './image-gen-prep'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { getRoleVisualDataUrl, loadRolePack, resolveRoleUniverseId } from '../identity/loader'
@@ -69,6 +71,9 @@ function resolveReceivedGiftImageUrl(roleId: string, rawUrl: string | null | und
   const candidate = rawUrl?.trim()
     || loadRoleLifePresets(roleId).starterReceivedGifts?.find((item) => item.key === giftKey)?.visualPath
   if (!candidate) return undefined
+  if (candidate.startsWith('managed-image:')) {
+    return readManagedCompanionImageDataUrl(candidate.slice('managed-image:'.length)) ?? undefined
+  }
   if (candidate.startsWith('data:image/')) return candidate
   if (candidate.startsWith('visual/')) {
     return getRoleVisualDataUrl(roleId, candidate, resolveRoleUniverseId(roleId)) ?? undefined
@@ -78,6 +83,8 @@ function resolveReceivedGiftImageUrl(roleId: string, rawUrl: string | null | und
 
 async function scheduleReceivedGiftImageGeneration(roleId: string, giftId: string, giftName: string, userNote?: string): Promise<void> {
   try {
+    const signal = getExecutionSignal()
+    if (signal?.aborted) return
     const config = await loadImageGenerationConfig()
     if (!config) return
     const prepared = await prepareCompanionImageGen({
@@ -88,14 +95,14 @@ async function scheduleReceivedGiftImageGeneration(roleId: string, giftId: strin
     const response = await requestGeneratedImage(
       config,
       compileImageGenerationRequest(prepared.prompt, prepared.visualAnchor),
-      undefined,
+      signal,
       { referenceImages: prepared.referenceImages, aspectRatio: '4:3' },
     )
     const normalized = await normalizeGeneratedImage(response.bytes)
-    const dataUrl = `data:image/png;base64,${normalized.bytes.toString('base64')}`
-    const db = await getDatabase()
-    db.run('UPDATE companion_received_gifts SET image_url = ? WHERE id = ? AND role_id = ?', [dataUrl, giftId, roleId])
-    persist()
+    const ref = saveManagedCompanionImageBytes(normalized.bytes, normalized.width, normalized.height)
+    await withDatabaseTransaction(async (db) => {
+      db.run('UPDATE companion_received_gifts SET image_url = ? WHERE id = ? AND role_id = ?', [`managed-image:${ref.id}`, giftId, roleId])
+    })
   } catch (err) {
     log.warn('Async received gift image generation skipped', { roleId, giftId, error: String(err) })
   }

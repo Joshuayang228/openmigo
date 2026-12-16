@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-17 **Companion 伙伴引擎与备份完整性审计回归**：新增 `__tests__/unit/companion-audit-hardening-20261217.test.ts`（3/3，覆盖 `didDeliverUserFacingAction` 识别 `CompanionCoDecisionRecord`、`isValidCompanionBackupSnapshot` 兼容历史 `data:image/` 与 `coDecisions` 校验、`saveManagedCompanionImageBytes`/`readManagedCompanionImageDataUrl` 往返与防穿越），配合 `sqlite-roundtrip-invariants`（2/2）、`npm run typecheck` 与 Git Hook 全套门禁全绿通过。
+
 2026-12-17 **Electron 壳 / Workspace / IPC / Debug / Utils 审计回归**：新增 `__tests__/unit/shell-ipc-debug-utils-hardening-20261217.test.ts`（3/3，覆盖 `verifyExternalEvalRequestAuth`、`isBlockedExternalOpenExtension` 与复合键/Gemini/AWS/Basic/JWT/本机路径脱敏），配合 `logger.test.ts`（8/8）、`text-capture.test.ts`（5/5）、`npm run typecheck` 与 Git Hook 全套门禁全绿通过。
 
 2026-12-16 **外围子系统（skills / scheduler / tools / storage / subagent）全面审计回归**：新增 `__tests__/unit/peripheral-audit-hardening-20261216.test.ts`（5/5，覆盖 `sanitizeSkillMetaText` & `buildSkillSummary` 预算、`AgentHostScopedToolCatalog` 阻断 `skill_invoke_*` 逃逸、`buildChildRegistry` 继承 `readOnly` 与 `allowed_tools` 交集、`resolveDelegateTaskMetadata` 布尔/乱码 fail-closed 及 `resolveWriteToolTargetPath` 从 `apply_patch` 提取路径），配合全量构建与 Git Hook 门禁全绿通过。

@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-17 Companion 伙伴引擎与备份完整性审计修复：定情信物与收到礼物异步生图改存受控目录短引用 `managed-image:<sha256>` 并接事务与取消信号，修复原内联大 base64 导致备份无法导入的 P0 缺陷；`companion-backup.ts` 补齐 `companion_co_decisions` 备份恢复链、兼容历史 `data:image/` URL 并修复 `companion_moment_media` `UNIQUE(event_id, id)` 冲突；`proactive-budget.ts` 识别 `CompanionCoDecisionRecord`；`vulnerability.ts`/`co-decision.ts`/`nightly-reflection.ts`/`inner-thoughts.ts` 补齐并发锁与条件更新防重复消息/日记；`world-evolution.ts` 共享自动生图先写 `started` 占位防超发；`script-generator.ts`/`engine.ts` 将共同决策吸收推迟至日剧本 LLM 成功后事务提交。
+
 2026-12-17 Electron 壳、工作区 IPC、Debug 与 Utils 全面审计加固：`external-controller.ts` 增加 Bearer Token + 禁 Origin + loopback Host + `application/json` 校验与 `MY_AGENT_EVAL_ALLOW_MCP=1` 门禁；`index.ts` `will-quit` 统一回收活跃终端、Eval 子进程与文件监听句柄并为 `<webview>` 补齐 `will-redirect` 协议校验；`ipc/terminal.ts` 接入 `watchIpcDocument` 防页面重载孤儿进程与 `spawn error` 清理；`ipc/project.ts` 拦截可执行后缀 `openExternal`（改为定位目录）、移除 `process.chdir` 防 Windows 锁目录并修复无焦点 `dialog` 崩溃；`ipc/debug.ts` 与 `unified-eval-service.ts` 封堵 `confirmCost` 绕过与渲染层 `baseUrl` 注入；`logger.ts`/`text-capture.ts`/`sanitize-error.ts` 补齐 16MB 轮转/跨天清理与复合键/Gemini/AWS/JWT/路径脱敏；`office-pdf-converter.ts` 改用 `buildSafeChildProcessEnv()`。
 
 2026-12-16 外围子系统全面审计修复：封堵 Skill `allowed_tools` 逃逸与 SubAgent 越权、L0 摘要防注入与 6K 预算、拒绝符号链接与覆盖内置 Skill；为 `scheduler` 与 `task-queue` 补齐超时、失败指数退避、休眠唤醒错峰与 headless 预算检查；修复 `delegate_task` 布尔 `read_only`、`apply_patch` 省略 `path` 中间件绕过、Windows `verifyMiddleware` 失效与 `code_search`/`web_search` 取消响应；修复迁移备份时间戳排序、WAL 回收及 `ipc/chat.ts` 16ms 流式帧合并。
