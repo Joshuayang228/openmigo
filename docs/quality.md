@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-16 **OS 级沙箱包装器回归**：新增 `__tests__/unit/os-sandbox.test.ts`（覆盖 Seatbelt 路径转义防注入、macOS `read-only`/`workspace-write` 策略生成、Linux `bwrap` 参数构造与跨平台降级逻辑），配合 `typecheck`、`build` 与全量 Git Hook 门禁全绿通过。
+
 2026-12-16 **安全护栏与 Runtime 5 项加固回归**：新增 `__tests__/unit/security-runtime-hardening-20261216.test.ts`（覆盖 Win `^` 转义与 PowerShell `-EncodedCommand` 拦截、私钥/证书/云凭据只读黑名单、ToolRegistry 64KB UTF-8 全局截断与 SubAgent 3 分钟总超时），配合现有沙箱单测、`typecheck`、`build` 与全量 Git Hook 门禁全绿通过。
 
 2026-12-16 **上下文压缩系统化升级回归**：扩展 `__tests__/unit/context-estimate.test.ts` 新增 `formatCompactSummary`（`<analysis>` 剥离）、`clearExpiredToolResults`（原地保留骨架）、`resolveAutoCompactThreshold`（小/大窗口混合 Buffer）与 `boundaryAnchorMessageId`/`activeSkillName` 恢复 4 项回归用例，验证全套上下文测试、`typecheck`、`build` 与全量 Git Hook 门禁全绿。

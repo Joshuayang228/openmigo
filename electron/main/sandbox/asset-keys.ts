@@ -6,4 +6,5 @@ export const PERMISSION_SANDBOX_ASSET_KEYS = {
   pathBoundaries: 'permission-policy:path-boundaries',
   approvalFlow: 'permission-policy:approval-flow',
   effectiveMode: 'sandbox-policy:effective-mode',
+  osSandbox: 'sandbox-policy:os-sandbox',
 } as const

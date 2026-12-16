@@ -1,5 +1,7 @@
 # 项目进度
 
+- **macOS / Linux OS 级进程沙箱落地（2026-12-16）**：新增零原生依赖的 `sandbox/os-sandbox.ts` 并接入 `shell_exec`——macOS 在 `read-only` / `workspace-write` 模式自动启用系统自带 `/usr/bin/sandbox-exec`（Seatbelt）内核级写隔离（仅放行临时目录与工作区，禁止写 `.git` 及读 `~/.ssh`/`~/.aws`/`~/.kube`/`~/.gnupg`），Linux 自动启用 `bwrap`（Bubblewrap）只读根挂载 + 敏感目录 tmpfs 遮罩，Windows 与 `full-access` 平滑回退至应用层五层护栏。
+
 - **安全护栏与 Runtime 5 项加固收口（2026-12-16）**：修复审计发现的 3 项安全护栏漏洞（`command-guard.ts` 拦截 Win `^` 字符转义与 PowerShell `-EncodedCommand`/`-enc`、`file-path-guard.ts` 补齐 `.pem`/`.key`/`.p12`/`.pfx`/`.ssh`/`.aws`/`.kube`/`id_ecdsa` 只读黑名单、`shell-exec.ts` 超时/取消走 `taskkill /T /F` 回收整棵子进程树）与 2 项 Runtime 短板（`ToolRegistry` 全局 64KB UTF-8 工具输出兜底、`subagent.ts` 3 分钟总超时与每日 Token 预算入账）。
 
 - **上下文压缩系统化升级与 M07/M13 方法论同步（2026-12-16）**：落地 4 大系统级升级——① `sessions.compact_boundary` 持久压缩边界（UI 保留完整历史，模型请求从边界后加载并清空 Delta 快照，彻底消灭长会话每轮重复触发 L3/L4）；② `prompts/compact.ts` 升级为反工具声明 + `<analysis>`/`<summary>` 9+1 防漂移模板并修复 `compileCompactRequest` 双份历史输入；③ `context-manager.ts` 新增可过期工具原地 `clearExpiredToolResults`（保留调用骨架对抗 Context Rot）、摘要 PTL 渐进砍头 3 次重试、混合固定 Buffer 阈值（13K）与压缩后恢复活跃 Skill；④ 同步更新 `methodology/m07-context-compression.md` 与 `methodology/m13-mcp-integration.md`。

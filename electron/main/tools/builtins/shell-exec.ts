@@ -6,6 +6,7 @@ import { decodeProcessOutput } from '../../utils/process-output'
 import { buildSafeChildProcessEnv } from '../../utils/safe-process-env'
 import { checkCommandPermission } from '../../sandbox/permission-engine'
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
+import { resolveOsSandboxCommand } from '../../sandbox/os-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
 import type { ToolContext } from '../../../../src/shared/types'
@@ -121,8 +122,13 @@ export const shellExecTool = buildTool({
     }
 
     const isWin = process.platform === 'win32'
+    const osSandbox = resolveOsSandboxCommand({ command, mode, workspaceRoot })
     const actualCommand = isWin ? `chcp 65001 >nul && ${command}` : command
     ctx?.signal?.throwIfAborted()
+
+    if (osSandbox.wrapped) {
+      log.info('OS sandbox active for shell_exec', { backend: osSandbox.backend, mode })
+    }
 
     return new Promise<string>((resolve) => {
       const killTree = (pid?: number) => {
@@ -134,7 +140,7 @@ export const shellExecTool = buildTool({
         }
       }
 
-      const child = exec(actualCommand, { timeout: TIMEOUT_MS, signal: ctx?.signal, cwd, maxBuffer: 2 * 1024 * 1024, env: sanitizedEnv, encoding: 'buffer' }, (error, stdout, stderr) => {
+      const handleCompletion = (error: (Error & { code?: string | number | null; killed?: boolean }) | null, stdout: Buffer, stderr: Buffer) => {
         ctx?.signal?.removeEventListener('abort', onAbort)
         if (error?.killed && child.pid) {
           killTree(child.pid)
@@ -169,7 +175,12 @@ export const shellExecTool = buildTool({
         }
 
         resolve(parts.join('\n') || '（无输出）')
-      })
+      }
+
+      const execOpts = { timeout: TIMEOUT_MS, signal: ctx?.signal, cwd, maxBuffer: 2 * 1024 * 1024, env: sanitizedEnv, encoding: 'buffer' as const }
+      const child = osSandbox.wrapped
+        ? execFile(osSandbox.executable, osSandbox.argv, execOpts, handleCompletion)
+        : exec(actualCommand, execOpts, handleCompletion)
 
       const onAbort = () => { killTree(child.pid) }
       ctx?.signal?.addEventListener('abort', onAbort, { once: true })

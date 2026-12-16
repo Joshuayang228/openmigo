@@ -37,6 +37,7 @@ import {
 import { checkFileWriteSandbox, isPathInsideRoot } from './file-path-guard'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from './asset-keys'
 import { FILE_RULE_TOOL_OPERATIONS, FILE_RULE_PRIORITY, MAX_FILE_RULE_TARGETS } from './file-tool-permission'
+import { LINUX_BWRAP_CANDIDATES, MACOS_SANDBOX_EXEC, SENSITIVE_HOME_DIRS } from './os-sandbox'
 export { PERMISSION_SANDBOX_ASSET_KEYS } from './asset-keys'
 
 const POLICY_ASSET_VERSION = '1.0.0'
@@ -168,6 +169,16 @@ export function getPermissionSandboxAssetCatalog(): ModelContextAsset[] {
     mapping: EFFECTIVE_SANDBOX_BY_EXECUTION_MODE,
     missingOrUnknownMode: resolveEffectiveSandbox(undefined),
   })
+  const osSandboxContent = jsonContent({
+    backends: {
+      darwin: { backend: 'macos-sandbox-exec', executable: MACOS_SANDBOX_EXEC },
+      linux: { backend: 'linux-bwrap', candidates: [...LINUX_BWRAP_CANDIDATES] },
+      win32: { backend: null, fallback: 'app-layer-guardrails' },
+    },
+    activeModes: ['read-only', 'workspace-write'],
+    bypassModes: ['full-access'],
+    blockedHomeDirs: [...SENSITIVE_HOME_DIRS],
+  })
 
   return [
     policyAsset({
@@ -231,6 +242,16 @@ export function getPermissionSandboxAssetCatalog(): ModelContextAsset[] {
       assetType: 'sandbox-policy',
       dependencies: ['sandbox-policy:modes'],
       content: effectiveSandboxContent,
+    }),
+    policyAsset({
+      key: PERMISSION_SANDBOX_ASSET_KEYS.osSandbox,
+      name: '沙箱策略 · OS 级进程隔离',
+      purpose: '定义 macOS Seatbelt 与 Linux Bubblewrap 在 shell_exec 下的内核级写隔离与凭据读隔离策略',
+      role: 'os-sandbox',
+      source: 'electron/main/sandbox/os-sandbox.ts',
+      assetType: 'sandbox-policy',
+      dependencies: ['sandbox-policy:modes', 'sandbox-policy:effective-mode'],
+      content: osSandboxContent,
     }),
   ]
 }

@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核（七）：新增 `sandbox/os-sandbox.ts`（零原生依赖），为 macOS（`/usr/bin/sandbox-exec` Seatbelt）与 Linux（`bwrap` Bubblewrap）下的 `shell_exec` 提供 OS 内核级文件写隔离与敏感凭据目录读隔离，Windows 及 `full-access` 平滑回退至应用层护栏，分层依赖不变。
+>
 > 2026-12-16 复核（六）：安全护栏与 Runtime 5 项加固——`command-guard.ts` 拦截 Win `^` 转义与 PowerShell `-EncodedCommand`、`file-path-guard.ts` 扩展私钥/证书/云凭据只读黑名单、`shell-exec.ts` 接入 `taskkill /T /F` 进程树回收、`ToolRegistry` 落地全局 64KB UTF-8 输出上限、`subagent.ts` 增加 3 分钟总超时并将 Token 计入每日预算，分层依赖不变。
 >
 > 2026-12-16 复核（五）：上下文压缩系统化升级——`sessions.compact_boundary` 持久化自动压缩锚点（UI 保留全量历史，模型请求从边界后加载消除每轮重压）；`prompts/compact.ts` 升级 `<analysis>`/`<summary>` 9+1 防漂移模板并去除 `compileCompactRequest` 重复历史输入；`context-manager.ts` 新增 `clearExpiredToolResults` 原地清理、摘要 PTL 渐进重试、固定 Buffer 混合阈值与活跃 Skill 恢复，同步更新 `methodology/{m07,m13}`。

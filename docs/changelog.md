@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 新增 macOS / Linux OS 级进程沙箱（`sandbox/os-sandbox.ts` + `shell_exec`）：macOS 自动经系统 `/usr/bin/sandbox-exec`（Seatbelt）施加内核级写隔离与凭据目录读隔离，Linux 自动经 `bwrap`（Bubblewrap）只读根挂载 + 敏感目录遮罩，Windows 与 `full-access` 平滑回退至应用层五层护栏。
+
 2026-12-16 安全护栏与 Runtime 5 项加固：`command-guard.ts` 拦截 Windows `^` 转义与 PowerShell `-EncodedCommand`；`file-path-guard.ts` 扩展私钥/证书与 `.ssh`/`.aws`/`.kube` 只读黑名单；`shell-exec.ts` 超时/取消增加 Windows `taskkill /T /F` 进程树回收；`ToolRegistry` 增加全局 64KB UTF-8 输出上限；`subagent.ts` 增加 3 分钟总超时并将子代理 Token 计入每日预算。
 
 2026-12-16 上下文压缩系统化升级与方法论同步：新增 `sessions.compact_boundary` 持久压缩边界消除长会话每轮重复压缩；摘要模板升级为 `<analysis>`/`<summary>` 9+1 防漂移结构并修复 `compileCompactRequest` 重复拼历史；新增 `clearExpiredToolResults` 原地清理可过期旧工具结果、摘要 PTL 渐进重试、混合 13K Buffer 阈值与压缩后活跃 Skill 恢复；同步更新 `methodology/{m07,m13}`。

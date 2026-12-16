@@ -42,6 +42,7 @@ describe('权限与沙箱生产资产目录', () => {
       'permission-policy:path-boundaries',
       'permission-policy:approval-flow',
       'sandbox-policy:effective-mode',
+      'sandbox-policy:os-sandbox',
     ])
     expect(new Set(keys).size).toBe(keys.length)
     for (const asset of assets) {
