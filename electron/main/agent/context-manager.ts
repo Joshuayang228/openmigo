@@ -1,4 +1,5 @@
 import { compileCompactRequest, compileContextMessage } from '../prompts/registered-request'
+import { formatCompactSummary } from '../prompts/compact'
 import type { ChatMessage, LLMConfig, ToolDefinition } from '../../../src/shared/types'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createLogger } from '../utils/logger'
@@ -21,11 +22,63 @@ import {
 const log = createLogger('ContextManager')
 
 export const L1_THRESHOLD = 0.75
+
+/**
+ * 将持久化的自动压缩边界应用到会话消息序列（仅用于模型输入，不改写 SQLite 历史消息表）。
+ * 背景：压缩恢复系统消息（compileContextMessage）按架构门禁只能由上下文管理器签发。
+ * 意图：从 anchorMessageId 之后裁切历史，并在头部挂载已签发的摘要与文件/技能恢复消息，避免长会话每轮重复触发 L3/L4。
+ * 关键约束：找不到 anchorMessageId 时安全回退返回原消息列表。
+ */
+export function applyPersistedCompactBoundary(
+  messages: ChatMessage[],
+  boundary: { anchorMessageId: string; summaryContent: string; fileRestoreContent?: string } | null | undefined,
+): ChatMessage[] {
+  if (!boundary) return messages
+  const anchorIdx = messages.findIndex(m => m.id === boundary.anchorMessageId)
+  if (anchorIdx < 0) return messages
+  const summaryMessage = compileContextMessage('summary', boundary.summaryContent)
+  const restoreMessage = boundary.fileRestoreContent
+    ? compileContextMessage('files', boundary.fileRestoreContent)
+    : null
+  return [
+    summaryMessage,
+    ...(restoreMessage ? [restoreMessage] : []),
+    ...messages.slice(anchorIdx + 1),
+  ]
+}
 const L2_THRESHOLD = 0.82
 const L3_THRESHOLD = 0.88
 const L4_THRESHOLD = 0.94
+export const AUTOCOMPACT_BUFFER_TOKENS = 13_000
 const RECENT_KEEP_COUNT = 6
 const HISTORICAL_TOOL_RESULT_MAX_CHARS = 12_000
+const EXPIRED_TOOL_RESULT_MIN_CHARS = 600
+
+/**
+ * 可过期工具集合（对照 Claude Code microCompact COMPACTABLE_TOOLS）：
+ * 早期输出留在上下文会造成 Context Rot，原地替换为轻量占位摘要，保留 assistant+tool 调用骨架。
+ */
+const COMPACTABLE_TOOL_NAMES = new Set<string>([
+  'file_read',
+  'shell_exec',
+  'code_search',
+  'web_search',
+  'url_fetch',
+  'office_doc',
+  'file_edit',
+  'file_write',
+])
+
+/**
+ * 混合窗口压缩触发线（对照 Claude Code effectiveWindow - 13_000）：
+ * 兼顾 32K 小窗口与 200K/1M 大窗口，避免大窗口白白浪费 12% 空间或小窗口过晚触发。
+ */
+export function resolveAutoCompactThreshold(maxTokens: number): number {
+  const byRatio = Math.floor(maxTokens * L3_THRESHOLD)
+  const byBuffer = maxTokens - AUTOCOMPACT_BUFFER_TOKENS
+  const floorByRatio = Math.floor(maxTokens * 0.78)
+  return Math.max(floorByRatio, Math.min(byRatio, byBuffer))
+}
 
 /**
  * querySource 标记 — 区分调用来源，防止压缩/记忆系统递归触发 LLM 调用。
@@ -74,6 +127,8 @@ export interface ContextManagerOptions {
   querySource?: QuerySource
   /** G9：内部压缩观测回调（非用户 Hook） */
   onCompact?: (info: CompactCallbackInfo) => void
+  /** 当前会话激活的 Skill 名称（压缩后随状态恢复附件提示，避免失忆） */
+  activeSkillName?: string
 }
 
 /**
@@ -211,14 +266,18 @@ export async function compressContext(
 
   log.debug('Context check', { tokens, maxTokens, source, messageCount: current.length, querySource })
 
-  // ── L1 Snip：删除最早的工具调用轮次 ──
+  // ── L1 Micro-Clear + Snip：先原地清理可过期旧工具结果（保留骨架），仍超限再删最早工具轮次 ──
   if (tokens > maxTokens * L1_THRESHOLD) {
-    const before = current.length
     const preTok = tokens
-    current = snip(current)
-    const after = estimateRequestTokens(current, options.tools)
-    if (before !== current.length) {
-      log.info(`L1 Snip: ${before} → ${current.length} messages, ${tokens} → ${after} tokens`)
+    const before = current.length
+    current = clearExpiredToolResults(current)
+    let after = estimateRequestTokens(current, options.tools)
+    if (after > maxTokens * L1_THRESHOLD) {
+      current = snip(current)
+      after = estimateRequestTokens(current, options.tools)
+    }
+    if (before !== current.length || after < preTok - 200) {
+      log.info(`L1 MicroClear/Snip: ${before} → ${current.length} messages, ${preTok} → ${after} tokens`)
       options.onCompact?.({
         level: 'L1_Snip',
         preTokens: preTok,
@@ -253,12 +312,13 @@ export async function compressContext(
     tokens = after
   }
 
-  // ── L3 Collapse：保留首尾，中间替换为摘要 ──
-  if (tokens > maxTokens * L3_THRESHOLD) {
+  // ── L3 Collapse：保留首尾，中间替换为 LLM 摘要（混合百分比 + 固定 Buffer 阈值） ──
+  const l3ThresholdTokens = resolveAutoCompactThreshold(maxTokens)
+  if (tokens > l3ThresholdTokens) {
     const before = current.length
     const preTok = tokens
     const useLLM = querySource === 'main' && !!options.llmConfig
-    current = await collapse(current, maxTokens, useLLM ? options.llmConfig : undefined, preCompactFileReads)
+    current = await collapse(current, maxTokens, useLLM ? options.llmConfig : undefined, preCompactFileReads, options.activeSkillName)
     const after = estimateRequestTokens(current, options.tools)
     log.info(`L3 Collapse: ${before} → ${current.length} messages, ${tokens} → ${after} tokens`, { usedLLM: useLLM })
     if (before !== current.length) {
@@ -277,7 +337,7 @@ export async function compressContext(
   if (tokens > maxTokens * L4_THRESHOLD && querySource === 'main' && options.llmConfig) {
     const before = current.length
     const preTok = tokens
-    current = await autoCompact(current, maxTokens, options.llmConfig, preCompactFileReads)
+    current = await autoCompact(current, maxTokens, options.llmConfig, preCompactFileReads, options.activeSkillName)
     const after = estimateRequestTokens(current, options.tools)
     log.info(`L4 AutoCompact: ${before} → ${current.length} messages, ${tokens} → ${after} tokens`)
     options.onCompact?.({
@@ -377,11 +437,13 @@ function extractRecentFileReads(summarizedMessages: ChatMessage[]): RestoredFile
  * 严格限制单文件和总 token 上限，防止恢复本身导致上下文膨胀。
  * 返回 null 表示没有可恢复的文件。
  */
-function buildFileRestoreMessage(files: RestoredFile[]): ChatMessage | null {
-  if (files.length === 0) return null
-
+function buildFileRestoreMessage(files: RestoredFile[], activeSkillName?: string): { message: ChatMessage; rawBody: string } | null {
   const sections: string[] = []
   let totalTokens = 0
+
+  if (activeSkillName) {
+    sections.push(`### 当前激活技能\n- ${activeSkillName}（压缩前正在执行此技能流程，请继续遵循其约束）`)
+  }
 
   for (const file of files) {
     let content = file.content
@@ -401,7 +463,8 @@ function buildFileRestoreMessage(files: RestoredFile[]): ChatMessage | null {
 
   if (sections.length === 0) return null
 
-  return compileContextMessage('files', sections.join('\n\n'))
+  const rawBody = sections.join('\n\n')
+  return { message: compileContextMessage('files', rawBody), rawBody }
 }
 
 /**
@@ -458,6 +521,44 @@ function removeOrphanToolMessages(messages: ChatMessage[]): ChatMessage[] {
     result.push(msg)
   }
   return result
+}
+
+/**
+ * L1 原地清理可过期旧工具结果（对照 Claude Code microCompact）：
+ * 不删 assistant+tool 骨架，只把最近窗口之外的大体积可过期工具输出替换为轻量占位摘要，对抗 Context Rot。
+ */
+export function clearExpiredToolResults(messages: ChatMessage[]): ChatMessage[] {
+  const recentStart = Math.max(1, messages.length - RECENT_KEEP_COUNT)
+  const callInfoById = new Map<string, { name: string; hint: string }>()
+  for (const msg of messages) {
+    if (msg.role === 'assistant' && msg.toolCalls) {
+      for (const tc of msg.toolCalls) {
+        let hint = ''
+        try {
+          const parsed = JSON.parse(tc.arguments || '{}') as Record<string, unknown>
+          const rawTarget = parsed.path ?? parsed.command ?? parsed.query ?? parsed.url
+          if (typeof rawTarget === 'string' && rawTarget.trim()) {
+            hint = `(${rawTarget.trim().slice(0, 60)})`
+          }
+        } catch { /* ignore */ }
+        callInfoById.set(tc.id, { name: tc.name, hint })
+      }
+    }
+  }
+
+  return messages.map((msg, index) => {
+    if (index >= recentStart || msg.role !== 'tool' || !msg.toolCallId) return msg
+    if (msg.content.length <= EXPIRED_TOOL_RESULT_MIN_CHARS) return msg
+    if (msg.content.startsWith('[旧工具结果已清理')) return msg
+    const info = callInfoById.get(msg.toolCallId)
+    if (!info) return msg
+    const isCompactable = COMPACTABLE_TOOL_NAMES.has(info.name) || info.name.startsWith('mcp__')
+    if (!isCompactable) return msg
+    return {
+      ...msg,
+      content: `[旧工具结果已清理：${info.name}${info.hint}（原 ${msg.content.length} 字）；如需详情请重新调用]`,
+    }
+  })
 }
 
 /**
@@ -599,6 +700,7 @@ async function collapse(
   maxTokens: number,
   llmConfig?: LLMConfig,
   preCompactFileReads: RestoredFile[] = [],
+  activeSkillName?: string,
 ): Promise<ChatMessage[]> {
   const preambleEnd = getPreambleEndIndex(messages)
   const recentKeep = Math.max(RECENT_KEEP_COUNT, 8)
@@ -627,8 +729,9 @@ async function collapse(
     summaryContent = buildRuleSummary(middleMessages)
   }
 
-  // A2: 恢复压缩前最近读取的文件（快照来自 compressContext 入口，未受 L1 Snip 影响）
-  const fileRestore = buildFileRestoreMessage(preCompactFileReads)
+  // A2: 恢复压缩前最近读取的文件与活跃技能
+  const fileRestore = buildFileRestoreMessage(preCompactFileReads, activeSkillName)
+  const boundaryAnchorMessageId = [...middleMessages].reverse().find(m => m.id && m.role !== 'system')?.id
 
   const summaryMsg: ChatMessage = compileContextMessage('summary', summaryContent)
   Object.assign(summaryMsg, {
@@ -640,10 +743,12 @@ async function collapse(
       trigger: 'proactive',
       compactedAt: Date.now(),
       usedLLM,
+      ...(boundaryAnchorMessageId ? { boundaryAnchorMessageId } : {}),
+      ...(fileRestore ? { fileRestoreContent: fileRestore.rawBody } : {}),
     },
   })
 
-  const head = fileRestore ? [...preamble, summaryMsg, fileRestore] : [...preamble, summaryMsg]
+  const head = fileRestore ? [...preamble, summaryMsg, fileRestore.message] : [...preamble, summaryMsg]
   const result = [...head, ...recent]
   const finalTokens = estimateTokens(result)
   summaryMsg.compactMetadata!.postCompactTokens = finalTokens
@@ -675,6 +780,7 @@ async function autoCompact(
   maxTokens: number,
   llmConfig: LLMConfig,
   preCompactFileReads: RestoredFile[] = [],
+  activeSkillName?: string,
 ): Promise<ChatMessage[]> {
   const preambleEnd = getPreambleEndIndex(messages)
   const recentKeep = 4
@@ -697,8 +803,9 @@ async function autoCompact(
     summaryContent = buildRuleSummary(toSummarize)
   }
 
-  // A2: 恢复压缩前最近读取的文件（快照来自 compressContext 入口）
-  const fileRestore = buildFileRestoreMessage(preCompactFileReads)
+  // A2: 恢复压缩前最近读取的文件与活跃技能
+  const fileRestore = buildFileRestoreMessage(preCompactFileReads, activeSkillName)
+  const boundaryAnchorMessageId = [...toSummarize].reverse().find(m => m.id && m.role !== 'system')?.id
 
   const summaryMsg: ChatMessage = compileContextMessage('auto-summary', summaryContent)
   Object.assign(summaryMsg, {
@@ -709,33 +816,55 @@ async function autoCompact(
       trigger: 'proactive',
       compactedAt: Date.now(),
       usedLLM,
+      ...(boundaryAnchorMessageId ? { boundaryAnchorMessageId } : {}),
+      ...(fileRestore ? { fileRestoreContent: fileRestore.rawBody } : {}),
     },
   })
 
   const result = fileRestore
-    ? [...preamble, summaryMsg, fileRestore, ...recent]
+    ? [...preamble, summaryMsg, fileRestore.message, ...recent]
     : [...preamble, summaryMsg, ...recent]
   summaryMsg.compactMetadata!.postCompactTokens = estimateTokens(result)
   return result
 }
 
-/** 调用 LLM 生成对话摘要 */
+function isSummaryPtlError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  const status = (err as { status?: unknown }).status
+  if (status === 413) return true
+  const msg = err.message.toLowerCase()
+  return msg.includes('prompt is too long') || msg.includes('maximum context length') || msg.includes('context_length_exceeded') || msg.includes('too many tokens')
+}
+
+/** 调用 LLM 生成对话摘要；遇 PTL（prompt_too_long）时渐进砍掉最旧 25% 历史重试（最多 3 次，对照 CC truncateHeadForPTLRetry）。 */
 async function generateLLMSummary(
   messages: ChatMessage[],
   llmConfig: LLMConfig,
   comprehensive = false,
 ): Promise<string> {
-  // 走统一路由层（chatComplete）而非直接 fetch —— 自动获得多 Provider 支持 + failover
-  const summary = await chatComplete({
-    config: llmConfig,
-    request: compileCompactRequest(messages, comprehensive),
-    temperature: 0.2,
-    maxTokens: comprehensive ? 1500 : 900,
-    caller: 'summary',
-  })
-
-  const withMinSet = mergeMinSetIntoSummary(summary, extractRelationshipMinSet(messages))
-  return `[上下文已压缩——对话摘要]\n${withMinSet}`
+  let candidate = messages
+  let lastErr: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const raw = await chatComplete({
+        config: llmConfig,
+        request: compileCompactRequest(candidate, comprehensive),
+        temperature: 0.2,
+        maxTokens: comprehensive ? 1500 : 900,
+        caller: 'summary',
+      })
+      const cleaned = formatCompactSummary(raw)
+      const withMinSet = mergeMinSetIntoSummary(cleaned, extractRelationshipMinSet(messages))
+      return `[上下文已压缩——对话摘要]\n${withMinSet}`
+    } catch (err) {
+      lastErr = err
+      if (!isSummaryPtlError(err) || candidate.length <= 4) throw err
+      const dropCount = Math.max(1, Math.floor(candidate.length * 0.25))
+      log.warn('Summary LLM hit PTL, truncating oldest messages and retrying', { attempt: attempt + 1, before: candidate.length, dropCount })
+      candidate = candidate.slice(dropCount)
+    }
+  }
+  throw lastErr
 }
 
 /** 规则占位符摘要（不调用 LLM 的降级方案） */

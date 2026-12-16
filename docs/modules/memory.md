@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-16 复核（四）：`storage/session-store.ts` 为 `sessions` 表幂等新增 `compact_boundary TEXT` 列持久化自动压缩边界锚点（手动 `/compact` 替换消息时同步清空），长期记忆存储、本地 BM25 召回与做梦整理契约不变。
+
 2026-12-16 复核（三）：`storage/settings-store.ts` 仅新增 `safeStorage` 加密键 `mcpOAuthTokens`（对 Renderer 不可见、不入备份），记忆表结构、本地 BM25 召回与做梦整理契约不变。
 
 2026-12-16 复核（二）：彻底删除 `memory/{embeddings,vector-store,index-sync}.ts` 及旧 RAG 向量代码与 `vectra` 依赖；`citation-correct.ts` 收敛为纯 SQLite 更新/替换/删除；`strategy-registry.ts` 与 `asset-keys.ts` 以 `memory-strategy:dream-consolidation` 替代原 `vector-lifecycle`，`prompts/{keys,registry}.ts` 移除 `embedding-input`。

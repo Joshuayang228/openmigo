@@ -1,12 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import {
+  clearExpiredToolResults,
+  compressContext,
   estimateTokens,
   estimateRequestTokens,
   L1_THRESHOLD,
   pruneHistoricalToolResults,
+  resolveAutoCompactThreshold,
   stripImagesForCompression,
 } from '../../electron/main/agent/context-manager'
-import { buildCompactHistoryPrompt } from '../../electron/main/prompts/compact'
+import { buildCompactHistoryPrompt, formatCompactSummary } from '../../electron/main/prompts/compact'
 import type { ChatMessage, ToolDefinition } from '../../src/shared/types'
 
 function msg(partial: Partial<ChatMessage> & { content: string }): ChatMessage {
@@ -123,5 +126,48 @@ describe('context compaction hardening (2026-12-16)', () => {
 
   it('L1 阈值保持 >= 0.75 以减少过早破坏前缀 KV-Cache', () => {
     expect(L1_THRESHOLD).toBeGreaterThanOrEqual(0.75)
+  })
+
+  it('formatCompactSummary 剥离 <analysis> 草稿并提取 <summary> 正文', () => {
+    const raw = '<analysis>\n这是内部梳理草稿\n</analysis>\n\n<summary>\n## 1. 核心目标\n完成上下文压缩升级\n</summary>'
+    expect(formatCompactSummary(raw)).toBe('## 1. 核心目标\n完成上下文压缩升级')
+    expect(formatCompactSummary('无标签的直接摘要')).toBe('无标签的直接摘要')
+  })
+
+  it('clearExpiredToolResults 原地清理历史可过期工具输出并保留调用骨架与近期输出', () => {
+    const huge = 'line\n'.repeat(300)
+    const messages: ChatMessage[] = [
+      msg({ id: 's', role: 'system', content: 'sys' }),
+      msg({ id: 'a1', role: 'assistant', content: '', toolCalls: [{ id: 'tc1', name: 'file_read', arguments: JSON.stringify({ path: 'src/app.ts' }) }] }),
+      { id: 't1', role: 'tool', toolCallId: 'tc1', content: huge, timestamp: Date.now() },
+      ...Array.from({ length: 6 }, (_, i) => msg({ id: `r${i}`, role: i % 2 ? 'assistant' : 'user', content: 'recent' })),
+      msg({ id: 'a2', role: 'assistant', content: '', toolCalls: [{ id: 'tc2', name: 'file_read', arguments: JSON.stringify({ path: 'src/new.ts' }) }] }),
+      { id: 't2', role: 'tool', toolCallId: 'tc2', content: huge, timestamp: Date.now() },
+    ]
+    const out = clearExpiredToolResults(messages)
+    expect(out.length).toBe(messages.length)
+    expect(out[2].content).toContain('旧工具结果已清理：file_read(src/app.ts)')
+    expect(out.at(-1)?.content).toBe(huge)
+  })
+
+  it('resolveAutoCompactThreshold 兼顾小窗口百分比与大窗口固定 Buffer', () => {
+    expect(resolveAutoCompactThreshold(32_000)).toBe(Math.floor(32_000 * 0.78))
+    expect(resolveAutoCompactThreshold(200_000)).toBe(Math.floor(200_000 * 0.88))
+  })
+
+  it('L3 Collapse 输出 boundaryAnchorMessageId 并恢复 activeSkillName', async () => {
+    const messages: ChatMessage[] = [
+      msg({ id: 's', role: 'system', content: 'sys' }),
+      msg({ id: 'u0', role: 'user', content: '初始任务' }),
+      ...Array.from({ length: 18 }, (_, i) => msg({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', content: `轮次 ${i}：` + '内容'.repeat(250) })),
+    ]
+    const out = await compressContext(messages, {
+      maxTokens: 1500,
+      querySource: 'memory',
+      activeSkillName: 'character-system-builder',
+    })
+    const summary = out.find(m => m.compactMetadata)
+    expect(summary?.compactMetadata?.boundaryAnchorMessageId).toBeTruthy()
+    expect(summary?.compactMetadata?.fileRestoreContent).toContain('character-system-builder')
   })
 })

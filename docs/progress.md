@@ -1,5 +1,7 @@
 # 项目进度
 
+- **上下文压缩系统化升级与 M07/M13 方法论同步（2026-12-16）**：落地 4 大系统级升级——① `sessions.compact_boundary` 持久压缩边界（UI 保留完整历史，模型请求从边界后加载并清空 Delta 快照，彻底消灭长会话每轮重复触发 L3/L4）；② `prompts/compact.ts` 升级为反工具声明 + `<analysis>`/`<summary>` 9+1 防漂移模板并修复 `compileCompactRequest` 双份历史输入；③ `context-manager.ts` 新增可过期工具原地 `clearExpiredToolResults`（保留调用骨架对抗 Context Rot）、摘要 PTL 渐进砍头 3 次重试、混合固定 Buffer 阈值（13K）与压缩后恢复活跃 Skill；④ 同步更新 `methodology/m07-context-compression.md` 与 `methodology/m13-mcp-integration.md`。
+
 - **上下文压缩 6 项漏洞修复与 Claude Code 缓存节奏对齐（2026-12-16）**：修复 `stripImagesForCompression` 误删当轮用户图片、`loop.ts` 主动与 413 压缩只按条数不按 Token 判定导致丢弃历史工具修剪/折叠、`buildCompactHistoryPrompt` 硬截前 6,000 字丢失近期 80% 进展（升级为 24K 头 20% + 尾 80% 保留并将摘要输出上限调至 900/1500）、`estimateTokens` 漏算 `msg.systemReminder`，并将 L1–L4 阈值上调至 `0.75 / 0.82 / 0.88 / 0.94` 减少过早击穿前缀 KV-Cache。
 
 - **MCP 全链路加固、OAuth 持久化与工具懒加载（2026-12-16）**：修复审计发现的全部 6 项 MCP 漏洞与短板——启动恢复由串行改为 `Promise.allSettled` 并发 + 单服 15s 超时、`client.ts` 限制断线自动重连最多 5 次并新增单次工具返回 32KB UTF-8 安全截断、更新客户端名为 `OpenMigo`、`transport.ts` 为 SSE 补齐 `redirect: 'error'`、新增 `mcp/error-format.ts` 提供可操作安全排障提示；新增 `mcp/oauth-token-store.ts` 复用 Electron `safeStorage` 加密持久化 `mcpOAuthTokens`（Renderer 完全不可见），支持重启自动恢复与到期/401 静默 `refresh_token` 刷新；新增 `mcp_search_tools` 工具在接入 >12 个 MCP 工具时自动启用懒加载与会话单调解锁防 Token 膨胀与缓存击穿；同步修复 `SettingsPanel.tsx` 裸 `JSON.parse` 告警并新增 `.ast-grep/rules/no-bare-sse-client-transport.yml` 防回归门禁。

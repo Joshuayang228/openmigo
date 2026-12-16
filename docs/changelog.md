@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 上下文压缩系统化升级与方法论同步：新增 `sessions.compact_boundary` 持久压缩边界消除长会话每轮重复压缩；摘要模板升级为 `<analysis>`/`<summary>` 9+1 防漂移结构并修复 `compileCompactRequest` 重复拼历史；新增 `clearExpiredToolResults` 原地清理可过期旧工具结果、摘要 PTL 渐进重试、混合 13K Buffer 阈值与压缩后活跃 Skill 恢复；同步更新 `methodology/{m07,m13}`。
+
 2026-12-16 修复上下文压缩 6 项漏洞并对标 Claude Code 缓存节奏：`stripImagesForCompression` 保留近期窗口（含当轮用户图片）；`loop.ts` 主动与 413 压缩同时按条数与 Token 缩减生效；`buildCompactHistoryPrompt` 升级为 24K 首尾保留（头 20% + 尾 80%）并提升摘要输出预算至 900/1500；`estimateTokens` 计入 `msg.systemReminder`；L1–L4 阈值上调至 `0.75 / 0.82 / 0.88 / 0.94` 保护多轮前缀缓存。
 
 2026-12-16 MCP 全链路加固与 OAuth 持久化：启动恢复升级为并发 + 15s 超时，断线重连收敛为最多 5 次上限，单次工具输出增加 32KB UTF-8 截断，新增安全错误分类与 SSE `redirect: 'error'`（配套 `no-bare-sse-client-transport` AST 门禁）；新增 `safeStorage` 加密 `mcpOAuthTokens` 支持跨重启恢复与静默 `refresh_token` 刷新；新增 `mcp_search_tools` 在 MCP 工具 >12 时启用懒加载与会话单调解锁；同步修复 `SettingsPanel.tsx` 裸 `JSON.parse`。

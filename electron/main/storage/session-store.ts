@@ -70,6 +70,7 @@ async function ensureSessionColumns(): Promise<void> {
   if (!columns.has('parent_session_id')) db.run('ALTER TABLE sessions ADD COLUMN parent_session_id TEXT')
   if (!columns.has('session_kind')) db.run("ALTER TABLE sessions ADD COLUMN session_kind TEXT NOT NULL DEFAULT 'main'")
   if (!columns.has('turn_context_snapshot')) db.run('ALTER TABLE sessions ADD COLUMN turn_context_snapshot TEXT')
+  if (!columns.has('compact_boundary')) db.run('ALTER TABLE sessions ADD COLUMN compact_boundary TEXT')
 
   const msgInfoStmt = db.prepare('PRAGMA table_info(messages)')
   const msgColumns = new Set<string>()
@@ -325,6 +326,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
   db.run('SAVEPOINT delete_session')
   try {
     db.run('DELETE FROM messages WHERE session_id = ?', [sessionId])
+    db.run('UPDATE sessions SET compact_boundary = NULL WHERE id = ?', [sessionId])
     db.run('DELETE FROM sessions WHERE id = ?', [sessionId])
     db.run('RELEASE SAVEPOINT delete_session')
   } catch (error) {
@@ -417,6 +419,7 @@ export async function replaceSessionMessages(sessionId: string, messages: ChatMe
   db.run('SAVEPOINT replace_session_messages')
   try {
     db.run('DELETE FROM messages WHERE session_id = ?', [sessionId])
+    db.run('UPDATE sessions SET compact_boundary = NULL WHERE id = ?', [sessionId])
     messages.forEach((message, idx) => {
       db.run(`
         INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
@@ -470,6 +473,56 @@ export async function updateSessionTurnContextSnapshot(
   const db = await getDatabase()
   await ensureSessionColumns()
   db.run('UPDATE sessions SET turn_context_snapshot = ? WHERE id = ?', [snapshotJson, sessionId])
+  persist()
+}
+
+export interface PersistedCompactBoundary {
+  anchorMessageId: string
+  summaryContent: string
+  fileRestoreContent?: string
+  level: 'L3_Collapse' | 'L4_AutoCompact'
+  compactedAt: number
+}
+
+/** 读取会话持久化的自动压缩边界；UI 仍展示完整消息表，仅模型请求从此锚点之后组装。 */
+export async function getSessionCompactBoundary(sessionId: string): Promise<PersistedCompactBoundary | null> {
+  const db = await getDatabase()
+  await ensureSessionColumns()
+  const stmt = db.prepare('SELECT compact_boundary FROM sessions WHERE id = ?')
+  stmt.bind([sessionId])
+  try {
+    if (!stmt.step()) return null
+    const row = stmt.getAsObject() as { compact_boundary?: unknown }
+    if (typeof row.compact_boundary !== 'string' || !row.compact_boundary.trim()) return null
+    try {
+      const parsed = JSON.parse(row.compact_boundary) as Partial<PersistedCompactBoundary>
+      if (
+        typeof parsed?.anchorMessageId === 'string' && parsed.anchorMessageId
+        && typeof parsed?.summaryContent === 'string' && parsed.summaryContent
+        && (parsed.level === 'L3_Collapse' || parsed.level === 'L4_AutoCompact')
+      ) {
+        return {
+          anchorMessageId: parsed.anchorMessageId,
+          summaryContent: parsed.summaryContent,
+          ...(typeof parsed.fileRestoreContent === 'string' && parsed.fileRestoreContent ? { fileRestoreContent: parsed.fileRestoreContent } : {}),
+          level: parsed.level,
+          compactedAt: typeof parsed.compactedAt === 'number' ? parsed.compactedAt : Date.now(),
+        }
+      }
+      return null
+    } catch {
+      return null
+    }
+  } finally {
+    stmt.free()
+  }
+}
+
+/** 写入或清空会话持久自动压缩边界。 */
+export async function setSessionCompactBoundary(sessionId: string, boundary: PersistedCompactBoundary | null): Promise<void> {
+  const db = await getDatabase()
+  await ensureSessionColumns()
+  db.run('UPDATE sessions SET compact_boundary = ? WHERE id = ?', [boundary ? JSON.stringify(boundary) : null, sessionId])
   persist()
 }
 

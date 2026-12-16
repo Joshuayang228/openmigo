@@ -347,10 +347,10 @@ export function compileCompactRequest(messages: ChatMessage[], comprehensive: bo
   const history = buildCompactHistoryPrompt(messages)
   const system = composeFeaturePrompt('compact', {
     platformRules: '保留用户首条任务、关系约定和必要文件恢复边界；不把压缩摘要当成长期用户记忆。',
-    featureRules: buildCompactPrompt(comprehensive ? 500 : 300, formatMinSetWhitelistForCompactPrompt()),
+    featureRules: buildCompactPrompt(comprehensive ? 1200 : 800, formatMinSetWhitelistForCompactPrompt()),
     characterAdapter: '人物事实只在相关上下文中保留，不得覆盖用户事实边界。',
-    runtimeData: { history },
-    outputRules: '输出压缩摘要，沿用当前压缩服务的结构和长度协议。',
+    runtimeData: {},
+    outputRules: '输出 <analysis> 草稿与 <summary> 正式摘要，沿用当前压缩服务的结构和长度协议。',
   })
   return signRequest([{ role: 'system', content: system }, { role: 'user', content: history }], [comprehensive ? PROMPT_KEYS.l4Autocompact : PROMPT_KEYS.l3Collapse], ['summary'])
 }

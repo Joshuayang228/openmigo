@@ -154,6 +154,7 @@ export async function* agentLoop(
     interactionSpanId,
     turnId,
     skillActivations,
+    onCompactBoundary,
   } = options
   let ledgerStepIndex = 0
 
@@ -275,6 +276,7 @@ export async function* agentLoop(
         llmConfig: config,
         tools: effectiveTools,
         querySource: 'main',
+        activeSkillName: skillActivations?.[0]?.name,
       })
       const afterEstimatedTokens = estimateRequestTokens(compressed, effectiveTools)
       const shrunkByCount = compressed.length < beforeCount
@@ -292,6 +294,15 @@ export async function* agentLoop(
         const metaMsg = compressed.find(m => m.compactMetadata)
         if (metaMsg?.compactMetadata) {
           const cm = metaMsg.compactMetadata
+          if (cm.boundaryAnchorMessageId && onCompactBoundary) {
+            await Promise.resolve(onCompactBoundary({
+              anchorMessageId: cm.boundaryAnchorMessageId,
+              summaryContent: metaMsg.content,
+              fileRestoreContent: cm.fileRestoreContent,
+              level: cm.level,
+              compactedAt: cm.compactedAt,
+            })).catch((err) => log.warn('Failed to persist compact boundary', { error: String(err) }))
+          }
           yield {
             type: 'compact',
             level: cm.level,
@@ -434,11 +445,22 @@ export async function* agentLoop(
             llmConfig: config,
             tools: effectiveTools,
             querySource: 'main',
+            activeSkillName: skillActivations?.[0]?.name,
           })
           const afterReactiveTokens = estimateRequestTokens(emergencyCompressed, effectiveTools)
           if (emergencyCompressed.length < state.messages.length || afterReactiveTokens < beforeReactiveTokens - 200) {
             state.messages.length = 0
             state.messages.push(...sanitizeMessages(emergencyCompressed))
+            const reactiveMeta = emergencyCompressed.find(m => m.compactMetadata)
+            if (reactiveMeta?.compactMetadata?.boundaryAnchorMessageId && onCompactBoundary) {
+              await Promise.resolve(onCompactBoundary({
+                anchorMessageId: reactiveMeta.compactMetadata.boundaryAnchorMessageId,
+                summaryContent: reactiveMeta.content,
+                fileRestoreContent: reactiveMeta.compactMetadata.fileRestoreContent,
+                level: reactiveMeta.compactMetadata.level,
+                compactedAt: reactiveMeta.compactMetadata.compactedAt,
+              })).catch((err) => log.warn('Failed to persist reactive compact boundary', { error: String(err) }))
+            }
             log.info('Reactive compact done, retrying LLM', { newMessageCount: state.messages.length })
             state.transition = { reason: 'reactive_compact_retry' }
             lastErr = null

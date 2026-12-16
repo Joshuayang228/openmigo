@@ -202,3 +202,10 @@ OpenAPI 生成的工具描述可达十几～几十 KB。我们截断 **2048** �
 | 命名分隔符 | `mcp:a:b` | 与现网一致，不迁 CC 双下划线 |
 | isDestructive 默认 | **true** | 比 buildTool 更严；外部未知 |
 | 懒连接 | 暂不改 | 已有启动恢复；懒连接与 DevPanel mcp_ready 另议 |
+
+## 2026-12 生产加固：并发恢复、OAuth 持久化与工具懒加载
+
+针对多 MCP 实机运行场景完成全链路收口：
+1. **并发启动恢复与有界重连**：`index.ts#restoreMcpConnections` 由串行改为 `Promise.allSettled` 并发 + 单服 15s 超时隔离；`mcp/client.ts` 将断线自动重连收敛为最多 5 次上限（`MAX_MCP_RECONNECT_ATTEMPTS`），避免故障服务无限后台重启；单次工具输出增加 32KB UTF-8 安全截断；`SSEClientTransport` 补齐 `redirect: 'error'` 并由 `.ast-grep/rules/no-bare-sse-client-transport.yml` 永久防退化；新增 `mcp/error-format.ts` 提供不泄露路径与堆栈的可操作中文排障提示。
+2. **OAuth 令牌安全持久化与静默刷新**：新增 `mcp/oauth-token-store.ts`，复用 `settings-store.ts` 的 Electron `safeStorage` 加密通道（`mcpOAuthTokens` 键，对 Renderer 完全不可读不可写且不入 JSON 备份）；重启自动 `restore()` 恢复会话，接近过期或 401 时静默 `refresh_token` 刷新 1 次（后台永不擅自弹浏览器），端点/clientId 变更或手动断开立即销毁持久化令牌。
+3. **MCP 工具懒加载防膨胀**：新增 `mcp_search_tools` 工具，当已连接 MCP 工具数 >12 时自动收口为按需搜索 + 会话级单调解锁（只增不减），既防止数十个外部工具 Schema 撑爆上下文，又保护多轮 KV-Cache 不被击穿。

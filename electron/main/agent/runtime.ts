@@ -30,7 +30,7 @@ import {
   resolveExpertiseLevel,
 } from './expertise-level'
 import { maybeExtractProfile } from './profile-extractor'
-import { compressContext, estimateTokens, withQuerySource } from './context-manager'
+import { applyPersistedCompactBoundary, compressContext, estimateTokens, withQuerySource } from './context-manager'
 import { checkBudget, recordDailyUsage } from './token-budget'
 import { ToolRegistry } from '../tools/registry'
 import { filterToolsForTurn, getSessionUnlockedMcpTools, resolveSessionToolUnlocks, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
@@ -592,10 +592,16 @@ class AgentRuntime {
         toolContext.workspaceRoot = isolatedWorkspaceRoot
       }
 
+      // ── 持久自动压缩边界裁切（UI 仍展示完整消息表，仅模型输入从最近边界之后组装，避免每轮重复触发 L3/L4） ──
+      const persistedBoundary = !headless
+        ? await store.getSessionCompactBoundary(sessionId).catch(() => null)
+        : null
+      const loopMessages = applyPersistedCompactBoundary(messages, persistedBoundary)
+
       const stream = agentLoop(
         {
           config: llmConfig,
-          messages,
+          messages: loopMessages,
           tools: toolRegistry.getAll(),
           confirmTool,
           systemPrompt,
@@ -606,6 +612,11 @@ class AgentRuntime {
           interactionSpanId: chatSpan.id,  // 传入父 span ID，使 loop 内的子 span 形成调用链树
           turnId: turnStarted ? turnId : undefined,
           filterTools: selectTurnTools,
+          onCompactBoundary: headless ? undefined : async (boundary) => {
+            await store.setSessionCompactBoundary(sessionId, boundary)
+            this.sessionTurnContextSnapshots.delete(sessionId)
+            await store.updateSessionTurnContextSnapshot(sessionId, null).catch(() => undefined)
+          },
         },
         toolRegistry,
       )

@@ -7,7 +7,7 @@ const capturedCalls: Array<{ messages: Array<{ role: string; content: string }> 
 vi.mock('../../electron/main/llm/index', () => ({
   chatComplete: vi.fn(async (opts: { request: { messages: Array<{ role: string; content: string }> } }) => {
     capturedCalls.push({ messages: opts.request.messages })
-    return '## 当前任务\n测试任务\n## 已完成步骤\n无\n## 当前状态\n进行中\n## 下一步计划\n无\n## 关键上下文\n无'
+    return '<analysis>内部梳理草稿</analysis>\n<summary>\n## 1. 核心目标与原始意图\n测试任务\n## 4. 踩过的坑与修法\n无\n## 6. 全部用户消息要点\n测试要求\n## 8. 压缩前最后状态\n进行中\n## 9. 下一步与原话锚点\n无\n</summary>'
   }),
 }))
 
@@ -39,17 +39,21 @@ describe('B1: 结构化摘要', () => {
       querySource: 'main',
     })
 
-    // 验证 LLM 被调用且指令包含结构化框架的关键节
+    // 验证 LLM 被调用且指令包含 9+1 结构化防漂移框架与 <analysis>/<summary> 契约
     expect(capturedCalls.length).toBeGreaterThan(0)
     const instruction = capturedCalls[0].messages.find(m => m.role === 'system')?.content ?? ''
-    expect(instruction).toContain('## 当前任务')
-    expect(instruction).toContain('## 已完成步骤')
-    expect(instruction).toContain('## 当前状态')
-    expect(instruction).toContain('## 下一步计划')
-    expect(instruction).toContain('## 关键上下文')
+    expect(instruction).toContain('<analysis>')
+    expect(instruction).toContain('<summary>')
+    expect(instruction).toContain('## 1. 核心目标与原始意图')
+    expect(instruction).toContain('## 4. 踩过的坑与修法')
+    expect(instruction).toContain('## 6. 全部用户消息要点')
+    expect(instruction).toContain('## 9. 下一步与原话锚点')
+    expect(instruction).toContain('## 10. 关系最小集')
 
-    // 验证摘要被标记为 usedLLM
+    // 验证摘要被标记为 usedLLM 且 <analysis> 草稿已被剥离
     const summaryMsg = result.find(m => m.compactMetadata)
     expect(summaryMsg?.compactMetadata?.usedLLM).toBe(true)
+    expect(summaryMsg?.content).not.toContain('<analysis>')
+    expect(summaryMsg?.content).toContain('## 1. 核心目标与原始意图')
   })
 })

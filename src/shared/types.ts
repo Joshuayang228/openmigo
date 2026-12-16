@@ -308,6 +308,10 @@ export interface CompactMetadata {
   compactedAt: number
   /** 是否使用了 LLM 摘要（false = 规则降级） */
   usedLLM: boolean
+  /** 本次压缩覆盖的最后一条真实消息 ID，用于持久压缩边界（下轮从此锚点后加载，避免重复压缩） */
+  boundaryAnchorMessageId?: string
+  /** 压缩后恢复的附件正文（文件/任务/技能提示），用于跨轮边界恢复 */
+  fileRestoreContent?: string
 }
 
 export interface ToolCall {
@@ -1077,6 +1081,14 @@ export interface AgentLoopOptions {
   toolContext?: ToolContext
   /** 父 interaction span ID，用于将 loop 内的子 span 挂在同一棵调用链树下 */
   interactionSpanId?: string
+  /** L3/L4 自动压缩完成后的持久边界回调，供 Runtime 落盘并重置下轮 Delta 快照 */
+  onCompactBoundary?: (boundary: {
+    anchorMessageId: string
+    summaryContent: string
+    fileRestoreContent?: string
+    level: 'L3_Collapse' | 'L4_AutoCompact'
+    compactedAt: number
+  }) => void | Promise<void>
   /** 持久回合账本 ID（由 Runtime 传入，用于步级工具执行落账与崩溃恢复分类） */
   turnId?: string
   /**

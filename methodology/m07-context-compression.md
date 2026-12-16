@@ -262,3 +262,17 @@ Phase C 的 G10，第一版把六七个模型的 context window 全按前缀写�
 ## 2026-08 当前实现
 
 当前压缩链已包含模型窗口推断、实际 usage 优先、图片剥离、四层阈值、Preamble 保护、file_read 恢复、关系最小集、compactMetadata、413 reactive compact 和 emergency truncation。精确模型 tokenizer 与独立 Session Memory 仍是缺口。
+
+## 2026-12 系统化升级：持久压缩边界、9+1 防漂移摘要与 Micro-Clear
+
+在完成系统提示词动静分离（M06）与零向量记忆重构（M08）后，我们对上下文压缩进行了对照生产标杆的全面审计与系统化升级：
+
+1. **持久压缩边界（`sessions.compact_boundary`）解决“每轮重复压缩”根因**：
+   - 旧实现只在内存中修改 `state.messages`，下轮从 SQLite 重新加载完整历史会令 120+ 旧消息死灰复燃、每轮反复触发 L3/L4 并持续打穿 KV-Cache。
+   - 升级后 `collapse` / `autoCompact` 在 `compactMetadata` 上记录 `boundaryAnchorMessageId` 与 `fileRestoreContent`，经 `loop.ts#onCompactBoundary` 持久化至 `sessions.compact_boundary` 并清空 `turn_context_snapshot`；UI 仍可上翻完整消息历史，而模型请求从此只从边界之后组装，下一轮立刻重新吃满 95% 前缀缓存。
+2. **摘要引擎升级为 `<analysis>` + `<summary>` 9+1 章节与 PTL 渐进重试**：
+   - [compact.ts](../electron/main/prompts/compact.ts) 引入强硬反工具前置声明、`<analysis>` 思维链草稿区（`formatCompactSummary()` 注入前自动剥离不占正式 Token）以及 9 大防漂移章节（新增「全部用户消息要点」「踩过的坑与修法」「下一步与原话锚点」）+ 第 10 节「关系最小集」。
+   - `buildCompactHistoryPrompt` 由硬截前 6,000 字升级为 **24,000 字首尾保留（头 20% 初始目标 + 尾 80% 近期进展）**，`compileCompactRequest` 移除系统消息中的重复历史拼接，输出预算升至 `900 / 1500` tokens；摘要调用自身遇 413/PTL 时渐进砍掉最旧 25% 历史重试（最多 3 次）。
+3. **可过期工具原地 Micro-Clear 与缓存友好阈值**：
+   - 新增 `clearExpiredToolResults`（针对 `file_read`/`shell_exec`/`code_search`/`web_search`/`url_fetch`/`office_doc`/`file_edit`/`file_write`/`mcp__*`），在 L1 阶段先原地替换为轻量占位摘要、保留 `assistant+tool` 骨架对抗 Context Rot，仍超限才 `snip`；`stripImagesForCompression` 保留最近窗口（含本轮用户截图）不再误删。
+   - 阈值上调至 `0.75 / 0.82 / 0.88 / 0.94` 并结合固定 Buffer（`resolveAutoCompactThreshold`，`AUTOCOMPACT_BUFFER_TOKENS = 13_000`）；`estimateTokens` 计入 `msg.systemReminder`；`loop.ts` 主动与 413 压缩同时按条数与 Token 缩减判定生效；压缩后同步恢复最近 5 个文件与当前激活 Skill。
