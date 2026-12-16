@@ -766,7 +766,8 @@ export function SettingsPanel({
         disabled={mcpAdding || mcpBusy || preview} showEmpty={mcpServers.length === 0 && !mcpAdding && !mcpReadError} hideActionBar>
       {mcpAdding && !preview && <McpConnectionForm beforeLeaveRef={mcpFormBeforeLeaveRef} actions={window.electronAPI.mcp} onCancel={() => setMcpAdding(false)} onSaved={async (result) => {
         const settings = await window.electronAPI.settings.get()
-        const servers = JSON.parse(settings.mcpServers || '[]')
+        let servers: unknown = []
+        try { servers = JSON.parse(settings.mcpServers || '[]') } catch { throw new Error('MCP 配置读取失败') }
         if (!Array.isArray(servers)) throw new Error('MCP 配置读取失败')
         setMcpServers(servers)
         await refreshMcpStatus()

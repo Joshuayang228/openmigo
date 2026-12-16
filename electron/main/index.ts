@@ -25,6 +25,8 @@ import { initializeAgentHost, registerAgentHostTools, syncAgentHostSkills } from
 import { mcpManager } from './mcp/client'
 import { syncMcpToolsToRegistry } from './mcp/bridge'
 import { parseStoredMcpConfigs } from './mcp/config-security'
+import { mcpOAuthSessions } from './mcp/oauth'
+import { createSettingsMcpOAuthTokenStore } from './mcp/oauth-token-store'
 import { getLoadedSkills, initSkillSystem } from './skills/registry'
 import { runtime } from './agent/runtime'
 import { startLifeTicker, stopLifeTicker } from './agent/companion-life-ticker'
@@ -219,23 +221,32 @@ setAssetUsageSink(assetUsageStore)
 setAssetUsageResolver(createModelContextAssetResolver(toolRegistry))
 registerAllIPC(toolRegistry)
 
-// ── 启动时恢复 MCP 连接 ──
+// ── 启动时并发恢复 MCP 连接（单服 15s 超时隔离 + OAuth 安全持久化恢复） ──
+
+const MCP_RESTORE_TIMEOUT_MS = 15_000
 
 async function restoreMcpConnections() {
   try {
+    mcpOAuthSessions.setTokenStore(createSettingsMcpOAuthTokenStore())
     const json = await settings.getSetting('mcpServers')
-    const configs = parseStoredMcpConfigs(json)
-    for (const config of configs) {
-      if (!config.enabled) continue
+    const configs = parseStoredMcpConfigs(json).filter(config => config.enabled)
+    await Promise.allSettled(configs.map(async (config) => {
       try {
-        await mcpManager.connect(config)
+        if (config.oauth) {
+          const restored = await mcpOAuthSessions.restore(config, AbortSignal.timeout(MCP_RESTORE_TIMEOUT_MS))
+          if (!restored) {
+            log.info('MCP OAuth server awaiting login', { nameHash: hashForLog(config.name), nameLength: config.name.length })
+            return
+          }
+        }
+        await mcpManager.connect(config, { signal: AbortSignal.timeout(MCP_RESTORE_TIMEOUT_MS) })
         syncMcpToolsToRegistry(toolRegistry, config.id)
         log.info('MCP server restored', { nameHash: hashForLog(config.name), nameLength: config.name.length })
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : String(err)
         log.warn('Failed to restore MCP server', { nameHash: hashForLog(config.name), nameLength: config.name.length, errorType: err instanceof Error ? err.name : 'unknown', errorLength: errorMessage.length })
       }
-    }
+    }))
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err)
     log.warn('Failed to restore MCP connections', { errorType: err instanceof Error ? err.name : 'unknown', errorLength: errorMessage.length })

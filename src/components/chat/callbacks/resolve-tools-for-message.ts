@@ -196,6 +196,7 @@ const TOOL_SUMMARY_LABELS: Record<string, string> = {
   delegate_task: '委派子任务',
   continue_task: '续跑子任务',
   think: '整理思路',
+  mcp_search_tools: '搜索外部 MCP 工具',
   capability_workspace_root_read: '查看工作区',
   capability_companion_runtime_read: '查看伙伴状态',
 }
@@ -206,6 +207,7 @@ function resolveToolSummaryLabel(name: string): string {
   if (name.startsWith('capability_')) return '读取运行状态'
   if (name.startsWith('skill_invoke_')) return '调用技能'
   if (name.startsWith('git_')) return '查看 Git 状态'
+  if (name.startsWith('mcp__')) return '调用外部 MCP 工具'
   return name
 }
 

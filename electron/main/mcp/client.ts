@@ -15,6 +15,7 @@ import type { McpRuntimeStatus, McpServerConfig, McpServerStatus } from '../../.
 import { createMcpTransport } from './transport'
 import { createLogger, hashForLog } from '../utils/logger'
 import { McpLoginRequiredError, mcpOAuthSessions } from './oauth'
+import { formatSafeMcpError } from './error-format'
 
 const log = createLogger('MCP')
 
@@ -43,7 +44,7 @@ export interface McpResource {
  * 关键约束：只声明 form；只有保存接管后才绑定真实 UI，不支持 URL 登录请求。
  */
 export function createMcpClient(): Client {
-  const client = new Client({ name: 'my-agent', version: '0.1.0' }, { capabilities: { elicitation: { form: {} } } })
+  const client = new Client({ name: 'OpenMigo', version: '0.1.5' }, { capabilities: { elicitation: { form: {} } } })
   client.setRequestHandler(ElicitRequestSchema, async () => ({ action: 'cancel' as const }))
   return client
 }
@@ -70,6 +71,25 @@ export function mcpReconnectDelayMs(attempt: number): number {
 }
 
 export const MCP_UNEXPECTED_DISCONNECT = '服务意外断开，正在尝试重新连接。'
+export const MAX_MCP_RECONNECT_ATTEMPTS = 5
+export const MCP_RECONNECT_EXHAUSTED = '服务意外断开，自动重连已达上限，请检查服务后手动重新连接。'
+/** 单次 MCP 工具返回最大 UTF-8 字节数（32KB），防止外部服务大响应撑爆上下文窗口。 */
+export const MAX_MCP_TOOL_OUTPUT_BYTES = 32 * 1024
+
+export function truncateMcpToolOutput(text: string, maxBytes = MAX_MCP_TOOL_OUTPUT_BYTES): string {
+  const totalBytes = Buffer.byteLength(text, 'utf-8')
+  if (totalBytes <= maxBytes) return text
+  // 按 UTF-8 字节二分截断，避免把多字节中文或代理对截成乱码
+  let low = 0
+  let high = text.length
+  while (low < high) {
+    const mid = (low + high + 1) >> 1
+    if (Buffer.byteLength(text.slice(0, mid), 'utf-8') <= maxBytes) low = mid
+    else high = mid - 1
+  }
+  const clipped = text.slice(0, low)
+  return `${clipped}\n\n[MCP 工具输出已截断：原始 ${totalBytes} 字节，仅保留前 ${maxBytes} 字节]`
+}
 
 class McpClientManager {
   private connections = new Map<string, McpConnection>()
@@ -201,9 +221,16 @@ class McpClientManager {
       const message = err instanceof Error ? err.message : String(err)
       const loginRequired = err instanceof McpLoginRequiredError
       connection.status = loginRequired ? 'auth' : 'error'
-      connection.error = loginRequired ? '请重新登录此服务。' : preserveReconnect ? MCP_UNEXPECTED_DISCONNECT : '连接失败，请检查 MCP 配置或服务状态'
-      connection.reconnecting = preserveReconnect && !loginRequired
-      if (loginRequired || options?.signal?.aborted || !preserveReconnect) {
+      const reachedLimit = preserveReconnect && !loginRequired && connection.reconnectAttempts >= MAX_MCP_RECONNECT_ATTEMPTS
+      connection.error = loginRequired
+        ? '请重新登录此服务。'
+        : reachedLimit
+          ? MCP_RECONNECT_EXHAUSTED
+          : preserveReconnect
+            ? MCP_UNEXPECTED_DISCONNECT
+            : formatSafeMcpError(err, config)
+      connection.reconnecting = preserveReconnect && !loginRequired && !reachedLimit
+      if (loginRequired || options?.signal?.aborted || !preserveReconnect || reachedLimit) {
         connection.allowReconnect = false
         if (connection.reconnectTimer) clearTimeout(connection.reconnectTimer)
         connection.reconnectTimer = undefined
@@ -259,6 +286,19 @@ class McpClientManager {
   private scheduleReconnect(serverId: string): void {
     const conn = this.connections.get(serverId)
     if (!conn || !conn.allowReconnect) return
+    if (conn.reconnectAttempts >= MAX_MCP_RECONNECT_ATTEMPTS) {
+      conn.allowReconnect = false
+      conn.reconnecting = false
+      conn.status = 'error'
+      conn.error = MCP_RECONNECT_EXHAUSTED
+      if (conn.reconnectTimer) {
+        clearTimeout(conn.reconnectTimer)
+        conn.reconnectTimer = undefined
+      }
+      log.warn('MCP reconnect exhausted', { serverId, attempts: conn.reconnectAttempts })
+      this.emitStatus()
+      return
+    }
     if (conn.reconnectTimer) clearTimeout(conn.reconnectTimer)
 
     const delay = mcpReconnectDelayMs(conn.reconnectAttempts)
@@ -382,16 +422,17 @@ class McpClientManager {
       }
 
       if (Array.isArray(result.content)) {
-        return result.content
+        const joined = result.content
           .map((c: any) => {
             if (c.type === 'text') return c.text
             if (c.type === 'image') return `[image: ${c.mimeType}]`
             return JSON.stringify(c)
           })
           .join('\n')
+        return truncateMcpToolOutput(joined)
       }
 
-      return String(result.content ?? '')
+      return truncateMcpToolOutput(String(result.content ?? ''))
     } catch (err) {
       // 仅传输层异常才判断断连重连；工具业务报错（result.isError=true）绝不能拆掉健康 MCP 连接
       const isBizError = Boolean((err as { isMcpToolResultError?: boolean } | null)?.isMcpToolResultError)

@@ -8,7 +8,7 @@
 
 ### 暂缓与外部环境验证边界
 
-- **零向量个人资料库（Agentic 文件检索）& MCP OAuth 后续能力** — 2026-12-16 已下线旧 `vectra` + `/embeddings` 无 UI RAG 外壳；未来个人资料库直接走托管文件夹 + 本地全文/BM25 + `file_read`/`office_doc` 按需读原文路线；MCP OAuth 仍维持暂缓，详见 [`deferred/rag-mcp-oauth.md`](./deferred/rag-mcp-oauth.md)。
+- **零向量个人资料库（Agentic 文件检索）** — 2026-12-16 已下线旧 `vectra` + `/embeddings` 无 UI RAG 外壳，并已落地 MCP OAuth 令牌安全持久化与静默刷新；未来个人资料库直接走托管文件夹 + 本地全文/BM25 + `file_read`/`office_doc` 按需读原文路线，详见 [`deferred/rag-mcp-oauth.md`](./deferred/rag-mcp-oauth.md)。
 - **Unix 终端进程树实机验证 & 外部模型真实供应商互操作** — Windows 真实 Electron 已验证终端进程树回收与本地协议模型调用；Unix 实机验证及真实外部厂商凭据 E2E 待对应环境与费用授权后补齐。
 - **Debug 数据链路增量缺口** — 2026-11-05 已补齐人物反馈隔离、每日执行 / 跳过 / 重排账本与主动消息投递证据；剩余缺口收敛到完整按日期分页、重排来源解释、更细交付状态历史与通讯录跨面朋友圈路由。尚未立项的独立能力（独立情绪日记、动态兴趣轮换、主动信件、生活钱包、头像/封面版本历史、用户待办状态机）须另行评估产品价值与数据模型后施工。
 

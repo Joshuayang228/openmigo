@@ -12,6 +12,7 @@ import { createLogger, hashForLog } from '../utils/logger'
 import { McpConnectionTests } from '../mcp/connection-tests'
 import { withMcpConfigLock } from '../mcp/config-lock'
 import { McpOAuthRegistrationError, mcpOAuthSessions, type McpOAuthHost } from '../mcp/oauth'
+import { formatSafeMcpError } from '../mcp/error-format'
 import { withOAuthAbort } from '../mcp/oauth-network'
 
 const log = createLogger('McpIPC')
@@ -205,7 +206,7 @@ export function registerMcpIPC(toolRegistry: ToolRegistry): void {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       log.error('MCP connect failed', { nameHash: hashForLog(hydratedConfig.name), nameLength: hydratedConfig.name.length, errorType: err instanceof Error ? err.name : 'unknown', errorLength: message.length })
-      return { success: false, error: 'MCP 连接失败，请检查命令、参数或服务地址' }
+      return { success: false, error: formatSafeMcpError(err, hydratedConfig) }
     }
   })
 

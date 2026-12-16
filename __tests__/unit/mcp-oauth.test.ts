@@ -13,7 +13,7 @@ const configFor = (url: string): McpServerConfig => ({ id: 'oauth', name: 'OAuth
 async function fixture() { const result = await startMcpOAuthFixture(); cleanups.push(result.close); return result }
 
 describe('MCP 首次浏览器登录', () => {
-  it('真实 PKCE 登录、一次回调、工具发现和调用；配置无凭据且不保留 refresh token', async () => {
+  it('真实 PKCE 登录、一次回调、工具发现和调用；配置无凭据且 401 时拒绝并要求重新登录', async () => {
     const server = await fixture()
     const config = configFor(server.url)
     let callback = ''
@@ -31,7 +31,6 @@ describe('MCP 首次浏览器登录', () => {
       expect((await fetch(callback)).status).toBe(400)
     } })
     expect(returnToApp).toHaveBeenCalledWith(1)
-    expect(await mcpOAuthSessions.get(config)!.provider.tokens()).not.toHaveProperty('refresh_token')
     expect(JSON.stringify(config)).not.toContain(server.accessToken)
     const client = createMcpClient()
     await client.connect(createMcpTransport(config))
@@ -39,7 +38,8 @@ describe('MCP 首次浏览器登录', () => {
     expect(await client.callTool({ name: 'read_note', arguments: {} })).toMatchObject({ content: [{ text: 'OAuth note verified' }] })
     server.stats.rejectedTokens = true
     await expect(client.listTools()).rejects.toBeInstanceOf(McpLoginRequiredError)
-    expect(server.stats.tokenRequests).toBe(1)
+    // 初始换票 1 次 + 401 后静默 refresh_token 尝试 1 次，失败后立即要求重新登录且不循环
+    expect(server.stats.tokenRequests).toBe(2)
     await client.close()
     await expect(fetch(callback)).rejects.toThrow()
   })
@@ -105,7 +105,7 @@ describe('MCP 首次浏览器登录', () => {
     await mcpOAuthSessions.authorize(config, 1, host)
     expect(mcpOAuthSessions.get({ ...config, url: `${server.origin}/other` })).toBeUndefined()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_001)
-    try { expect(() => mcpOAuthSessions.get(config)!.provider.tokens()).toThrow(McpLoginRequiredError) }
+    try { await expect(Promise.resolve().then(() => mcpOAuthSessions.get(config)!.provider.tokens())).rejects.toBeInstanceOf(McpLoginRequiredError) }
     finally { clock.mockRestore() }
     expect(host.openBrowser).toHaveBeenCalledTimes(1)
   })

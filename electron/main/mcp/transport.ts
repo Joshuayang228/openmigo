@@ -29,7 +29,11 @@ export function createMcpTransport(config: McpServerConfig): Transport {
     })
   }
   if (config.transport === 'sse') {
-    return new SSEClientTransport(new URL(config.url!))
+    return new SSEClientTransport(new URL(config.url!), {
+      requestInit: {
+        redirect: 'error',
+      },
+    })
   }
   return new StdioClientTransport({
     command: config.command,

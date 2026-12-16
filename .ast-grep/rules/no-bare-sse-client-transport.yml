@@ -1,0 +1,8 @@
+id: no-bare-sse-client-transport
+language: typescript
+severity: error
+message: "SSEClientTransport 必须显式传入 options（包含 requestInit: { redirect: 'error' }），防止开放重定向绕过端点校验。"
+files:
+  - electron/main/**/*.ts
+rule:
+  pattern: new SSEClientTransport($URL)

@@ -5,6 +5,7 @@ import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprot
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { McpServerConfig } from '../../../src/shared/types'
 import { createOAuthFetch, resolveOAuthTarget, withOAuthAbort } from './oauth-network'
+import type { McpOAuthTokenStore, PersistedMcpOAuthRecord } from './oauth-token-store'
 
 export class McpLoginRequiredError extends Error {
   constructor() { super('请登录此 MCP 服务。'); this.name = 'McpLoginRequiredError' }
@@ -19,15 +20,22 @@ export interface McpOAuthHost {
   returnToApp: (owner: number) => void
 }
 const identity = (config: McpServerConfig) => JSON.stringify([config.id, config.url, config.oauth?.clientId ?? ''])
+const REFRESH_SKEW_MS = 30_000
 
 /**
- * 背景：首次 OAuth 登录只需在本次应用运行中接管连接，不实现跨重启账户系统。
- * 意图：SDK 完成协议，应用绑定窗口 / 配置身份并持有短期回调与内存令牌。
- * 约束：取消不得复活连接；只有主动 authorize 可开浏览器；refresh token 从不保留。
+ * 背景：MCP OAuth 登录需支持跨重启会话保持与静默刷新，同时守住本地回环回调与 SSRF 边界。
+ * 意图：SDK 完成 PKCE 授权与刷新协议；授权成功后经 safeStorage 持久化令牌（含可选 refresh_token），
+ *       重启自动恢复并在接近过期或 401 时静默刷新，后台绝不擅自弹窗开浏览器。
+ * 约束：取消不得复活连接；只有主动 authorize 可开浏览器；refresh 失败或配置变更立即清除持久令牌并要求重新登录。
  */
 export class McpOAuthSessions {
   private sessions = new Map<string, Session>()
   private attempts = new Map<string, Attempt>()
+  private tokenStore?: McpOAuthTokenStore
+
+  setTokenStore(store?: McpOAuthTokenStore): void {
+    this.tokenStore = store
+  }
 
   get(config: McpServerConfig): Session | undefined {
     const session = this.sessions.get(config.id)
@@ -39,10 +47,209 @@ export class McpOAuthSessions {
     this.attempts.delete(id)
     this.sessions.get(id)?.clear()
     this.sessions.delete(id)
+    void this.tokenStore?.delete(id)
   }
 
   cancelOwner(owner: number): void {
     for (const [id, attempt] of this.attempts) if (attempt.owner === owner) this.clear(id)
+  }
+
+  /**
+   * 应用启动时从安全存储恢复已登录的 MCP OAuth 会话。
+   * 端点或 clientId 发生变化时自动作废旧令牌；若 access_token 已过期且存在 refresh_token，自动静默刷新。
+   */
+  async restore(config: McpServerConfig, signal?: AbortSignal): Promise<boolean> {
+    if (!config.oauth || !config.url || config.transport !== 'streamable-http' || !this.tokenStore) return false
+    if (this.get(config)) return true
+    const record = await this.tokenStore.get(config.id)
+    if (!record) return false
+    const expectedKey = identity(config)
+    if (record.key !== expectedKey) {
+      await this.tokenStore.delete(config.id)
+      return false
+    }
+    const expiresAt = record.expiresAt === null ? Infinity : record.expiresAt
+    const token: OAuthTokens = {
+      access_token: record.accessToken,
+      token_type: record.tokenType,
+      ...(record.expiresAt !== null ? { expires_in: Math.max(0, Math.floor((record.expiresAt - Date.now()) / 1000)) } : {}),
+      ...(record.refreshToken ? { refresh_token: record.refreshToken } : {}),
+      ...(record.scope ? { scope: record.scope } : {}),
+    }
+    const clientInfo: OAuthClientInformationMixed | undefined = record.clientInfo
+      ?? (config.oauth.clientId ? { client_id: config.oauth.clientId } : undefined)
+
+    const isExpired = Date.now() >= expiresAt - REFRESH_SKEW_MS
+    if (isExpired && !token.refresh_token) {
+      await this.tokenStore.delete(config.id)
+      return false
+    }
+
+    const session = this.createRuntimeSession(config, token, expiresAt, clientInfo)
+    this.sessions.set(config.id, session)
+
+    if (isExpired) {
+      try {
+        await session.provider.tokens()
+        signal?.throwIfAborted()
+      } catch {
+        this.clear(config.id)
+        return false
+      }
+    }
+    return true
+  }
+
+  private persistRecord(
+    serverId: string,
+    key: string,
+    token: OAuthTokens,
+    expiresAt: number,
+    clientInfo: OAuthClientInformationMixed | undefined,
+  ): void {
+    if (!this.tokenStore) return
+    const record: PersistedMcpOAuthRecord = {
+      key,
+      accessToken: token.access_token,
+      tokenType: token.token_type,
+      expiresAt: Number.isFinite(expiresAt) ? expiresAt : null,
+      ...(token.refresh_token ? { refreshToken: token.refresh_token } : {}),
+      ...(token.scope ? { scope: token.scope } : {}),
+      ...(clientInfo ? { clientInfo } : {}),
+    }
+    void this.tokenStore.set(serverId, record)
+  }
+
+  private createRuntimeSession(
+    config: McpServerConfig,
+    initialToken: OAuthTokens,
+    initialExpiresAt: number,
+    initialClient: OAuthClientInformationMixed | undefined,
+  ): Session {
+    const serverUrl = config.url!
+    const key = identity(config)
+    let token: OAuthTokens | undefined = { ...initialToken }
+    let expiresAt = initialExpiresAt
+    let client: OAuthClientInformationMixed | undefined = initialClient
+    let refreshInFlight: Promise<OAuthTokens> | null = null
+    const runtimeController = new AbortController()
+    const runtimeFetch = createOAuthFetch(serverUrl, runtimeController.signal, true)
+
+    const dropToken = () => {
+      token = undefined
+      void this.tokenStore?.delete(config.id)
+    }
+
+    const silentRefresh = async (): Promise<OAuthTokens> => {
+      if (refreshInFlight) return refreshInFlight
+      if (!token?.refresh_token) {
+        dropToken()
+        throw new McpLoginRequiredError()
+      }
+      refreshInFlight = (async () => {
+        const refreshSignal = AbortSignal.any([runtimeController.signal, AbortSignal.timeout(15_000)])
+        const refreshFetch = createOAuthFetch(serverUrl, refreshSignal)
+        const refreshProvider: OAuthClientProvider = {
+          redirectUrl: 'http://127.0.0.1/oauth/callback',
+          clientMetadata: {
+            client_name: 'OpenMigo',
+            redirect_uris: ['http://127.0.0.1/oauth/callback'],
+            grant_types: ['authorization_code', 'refresh_token'],
+            response_types: ['code'],
+            token_endpoint_auth_method: 'none',
+          },
+          clientInformation: () => client,
+          saveClientInformation: (value) => { client = value },
+          tokens: () => token,
+          saveTokens: (value) => {
+            if (!value.access_token || value.access_token.length > 16_384 || value.token_type.toLowerCase() !== 'bearer') {
+              throw new McpLoginRequiredError()
+            }
+            const nextRefresh = value.refresh_token && value.refresh_token.length <= 16_384
+              ? value.refresh_token
+              : token?.refresh_token
+            token = {
+              access_token: value.access_token,
+              token_type: value.token_type,
+              expires_in: value.expires_in,
+              scope: value.scope ?? token?.scope,
+              ...(nextRefresh ? { refresh_token: nextRefresh } : {}),
+            }
+            expiresAt = value.expires_in === undefined ? Infinity : Date.now() + value.expires_in * 1000
+            this.persistRecord(config.id, key, token, expiresAt, client)
+          },
+          redirectToAuthorization: () => { throw new McpLoginRequiredError() },
+          saveCodeVerifier: () => { throw new McpLoginRequiredError() },
+          codeVerifier: () => { throw new McpLoginRequiredError() },
+          invalidateCredentials: () => { dropToken() },
+        }
+        try {
+          const outcome = await auth(refreshProvider, { serverUrl, fetchFn: refreshFetch })
+          if (outcome !== 'AUTHORIZED' || !token) throw new McpLoginRequiredError()
+          return token
+        } catch {
+          dropToken()
+          throw new McpLoginRequiredError()
+        }
+      })().finally(() => { refreshInFlight = null })
+      return refreshInFlight
+    }
+
+    // 同步快速路径保留给未过期场景；若已过期且有 refresh_token 则异步静默刷新，否则抛出 McpLoginRequiredError。
+    const requireTokenSyncOrAsync = (): OAuthTokens | Promise<OAuthTokens> => {
+      if (!token) throw new McpLoginRequiredError()
+      if (Date.now() < expiresAt - (token.refresh_token ? REFRESH_SKEW_MS : 0)) {
+        return token
+      }
+      if (token.refresh_token) {
+        return silentRefresh()
+      }
+      dropToken()
+      throw new McpLoginRequiredError()
+    }
+
+    const runtimeProvider: OAuthClientProvider = {
+      redirectUrl: 'http://127.0.0.1/oauth/callback',
+      clientMetadata: {
+        client_name: 'OpenMigo',
+        redirect_uris: ['http://127.0.0.1/oauth/callback'],
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'none',
+      },
+      clientInformation: () => client,
+      tokens: requireTokenSyncOrAsync,
+      saveTokens: () => { throw new McpLoginRequiredError() },
+      redirectToAuthorization: () => { throw new McpLoginRequiredError() },
+      saveCodeVerifier: () => { throw new McpLoginRequiredError() },
+      codeVerifier: () => { throw new McpLoginRequiredError() },
+      invalidateCredentials: () => { dropToken() },
+    }
+
+    return {
+      key,
+      provider: runtimeProvider,
+      clear: () => { token = undefined; client = undefined; runtimeController.abort() },
+      fetch: async (url, init) => {
+        const activeToken = await requireTokenSyncOrAsync()
+        if (new URL(url).href !== new URL(serverUrl).href) throw new McpLoginRequiredError()
+        const response = await runtimeFetch(url, init)
+        if (response.status === 401) {
+          await response.body?.cancel()
+          if (activeToken.refresh_token) {
+            const refreshed = await silentRefresh()
+            const headers = new Headers(init?.headers)
+            headers.set('Authorization', `Bearer ${refreshed.access_token}`)
+            const retried = await runtimeFetch(url, { ...init, headers })
+            if (retried.status !== 401) return retried
+            await retried.body?.cancel()
+          }
+          dropToken()
+          throw new McpLoginRequiredError()
+        }
+        return response
+      },
+    }
   }
 
   async authorize(config: McpServerConfig, owner: number, host: McpOAuthHost, signal?: AbortSignal, timeoutMs = 180_000): Promise<void> {
@@ -98,7 +305,7 @@ export class McpOAuthSessions {
       redirectUrl = `http://127.0.0.1:${address.port}/oauth/callback`
       const provider: OAuthClientProvider = {
         redirectUrl,
-        clientMetadata: { client_name: 'OpenMigo', redirect_uris: [redirectUrl], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' },
+        clientMetadata: { client_name: 'OpenMigo', redirect_uris: [redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
         state: () => state,
         clientInformation: () => client,
         saveClientInformation: value => { active.throwIfAborted(); client = value },
@@ -106,7 +313,16 @@ export class McpOAuthSessions {
         saveTokens: value => {
           active.throwIfAborted()
           if (!value.access_token || value.access_token.length > 16_384 || value.token_type.toLowerCase() !== 'bearer') throw new Error('OAuth token rejected')
-          token = { access_token: value.access_token, token_type: value.token_type, expires_in: value.expires_in, scope: value.scope }
+          const refreshToken = typeof value.refresh_token === 'string' && value.refresh_token.length > 0 && value.refresh_token.length <= 16_384
+            ? value.refresh_token
+            : undefined
+          token = {
+            access_token: value.access_token,
+            token_type: value.token_type,
+            expires_in: value.expires_in,
+            scope: value.scope,
+            ...(refreshToken ? { refresh_token: refreshToken } : {}),
+          }
           expiresAt = value.expires_in === undefined ? Infinity : Date.now() + value.expires_in * 1000
         },
         saveCodeVerifier: value => { verifier = value },
@@ -129,28 +345,9 @@ export class McpOAuthSessions {
       active.throwIfAborted()
       if (!token || this.attempts.get(config.id) !== attempt) throw new Error('OAuth result expired')
       verifier = ''
-      // 生产传输只消费现有令牌；401、过期或后台请求绝不触发 SDK 的交互 / 刷新流程。
-      const requireToken = () => {
-        if (!token || Date.now() >= expiresAt) { token = undefined; throw new McpLoginRequiredError() }
-        return token
-      }
-      const runtimeProvider: OAuthClientProvider = {
-        ...provider, tokens: requireToken, saveTokens: () => { throw new McpLoginRequiredError() },
-        redirectToAuthorization: () => { throw new McpLoginRequiredError() },
-        saveCodeVerifier: () => { throw new McpLoginRequiredError() }, codeVerifier: () => { throw new McpLoginRequiredError() },
-      }
-      const runtimeController = new AbortController()
-      const runtimeFetch = createOAuthFetch(serverUrl, runtimeController.signal, true)
-      this.sessions.set(config.id, {
-        key: identity(config), provider: runtimeProvider, clear: () => { token = undefined; client = undefined; runtimeController.abort() },
-        fetch: async (url, init) => {
-          requireToken()
-          if (new URL(url).href !== new URL(serverUrl).href) throw new McpLoginRequiredError()
-          const response = await runtimeFetch(url, init)
-          if (response.status === 401) { token = undefined; await response.body?.cancel(); throw new McpLoginRequiredError() }
-          return response
-        },
-      })
+      const session = this.createRuntimeSession(config, token, expiresAt, client)
+      this.sessions.set(config.id, session)
+      this.persistRecord(config.id, session.key, token, expiresAt, client)
       host.returnToApp(owner)
     } catch (error) {
       token = undefined

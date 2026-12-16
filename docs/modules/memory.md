@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-16 复核（三）：`storage/settings-store.ts` 仅新增 `safeStorage` 加密键 `mcpOAuthTokens`（对 Renderer 不可见、不入备份），记忆表结构、本地 BM25 召回与做梦整理契约不变。
+
 2026-12-16 复核（二）：彻底删除 `memory/{embeddings,vector-store,index-sync}.ts` 及旧 RAG 向量代码与 `vectra` 依赖；`citation-correct.ts` 收敛为纯 SQLite 更新/替换/删除；`strategy-registry.ts` 与 `asset-keys.ts` 以 `memory-strategy:dream-consolidation` 替代原 `vector-lifecycle`，`prompts/{keys,registry}.ts` 移除 `embedding-input`。
 
 2026-12-16 复核：落地零向量 7 类记忆与昼夜双节奏架构——新增 `episode`（共同经历摘要，按 `roleId` 隔离，归入设置页「我们之间」）；`storage/memory-store.ts#buildUserProfile` 收敛为 L1 有界核心画像（仅 `identity`/`workflow`/`voice`/本角色 `feedback`，上限 40 条）；`fact`/`preference`/`episode` 统一由 `memory/local-recall.ts`（Okapi BM25 + 中英切词 + 意图门控 + `episode` 时间衰减 + 会话 ID 去重）按需召回；`profile-extractor.ts` 改为会话游标增量 CRUD，`memory/dream-consolidation.ts` 负责 24h + 累积量门控的周期做梦整理（合并重复、相对日期转绝对日期、清理矛盾项）；记忆链路彻底停用 Vectra 与 `/embeddings` 同步。

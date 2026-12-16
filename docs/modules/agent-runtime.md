@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-16 复核（四）：MCP 全链路加固与 OAuth 持久化——`index.ts#restoreMcpConnections` 改为 `Promise.allSettled` 并发恢复 + 单服 15s 超时；`mcp/client.ts` 收口客户端名 `OpenMigo`、重连上限 5 次（`MAX_MCP_RECONNECT_ATTEMPTS`）与单次工具输出 32KB UTF-8 截断；新增 `mcp/error-format.ts` 安全错误分类、`mcp/oauth-token-store.ts`（经 `settings-store.ts` `safeStorage` 加密 `mcpOAuthTokens`，`ipc/settings.ts` 对 Renderer 完全屏蔽）支持跨重启恢复与静默 `refresh_token` 刷新；`mcp/transport.ts` 为 SSE 补齐 `redirect: 'error'` 并新增 `.ast-grep/rules/no-bare-sse-client-transport.yml` 门禁；新增 `tools/builtins/mcp-search.ts`（`mcp_search_tools`），当 MCP 工具数 >12 时自动切懒加载并按会话单调解锁保护 KV-Cache。
+
 2026-12-16 复核（三）：下线无 UI 旧 RAG 工具与 IPC（移除 `rag_search`、`ipc/rag.ts`、preload `rag` 通道、`agent-host/host.ts` 对应策略、`context-filter.ts#hasKnowledgeDocs`、`subagent-roles.ts` 对应项及 `runtime.ts` 知识库查询），权限与沙箱边界不变。
 
 2026-12-16 复核（二）：主进程严格类型自检收口——`runtime.ts` 将历史 `vector-index-user` 队列恢复处理器收口为优雅 no-op（彻底清除对旧向量入库的编译依赖）；`settings-store.ts` 补齐 `memoryDreamLastConsolidatedAt` 持久化字段；`dream-consolidation.ts` 对齐 `loadAuxLLMConfig()` 无参签名；`companion-life.ts` 对齐 `CompanionAsset.payload` 状态与 `acquiredAt` 字段，权限与沙箱边界不变。

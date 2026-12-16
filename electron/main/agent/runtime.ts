@@ -33,7 +33,7 @@ import { maybeExtractProfile } from './profile-extractor'
 import { compressContext, estimateTokens, withQuerySource } from './context-manager'
 import { checkBudget, recordDailyUsage } from './token-budget'
 import { ToolRegistry } from '../tools/registry'
-import { filterToolsForTurn, resolveSessionToolUnlocks, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
+import { filterToolsForTurn, getSessionUnlockedMcpTools, resolveSessionToolUnlocks, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
 import * as store from '../storage/session-store'
 import * as settings from '../storage/settings-store'
 import * as memory from '../storage/memory-store'
@@ -493,6 +493,7 @@ class AgentRuntime {
           allowCharacterAuthoring: turnUnlocks.allowCharacterAuthoring || active?.meta.name === 'character-system-builder',
           allowAppIconChange: turnUnlocks.allowAppIconChange,
           skillAllowedTools: active?.meta.allowed_tools,
+          unlockedMcpTools: getSessionUnlockedMcpTools(sessionId),
         })
       }
 

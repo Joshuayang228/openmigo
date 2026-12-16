@@ -76,7 +76,7 @@ function hasEnabledImageRoute(
   })
 }
 
-const RENDERER_BLOCKED_SETTING_KEYS = new Set<keyof AppSettings>(['currentProject', 'recentProjects'])
+const RENDERER_BLOCKED_SETTING_KEYS = new Set<keyof AppSettings>(['currentProject', 'recentProjects', 'mcpOAuthTokens'])
 
 function mergeModelConnectionSecrets(nextRaw: string, previousRaw: string): string {
   let next: unknown
@@ -135,6 +135,7 @@ export async function getRendererSettings(): Promise<RendererSettings> {
     llmEffectiveModel: mainConfig.model,
     llmEffectiveBaseUrl: mainConfig.baseUrl,
     mcpServers: redactMcpConfigsForRenderer(stored.mcpServers),
+    mcpOAuthTokens: '',
     modelConnections,
     webSearchProvider: normalizeWebSearchProvider(stored.webSearchProvider),
     webSearchApiKey: '',

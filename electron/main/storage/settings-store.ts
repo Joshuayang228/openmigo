@@ -45,7 +45,7 @@ export function publishCompanionSelectionCommitted(keys: readonly string[]): voi
   }
 }
 
-const ENCRYPTED_KEYS = new Set<keyof AppSettings>(['llmApiKey', 'mcpServers', 'modelConnections', 'webSearchApiKey'])
+const ENCRYPTED_KEYS = new Set<keyof AppSettings>(['llmApiKey', 'mcpServers', 'mcpOAuthTokens', 'modelConnections', 'webSearchApiKey'])
 const ENCRYPTED_VALUE_PREFIX = 'enc:v1:'
 export const MAX_SETTING_VALUE_LENGTH = 1_000_000
 
@@ -118,6 +118,8 @@ export interface AppSettings {
   universeId: string
   /** JSON string — McpServerConfig[] */
   mcpServers: string
+  /** JSON string — Record<serverId, PersistedMcpOAuthRecord>（仅主进程 safeStorage 读写，Renderer 不可见） */
+  mcpOAuthTokens: string
   /** @deprecated 写入边界改由 executionMode → resolveEffectiveSandbox；保留键以免旧库报错 */
   sandboxMode: string
   /** 对话页审批模式：auto | confirm-all | plan-first | full-access（并推导有效沙箱） */
@@ -244,6 +246,7 @@ function getDefaults(): AppSettings {
     activeRoleId: 'luffy',
     universeId: 'default',
     mcpServers: '[]',
+    mcpOAuthTokens: '{}',
     sandboxMode: 'workspace-write',
     executionMode: 'auto',
     userExpertiseLevel: 'auto',

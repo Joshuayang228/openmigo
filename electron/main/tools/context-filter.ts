@@ -9,7 +9,11 @@ export interface TurnToolFilterContext {
   allowAppIconChange: boolean
   /** 当前激活 Skill 显式声明的 allowed_tools（若存在，对应工具免于默认收敛过滤） */
   skillAllowedTools?: readonly string[]
+  /** 当前会话通过 mcp_search_tools 单调解锁的 MCP 工具全名集合 */
+  unlockedMcpTools?: ReadonlySet<string>
 }
+
+export const MCP_LAZY_TOOL_THRESHOLD = 12
 
 const GIT_TOOLS = new Set(['git_status', 'git_diff', 'git_log', 'git_commit', 'git_branch'])
 const DEFAULT_CONVERGED_OUT_TOOLS = new Set(['think', 'apply_patch'])
@@ -19,6 +23,7 @@ const APP_ICON_RE = /应用图标|桌面图标|托盘图标|换.*图标|app\s*ic
 
 const MAX_TRACKED_SESSIONS = 200
 const sessionUnlockedTools = new Map<string, Set<string>>()
+const sessionUnlockedMcpTools = new Map<string, Set<string>>()
 
 export function shouldAllowCharacterAuthoring(userText: string, activeSkillName?: string): boolean {
   if (activeSkillName === 'character-system-builder') return true
@@ -54,8 +59,29 @@ export function resolveSessionToolUnlocks(
   }
 }
 
+export function unlockSessionMcpTools(sessionId: string | undefined, toolNames: readonly string[]): void {
+  if (!sessionId || toolNames.length === 0) return
+  let unlocked = sessionUnlockedMcpTools.get(sessionId)
+  if (!unlocked) {
+    if (sessionUnlockedMcpTools.size >= MAX_TRACKED_SESSIONS) {
+      const oldest = sessionUnlockedMcpTools.keys().next().value
+      if (oldest) sessionUnlockedMcpTools.delete(oldest)
+    }
+    unlocked = new Set<string>()
+    sessionUnlockedMcpTools.set(sessionId, unlocked)
+  }
+  for (const name of toolNames) {
+    if (name) unlocked.add(name)
+  }
+}
+
+export function getSessionUnlockedMcpTools(sessionId: string | undefined): ReadonlySet<string> | undefined {
+  return sessionId ? sessionUnlockedMcpTools.get(sessionId) : undefined
+}
+
 export function clearSessionToolUnlocks(sessionId: string): void {
   sessionUnlockedTools.delete(sessionId)
+  sessionUnlockedMcpTools.delete(sessionId)
 }
 
 /**
@@ -72,12 +98,20 @@ export function filterToolsForTurn(
   ctx: TurnToolFilterContext,
 ): ToolDefinition[] {
   const explicitAllowed = new Set(ctx.skillAllowedTools ?? [])
+  const mcpToolCount = tools.reduce((count, tool) => (
+    tool.name.startsWith('mcp__') || tool.name.startsWith('mcp:') ? count + 1 : count
+  ), 0)
+  const useLazyMcp = mcpToolCount > MCP_LAZY_TOOL_THRESHOLD
   return tools.filter((tool) => {
     if (explicitAllowed.has(tool.name)) return true
     if (DEFAULT_CONVERGED_OUT_TOOLS.has(tool.name)) return false
     if (!ctx.hasGitRepo && GIT_TOOLS.has(tool.name)) return false
     if (!ctx.allowCharacterAuthoring && tool.name === 'companion_character_draft') return false
     if (!ctx.allowAppIconChange && tool.name === 'companion_set_app_icon') return false
+    if (tool.name === 'mcp_search_tools') return useLazyMcp
+    if (useLazyMcp && (tool.name.startsWith('mcp__') || tool.name.startsWith('mcp:'))) {
+      return Boolean(ctx.unlockedMcpTools?.has(tool.name))
+    }
     return true
   })
 }
