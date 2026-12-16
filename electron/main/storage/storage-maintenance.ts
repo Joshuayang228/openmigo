@@ -255,6 +255,7 @@ export async function clearStorageCache(
     const persistSnapshot = context?.persistFn ?? persist
     try {
       activeDb.run('VACUUM')
+      activeDb.run('PRAGMA wal_checkpoint(TRUNCATE)')
     } catch (error) {
       log.warn('Storage VACUUM skipped', { error: error instanceof Error ? error.message : String(error) })
     }
@@ -264,7 +265,7 @@ export async function clearStorageCache(
       log.warn('Storage persist failed after cleanup', { error: error instanceof Error ? error.message : String(error) })
     }
 
-    const afterBytes = readFileBytes(dbPath)
+    const afterBytes = readFileBytes(dbPath) + readFileBytes(`${dbPath}-wal`) + readFileBytes(`${dbPath}-shm`)
     return {
       ok: true,
       clearedCategories: categories,

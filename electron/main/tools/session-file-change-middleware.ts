@@ -3,7 +3,7 @@
  */
 
 import { promises as fs } from 'node:fs'
-import type { ToolMiddleware } from './middleware'
+import { resolveWriteToolTargetPath, type ToolMiddleware } from './middleware'
 import {
   isSessionWriteTool,
   recordSessionFileChange,
@@ -17,7 +17,7 @@ export const sessionFileChangeMiddleware: ToolMiddleware = async (ctx, next) => 
     return next(ctx)
   }
 
-  const rawPath = typeof ctx.args.path === 'string' ? ctx.args.path : ''
+  const rawPath = resolveWriteToolTargetPath(ctx.call.name, ctx.args)
   const sessionId = ctx.toolContext?.sessionId || ''
   const workspaceRoot = ctx.toolContext?.workdir?.trim() || getWorkspaceRoot()
   const resolved = rawPath

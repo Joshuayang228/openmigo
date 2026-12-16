@@ -358,8 +358,10 @@ export function buildChildRegistry(parentRegistry: ToolRegistry, config: SubAgen
     allowedTools = parentTools.filter(t => t.metadata.isReadOnly)
   }
 
-  // 只读性：显式 readOnly 优先，否则用角色预设 defaultReadOnly
-  const effectiveReadOnly = config.readOnly ?? preset?.defaultReadOnly ?? false
+  // 只读性：父级已锁定 readOnly 时强制继承；否则显式 readOnly 优先，最后用角色预设 defaultReadOnly
+  const effectiveReadOnly = config.toolContext?.readOnly === true
+    ? true
+    : (config.readOnly ?? preset?.defaultReadOnly ?? false)
   if (effectiveReadOnly) {
     // 背景：非破坏性（!isDestructive）不等于只读，记忆/状态写入等非破坏性工具仍会产生副作用。
     // 设计意图：只读子 Agent 必须使用显式 isReadOnly === true 白名单语义，并与 Loop 执行期动态复验配合。
@@ -367,7 +369,14 @@ export function buildChildRegistry(parentRegistry: ToolRegistry, config: SubAgen
     allowedTools = allowedTools.filter(t => t.metadata.isReadOnly === true)
   }
 
-  allowedTools = allowedTools.filter(t => !SUBAGENT_TOOL_BLACKLIST.has(t.name))
+  // 若父会话激活了带 allowed_tools 的受限 Skill，子 Agent 工具集必须与该白名单取交集，防止借 delegate_task 越权逃逸
+  const parentSkillAllowed = config.toolContext?.skillState?.active?.meta.allowed_tools
+  if (parentSkillAllowed && parentSkillAllowed.length > 0) {
+    const skillAllowedSet = new Set(parentSkillAllowed)
+    allowedTools = allowedTools.filter(t => skillAllowedSet.has(t.name))
+  }
+
+  allowedTools = allowedTools.filter(t => !SUBAGENT_TOOL_BLACKLIST.has(t.name) && !t.name.startsWith('skill_invoke_'))
 
   for (const tool of allowedTools) {
     childRegistry.register(tool)

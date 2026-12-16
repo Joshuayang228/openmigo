@@ -105,6 +105,7 @@ export class TaskQueueManager {
   private persistenceFailure: Error | null = null
   private mutationTail: Promise<void> = Promise.resolve()
   private retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private shutdownController = new AbortController()
   private recoveryHandlers = new Map<TaskType, RecoveryHandler>()
 
   registerRecoveryHandler(name: TaskType, handler: RecoveryHandler): void {
@@ -259,6 +260,7 @@ export class TaskQueueManager {
 
   async shutdown(): Promise<void> {
     this.stopped = true
+    this.shutdownController.abort()
     for (const timer of this.retryTimers.values()) clearTimeout(timer)
     this.retryTimers.clear()
     const deadline = Date.now() + 5_000
@@ -320,7 +322,21 @@ export class TaskQueueManager {
               linkToSpanId: task.linkSpanId, attributes: { taskId: id, taskName: task.name },
             })
             try {
-              await runWithTraceContext({ parentSpanId: span.id }, () => task.fn!())
+              const TASK_EXECUTION_TIMEOUT_MS = 60_000
+              let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+              let onAbort: (() => void) | undefined
+              await Promise.race([
+                runWithTraceContext({ parentSpanId: span.id }, () => task.fn!()),
+                new Promise<never>((_, reject) => {
+                  timeoutHandle = setTimeout(() => reject(new Error(`后台任务超时（${TASK_EXECUTION_TIMEOUT_MS}ms）`)), TASK_EXECUTION_TIMEOUT_MS)
+                  onAbort = () => reject(new Error('后台任务队列正在关闭'))
+                  if (this.shutdownController.signal.aborted) onAbort()
+                  else this.shutdownController.signal.addEventListener('abort', onAbort, { once: true })
+                }),
+              ]).finally(() => {
+                if (timeoutHandle) clearTimeout(timeoutHandle)
+                if (onAbort) this.shutdownController.signal.removeEventListener('abort', onAbort)
+              })
               span.end('ok')
             } catch (error) {
               span.end('error', error instanceof Error ? error.name : 'unknown')
@@ -334,6 +350,12 @@ export class TaskQueueManager {
         // 完成保存失败不能进入业务重试，否则已经成功的副作用会重复执行。
         if (!failed) {
           await this.transition(task, { status: 'completed' })
+          if (this.tasks.size > 200) {
+            for (const [k, v] of this.tasks) {
+              if (v.status === 'completed' || v.status === 'failed' || v.status === 'cancelled') this.tasks.delete(k)
+              if (this.tasks.size <= 150) break
+            }
+          }
           this.notify(task)
           continue
         }

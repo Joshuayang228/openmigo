@@ -22,7 +22,9 @@ export class AgentHostScopedToolCatalog {
     return tools.filter(tool => {
       if (this.manifest.permissionPolicyKey === 'unattended-readonly'
         && (tool.resolveMetadata || !shouldAutoApproveHeadlessTool(tool.name, tool.metadata))) return false
-      if (tool.name.startsWith('skill_invoke_')) return activationTools.has(tool.name)
+      if (tool.name.startsWith('skill_invoke_')) {
+        return activationTools.has(tool.name) && (!skillAllowed || skillAllowed.has(tool.name))
+      }
       if (registered.has(tool.name) || tool.name.startsWith('capability_')) {
         if (!available.has(tool.name)) return false
       }

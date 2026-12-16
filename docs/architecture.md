@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核（十二）：外围子系统全面审计收口——补齐 `skills` L0 防注入与预算、`allowed_tools` 主循环/SubAgent 闭环、`scheduler`/`task-queue` 超时与失败退避及休眠唤醒错峰、`delegate_task` 布尔元数据、`verifyMiddleware` Windows 修复、`code_search`/`web_search` 取消信号、`database.ts` 备份时间戳裁剪、WAL 回收与 `ipc/chat.ts` 16ms 帧合并，分层依赖不变。
+>
 > 2026-12-16 复核（十一）：上下文压缩吸收 Codex 用户原话保留策略——`context-manager.ts#appendVerbatimUserAnchors` 在 L3/L4 摘要末尾以 2,400 字预算自动附带被压区间的真实用户原话锚点并随 `compact_boundary` 持久化，分层依赖不变。
 >
 > 2026-12-16 复核（十）：新增运行中用户插话队列（`chat:steer`/`chat:cancelSteer` → `runtime.steeringQueues` → `agentLoop` 工具间隙消费 + `steering_applied` 推流）与侧边聊天 `workspace` 会话默认只读隔离（防并发写文件冲突）、卸载仅中止流不删库及一键「引用到主对话」，分层依赖与 IPC 四处同步契约不变。

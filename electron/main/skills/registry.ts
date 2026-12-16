@@ -68,8 +68,20 @@ export function getActiveSkillTrace(state?: SkillExecutionState): SkillActivatio
   return active ? getSkillActivationTrace(active) : null
 }
 
+const MAX_SKILL_SUMMARY_CHARS = 6_000
+const MAX_SKILL_FIELD_CHARS = 200
+
+export function sanitizeSkillMetaText(raw: string, maxLen = MAX_SKILL_FIELD_CHARS): string {
+  const cleaned = raw
+    .replace(/\[\/?PROTECTED\]/gi, '')
+    .replace(/<\/?system-reminder>/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}…` : cleaned
+}
+
 export function toSkillToolName(skillKey: string): string {
-  return `skill_invoke_${skillKey.replace(/[^a-z0-9]/g, '_')}`
+  return `skill_invoke_${skillKey.toLowerCase().replace(/[^a-z0-9]/g, '_')}`
 }
 
 export function getSkillToolName(skill: SkillDefinition): string {
@@ -80,7 +92,7 @@ export function createSkillActivationTool(skill: SkillDefinition, canActivate: (
   const toolName = getSkillToolName(skill)
   return {
     name: toolName,
-    description: `激活 Skill: ${skill.meta.description}. 调用此工具后，Skill 的操作指南将注入上下文，指导你完成任务。`,
+    description: `激活 Skill: ${sanitizeSkillMetaText(skill.meta.description, 240)}. 调用此工具后，Skill 的操作指南将注入上下文，指导你完成任务。`,
     parameters: {
       type: 'object',
       properties: {
@@ -94,7 +106,8 @@ export function createSkillActivationTool(skill: SkillDefinition, canActivate: (
     metadata: {
       isReadOnly: true,
       isDestructive: false,
-      isConcurrencySafe: true,
+      // 激活 Skill 会改变后续工具白名单（allowed_tools），必须串行执行防同轮并行工具绕过
+      isConcurrencySafe: false,
     },
     execute: async (args, ctx) => {
       if (!canActivate()) throw new Error('此 Skill 已停用、更新或移除，请重试。')
@@ -168,9 +181,14 @@ export function buildSkillSummary(skills: SkillDefinition[]): string {
       ? '(仅手动调用)'
       : `调用工具 ${getSkillToolName(skill)}`
 
-    lines.push(`- **${skill.meta.name}**：${skill.meta.description}`)
+    const safeName = sanitizeSkillMetaText(skill.meta.name, 64)
+    const safeDesc = sanitizeSkillMetaText(skill.meta.description)
+    const safeWhen = skill.meta.when_to_use ? sanitizeSkillMetaText(skill.meta.when_to_use) : ''
+    const nextChunk = `- **${safeName}**：${safeDesc}${safeWhen ? `\n  触发时机：${safeWhen}` : ''}\n  ${invocation}\n`
+    if (lines.join('\n').length + nextChunk.length > MAX_SKILL_SUMMARY_CHARS) continue
+    lines.push(`- **${safeName}**：${safeDesc}`)
     if (skill.meta.when_to_use) {
-      lines.push(`  触发时机：${skill.meta.when_to_use.replace(/\n/g, ' ')}`)
+      lines.push(`  触发时机：${sanitizeSkillMetaText(skill.meta.when_to_use)}`)
     }
     lines.push(`  ${invocation}`)
     lines.push('')

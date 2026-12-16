@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-16 复核（五）：封堵 3 处权限收口漏洞——`scoped-catalog.ts` 在受限 Skill `allowed_tools` 激活期间禁止切去无限制 `skill_invoke_*`；`subagent.ts` 强制继承父级 `readOnly`、屏蔽 `skill_invoke_*` 并与父级 Skill `allowed_tools` 取交集；`delegate-task.ts` 修复 `read_only` 布尔入参支持及非法字符串 fail-closed 判定；`skills/loader.ts` 拒绝符号链接与覆盖内置 Skill。
+
 2026-12-16 复核（四）：新增 `tools/file-read-tracker.ts` 会话级文件 `(mtimeMs, size)` 过期冲突检测并接入 `file_read`/`file_edit`/`file_write`/`apply_patch`；`shell-exec.ts` 升级为 `spawn` 流式执行、支持 `timeout_ms`（≤180s）与 Unix 进程组 `-pid` 清理，既有沙箱与 OS 进程隔离边界不变。
 
 2026-12-16 复核（三）：`tools/builtins/file-edit.ts` 补齐多处匹配歧义保护（省略 `count` 且 `occurrences > 1` 时拒绝静默只替换首处）；`prompts/registered-request.ts` 将权限拒绝摘要下沉至尾部 `tool`/`user` 消息保持 System Prompt 前缀稳定，权限裁决与沙箱边界不变。

@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { readdir, readFile, stat, mkdir, writeFile, unlink } from 'fs/promises'
+import { lstat, stat, readdir, readFile, mkdir, writeFile, unlink } from 'fs/promises'
 import { join } from 'path'
 import { JSON_SCHEMA, load as loadYaml } from 'js-yaml'
 import { createLogger } from '../utils/logger'
@@ -151,20 +151,28 @@ function parseSkillFile(content: string, filePath: string, source: 'builtin' | '
     const { data, content: body } = parseSkillFrontmatter(content)
     const meta = data as Partial<SkillFrontmatter>
 
-    if (!meta.name || !meta.description) {
-      log.warn('Skill missing name or description', { filePath })
+    if (typeof meta.name !== 'string' || !meta.name.trim() || typeof meta.description !== 'string' || !meta.description.trim()) {
+      log.warn('Skill missing valid string name or description', { filePath })
       return null
     }
+    const validName = safeSkillName(meta.name)
+    if (!validName) {
+      log.warn('Skill has invalid name format, skipping', { filePath })
+      return null
+    }
+    const allowedTools = Array.isArray(meta.allowed_tools)
+      ? meta.allowed_tools.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+      : undefined
 
     return {
       meta: {
-        name: meta.name,
-        description: meta.description,
+        name: validName,
+        description: meta.description.trim(),
         author: typeof meta.author === 'string' ? meta.author : undefined,
-        when_to_use: meta.when_to_use,
-        allowed_tools: meta.allowed_tools,
-        disable_model_invocation: meta.disable_model_invocation ?? false,
-        version: meta.version,
+        when_to_use: typeof meta.when_to_use === 'string' ? meta.when_to_use : undefined,
+        allowed_tools: allowedTools && allowedTools.length > 0 ? allowedTools : undefined,
+        disable_model_invocation: Boolean(meta.disable_model_invocation),
+        version: typeof meta.version === 'string' ? meta.version : undefined,
       },
       body: body.trim(),
       filePath,
@@ -183,16 +191,21 @@ async function scanDirectory(dir: string, source: 'builtin' | 'user'): Promise<S
     const entries = await readdir(dir)
     for (const entry of entries) {
       const fullPath = join(dir, entry)
-      const s = await stat(fullPath)
+      const s = await lstat(fullPath)
+      // 拒绝符号链接，防止用户目录中放置软链越界读取任意本地文件
+      if (s.isSymbolicLink()) continue
 
       if (s.isDirectory()) {
         const skillFile = join(fullPath, 'SKILL.md')
         try {
+          const fsStat = await lstat(skillFile)
+          if (fsStat.isSymbolicLink() || !fsStat.isFile() || fsStat.size > MAX_SKILL_CONTENT_LENGTH) continue
           const content = await readFile(skillFile, 'utf-8')
           const skill = parseSkillFile(content, skillFile, source)
           if (skill) skills.push(skill)
         } catch { /* no SKILL.md in this dir */ }
       } else if (entry.endsWith('.md') && entry !== 'README.md') {
+        if (!s.isFile() || s.size > MAX_SKILL_CONTENT_LENGTH) continue
         const content = await readFile(fullPath, 'utf-8')
         const skill = parseSkillFile(content, fullPath, source)
         if (skill) skills.push(skill)
@@ -216,7 +229,13 @@ export async function loadAllSkills(): Promise<SkillDefinition[]> {
 
   const skillMap = new Map<string, SkillDefinition>()
   for (const s of builtinSkills) skillMap.set(s.meta.name, s)
-  for (const s of userSkills) skillMap.set(s.meta.name, s)
+  for (const s of userSkills) {
+    if (skillMap.has(s.meta.name)) {
+      log.warn('User skill cannot shadow existing/builtin skill, skipping', { name: s.meta.name })
+      continue
+    }
+    skillMap.set(s.meta.name, s)
+  }
 
   const all = Array.from(skillMap.values())
   log.info('Skills loaded', { builtin: builtinSkills.length, user: userSkills.length, total: all.length })

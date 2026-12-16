@@ -666,7 +666,7 @@ class AgentRuntime {
             const selected = selectTurnTools(allTools)
             return isWorkspace ? selected.filter((t) => t.metadata.isReadOnly === true) : selected
           },
-          checkBudget: headless ? undefined : () => checkBudget(sessionId),
+          checkBudget: () => checkBudget(sessionId),
           drainSteeringMessages: async () => {
             const queued = this.steeringQueues.get(sessionId)
             if (!queued || queued.length === 0) return []

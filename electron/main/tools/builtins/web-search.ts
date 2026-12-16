@@ -86,6 +86,7 @@ export async function executeWebSearchQuery(opts: {
   provider?: WebSearchProvider
   apiKey?: string
   fetchImpl?: typeof fetch
+  signal?: AbortSignal
 }): Promise<WebSearchExecutionResult | WebSearchExecutionError> {
   const provider = normalizeWebSearchProvider(opts.provider)
   const apiKey = (opts.apiKey ?? '').trim()
@@ -339,7 +340,8 @@ export const webSearchTool = buildTool({
     { query: 'electron sandbox best practices', max_results: '3' },
   ],
   metadata: { isReadOnly: true, isConcurrencySafe: true },
-  execute: async (args) => {
+  execute: async (args, ctx) => {
+    ctx?.signal?.throwIfAborted()
     if (typeof args.query !== 'string' || !args.query.trim()) return '错误：必须提供搜索查询'
     if (args.query.length > MAX_QUERY_LENGTH) return '错误：搜索查询过长'
     const query = args.query
@@ -357,7 +359,9 @@ export const webSearchTool = buildTool({
       maxResults,
       provider,
       apiKey: effectiveKey,
+      signal: ctx?.signal,
     })
+    ctx?.signal?.throwIfAborted()
 
     if (!outcome.ok) return outcome.error
 

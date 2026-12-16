@@ -21,7 +21,8 @@ export function resolveDelegateTaskMetadata(args: Record<string, unknown>) {
   const rawReadOnly = args.read_only
   let isReadOnly: boolean
   if (rawReadOnly !== undefined) {
-    isReadOnly = typeof rawReadOnly === 'string' && rawReadOnly !== 'false'
+    // 严格 fail-closed：仅显式布尔 true 或字符串 'true' 判定为只读；拒绝非法字符串误判为只读
+    isReadOnly = rawReadOnly === true || rawReadOnly === 'true'
   } else {
     const role = typeof args.role === 'string' ? args.role.trim().toLowerCase() : ''
     const hasExplicitTools = typeof args.allowed_tools === 'string' && args.allowed_tools.trim().length > 0
@@ -53,7 +54,7 @@ export const delegateTaskTool = buildTool({
         description: "子 Agent 可使用的工具名，以逗号分隔，例如 file_read,code_search。省略时使用角色预设工具。",
       },
       read_only: {
-        type: 'string',
+        type: 'boolean',
         description: "是否将子 Agent 限制为只读操作；true 为只读，false 为可写。",
       },
     },
@@ -75,11 +76,11 @@ export const delegateTaskTool = buildTool({
     if (typeof args.role !== 'string' || !args.role.trim() || args.role.length > MAX_ROLE_LENGTH) return '[错误] role 为空或过长'
     if (typeof args.task !== 'string' || !args.task.trim() || args.task.length > MAX_TASK_LENGTH) return '[错误] task 为空或过长'
     if (args.allowed_tools !== undefined && (typeof args.allowed_tools !== 'string' || args.allowed_tools.length > MAX_ALLOWED_TOOLS_LENGTH)) return '[错误] allowed_tools 参数无效或过长'
-    if (args.read_only !== undefined && args.read_only !== 'true' && args.read_only !== 'false') return '[错误] read_only 必须是 true 或 false'
+    if (args.read_only !== undefined && typeof args.read_only !== 'boolean' && args.read_only !== 'true' && args.read_only !== 'false') return '[错误] read_only 必须是 true 或 false'
     const role = args.role
     const task = args.task
     const allowedToolsStr = args.allowed_tools
-    const readOnly = args.read_only !== 'false'
+    const readOnly = args.read_only === undefined ? undefined : (args.read_only === true || args.read_only === 'true')
 
     const allowedTools = allowedToolsStr
       ? allowedToolsStr.split(',').map(s => s.trim()).filter(Boolean)

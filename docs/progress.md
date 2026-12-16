@@ -1,5 +1,7 @@
 # 项目进度
 
+- **外围子系统（skills / scheduler / tools / storage / IPC / SubAgent）全面审计收口（2026-12-16）**：修复全部 6 项 P0 与 9 项 P1——封堵 Skill `allowed_tools` 切 Skill 与 SubAgent 越权逃逸、L0 Skill 摘要防注入与 6K 预算、拒绝符号链接与覆盖内置 Skill；为定时任务与后台队列补齐超时、失败指数退避、休眠唤醒错峰与 headless 循环内预算；修复 `delegate_task` 布尔 `read_only`、`apply_patch` 省略 `path` 绕过中间件、Windows `verifyMiddleware` 失效、`code_search`/`web_search` 取消信号；修复迁移备份字典序误删新备份、WAL 回收统计及 `ipc/chat.ts` 16ms 流式帧合并。
+
 - **上下文压缩补齐 Codex 式用户原话锚点（2026-12-16）**：`context-manager.ts` 新增 `appendVerbatimUserAnchors`（≤2,400 字预算，零额外模型调用），在 L3/L4 压缩摘要末尾保留被压区间的真实用户原话锚点，防止长对话多轮压缩后稀释用户原始意图与口吻。
 
 - **运行中用户插话队列（Mid-Turn Steering）与侧边聊天审计修复（2026-12-16）**：四处同步新增 `chat:steer` / `chat:cancelSteer` IPC，将前端原“等结束后再发”队列升级为真正的运行中工具间隙实时纠偏队列（`agentLoop` 自动消费并推 `steering_applied`）；修复侧边聊天 `SideChatPanel` 切主会话/卸载误删库 Bug（改为仅 `abort` 保留历史）、补齐 `Enter` 发送快捷键、默认锁定只读工具防与主会话并发写文件冲突，并接入一键「引用到主对话」。

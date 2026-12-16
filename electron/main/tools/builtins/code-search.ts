@@ -45,11 +45,11 @@ interface SearchMatch {
   context: string[]
 }
 
-async function walkDir(dir: string, fileExt?: string): Promise<string[]> {
+async function walkDir(dir: string, fileExt?: string, signal?: AbortSignal): Promise<string[]> {
   const files: string[] = []
 
   async function recurse(current: string, depth: number) {
-    if (depth > 10 || files.length >= MAX_FILES_SCANNED) return
+    if (signal?.aborted || depth > 10 || files.length >= MAX_FILES_SCANNED) return
     let entries
     try {
       entries = await fs.readdir(current, { withFileTypes: true })
@@ -58,7 +58,8 @@ async function walkDir(dir: string, fileExt?: string): Promise<string[]> {
     }
 
     for (const entry of entries) {
-      if (files.length >= MAX_FILES_SCANNED) break
+      if (signal?.aborted || files.length >= MAX_FILES_SCANNED) break
+      if (entry.isSymbolicLink()) continue
       if (entry.name.startsWith('.') && IGNORE_DIRS.has(entry.name)) continue
       if (IGNORE_DIRS.has(entry.name)) continue
 
@@ -192,13 +193,16 @@ export const codeSearchTool = buildTool({
       return '错误：正则表达式无效'
     }
 
-    const files = (await walkDir(realDir, fileExt)).map(file => resolveToolReadPath(file))
-      .filter((file): file is string => Boolean(file) && isPathInsideRoot(file as string, realDir))
-      .filter(file => checkFileReadSandbox(file, mode, realDir) === null)
+    // walkDir 已跳过符号链接且以 realDir 为根，避免对 2 万文件在主线程同步调用 realpathSync
+    const files = (await walkDir(realDir, fileExt, ctx?.signal))
+      .filter((file) => isPathInsideRoot(file, realDir))
+      .filter((file) => checkFileReadSandbox(file, mode, realDir) === null)
+    ctx?.signal?.throwIfAborted()
     log.info(`Scanning ${files.length} files`)
 
     const allMatches: SearchMatch[] = []
     for (const file of files) {
+      ctx?.signal?.throwIfAborted()
       if (allMatches.length >= MAX_RESULTS) break
       const remaining = MAX_RESULTS - allMatches.length
       const matches = await searchFile(file, pattern, remaining)

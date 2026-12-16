@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase, withDatabaseTransaction } from '../storage/database'
 import { createLogger, hashForLog } from '../utils/logger'
-import { BrowserWindow, Notification } from 'electron'
+import { BrowserWindow, Notification, powerMonitor } from 'electron'
 import { getSetting } from '../storage/settings-store'
 import { getDefaultProtagonistId } from '../companion/identity/loader'
 import type { SqlValue } from 'sql.js'
@@ -122,9 +122,17 @@ function scheduleNext(task: ScheduledTask): void {
 /** 领取在模型调用前持久化，结算与下次时刻在同一事务中保存。
  * 重启时已经领取的任务标记中断，防止重复触发可能已经发生的副作用。
  */
+const HEADLESS_TASK_TIMEOUT_MS = 180_000
+const MAX_FAILURE_BACKOFF_MS = 60 * 60_000
+const failureCounts = new Map<string, number>()
+const inFlightRuns = new Set<Promise<void>>()
+
 async function runOccurrence(taskId: string, scheduledAt: number): Promise<void> {
   if (stopped || running.has(taskId)) return
   running.add(taskId)
+  let resolveDone!: () => void
+  const runPromise = new Promise<void>((r) => { resolveDone = r })
+  inFlightRuns.add(runPromise)
   try {
     const context = createHeadlessExecutionContext(taskId, scheduledAt)
     const task = await withDatabaseTransaction(async db => {
@@ -165,11 +173,19 @@ async function runOccurrence(taskId: string, scheduledAt: number): Promise<void>
     } else {
       try {
         if (!headlessRunner || stopped) throw new Error('后台执行器不可用。')
-        const result = await headlessRunner(task.prompt, task.name, { ...context, roleId: task.roleId, universeId: task.universeId })
+        let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+        const result = await Promise.race([
+          headlessRunner(task.prompt, task.name, { ...context, roleId: task.roleId, universeId: task.universeId }),
+          new Promise<never>((_, reject) => {
+            timeoutHandle = setTimeout(() => reject(new Error(`定时任务超时（${HEADLESS_TASK_TIMEOUT_MS}ms）`)), HEADLESS_TASK_TIMEOUT_MS)
+          }),
+        ]).finally(() => { if (timeoutHandle) clearTimeout(timeoutHandle) })
         status = 'completed'
+        failureCounts.delete(taskId)
         log.info('Headless task completed', { taskId, runId: context.runId, resultLength: result.length })
       } catch (error) {
-        log.warn('Headless task failed', { taskId, runId: context.runId, errorType: error instanceof Error ? error.name : 'unknown' })
+        failureCounts.set(taskId, (failureCounts.get(taskId) ?? 0) + 1)
+        log.warn('Headless task failed', { taskId, runId: context.runId, consecutiveFailures: failureCounts.get(taskId), errorType: error instanceof Error ? error.name : 'unknown' })
       }
     }
 
@@ -180,7 +196,13 @@ async function runOccurrence(taskId: string, scheduledAt: number): Promise<void>
       const current = await getTask(taskId)
       if (current?.nextRunAt === scheduledAt) {
         const isOneShot = !current.cron && !current.intervalMs
-        const next = !isOneShot && current.enabled ? computeNextRun(current, now) : null
+        let next = !isOneShot && current.enabled ? computeNextRun(current, now) : null
+        // 连续失败时叠加指数退避（1m → 2m → 4m … 上限 60m），防止 API Key 失效等故障无限轰炸上游
+        const fails = failureCounts.get(taskId) ?? 0
+        if (status === 'failed' && next !== null && fails > 0) {
+          const backoffMs = Math.min(60_000 * Math.pow(2, fails - 1), MAX_FAILURE_BACKOFF_MS)
+          next = Math.max(next, now + backoffMs)
+        }
         const nextEnabled = isOneShot ? 0 : (current.enabled ? 1 : 0)
         db.run('UPDATE scheduled_tasks SET last_run_at = ?, next_run_at = ?, enabled = ? WHERE id = ?', [now, next, nextEnabled, taskId])
       }
@@ -199,6 +221,8 @@ async function runOccurrence(taskId: string, scheduledAt: number): Promise<void>
     }
   } finally {
     running.delete(taskId)
+    inFlightRuns.delete(runPromise)
+    resolveDone()
   }
   const updated = await getTask(taskId)
   if (updated) scheduleNext(updated)
@@ -327,8 +351,16 @@ export async function updateTask(id: string, updates: Partial<Pick<ScheduledTask
     if (!current) return null
     if (updates.intervalMs !== undefined || updates.cron !== undefined || updates.enabled !== undefined) {
       const updated = { ...current, ...updates }
+      const isOneShot = !updated.cron && !updated.intervalMs
+      const scheduleChanged = updates.intervalMs !== undefined || updates.cron !== undefined
       sets.push('next_run_at = ?')
-      vals.push(updated.enabled ? computeNextRun(updated, Date.now()) : null)
+      if (!updated.enabled) {
+        vals.push(null)
+      } else if (isOneShot && !scheduleChanged && current.nextRunAt && current.nextRunAt > Date.now()) {
+        vals.push(current.nextRunAt)
+      } else {
+        vals.push(computeNextRun(updated, Date.now()))
+      }
     }
     vals.push(id)
     db.run(`UPDATE scheduled_tasks SET ${sets.join(', ')} WHERE id = ?`, vals)
@@ -363,6 +395,31 @@ export async function initScheduler(): Promise<void> {
     return listTasks()
   })
   for (const task of tasks) scheduleNext(task)
+  if (typeof powerMonitor?.on === 'function') {
+    powerMonitor.on('resume', () => {
+      if (stopped) return
+      // 休眠唤醒后错峰重排过期任务（1s–6s 抖动），避免所有定时任务零延迟并发风暴
+      void listTasks().then((all) => {
+        if (stopped) return
+        let stagger = 0
+        for (const t of all) {
+          if (!t.enabled || !t.nextRunAt) continue
+          clearTaskTimer(t.id)
+          if (t.nextRunAt <= Date.now()) {
+            stagger += 1500
+            const scheduledAt = t.nextRunAt
+            const timer = setTimeout(() => {
+              timers.delete(t.id)
+              void runOccurrence(t.id, scheduledAt).catch(() => undefined)
+            }, Math.min(stagger, 15_000))
+            timers.set(t.id, timer)
+          } else {
+            scheduleNext(t)
+          }
+        }
+      }).catch(() => undefined)
+    })
+  }
   log.info(`Scheduler initialized, ${tasks.filter(t => t.enabled).length} active tasks`)
 }
 

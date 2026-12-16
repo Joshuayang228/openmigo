@@ -129,10 +129,14 @@ async function maybeCreatePreMigrationBackup(opened: NativeSqliteDatabase, userD
   try {
     await opened.backupToFile(backupPath)
     log.info('Created pre-migration backup', { fromVersion: existingVersion, toVersion: SCHEMA_VERSION })
-    // 仅保留最近 N 份升级前备份，避免长期占满磁盘
+    // 仅保留最近 N 份升级前备份，按末尾时间戳升序裁剪，避免字典序下 v10 < v9 误删新备份
+    const extractTimestamp = (name: string): number => {
+      const m = name.match(/-(\d+)\.db$/)
+      return m ? Number(m[1]) : 0
+    }
     const files = fs.readdirSync(backupDir)
       .filter((f) => f.startsWith('pre-migration-') && f.endsWith('.db'))
-      .sort()
+      .sort((a, b) => extractTimestamp(a) - extractTimestamp(b))
     while (files.length > MAX_PRE_MIGRATION_BACKUPS) {
       const oldest = files.shift()!
       try { fs.unlinkSync(path.join(backupDir, oldest)) } catch { /* ignore */ }

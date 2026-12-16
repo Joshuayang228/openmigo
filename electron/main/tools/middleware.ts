@@ -171,9 +171,19 @@ function registerCleanup(filePath: string): void {
       }
     }
     process.on('exit', cleanup)
-    process.on('SIGINT', cleanup)
-    process.on('SIGTERM', cleanup)
   }
+}
+
+/**
+ * 从写工具参数解析目标文件路径：支持 apply_patch 省略 path 时从 unified diff 的 `+++ ` 头提取。
+ */
+export function resolveWriteToolTargetPath(toolName: string, args: Record<string, unknown>): string {
+  if (typeof args.path === 'string' && args.path.trim()) return args.path.trim()
+  if (toolName === 'apply_patch' && typeof args.patch === 'string') {
+    const match = args.patch.match(/^\+\+\+\s+(?:b\/)?([^\r\n\t]+)/m)
+    if (match?.[1] && match[1] !== '/dev/null') return match[1].trim()
+  }
+  return ''
 }
 
 /**
@@ -247,7 +257,7 @@ export const verifyMiddleware: ToolMiddleware = async (ctx, next) => {
   const VERIFY_TOOLS = new Set(['file_write', 'file_edit', 'apply_patch'])
   if (!VERIFY_TOOLS.has(ctx.call.name) || result.isError) return result
 
-  const filePath = ctx.args.path as string
+  const filePath = resolveWriteToolTargetPath(ctx.call.name, ctx.args)
   if (!filePath) return result
 
   const ext = filePath.split('.').pop()?.toLowerCase()
@@ -260,16 +270,14 @@ export const verifyMiddleware: ToolMiddleware = async (ctx, next) => {
     const { execFile } = await import('node:child_process')
     const { promisify } = await import('node:util')
     const execAsync = promisify(execFile)
-    const path = await import('node:path')
     const resolved = path.resolve(ctx.toolContext?.workdir || process.cwd(), filePath)
 
     let verifyCmd: string[] | null = null
     let verifyBin = ''
 
     if (ext === 'json') {
-      const { readFileSync } = await import('node:fs')
       try {
-        JSON.parse(readFileSync(resolved, 'utf-8'))
+        JSON.parse(await fs.readFile(resolved, 'utf-8'))
         return result
       } catch (e) {
         const errMsg = e instanceof Error ? e.message : String(e)
@@ -280,17 +288,25 @@ export const verifyMiddleware: ToolMiddleware = async (ctx, next) => {
       }
     }
 
+    const isWin = process.platform === 'win32'
     if (['ts', 'tsx'].includes(ext)) {
-      verifyBin = 'npx'
+      verifyBin = isWin ? 'npx.cmd' : 'npx'
       verifyCmd = ['--no-install', 'tsc', '--noEmit', '--pretty', 'false', '--isolatedModules', resolved]
+    } else if (ext === 'js') {
+      verifyBin = process.execPath
+      verifyCmd = ['--check', resolved]
     } else if (ext === 'py') {
-      verifyBin = 'python3'
+      verifyBin = isWin ? 'python' : 'python3'
       verifyCmd = ['-m', 'py_compile', resolved]
     }
 
     if (verifyCmd && verifyBin) {
       try {
-        await execAsync(verifyBin, verifyCmd, { timeout: 15_000, cwd: path.dirname(resolved) })
+        await execAsync(verifyBin, verifyCmd, {
+          timeout: 15_000,
+          cwd: path.dirname(resolved),
+          signal: ctx.toolContext?.signal,
+        })
       } catch (err) {
         const stderr = (err as Record<string, unknown>).stderr as string || ''
         const stdout = (err as Record<string, unknown>).stdout as string || ''

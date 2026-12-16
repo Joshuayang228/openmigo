@@ -38,8 +38,23 @@ interface SubAgentInstance {
   createdAt: number
 }
 
+const MAX_SUBAGENT_INSTANCES = 50
+const SUBAGENT_TTL_MS = 30 * 60_000
 const instances = new Map<string, SubAgentInstance>()
 let counter = 0
+
+function pruneExpiredSubAgents(now = Date.now()): void {
+  for (const [id, inst] of instances) {
+    if (now - inst.createdAt > SUBAGENT_TTL_MS && !runningAgentIds.has(id)) {
+      instances.delete(id)
+    }
+  }
+  while (instances.size >= MAX_SUBAGENT_INSTANCES) {
+    const oldest = instances.keys().next().value
+    if (!oldest || runningAgentIds.has(oldest)) break
+    instances.delete(oldest)
+  }
+}
 
 function generateAgentId(): string {
   return `subagent-${++counter}-${Date.now().toString(36)}`
@@ -58,6 +73,7 @@ export function registerSubAgent(params: {
   debugSessionId?: string
   toolContext?: ToolContext
 }): string {
+  pruneExpiredSubAgents()
   const agentId = generateAgentId()
   instances.set(agentId, { agentId, createdAt: Date.now(), ...params })
   log.info('Sub-agent registered', { agentId, roleHash: hashForLog(params.role), roleLength: params.role.length, sessionId: params.sessionId })

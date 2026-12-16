@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 外围子系统全面审计修复：封堵 Skill `allowed_tools` 逃逸与 SubAgent 越权、L0 摘要防注入与 6K 预算、拒绝符号链接与覆盖内置 Skill；为 `scheduler` 与 `task-queue` 补齐超时、失败指数退避、休眠唤醒错峰与 headless 预算检查；修复 `delegate_task` 布尔 `read_only`、`apply_patch` 省略 `path` 中间件绕过、Windows `verifyMiddleware` 失效与 `code_search`/`web_search` 取消响应；修复迁移备份时间戳排序、WAL 回收及 `ipc/chat.ts` 16ms 流式帧合并。
+
 2026-12-16 上下文压缩吸收 Codex 用户原话保留策略：`context-manager.ts` 在 L3/L4 压缩摘要末尾以 2,400 字预算自动附带被压区间的真实用户原话锚点（剥离 `<system-reminder>`、零额外模型调用），防多轮压缩稀释用户原意。
 
 2026-12-16 新增运行中用户插话队列（Mid-Turn Steering）与侧边聊天 4 项修复升级：运行中发消息可实时入队 `chat:steer` 并在工具间隙由 Agent Loop 即时消费纠偏（支持撤销）；侧边聊天修复卸载误删库 Bug 保留会话持久化、补齐 `Enter` 发送 / `Shift+Enter` 换行、默认锁定只读防与主会话写文件冲突，并新增一键「引用到主对话」。

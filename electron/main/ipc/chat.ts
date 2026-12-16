@@ -180,8 +180,39 @@ export function registerChatIPC(toolRegistry: ToolRegistry): void {
       active.cancel()
     })
     const workspaceContext = readWorkspaceChatContext(rawContext)
-    const emit = (ev: Record<string, unknown>) => {
+    // 16ms 帧合并连续 text/thinking 增量事件，减轻高频流式 IPC 背压；非增量事件到达前立即 flush 保序
+    let pendingDeltaType: 'text' | 'thinking' | null = null
+    let pendingDeltaContent = ''
+    let flushTimer: ReturnType<typeof setTimeout> | null = null
+
+    const sendRaw = (ev: Record<string, unknown>) => {
       if (!documentGone && isTrustedIpcSender(event)) event.sender.send('chat:event', { ...ev, sessionId })
+    }
+    const flushPendingDelta = () => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer)
+        flushTimer = null
+      }
+      if (pendingDeltaType && pendingDeltaContent) {
+        sendRaw({ type: pendingDeltaType, content: pendingDeltaContent })
+      }
+      pendingDeltaType = null
+      pendingDeltaContent = ''
+    }
+    const emit = (ev: Record<string, unknown>) => {
+      if ((ev.type === 'text' || ev.type === 'thinking') && typeof ev.content === 'string') {
+        if (pendingDeltaType && pendingDeltaType !== ev.type) {
+          flushPendingDelta()
+        }
+        pendingDeltaType = ev.type
+        pendingDeltaContent += ev.content
+        if (flushTimer === null) {
+          flushTimer = setTimeout(flushPendingDelta, 16)
+        }
+        return
+      }
+      flushPendingDelta()
+      sendRaw(ev)
     }
 
     const confirmTool = (name: string, args: Record<string, unknown>): Promise<boolean> => {
@@ -231,6 +262,7 @@ export function registerChatIPC(toolRegistry: ToolRegistry): void {
       emit({ type: 'error', message: payload.message, code: payload.code })
       emit({ type: 'done', reason: 'model_error' })
     } finally {
+      flushPendingDelta()
       for (const deny of pendingConfirms) deny()
       stopWatchingDocument()
       activeChatSenders.delete(sessionId)
