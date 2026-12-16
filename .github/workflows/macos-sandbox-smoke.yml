@@ -1,0 +1,38 @@
+name: macOS OS Sandbox Smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'electron/main/sandbox/**'
+      - 'electron/main/tools/builtins/shell-exec.ts'
+      - '__tests__/unit/os-sandbox.test.ts'
+      - '.github/workflows/macos-sandbox-smoke.yml'
+  pull_request:
+    paths:
+      - 'electron/main/sandbox/**'
+      - 'electron/main/tools/builtins/shell-exec.ts'
+      - '__tests__/unit/os-sandbox.test.ts'
+      - '.github/workflows/macos-sandbox-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-seatbelt:
+    runs-on: macos-latest
+    env:
+      ELECTRON_OVERRIDE_DIST_PATH: /tmp/electron-placeholder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run real macOS sandbox-exec kernel tests
+        run: npx vitest run __tests__/unit/os-sandbox.test.ts
