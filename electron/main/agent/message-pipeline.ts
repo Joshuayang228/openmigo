@@ -106,10 +106,12 @@ export function mergeConsecutiveRoles(messages: ChatMessage[]): ChatMessage[] {
     ) {
       log.debug('Merging consecutive messages', { role: curr.role, ids: [prev.id, curr.id] })
       const mergedImages = [...(prev.images ?? []), ...(curr.images ?? [])]
+      const mergedReminder = [prev.systemReminder, curr.systemReminder].filter(Boolean).join('\n\n')
       result[result.length - 1] = {
         ...prev,
         content: prev.content + '\n' + curr.content,
         timestamp: curr.timestamp,
+        ...(mergedReminder ? { systemReminder: mergedReminder } : {}),
         ...(mergedImages.length > 0 ? { images: mergedImages } : {}),
       }
     } else {

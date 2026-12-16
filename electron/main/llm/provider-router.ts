@@ -373,8 +373,11 @@ export function buildGeminiBody(
 
   const model = config.model || 'gemini-pro'
   return {
-    url: `${appendApiPath(config.baseUrl, `v1beta/models/${model}:streamGenerateContent`)}?alt=sse&key=${config.apiKey}`,
-    headers: { 'Content-Type': 'application/json' },
+    url: `${appendApiPath(config.baseUrl, `v1beta/models/${model}:streamGenerateContent`)}?alt=sse`,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': config.apiKey,
+    },
     body,
   }
 }

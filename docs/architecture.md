@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核（八）：Agent Runtime 全面审计 Batch 1 收口——补齐三端流式建连/空闲超时与 `reader` 释放、4xx 不可重试与 413 跳过 Failover 直达压缩、Gemini `x-goog-api-key` 请求头、大输出先落盘后 64KB 兜底顺序修正、`agentLoop` 逐轮预算/Doom-Loop 熔断与权限拒绝下沉保 KV-Cache，以及 SubAgent 超时信号下传与 `continueSubAgent` 记账，分层依赖不变。
+>
 > 2026-12-16 复核（七）：新增 `sandbox/os-sandbox.ts`（零原生依赖），为 macOS（`/usr/bin/sandbox-exec` Seatbelt）与 Linux（`bwrap` Bubblewrap）下的 `shell_exec` 提供 OS 内核级文件写隔离与敏感凭据目录读隔离，Windows 及 `full-access` 平滑回退至应用层护栏，分层依赖不变。
 >
 > 2026-12-16 复核（六）：安全护栏与 Runtime 5 项加固——`command-guard.ts` 拦截 Win `^` 转义与 PowerShell `-EncodedCommand`、`file-path-guard.ts` 扩展私钥/证书/云凭据只读黑名单、`shell-exec.ts` 接入 `taskkill /T /F` 进程树回收、`ToolRegistry` 落地全局 64KB UTF-8 输出上限、`subagent.ts` 增加 3 分钟总超时并将 Token 计入每日预算，分层依赖不变。

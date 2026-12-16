@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-16 复核（九）：Agent Runtime 全面审计 Batch 1（P0 + 高收益 P1）收口——① `llm/index.ts` 为三端流式请求补齐 45s 建连超时、90s SSE 单包空闲超时、`finally` 强制 `reader.cancel()`、`retry-after` 60s 上限、413 跳过 Failover 直达 Loop 压缩、Anthropic SSE `error` 事件上抛及缓存读写计入 `promptTokens`；`provider-router.ts` 将 Gemini API Key 迁至 `x-goog-api-key` 请求头；`errs/index.ts` 将 4xx 确定性错误标为 `retryable: false`。② `agent/loop.ts` 与 `registered-request.ts` 将权限拒绝摘要下沉出 `messages[0]` 保护 KV-Cache，补齐逐轮 `checkBudget`、连续重复/连错 Doom-Loop 熔断、`AbortSignal` 可中断抖动退避、`max_output_tokens` 达上限拒执行截断工具调用及 `signal` 透传子工具；`message-pipeline.ts` 保留合并后的 `systemReminder`。③ `tools/registry.ts` 与 `middleware.ts` 修复大输出落盘与 64KB 全局上限的顺序倒置（先完整落盘并附首尾预览，外层再做 64KB 兜底）、按工具名稳定排序保缓存、拒绝非对象 JSON 参数；`file-edit.ts` 拒绝省略 `count` 时的多处歧义替换；`subagent.ts` 与 `subagent-registry.ts` 修复 3 分钟超时信号下传子工具及 `continueSubAgent` 超时与每日 Token 记账。
+
 2026-12-16 复核（八）：`tools/builtins/shell-exec.ts` 接入 `sandbox/os-sandbox.ts`，在 macOS（`sandbox-exec`）与 Linux（`bwrap`）的 `read-only`/`workspace-write` 模式下经 `execFile` 参数数组施加 OS 级进程沙箱，Windows 与 `full-access` 平滑降级。
 
 2026-12-16 复核（七）：安全护栏与 Runtime 5 项收口——`tools/registry.ts` 新增全局 64KB UTF-8 工具输出截断天花板（`MAX_GLOBAL_TOOL_OUTPUT_BYTES`）；`agent/subagent.ts` 增加 3 分钟独立总超时（`SUBAGENT_TIMEOUT_MS`）并将子代理 `usage` 计入 `token-budget.ts#recordDailyUsage`；`shell-exec.ts` 超时/取消增加 Windows `taskkill /T /F` 进程树回收，`command-guard.ts` 与 `file-path-guard.ts` 补齐混淆绕过拦截与私钥/云凭据黑名单。

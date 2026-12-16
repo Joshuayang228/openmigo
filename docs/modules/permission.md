@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-16 复核（三）：`tools/builtins/file-edit.ts` 补齐多处匹配歧义保护（省略 `count` 且 `occurrences > 1` 时拒绝静默只替换首处）；`prompts/registered-request.ts` 将权限拒绝摘要下沉至尾部 `tool`/`user` 消息保持 System Prompt 前缀稳定，权限裁决与沙箱边界不变。
+
 2026-12-16 复核（二）：新增 OS 级进程沙箱包装器 `sandbox/os-sandbox.ts` 并接入 `shell_exec`——macOS 在 `read-only` / `workspace-write` 下自动经 `/usr/bin/sandbox-exec`（Seatbelt）施加内核级写隔离（仅放行 `/tmp` 与工作区，禁止写 `.git` 及读 `~/.ssh`/`~/.aws`/`~/.kube`/`~/.gnupg`）；Linux 自动经 `bwrap`（Bubblewrap）只读根挂载 + 工作区可写绑定 + 敏感目录 tmpfs 遮罩；Windows、`full-access` 及无 `bwrap` 环境平滑回退至既有应用层五层护栏。
 
 2026-12-16 复核：安全护栏 3 项加固——`sandbox/command-guard.ts` 新增 `hasObfuscatedCommandBypass` 在非 `full-access` 下拦截 Windows `cmd.exe` `^` 字符转义与 PowerShell `-EncodedCommand`/`-enc` 混淆绕过；`sandbox/file-path-guard.ts` 扩展只读敏感凭据黑名单（`.pem`/`.key`/`.p12`/`.pfx`/`.jks`/`.keystore`、`id_ecdsa`/`id_dsa`/`authorized_keys` 与 `.ssh`/`.aws`/`.kube` 目录）；`tools/builtins/shell-exec.ts` 在超时或中止时通过 Windows `taskkill /T /F` 回收整棵子进程树。

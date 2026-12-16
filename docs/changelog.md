@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-16 Agent Runtime 全面审计 Batch 1 加固：补齐三端 SSE 建连/空闲超时与 `reader` 释放、修复 4xx 不可重试与 413 被 Failover 截胡、Anthropic SSE `error` 上抛与缓存 Token 补全、Gemini `x-goog-api-key` 请求头；修复大输出落盘与 64KB 兜底顺序倒置并补充首尾预览；新增 `agentLoop` 逐轮预算检查、Doom-Loop 熔断、可中断退避、权限拒绝下沉保 KV-Cache、`file_edit` 歧义拦截及 SubAgent 超时信号下传与续跑记账。
+
 2026-12-16 新增 macOS / Linux OS 级进程沙箱（`sandbox/os-sandbox.ts` + `shell_exec`）：macOS 自动经系统 `/usr/bin/sandbox-exec`（Seatbelt）施加内核级写隔离与凭据目录读隔离，Linux 自动经 `bwrap`（Bubblewrap）只读根挂载 + 敏感目录遮罩，Windows 与 `full-access` 平滑回退至应用层五层护栏。
 
 2026-12-16 安全护栏与 Runtime 5 项加固：`command-guard.ts` 拦截 Windows `^` 转义与 PowerShell `-EncodedCommand`；`file-path-guard.ts` 扩展私钥/证书与 `.ssh`/`.aws`/`.kube` 只读黑名单；`shell-exec.ts` 超时/取消增加 Windows `taskkill /T /F` 进程树回收；`ToolRegistry` 增加全局 64KB UTF-8 输出上限；`subagent.ts` 增加 3 分钟总超时并将子代理 Token 计入每日预算。

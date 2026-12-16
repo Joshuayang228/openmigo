@@ -133,13 +133,19 @@ export function toAgentError(err: unknown): AgentError {
   if (err instanceof AgentError) return err
 
   // LLMError duck-typing：有 status 数字字段的 Error 视为 LLM 错误
+  // 背景：400/401/403/404/413/422 属于确定性客户端错误，重试只会空烧配额与拉长失败等待。
+  // 设计意图：仅对 408/429/5xx 瞬态故障标记 retryable: true，其余 4xx 显式标为不可重试。
+  // 关键约束：保留既有错误码枚举，429 走 LLM_RATE_LIMITED，其余走 LLM_REQUEST_FAILED。
   if (err instanceof Error && typeof (err as { status?: unknown }).status === 'number') {
     const status = (err as unknown as { status: number }).status
+    const isTransient = status === 408 || status === 429 || status >= 500
     const code = status === 429 ? AgentErrorCode.LLM_RATE_LIMITED : AgentErrorCode.LLM_REQUEST_FAILED
     const message = status === 429
       ? '模型服务请求过于频繁，请稍后重试。'
-      : '模型服务请求失败，请检查配置或网络后重试。'
-    return new AgentError(code, message, { cause: err })
+      : (status === 401 || status === 403)
+        ? '模型服务鉴权失败，请检查 API Key 或权限配置。'
+        : '模型服务请求失败，请检查配置或网络后重试。'
+    return new AgentError(code, message, { cause: err, retryable: isTransient })
   }
 
   if (err instanceof Error) {

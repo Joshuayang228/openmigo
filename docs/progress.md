@@ -1,5 +1,7 @@
 # 项目进度
 
+- **Agent Runtime 全面审计 Batch 1（P0 + 高收益 P1）收口（2026-12-16）**：对照 Claude Code 与 Codex 完成 10+ 项核心运行时加固——三端 SSE 建连/空闲超时与 `reader` 强制释放、4xx 不可重试与 413 优先压缩不被 Failover 截胡、Anthropic SSE `error` 上抛与缓存 Token 完整计入、Gemini `x-goog-api-key` 请求头、大输出落盘与 64KB 兜底顺序修正（附首尾预览）、`ToolRegistry` 工具排序与非对象参数拦截、`file_edit` 歧义替换拒绝、`loop.ts` 逐轮预算检查 / Doom-Loop 熔断 / 可中断抖动退避 / 权限拒绝下沉保 KV-Cache、以及 `subagent` 超时信号下传与 `continueSubAgent` 超时/记账补齐。
+
 - **macOS / Linux OS 级进程沙箱落地（2026-12-16）**：新增零原生依赖的 `sandbox/os-sandbox.ts` 并接入 `shell_exec`——macOS 在 `read-only` / `workspace-write` 模式自动启用系统自带 `/usr/bin/sandbox-exec`（Seatbelt）内核级写隔离（仅放行临时目录与工作区，禁止写 `.git` 及读 `~/.ssh`/`~/.aws`/`~/.kube`/`~/.gnupg`），Linux 自动启用 `bwrap`（Bubblewrap）只读根挂载 + 敏感目录 tmpfs 遮罩，Windows 与 `full-access` 平滑回退至应用层五层护栏。
 
 - **安全护栏与 Runtime 5 项加固收口（2026-12-16）**：修复审计发现的 3 项安全护栏漏洞（`command-guard.ts` 拦截 Win `^` 字符转义与 PowerShell `-EncodedCommand`/`-enc`、`file-path-guard.ts` 补齐 `.pem`/`.key`/`.p12`/`.pfx`/`.ssh`/`.aws`/`.kube`/`id_ecdsa` 只读黑名单、`shell-exec.ts` 超时/取消走 `taskkill /T /F` 回收整棵子进程树）与 2 项 Runtime 短板（`ToolRegistry` 全局 64KB UTF-8 工具输出兜底、`subagent.ts` 3 分钟总超时与每日 Token 预算入账）。

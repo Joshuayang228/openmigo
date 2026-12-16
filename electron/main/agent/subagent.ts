@@ -114,12 +114,17 @@ export async function runSubAgent(
   const executionMode = resolveChildExecutionMode(config.parentExecutionMode)
   const effectiveSandboxMode = effectiveReadOnly ? 'read-only' as const : resolveEffectiveSandbox(executionMode)
 
+  const effectiveSignal = signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(SUBAGENT_TIMEOUT_MS)])
+    : AbortSignal.timeout(SUBAGENT_TIMEOUT_MS)
+
   const debugSessionId = config.toolContext?.sessionId
     ? `subagent-${randomUUID()}`
     : undefined
   const childToolContext: ToolContext | undefined = config.toolContext
     ? {
         ...config.toolContext,
+        signal: effectiveSignal,
         sessionId: debugSessionId ?? config.toolContext.sessionId,
         executionMode,
         sandboxMode: effectiveSandboxMode,
@@ -190,10 +195,6 @@ export async function runSubAgent(
   let hadError = false
   let lastErrorMessage = ''
   let terminalReason: string | undefined
-
-  const effectiveSignal = signal
-    ? AbortSignal.any([signal, AbortSignal.timeout(SUBAGENT_TIMEOUT_MS)])
-    : AbortSignal.timeout(SUBAGENT_TIMEOUT_MS)
 
   try {
     const stream = agentLoop(

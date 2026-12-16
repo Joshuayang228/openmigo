@@ -61,6 +61,7 @@ export const fileEditTool = buildTool({
     const filePath = args.path
     const oldStr = args.old_str
     const newStr = args.new_str
+    const explicitCount = args.count !== undefined
     const count = args.count ?? 1
     const insertAfter = args.insert_after ?? false
 
@@ -93,6 +94,9 @@ export const fileEditTool = buildTool({
     if (occurrences === 0) {
       const preview = oldStr.length > 80 ? oldStr.slice(0, 80) + '...' : oldStr
       return `错误：在此文件中未找到 old_str： ${resolved}.\n搜索内容： ${JSON.stringify(preview)}\n文件共有 ${original.split('\n').length} 行、${original.length} 个字符。`
+    }
+    if (occurrences > 1 && !explicitCount) {
+      return `错误：old_str 在文件中出现了 ${occurrences} 次，存在歧义（拒绝静默只替换首处）。请提供更多上下文使 old_str 唯一，或显式传入 count: -1（全部替换）/ count: 1（仅替换第一处）。`
     }
 
     let result: string

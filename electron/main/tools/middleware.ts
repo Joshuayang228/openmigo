@@ -11,7 +11,7 @@
 
 import type { ToolCall, ToolResult, ToolDefinition, ToolContext } from '../../../src/shared/types'
 import { createLogger } from '../utils/logger'
-import { promises as fs } from 'node:fs'
+import { promises as fs, unlinkSync } from 'node:fs'
 import { isPathInsideRoot, resolveToolReadPath, resolveToolWriteBoundaryPath } from '../sandbox/file-path-guard'
 import path from 'node:path'
 import os from 'node:os'
@@ -130,9 +130,22 @@ export const resultPersistenceMiddleware: ToolMiddleware = async (ctx, next) => 
 
   try {
     const filePath = await writeLargeResult(result.content, ctx.call.name, ctx.toolContext?.workdir)
+    const totalLines = result.content.split('\n').length
+    const headPreview = result.content.slice(0, 1500)
+    const tailPreview = result.content.slice(-1500)
     return {
       ...result,
-      content: `结果过大（${result.content.length.toLocaleString()} 个字符，上限 ${maxSize.toLocaleString()}）。\n完整输出已保存到：${filePath}\n请使用 file_read 查看完整内容。`,
+      content: [
+        `结果过大（${result.content.length.toLocaleString()} 个字符 / ${totalLines.toLocaleString()} 行，上限 ${maxSize.toLocaleString()}）。`,
+        `完整输出已保存到：${filePath}`,
+        '请使用 file_read 按行范围查看完整内容。',
+        '',
+        '--- 首部预览 ---',
+        headPreview,
+        '',
+        '--- 尾部预览 ---',
+        tailPreview,
+      ].join('\n'),
     }
   } catch (err) {
     // 写文件失败 → 降级为截断，确保工具执行不完全失败
@@ -154,7 +167,7 @@ function registerCleanup(filePath: string): void {
     cleanupRegistered = true
     const cleanup = () => {
       for (const p of tempFilesToCleanup) {
-        try { require('node:fs').unlinkSync(p) } catch { /* ignore */ }
+        try { unlinkSync(p) } catch { /* ignore */ }
       }
     }
     process.on('exit', cleanup)

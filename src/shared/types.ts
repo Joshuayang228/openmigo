@@ -1091,6 +1091,8 @@ export interface AgentLoopOptions {
   }) => void | Promise<void>
   /** 持久回合账本 ID（由 Runtime 传入，用于步级工具执行落账与崩溃恢复分类） */
   turnId?: string
+  /** 每轮 LLM 调用前的 Token 预算检查回调，超限时立即终止循环 */
+  checkBudget?: () => Promise<{ allowed: boolean; warning?: string }>
   /**
    * 覆盖默认 streamChat 实现，主要供 eval / 集成测试使用。
    * 传入时 loop 不调真实 LLM，而是走这个函数。
@@ -1109,6 +1111,8 @@ export type TerminalReason =
   | 'model_error'       // LLM 调用不可恢复错误
   | 'output_truncated'  // LLM 达到输出上限且没有产生可继续的内容或工具调用
   | 'too_many_denials'  // 拒绝次数超限（Deny-and-Continue 熔断，防无限撞墙）
+  | 'budget_exceeded'   // Token 预算超限（循环内逐轮检查熔断）
+  | 'doom_loop'         // 连续重复调用或工具全错死循环熔断
 
 export type AgentStreamEvent =
   | { type: 'text'; content: string }

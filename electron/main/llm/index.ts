@@ -174,15 +174,123 @@ export class LLMError extends Error {
  * 支持两种格式：整数秒（`retry-after: 30`）或 HTTP 日期。
  * @returns 毫秒数，解析不出则 undefined
  */
+/** 流式请求建连/首响应超时（45 秒），防代理半开连接导致会话永久锁死 */
+export const STREAM_CONNECT_TIMEOUT_MS = 45_000
+/** 流式 SSE 单包空闲超时（90 秒，兼容深度思考模型长时间无 token 间隔） */
+export const STREAM_IDLE_TIMEOUT_MS = 90_000
+/** retry-after 响应头最大采信上限（60 秒），防止异常大值卡死会话 */
+export const MAX_RETRY_AFTER_MS = 60_000
+
+/**
+ * 判断是否为上下文长度超限（413/PTL）错误。
+ * 背景：413 应优先由 Agent Loop 在主模型上触发响应式压缩，而非先切去 Fallback 模型静默降级。
+ * 设计意图：仅匹配明确的上下文超限信号，避免误伤 400 参数校验错误。
+ * 关键约束：不能用裸 `max_tokens` 匹配，避免把输出上限参数错判为上下文超限。
+ */
+export function isContextLengthLLMError(err: unknown): boolean {
+  if (err instanceof LLMError && err.status === 413) return true
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase()
+  return (
+    msg.includes('context_length_exceeded')
+    || msg.includes('prompt is too long')
+    || msg.includes('maximum context length')
+    || msg.includes('request too large')
+    || msg.includes('request entity too large')
+    || msg.includes('too many tokens')
+    || msg.includes('context_window')
+  )
+}
+
+/**
+ * 为流式 fetch 叠加建连超时：仅在响应头返回前生效，避免切断后续长流。
+ */
+async function fetchWithConnectTimeout(
+  url: string,
+  init: RequestInit,
+  userSignal?: AbortSignal,
+  timeoutMs = STREAM_CONNECT_TIMEOUT_MS,
+): Promise<Response> {
+  const timeoutController = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    timeoutController.abort()
+  }, timeoutMs)
+
+  const onUserAbort = () => timeoutController.abort()
+  if (userSignal) {
+    if (userSignal.aborted) {
+      clearTimeout(timer)
+      timeoutController.abort()
+    } else {
+      userSignal.addEventListener('abort', onUserAbort, { once: true })
+    }
+  }
+
+  try {
+    return await fetch(url, { ...init, signal: timeoutController.signal })
+  } catch (err) {
+    if (timedOut && !userSignal?.aborted) {
+      throw new LLMError(`LLM stream connect timed out after ${timeoutMs}ms`, 504)
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+    userSignal?.removeEventListener('abort', onUserAbort)
+  }
+}
+
+/**
+ * 为 SSE `reader.read()` 叠加单包空闲超时与取消感知，防止 TCP 半开连接永久挂死。
+ */
+async function readChunkWithIdleTimeout(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  userSignal?: AbortSignal,
+  idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (userSignal?.aborted) {
+    const abortErr = new Error('The operation was aborted')
+    abortErr.name = 'AbortError'
+    throw abortErr
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reader.cancel().catch(() => {})
+          reject(new LLMError(`LLM stream stalled (no chunk for ${idleTimeoutMs}ms)`, 504))
+        }, idleTimeoutMs)
+        if (userSignal) {
+          onAbort = () => {
+            reader.cancel().catch(() => {})
+            const abortErr = new Error('The operation was aborted')
+            abortErr.name = 'AbortError'
+            reject(abortErr)
+          }
+          userSignal.addEventListener('abort', onAbort, { once: true })
+        }
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+    if (userSignal && onAbort) userSignal.removeEventListener('abort', onAbort)
+  }
+}
+
 export function parseRetryAfterMs(response: Response): number | undefined {
   const raw = response.headers.get('retry-after')
   if (!raw) return undefined
   const asSeconds = Number(raw)
-  if (Number.isFinite(asSeconds)) return asSeconds * 1000
+  if (Number.isFinite(asSeconds) && asSeconds > 0) {
+    return Math.min(Math.round(asSeconds * 1000), MAX_RETRY_AFTER_MS)
+  }
   const asDate = Date.parse(raw)
   if (Number.isFinite(asDate)) {
     const delta = asDate - Date.now()
-    return delta > 0 ? delta : undefined
+    return delta > 0 ? Math.min(delta, MAX_RETRY_AFTER_MS) : undefined
   }
   return undefined
 }
@@ -479,6 +587,7 @@ export async function* streamChat(
   let firstTokenMs: number | undefined
   const cannotFallback = (error: unknown) => modelOutputStarted || options.signal?.aborted
     || (error instanceof Error && error.name === 'AbortError')
+    || isContextLengthLLMError(error)
   // 背景：流已交给调用方后无法撤回；意图：禁止拼接两次模型输出；约束：切换提示不算模型输出，所有模型事件都算。
   async function* attempt(attemptOptions: ResolvedStreamChatOptions): AsyncGenerator<AgentStreamEvent, StreamChatResult> {
     attemptOptions.signal?.throwIfAborted()
@@ -598,12 +707,11 @@ async function* streamChatSingle(
       stripImages: strip,
     })
     lastSentBody = request.body
-    return fetch(request.url, {
+    return fetchWithConnectTimeout(request.url, {
       method: 'POST',
       headers: request.headers,
       body: JSON.stringify(request.body),
-      signal,
-    })
+    }, signal)
   }
 
   let response = await doFetch(stripImages)
@@ -647,8 +755,9 @@ async function* streamChatSingle(
   let usage: { promptTokens: number; completionTokens: number; cacheReadTokens?: number; cacheCreationTokens?: number } | null = null
   let stopReason: string | undefined
 
-  while (true) {
-    const { done, value } = await reader.read()
+  try {
+    while (true) {
+      const { done, value } = await readChunkWithIdleTimeout(reader, signal)
     if (done) {
       // flush 尾包与 UTF-8 多字节残留，防止无结尾换行符的最后一行（如 usage/finish_reason）被静默丢弃
       buffer += decoder.decode()
@@ -753,6 +862,10 @@ async function* streamChatSingle(
       }
     }
     if (done) break
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 
   if (usage) {
@@ -765,11 +878,13 @@ async function* streamChatSingle(
     yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens }
   }
 
-  const toolCalls: ToolCall[] = Array.from(toolCallsAcc.values()).map((tc) => ({
-    id: tc.id,
-    name: tc.name,
-    arguments: tc.arguments,
-  }))
+  const toolCalls: ToolCall[] = Array.from(toolCallsAcc.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([, tc]) => ({
+      id: tc.id,
+      name: tc.name,
+      arguments: tc.arguments || '{}',
+    }))
   stopReason ??= toolCalls.length > 0 ? 'tool_calls' : contentAcc ? 'stop' : 'unknown'
 
   return {
@@ -803,12 +918,11 @@ async function* streamChatAnthropic(
   const openaiTools = tools ? tools.map(toOpenAITool) : undefined
   const { url, headers, body } = buildAnthropicBody(config, apiMessages, openaiTools, { enablePromptCache })
 
-  const response = await fetch(url, {
+  const response = await fetchWithConnectTimeout(url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-    signal,
-  })
+  }, signal)
 
   if (!response.ok) {
     const error = await response.text()
@@ -826,30 +940,39 @@ async function* streamChatAnthropic(
   let usage: StreamChatResult['usage'] = null
   let stopReason: string | undefined
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) {
-      // flush 尾包与 UTF-8 多字节残留，防止无结尾换行符的最后一行（如 usage/finish_reason）被静默丢弃
-      buffer += decoder.decode()
-    } else {
-      buffer += decoder.decode(value, { stream: true })
-    }
-    const lines = buffer.split('\n')
-    buffer = done ? '' : (lines.pop() || '')
-
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (!trimmed || !trimmed.startsWith('data:')) continue
-      const data = trimmed.slice(5).trimStart()
-
-      let parsed: Record<string, unknown>
-      try {
-        parsed = JSON.parse(data)
-      } catch {
-        continue
+  try {
+    while (true) {
+      const { done, value } = await readChunkWithIdleTimeout(reader, signal)
+      if (done) {
+        // flush 尾包与 UTF-8 多字节残留，防止无结尾换行符的最后一行（如 usage/finish_reason）被静默丢弃
+        buffer += decoder.decode()
+      } else {
+        buffer += decoder.decode(value, { stream: true })
       }
+      const lines = buffer.split('\n')
+      buffer = done ? '' : (lines.pop() || '')
 
-      const eventType = parsed.type as string
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (!trimmed || !trimmed.startsWith('data:')) continue
+        const data = trimmed.slice(5).trimStart()
+
+        let parsed: Record<string, unknown>
+        try {
+          parsed = JSON.parse(data)
+        } catch {
+          continue
+        }
+
+        const eventType = parsed.type as string
+
+        if (eventType === 'error') {
+          const errObj = parsed.error as Record<string, unknown> | undefined
+          const errType = typeof errObj?.type === 'string' ? errObj.type : 'api_error'
+          const errMsg = typeof errObj?.message === 'string' ? errObj.message : 'Anthropic stream error'
+          const status = errType === 'overloaded_error' ? 529 : errType === 'rate_limit_error' ? 429 : 500
+          throw new LLMError(`Anthropic stream error (${errType}): ${errMsg}`, status)
+        }
 
       if (eventType === 'content_block_start') {
         const contentBlock = parsed.content_block as Record<string, unknown>
@@ -914,8 +1037,11 @@ async function* streamChatAnthropic(
         const msg = (parsed as Record<string, unknown>).message as Record<string, unknown> | undefined
         const u = msg?.usage as Record<string, number> | undefined
         if (u) {
+          const cacheRead = u.cache_read_input_tokens ?? 0
+          const cacheCreate = u.cache_creation_input_tokens ?? 0
           usage = {
-            promptTokens: u.input_tokens ?? 0,
+            // Anthropic input_tokens 仅含未命中缓存后缀；总 promptTokens 需计入缓存读写以保证预算与上下文估计准确
+            promptTokens: (u.input_tokens ?? 0) + cacheRead + cacheCreate,
             completionTokens: u.output_tokens ?? 0,
             cacheReadTokens: u.cache_read_input_tokens,
             cacheCreationTokens: u.cache_creation_input_tokens,
@@ -924,6 +1050,10 @@ async function* streamChatAnthropic(
       }
     }
     if (done) break
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 
   if (usage) {
@@ -1059,12 +1189,11 @@ async function* streamChatGemini(
   const openaiTools = tools ? tools.map(toOpenAITool) : undefined
   const { url, headers, body } = buildGeminiBody(config, apiMessages, openaiTools)
 
-  const response = await fetch(url, {
+  const response = await fetchWithConnectTimeout(url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-    signal,
-  })
+  }, signal)
 
   if (!response.ok) {
     const error = await response.text()
@@ -1082,8 +1211,9 @@ async function* streamChatGemini(
   let usage: StreamChatResult['usage'] = null
   let stopReason: string | undefined
 
-  while (true) {
-    const { done, value } = await reader.read()
+  try {
+    while (true) {
+      const { done, value } = await readChunkWithIdleTimeout(reader, signal)
     if (done) {
       // flush 尾包与 UTF-8 多字节残留，防止无结尾换行符的最后一行（如 usage/finish_reason）被静默丢弃
       buffer += decoder.decode()
@@ -1150,6 +1280,10 @@ async function* streamChatGemini(
       }
     }
     if (done) break
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 
   if (usage) {

@@ -75,7 +75,8 @@ export class ToolRegistry {
   }
 
   getAll(): ToolDefinition[] {
-    return Array.from(this.tools.values())
+    // 按工具名稳定排序，避免异步 MCP 连接或动态注册顺序变化击穿模型 Prompt KV-Cache 前缀
+    return Array.from(this.tools.values()).sort((a, b) => a.name.localeCompare(b.name))
   }
 
   /**
@@ -168,7 +169,16 @@ export class ToolRegistry {
 
     let args: Record<string, unknown>
     try {
-      args = JSON.parse(call.arguments || '{}')
+      const parsed: unknown = JSON.parse(call.arguments || '{}')
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {
+          callId: call.id,
+          name: call.name,
+          content: '错误：工具参数必须是 JSON 对象。', errorCode: 'invalid_args',
+          isError: true,
+        }
+      }
+      args = parsed as Record<string, unknown>
     } catch {
       log.warn('Tool arguments JSON parse failed', { toolName: call.name, argumentLength: call.arguments?.length ?? 0 })
       return {
@@ -216,7 +226,9 @@ export class ToolRegistry {
           ? '[权限已拒绝] 文件操作被当前规则或安全边界阻止。' : '[需要确认] 文件规则尚未获得有效确认，请重新发起确认。' }
       }
     }
-    return this.executeFn({ call: normalizedCall, tool: effectiveTool, args, toolContext: scopedToolContext })
+    const result = await this.executeFn({ call: normalizedCall, tool: effectiveTool, args, toolContext: scopedToolContext })
+    // 背景：全局 64KB 字节上限必须在 resultPersistenceMiddleware 落盘之后兜底，不能在最内层提前截断完整输出。
+    return { ...result, content: truncateGlobalToolOutput(result.content) }
   }
 
   /** 原始执行器 — 中间件链的终点 */
@@ -247,7 +259,7 @@ export class ToolRegistry {
       const output = await Promise.race([runWithExecutionSignal(signal, () => tool.execute(args, context)), cancelled])
       signal.throwIfAborted()
       const normalized = normalizeToolOutput(output)
-      return { ...normalized, content: truncateGlobalToolOutput(normalized.content), ...identity }
+      return { ...normalized, ...identity }
     } catch (error) {
       if (!signal.aborted) throw error
       const reason = signal.reason === timeoutError ? '工具执行超时。' : '工具调用已取消。'

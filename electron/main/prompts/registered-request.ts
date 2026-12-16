@@ -272,8 +272,28 @@ export function compileAgentRequest(input: {
   const keys: [PromptAssetKey, ...PromptAssetKey[]] = [base.promptAssetKeys[0], ...base.promptAssetKeys.slice(1)]
   keys.push(PROMPT_KEYS.toolResultSafety)
   if (messages[0]?.id !== 'system' || messages[0]?.role !== 'system') throw new Error('Agent 请求缺少主 System Prompt')
-  messages[0].content = base.text + buildDeniedToolsPromptSuffix(input.deniedTools, input.deniedCommands)
-  if (input.deniedTools.length || input.deniedCommands.length) keys.push(PROMPT_KEYS.permissionDenial)
+  // 背景：权限拒绝属于运行期动态事件，追加到 messages[0] 会击穿整条 System Prompt KV-Cache 前缀。
+  // 设计意图：保持 messages[0].content 严格冻结为 base.text，将拒绝摘要下沉到尾部最新 tool/user 消息。
+  // 关键约束：若历史中尚无任何非 system 消息，才兜底回写 messages[0]。
+  messages[0].content = base.text
+  const deniedSuffix = buildDeniedToolsPromptSuffix(input.deniedTools, input.deniedCommands)
+  if (input.deniedTools.length || input.deniedCommands.length) {
+    keys.push(PROMPT_KEYS.permissionDenial)
+    if (deniedSuffix) {
+      let deniedTargetIndex = -1
+      for (let i = messages.length - 1; i >= 1; i--) {
+        if (messages[i].role === 'tool' || messages[i].role === 'user') {
+          deniedTargetIndex = i
+          break
+        }
+      }
+      if (deniedTargetIndex >= 1) {
+        messages[deniedTargetIndex].content = `${messages[deniedTargetIndex].content}${deniedSuffix}`
+      } else {
+        messages[0].content = base.text + deniedSuffix
+      }
+    }
+  }
   for (let index = 1; index < messages.length; index++) {
     const message = messages[index]
     if (message.role === 'system' && contextProofs.get(input.messages[index]) !== message.content) throw new Error('Agent 历史中含有未登记的系统指令入口')

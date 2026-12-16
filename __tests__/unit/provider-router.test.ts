@@ -84,18 +84,20 @@ describe('buildGeminiBody', () => {
       { role: 'user', content: 'Hello' },
     ]
     const config = { ...baseConfig, baseUrl: 'https://generativelanguage.googleapis.com', model: 'gemini-pro' }
-    const { body, url } = buildGeminiBody(config, messages)
+    const { body, url, headers } = buildGeminiBody(config, messages)
 
     expect((body.systemInstruction as any).parts[0].text).toBe('Be helpful')
     expect((body.contents as any[]).every((c: any) => c.role !== 'system')).toBe(true)
-    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:streamGenerateContent?alt=sse&key=test-key')
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:streamGenerateContent?alt=sse')
+    expect(headers['x-goog-api-key']).toBe('test-key')
     expect(url).toContain('streamGenerateContent')
   })
 
   it('已带版本的 Gemini Base URL 不重复拼接版本', () => {
     const config = { ...baseConfig, baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-pro' }
-    const { url } = buildGeminiBody(config, [{ role: 'user', content: 'Hi' }])
-    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:streamGenerateContent?alt=sse&key=test-key')
+    const { url, headers } = buildGeminiBody(config, [{ role: 'user', content: 'Hi' }])
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:streamGenerateContent?alt=sse')
+    expect(headers['x-goog-api-key']).toBe('test-key')
   })
 
   it('assistant 角色映射为 model', () => {

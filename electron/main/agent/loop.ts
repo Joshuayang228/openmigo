@@ -1,4 +1,4 @@
-import { buildDeniedToolsPromptSuffix, OUTPUT_RECOVERY_PROMPT } from '../prompts/agent-behaviors'
+import { OUTPUT_RECOVERY_PROMPT } from '../prompts/agent-behaviors'
 import type {
   AgentLoopOptions,
   AgentStreamEvent,
@@ -7,7 +7,7 @@ import type {
   ToolCall,
   ToolResult,
 } from '../../../src/shared/types'
-import { streamChat as defaultStreamChat, LLMError } from '../llm/index'
+import { isContextLengthLLMError, streamChat as defaultStreamChat, LLMError } from '../llm/index'
 import { ToolRegistry } from '../tools/registry'
 import { checkToolPermission } from '../sandbox/permission-engine'
 import { checkFileToolPermission, combineFilePermission, createFilePermissionApproval } from '../sandbox/file-tool-permission'
@@ -35,11 +35,13 @@ const DEFAULT_MAX_ITERATIONS = 50
 const MAX_LLM_RETRIES = 2
 const MAX_OUTPUT_RECOVERY_LIMIT = 2
 const MAX_CONSECUTIVE_COMPACT_FAILURES = 3
-const TOOL_TIMEOUT_MS = 30_000
 // Deny-and-Continue 熔断阈值（对照 Anthropic Auto Mode：连续 N 次 / 累计 M 次拒绝后终止，
 // 防止 AI 无限撞墙烧 turn；连续计数在有工具成功执行时清零）
 const MAX_CONSECUTIVE_DENIALS = 3
 const MAX_TOTAL_DENIALS = 20
+// Doom-Loop 熔断阈值：连续完全相同工具调用或连续全错轮次过多时终止，防空烧 50/80 轮
+const MAX_IDENTICAL_TOOL_CALL_STREAK = 4
+const MAX_CONSECUTIVE_TOOL_ERROR_TURNS = 5
 
 // ── LoopState ──
 
@@ -58,6 +60,11 @@ interface LoopState {
   consecutiveDenials: number
   /** Deny-and-Continue 熔断计数：本会话累计拒绝次数（只增不减）*/
   totalDenials: number
+  /** Doom-Loop 检测：上一轮工具调用规范化签名与连续重复次数 */
+  lastToolBatchSignature?: string
+  identicalToolBatchStreak: number
+  /** Doom-Loop 检测：连续所有工具都执行失败的轮次数 */
+  consecutiveAllErrorTurns: number
   transition?: { reason: ContinueReason }
   /** 父 interaction span ID，用于嵌套子 span */
   interactionSpanId?: string
@@ -87,26 +94,27 @@ function isRetryableError(err: unknown): boolean {
  * 关键约束：匹配必须与后续 compact 分支保持一致，不能扩大到普通参数错误。
  */
 function is413Error(err: unknown): boolean {
-  if (!(err instanceof Error)) return false
-  const msg = err.message.toLowerCase()
-  return msg.includes('413') || msg.includes('prompt is too long') ||
-    msg.includes('prompt too long') || msg.includes('context_length_exceeded') ||
-    msg.includes('max_tokens')
+  return isContextLengthLLMError(err)
 }
 
-/**
- * 判断模型是否因输出长度限制提前结束。
- * 背景：输出达到上限需要走恢复路径，而不是按普通故障重试。
- * 设计意图：兼容 Provider 的错误命名差异；放弃只依赖单一 SDK 异常类型。
- * 关键约束：该结果会触发额外模型调用，宽泛匹配可能造成重复请求和费用。
- */
-function isMaxOutputError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false
-  const msg = err.message.toLowerCase()
-  return msg.includes('max_output_tokens') || msg.includes('length')
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve()
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
+function buildToolBatchSignature(calls: ToolCall[]): string {
+  return calls.map(c => `${c.name}:${c.arguments.trim()}`).join('|')
+}
 
 /** 从 shell_exec / 路径守卫的工具结果里识别被沙箱拦截的命令（G2 命令拒绝追踪） */
 const SANDBOX_BLOCK_MARKERS = ['[SANDBOX BLOCKED]', '[沙箱已阻止]']
@@ -155,6 +163,7 @@ export async function* agentLoop(
     turnId,
     skillActivations,
     onCompactBoundary,
+    checkBudget,
   } = options
   let ledgerStepIndex = 0
 
@@ -188,6 +197,8 @@ export async function* agentLoop(
     deniedCommands: [],
     consecutiveDenials: 0,
     totalDenials: 0,
+    identicalToolBatchStreak: 0,
+    consecutiveAllErrorTurns: 0,
     interactionSpanId,  // 挂载父 span ID，loop 内的子 span 都会以此为 parentId
   }
 
@@ -229,20 +240,25 @@ export async function* agentLoop(
       return
     }
 
+    // ── 逐轮 Token 预算检查（防止单次 50~80 轮循环大幅超支） ──
+    if (checkBudget) {
+      const budgetStatus = await checkBudget()
+      if (!budgetStatus.allowed) {
+        log.warn('Token budget exceeded inside agentLoop', { turn: state.turnCount })
+        yield {
+          type: 'error',
+          message: budgetStatus.warning || '已达到 Token 使用预算上限，停止本轮继续执行。',
+          code: AgentErrorCode.BUDGET_EXCEEDED,
+        }
+        yield { type: 'done', reason: 'budget_exceeded' }
+        return
+      }
+    }
+
     state.turnCount++
     log.info(`Turn ${state.turnCount}/${maxIterations} — calling LLM`)
 
     const effectiveTools = filterTools ? filterTools(tools) : tools
-
-    // ── 注入权限拒绝摘要到 system prompt ──
-    const deniedSuffix = buildDeniedToolsPromptSuffix(state.deniedTools, state.deniedCommands)
-    if (deniedSuffix && state.messages[0]?.role === 'system') {
-      const basePrompt = systemText
-      state.messages[0] = {
-        ...state.messages[0],
-        content: basePrompt + deniedSuffix,
-      }
-    }
 
     // ── 上下文压缩（每次迭代前检查，带熔断器） ──
     const effectiveMaxTokens = getEffectiveContextWindow(config.model, config.modelContextWindow)
@@ -348,12 +364,14 @@ export async function* agentLoop(
     for (let attempt = 0; attempt <= MAX_LLM_RETRIES; attempt++) {
       let emittedOutputThisAttempt = false
       if (attempt > 0) {
-        // 优先遵从服务端 retry-after，否则退回指数退避（对照 CC withRetry.ts:530）
-        const backoff = nextRetryAfterMs ?? 1000 * Math.pow(2, attempt - 1)
+        // 优先遵从服务端 retry-after，否则指数退避 + ±20% 抖动防惊群（对照 CC withRetry.ts）
+        const baseBackoff = 1000 * Math.pow(2, attempt - 1)
+        const jitteredBackoff = Math.round(baseBackoff * (0.8 + Math.random() * 0.4))
+        const backoff = nextRetryAfterMs ?? jitteredBackoff
         log.warn(`LLM retry ${attempt}/${MAX_LLM_RETRIES}, waiting ${backoff}ms`, {
           source: nextRetryAfterMs != null ? 'retry-after' : 'exponential',
         })
-        await sleep(backoff)
+        await sleep(backoff, signal)
         if (signal?.aborted) break
       }
 
@@ -413,6 +431,7 @@ export async function* agentLoop(
           attempt,
         })
         lastErr = null
+        state.hasAttemptedReactiveCompact = false
         getObserver().onLLMEnd(llmSpan, true)
         break
       } catch (err) {
@@ -530,7 +549,6 @@ export async function* agentLoop(
           AgentErrorCode.LLM_OUTPUT_TRUNCATED,
           '模型在产生可执行结果前达到输出上限，尚未执行文件写入。请重试，或把任务拆成先创建文件、再补充动画两步。',
         )
-        getObserver().onLLMEnd(llmSpan, false, truncationError.message)
         yield { type: 'error', ...truncationError.toEventPayload() }
         yield { type: 'done', reason: 'output_truncated' }
         return
@@ -557,6 +575,16 @@ export async function* agentLoop(
         })
         state.transition = { reason: 'max_output_recovery' }
         continue
+      }
+      if (toolCalls.length > 0) {
+        log.warn('Max output recovery limit reached with truncated toolCalls — aborting execution to avoid malformed tool calls')
+        const truncationError = new AgentError(
+          AgentErrorCode.LLM_OUTPUT_TRUNCATED,
+          '模型工具调用多次因输出上限被截断，已停止执行未完整的工具参数。请将任务拆分后重试。',
+        )
+        yield { type: 'error', ...truncationError.toEventPayload() }
+        yield { type: 'done', reason: 'output_truncated' }
+        return
       }
       log.warn('Max output recovery limit reached, proceeding with truncated content')
     }
@@ -813,6 +841,7 @@ export async function* agentLoop(
     const executionToolContext = toolContext
       ? {
           ...toolContext,
+          signal: signal ?? toolContext.signal,
           executionMode: effectiveExecutionMode,
           sandboxMode: effectiveSandboxMode,
           filePermissionApprovals,
@@ -938,6 +967,34 @@ export async function* agentLoop(
         code: AgentErrorCode.PERMISSION_DENIED,
       }
       yield { type: 'done', reason: 'too_many_denials' }
+      return
+    }
+
+    // ── Doom-Loop 熔断：检测连续完全相同工具调用或连续整批工具报错，防空烧 50/80 轮 ──
+    const batchSig = buildToolBatchSignature(toolCalls)
+    if (batchSig && batchSig === state.lastToolBatchSignature) {
+      state.identicalToolBatchStreak++
+    } else {
+      state.lastToolBatchSignature = batchSig
+      state.identicalToolBatchStreak = 1
+    }
+    const allExecutedErrored = batchResults.length > 0 && batchResults.every(r => r.isError)
+    state.consecutiveAllErrorTurns = allExecutedErrored ? state.consecutiveAllErrorTurns + 1 : 0
+
+    if (
+      state.identicalToolBatchStreak >= MAX_IDENTICAL_TOOL_CALL_STREAK
+      || state.consecutiveAllErrorTurns >= MAX_CONSECUTIVE_TOOL_ERROR_TURNS
+    ) {
+      log.warn('Doom-loop detected — terminating loop', {
+        identicalStreak: state.identicalToolBatchStreak,
+        consecutiveAllErrorTurns: state.consecutiveAllErrorTurns,
+      })
+      yield {
+        type: 'error',
+        message: '检测到连续重复调用或工具持续失败，已自动停止循环以避免空耗。请调整指令或排查报错后重试。',
+        code: AgentErrorCode.TOOL_EXECUTION_FAILED,
+      }
+      yield { type: 'done', reason: 'doom_loop' }
       return
     }
 

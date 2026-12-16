@@ -16,9 +16,11 @@ import { compileSubagentSystem } from '../prompts/registered-request'
 import { ToolRegistry } from '../tools/registry'
 import { createLogger, hashForLog } from '../utils/logger'
 import { startSpan } from '../utils/tracer'
+import { recordDailyUsage } from './token-budget'
 import type { ChatMessage, LLMConfig, ExecutionMode, ToolContext } from '../../../src/shared/types'
 
 const log = createLogger('SubAgentRegistry')
+const SUBAGENT_CONTINUE_TIMEOUT_MS = 180_000
 
 interface SubAgentInstance {
   agentId: string
@@ -154,17 +156,24 @@ export async function continueSubAgent(
   let lastErrorMessage = ''
   let terminalReason: string | undefined
 
+  const effectiveSignal = signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(SUBAGENT_CONTINUE_TIMEOUT_MS)])
+    : AbortSignal.timeout(SUBAGENT_CONTINUE_TIMEOUT_MS)
+  const scopedToolContext = effectiveToolContext
+    ? { ...effectiveToolContext, signal: effectiveSignal }
+    : undefined
+
   try {
     const stream = agentLoop(
       {
         config: inst.llmConfig,
-        systemPrompt: compileSubagentSystem(inst.role, effectiveToolContext?.sessionKind),
+        systemPrompt: compileSubagentSystem(inst.role, scopedToolContext?.sessionKind),
         messages: inst.messages,
         tools: inst.childRegistry.getAll(),
         maxIterations: inst.maxIterations,
-        signal,
+        signal: effectiveSignal,
         executionMode: effectiveExecutionMode,
-        toolContext: effectiveToolContext,
+        toolContext: scopedToolContext,
         interactionSpanId: subSpan.id,
       },
       inst.childRegistry,
@@ -172,6 +181,11 @@ export async function continueSubAgent(
 
     for await (const ev of stream) {
       if (ev.type === 'text') content += ev.content
+      if (ev.type === 'usage') {
+        const promptTokens = ev.promptTokens ?? 0
+        const completionTokens = ev.completionTokens ?? 0
+        if (promptTokens + completionTokens > 0) recordDailyUsage(promptTokens, completionTokens)
+      }
       if (ev.type === 'tool_start') { toolsUsed.push(ev.name); iterations++ }
       if (ev.type === 'error') {
         hadError = true

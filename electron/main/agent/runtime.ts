@@ -612,6 +612,7 @@ class AgentRuntime {
           interactionSpanId: chatSpan.id,  // 传入父 span ID，使 loop 内的子 span 形成调用链树
           turnId: turnStarted ? turnId : undefined,
           filterTools: selectTurnTools,
+          checkBudget: headless ? undefined : () => checkBudget(sessionId),
           onCompactBoundary: headless ? undefined : async (boundary) => {
             await store.setSessionCompactBoundary(sessionId, boundary)
             this.sessionTurnContextSnapshots.delete(sessionId)
