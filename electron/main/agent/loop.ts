@@ -268,6 +268,7 @@ export async function* agentLoop(
       }
     } else {
       const beforeCount = state.messages.length
+      const beforeEstimatedTokens = estimateRequestTokens(state.messages, effectiveTools)
       const needsCompression = tokensBeforeCompact > effectiveMaxTokens * L1_THRESHOLD
       const compressed = await compressContext(state.messages, {
         lastActualPromptTokens: state.lastPromptTokens,
@@ -275,7 +276,10 @@ export async function* agentLoop(
         tools: effectiveTools,
         querySource: 'main',
       })
-      if (compressed.length < beforeCount) {
+      const afterEstimatedTokens = estimateRequestTokens(compressed, effectiveTools)
+      const shrunkByCount = compressed.length < beforeCount
+      const shrunkByTokens = afterEstimatedTokens < beforeEstimatedTokens - 200
+      if (shrunkByCount || (needsCompression && shrunkByTokens)) {
         const compressSpan = startSpan('compress', 'compact', 'compress', state.interactionSpanId, {
           beforeMessages: beforeCount,
           afterMessages: compressed.length,
@@ -424,13 +428,15 @@ export async function* agentLoop(
         if (is413Error(err) && !state.hasAttemptedReactiveCompact) {
           log.warn('413 detected — triggering reactive compact')
           state.hasAttemptedReactiveCompact = true
+          const beforeReactiveTokens = estimateRequestTokens(state.messages, effectiveTools)
           const emergencyCompressed = await compressContext(state.messages, {
             lastActualPromptTokens: state.lastPromptTokens,
             llmConfig: config,
             tools: effectiveTools,
             querySource: 'main',
           })
-          if (emergencyCompressed.length < state.messages.length) {
+          const afterReactiveTokens = estimateRequestTokens(emergencyCompressed, effectiveTools)
+          if (emergencyCompressed.length < state.messages.length || afterReactiveTokens < beforeReactiveTokens - 200) {
             state.messages.length = 0
             state.messages.push(...sanitizeMessages(emergencyCompressed))
             log.info('Reactive compact done, retrying LLM', { newMessageCount: state.messages.length })

@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-16 复核（五）：上下文压缩 6 项漏洞修复与 Claude Code 节奏对齐——`context-manager.ts` 上调压缩阈值至 `0.75 / 0.82 / 0.88 / 0.94` 保护前缀 KV-Cache、`estimateTokens` 计入 `msg.systemReminder`、`stripImagesForCompression` 保留最近窗口（含本轮用户图片）仅剥离历史旧图、`generateLLMSummary` 输出预算升至 `900 / 1500`；`prompts/compact.ts#buildCompactHistoryPrompt` 升级为 24,000 字首尾保留（头 20% + 尾 80%）；`agent/loop.ts` 主动与 413 被动压缩均支持按 Token 缩减生效，不再丢弃历史工具结果修剪与去重折叠。
+
 2026-12-16 复核（四）：MCP 全链路加固与 OAuth 持久化——`index.ts#restoreMcpConnections` 改为 `Promise.allSettled` 并发恢复 + 单服 15s 超时；`mcp/client.ts` 收口客户端名 `OpenMigo`、重连上限 5 次（`MAX_MCP_RECONNECT_ATTEMPTS`）与单次工具输出 32KB UTF-8 截断；新增 `mcp/error-format.ts` 安全错误分类、`mcp/oauth-token-store.ts`（经 `settings-store.ts` `safeStorage` 加密 `mcpOAuthTokens`，`ipc/settings.ts` 对 Renderer 完全屏蔽）支持跨重启恢复与静默 `refresh_token` 刷新；`mcp/transport.ts` 为 SSE 补齐 `redirect: 'error'` 并新增 `.ast-grep/rules/no-bare-sse-client-transport.yml` 门禁；新增 `tools/builtins/mcp-search.ts`（`mcp_search_tools`），当 MCP 工具数 >12 时自动切懒加载并按会话单调解锁保护 KV-Cache。
 
 2026-12-16 复核（三）：下线无 UI 旧 RAG 工具与 IPC（移除 `rag_search`、`ipc/rag.ts`、preload `rag` 通道、`agent-host/host.ts` 对应策略、`context-filter.ts#hasKnowledgeDocs`、`subagent-roles.ts` 对应项及 `runtime.ts` 知识库查询），权限与沙箱边界不变。

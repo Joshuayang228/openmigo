@@ -49,16 +49,25 @@ export function buildCompactSummaryPrompt(content: string): string {
   return `[自动压缩——完整对话摘要]\n${content}`
 }
 
+const MAX_COMPACT_HISTORY_CHARS = 24_000
+const COMPACT_HISTORY_HEAD_CHARS = 4_800
+const COMPACT_HISTORY_TAIL_CHARS = 19_200
+
 export function buildCompactHistoryPrompt(messages: ChatMessage[]): string {
-  return messages
+  const joined = messages
     .filter(m => m.role !== 'system')
     .map(m => {
-      if (m.role === 'tool') return `[工具结果] ${m.content.slice(0, 200)}`
+      if (m.role === 'tool') return `[工具结果] ${m.content.slice(0, 400)}`
       if (m.role === 'assistant' && m.toolCalls?.length) {
         return `[助手调用了： ${m.toolCalls.map(tc => tc.name).join(', ')}]`
       }
-      return `[${m.role === 'user' ? '用户' : '助手'}] ${m.content.slice(0, 300)}`
+      return `[${m.role === 'user' ? '用户' : '助手'}] ${m.content.slice(0, 600)}`
     })
     .join('\n')
-    .slice(0, 6000)
+
+  if (joined.length <= MAX_COMPACT_HISTORY_CHARS) return joined
+  // 保留开头 20%（初始任务与背景）+ 优先保留尾部 80%（最近进展与决策），避免长对话只摘要前 6000 字丢失近期状态
+  const head = joined.slice(0, COMPACT_HISTORY_HEAD_CHARS)
+  const tail = joined.slice(-COMPACT_HISTORY_TAIL_CHARS)
+  return `${head}\n\n[... 中段更早对话已省略 ...]\n\n${tail}`
 }

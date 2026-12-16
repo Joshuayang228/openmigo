@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核（四）：上下文压缩策略升级——阈值调整至 `0.75/0.82/0.88/0.94` 保护多轮 KV-Cache，`estimateTokens` 纳入 `systemReminder`，`stripImagesForCompression` 保护近期窗口图片，摘要历史改为 24K 首尾保留（头 20% + 尾 80%），`loop.ts` 主动与 413 压缩同时按消息数与 Token 缩减判定生效，分层依赖不变。
+>
 > 2026-12-16 复核（三）：MCP 接入层全链路加固——启动并发恢复 + 15s 单服超时、断线重连 5 次上限、单次工具返回 32KB UTF-8 截断、安全错误分类、`SSEClientTransport` 禁重定向（`.ast-grep/rules/no-bare-sse-client-transport.yml`）、`safeStorage` 加密 `mcpOAuthTokens` 跨重启持久化与静默刷新（对 Renderer 不可见、不入备份），以及 `mcp_search_tools` 超过 12 个 MCP 工具时自动懒加载与会话单调解锁，分层依赖不变。
 >
 > 2026-12-16 复核（二）：经用户确认彻底下线旧无 UI 向量 RAG 与 Embedding 残留（移除 `electron/main/rag/`、`ipc/rag.ts`、`tools/builtins/rag-search.ts`、`memory/{embeddings,vector-store,index-sync}.ts` 及 `vectra` 依赖），全仓实现零 `/embeddings` 外部依赖；`memory/strategy-registry.ts` 以 `dream-consolidation` 替代原 `vector-lifecycle`，分层依赖不变。

@@ -1,5 +1,7 @@
 # 项目进度
 
+- **上下文压缩 6 项漏洞修复与 Claude Code 缓存节奏对齐（2026-12-16）**：修复 `stripImagesForCompression` 误删当轮用户图片、`loop.ts` 主动与 413 压缩只按条数不按 Token 判定导致丢弃历史工具修剪/折叠、`buildCompactHistoryPrompt` 硬截前 6,000 字丢失近期 80% 进展（升级为 24K 头 20% + 尾 80% 保留并将摘要输出上限调至 900/1500）、`estimateTokens` 漏算 `msg.systemReminder`，并将 L1–L4 阈值上调至 `0.75 / 0.82 / 0.88 / 0.94` 减少过早击穿前缀 KV-Cache。
+
 - **MCP 全链路加固、OAuth 持久化与工具懒加载（2026-12-16）**：修复审计发现的全部 6 项 MCP 漏洞与短板——启动恢复由串行改为 `Promise.allSettled` 并发 + 单服 15s 超时、`client.ts` 限制断线自动重连最多 5 次并新增单次工具返回 32KB UTF-8 安全截断、更新客户端名为 `OpenMigo`、`transport.ts` 为 SSE 补齐 `redirect: 'error'`、新增 `mcp/error-format.ts` 提供可操作安全排障提示；新增 `mcp/oauth-token-store.ts` 复用 Electron `safeStorage` 加密持久化 `mcpOAuthTokens`（Renderer 完全不可见），支持重启自动恢复与到期/401 静默 `refresh_token` 刷新；新增 `mcp_search_tools` 工具在接入 >12 个 MCP 工具时自动启用懒加载与会话单调解锁防 Token 膨胀与缓存击穿；同步修复 `SettingsPanel.tsx` 裸 `JSON.parse` 告警并新增 `.ast-grep/rules/no-bare-sse-client-transport.yml` 防回归门禁。
 
 - **OpenMigo v0.1.5 正式发布（2026-12-16）**：汇总 4 层动态上下文与人物世界统一三圈渐进式披露、零向量 7 类昼夜记忆系统（本地 BM25 + 增量游标 CRUD 提取 + 周期做梦整理）、全仓移除 `vectra` 与旧无 UI 向量 RAG 残留、以及「设置 → 记忆」分组文案优化（「关于我」「工作方式」「偏好习惯」「我们之间」），升级 `package.json` 至 `0.1.5`、更新根目录 `CHANGELOG.md` 并推送 `v0.1.5` Tag 触发双端云打包。

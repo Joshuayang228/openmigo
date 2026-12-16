@@ -20,10 +20,10 @@ import {
 
 const log = createLogger('ContextManager')
 
-export const L1_THRESHOLD = 0.60
-const L2_THRESHOLD = 0.75
-const L3_THRESHOLD = 0.90
-const L4_THRESHOLD = 0.95
+export const L1_THRESHOLD = 0.75
+const L2_THRESHOLD = 0.82
+const L3_THRESHOLD = 0.88
+const L4_THRESHOLD = 0.94
 const RECENT_KEEP_COUNT = 6
 const HISTORICAL_TOOL_RESULT_MAX_CHARS = 12_000
 
@@ -85,6 +85,9 @@ export function estimateTokens(messages: ChatMessage[]): number {
   let total = 0
   for (const msg of messages) {
     total += estimateTextTokens(msg.content) + 4
+    if (msg.systemReminder) {
+      total += estimateTextTokens(msg.systemReminder) + 6
+    }
     if (msg.images?.length) {
       // 粗估：每张图约 1000 tokens（压缩前会先 strip，见 stripImagesForCompression）
       total += msg.images.length * 1000
@@ -130,12 +133,14 @@ function estimateTextTokens(text: string): number {
 }
 
 /**
- * G5：压缩前剥离多模态图片载荷，只留占位说明。
+ * G5：压缩前剥离历史多模态图片载荷，只留占位说明。
  * Vision 大图会严重扭曲 token 预算；压缩管线只关心文本结构。
+ * 关键约束：传入 keepRecentCount > 0 时保留最近窗口内的图片，避免压缩触发时删掉用户本轮刚发的图片。
  */
-export function stripImagesForCompression(messages: ChatMessage[]): ChatMessage[] {
-  return messages.map(msg => {
-    if (!msg.images?.length) return msg
+export function stripImagesForCompression(messages: ChatMessage[], keepRecentCount = 0): ChatMessage[] {
+  const preserveFrom = keepRecentCount > 0 ? Math.max(0, messages.length - keepRecentCount) : messages.length
+  return messages.map((msg, index) => {
+    if (index >= preserveFrom || !msg.images?.length) return msg
     const n = msg.images.length
     const placeholder = msg.content
       ? `${msg.content}\n\n[压缩前已移除 ${n} 张图片]`
@@ -192,8 +197,8 @@ export async function compressContext(
     })
   }
   const querySource = options.querySource ?? 'main'
-  // G5: 压缩管线不携带图片二进制，避免 vision 载荷扭曲预算与摘要
-  let current = pruneHistoricalToolResults(stripImagesForCompression(messages))
+  // G5: 仅剥离历史旧图，保留最近窗口（含本轮用户刚发的图片）不被误删
+  let current = pruneHistoricalToolResults(stripImagesForCompression(messages, RECENT_KEEP_COUNT))
   const estimatedRequestTokens = estimateRequestTokens(current, options.tools)
   let tokens = options.lastActualPromptTokens === undefined
     ? estimatedRequestTokens
@@ -725,7 +730,7 @@ async function generateLLMSummary(
     config: llmConfig,
     request: compileCompactRequest(messages, comprehensive),
     temperature: 0.2,
-    maxTokens: comprehensive ? 800 : 400,
+    maxTokens: comprehensive ? 1500 : 900,
     caller: 'summary',
   })
 
