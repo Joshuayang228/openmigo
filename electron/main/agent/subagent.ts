@@ -24,6 +24,7 @@ import { resolveEffectiveSandbox } from '../sandbox/effective-sandbox'
 import { AGENT_ROLES, getSubAgentRoleAsset } from './subagent-asset-registry'
 import type { AgentRole } from './subagent-asset-registry'
 import { recordAssetUsage } from '../utils/asset-usage'
+import { recordDailyUsage } from './token-budget'
 import type {
   ChatMessage,
   LLMConfig,
@@ -34,6 +35,8 @@ import type {
 } from '../../../src/shared/types'
 
 const log = createLogger('SubAgent')
+/** 单个 SubAgent 独立总耗时上限（3 分钟），防止子代理卡死或无限长跑耗尽资源 */
+export const SUBAGENT_TIMEOUT_MS = 180_000
 
 import type { SubAgentConfig, SubAgentResult } from '../tools/subagent-executor'
 export type { SubAgentConfig, SubAgentResult } from '../tools/subagent-executor'
@@ -188,6 +191,10 @@ export async function runSubAgent(
   let lastErrorMessage = ''
   let terminalReason: string | undefined
 
+  const effectiveSignal = signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(SUBAGENT_TIMEOUT_MS)])
+    : AbortSignal.timeout(SUBAGENT_TIMEOUT_MS)
+
   try {
     const stream = agentLoop(
       {
@@ -196,7 +203,7 @@ export async function runSubAgent(
         tools: childRegistry.getAll(),
         systemPrompt,
         maxIterations,
-        signal,
+        signal: effectiveSignal,
         executionMode,           // G4：只降不升后的模式
         toolContext: childToolContext,  // G5：子 Agent 工具拿到 workdir/sessionId/signal
         interactionSpanId: subSpan.id,
@@ -207,6 +214,11 @@ export async function runSubAgent(
     for await (const ev of stream) {
       if (ev.type === 'text') {
         content += ev.content
+      }
+      if (ev.type === 'usage') {
+        const promptTokens = ev.promptTokens ?? 0
+        const completionTokens = ev.completionTokens ?? 0
+        if (promptTokens + completionTokens > 0) recordDailyUsage(promptTokens, completionTokens)
       }
       if (ev.type === 'tool_start') {
         toolsUsed.push(ev.name)

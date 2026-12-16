@@ -25,8 +25,14 @@ export function isPathInsideRoot(child: string, parent: string): boolean {
 
 const SENSITIVE_READ_NAMES = new Set([
   '.npmrc', '.yarnrc', '.netrc', '.pypirc',
-  'credentials', 'id_rsa', 'id_ed25519',
+  'credentials', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa', 'authorized_keys',
 ])
+
+const SENSITIVE_READ_EXTENSIONS = new Set([
+  '.pem', '.key', '.p12', '.pfx', '.jks', '.keystore',
+])
+
+const SENSITIVE_READ_DIRS = new Set(['.git', '.ssh', '.aws', '.kube'])
 
 /** 读取类工具必须先把 symlink 解析成真实路径，避免工作区内链接跳到外部。 */
 export function resolveToolReadPath(resolved: string): string | null {
@@ -92,8 +98,14 @@ export function checkFileReadSandbox(
 
   const segments = path.resolve(resolved).split(path.sep).map(segment => segment.toLowerCase())
   const basename = path.basename(resolved).toLowerCase()
-  if (segments.some(segment => segment === '.git') || basename.startsWith('.env') || SENSITIVE_READ_NAMES.has(basename)) {
-    return '[SANDBOX BLOCKED] 目标是受保护的凭据或版本控制文件，非“完全访问”模式禁止读取。'
+  const ext = path.extname(basename)
+  if (
+    segments.some(segment => SENSITIVE_READ_DIRS.has(segment))
+    || basename.startsWith('.env')
+    || SENSITIVE_READ_NAMES.has(basename)
+    || (ext && SENSITIVE_READ_EXTENSIONS.has(ext))
+  ) {
+    return '[SANDBOX BLOCKED] 目标是受保护的凭据、私钥或版本控制文件，非“完全访问”模式禁止读取。'
   }
   return null
 }

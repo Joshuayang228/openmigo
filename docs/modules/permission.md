@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-16 复核：安全护栏 3 项加固——`sandbox/command-guard.ts` 新增 `hasObfuscatedCommandBypass` 在非 `full-access` 下拦截 Windows `cmd.exe` `^` 字符转义与 PowerShell `-EncodedCommand`/`-enc` 混淆绕过；`sandbox/file-path-guard.ts` 扩展只读敏感凭据黑名单（`.pem`/`.key`/`.p12`/`.pfx`/`.jks`/`.keystore`、`id_ecdsa`/`id_dsa`/`authorized_keys` 与 `.ssh`/`.aws`/`.kube` 目录）；`tools/builtins/shell-exec.ts` 在超时或中止时通过 Windows `taskkill /T /F` 回收整棵子进程树。
+
 2026-12-10 复核：仅清理 `sandbox/permission-engine.ts` 文件头注释中的外部参考措辞，权限与沙箱运行时逻辑无变更。
 
 2026-12-04 复核（二）：`url-fetch.ts` 撤销独立 `fetch()` 调用，统一并入 `utils/restricted-fetch.ts` 固定 DNS 解析 IP 连接并消费 `ToolContext.signal`（消除 DNS 重绑定 TOCTOU 窗口）；`file-write.ts` 与 `ToolRegistry` 统一输出结构化 `isError: true` + `ToolErrorCode`（`sandbox_blocked` / `permission_denied` / `invalid_args` 等）。

@@ -1,5 +1,7 @@
 # 项目进度
 
+- **安全护栏与 Runtime 5 项加固收口（2026-12-16）**：修复审计发现的 3 项安全护栏漏洞（`command-guard.ts` 拦截 Win `^` 字符转义与 PowerShell `-EncodedCommand`/`-enc`、`file-path-guard.ts` 补齐 `.pem`/`.key`/`.p12`/`.pfx`/`.ssh`/`.aws`/`.kube`/`id_ecdsa` 只读黑名单、`shell-exec.ts` 超时/取消走 `taskkill /T /F` 回收整棵子进程树）与 2 项 Runtime 短板（`ToolRegistry` 全局 64KB UTF-8 工具输出兜底、`subagent.ts` 3 分钟总超时与每日 Token 预算入账）。
+
 - **上下文压缩系统化升级与 M07/M13 方法论同步（2026-12-16）**：落地 4 大系统级升级——① `sessions.compact_boundary` 持久压缩边界（UI 保留完整历史，模型请求从边界后加载并清空 Delta 快照，彻底消灭长会话每轮重复触发 L3/L4）；② `prompts/compact.ts` 升级为反工具声明 + `<analysis>`/`<summary>` 9+1 防漂移模板并修复 `compileCompactRequest` 双份历史输入；③ `context-manager.ts` 新增可过期工具原地 `clearExpiredToolResults`（保留调用骨架对抗 Context Rot）、摘要 PTL 渐进砍头 3 次重试、混合固定 Buffer 阈值（13K）与压缩后恢复活跃 Skill；④ 同步更新 `methodology/m07-context-compression.md` 与 `methodology/m13-mcp-integration.md`。
 
 - **上下文压缩 6 项漏洞修复与 Claude Code 缓存节奏对齐（2026-12-16）**：修复 `stripImagesForCompression` 误删当轮用户图片、`loop.ts` 主动与 413 压缩只按条数不按 Token 判定导致丢弃历史工具修剪/折叠、`buildCompactHistoryPrompt` 硬截前 6,000 字丢失近期 80% 进展（升级为 24K 头 20% + 尾 80% 保留并将摘要输出上限调至 900/1500）、`estimateTokens` 漏算 `msg.systemReminder`，并将 L1–L4 阈值上调至 `0.75 / 0.82 / 0.88 / 0.94` 减少过早击穿前缀 KV-Cache。

@@ -1,5 +1,5 @@
 import { buildTool } from '../builder'
-import { exec } from 'node:child_process'
+import { exec, execFile } from 'node:child_process'
 import path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
 import { decodeProcessOutput } from '../../utils/process-output'
@@ -125,7 +125,20 @@ export const shellExecTool = buildTool({
     ctx?.signal?.throwIfAborted()
 
     return new Promise<string>((resolve) => {
-      exec(actualCommand, { timeout: TIMEOUT_MS, signal: ctx?.signal, cwd, maxBuffer: 2 * 1024 * 1024, env: sanitizedEnv, encoding: 'buffer' }, (error, stdout, stderr) => {
+      const killTree = (pid?: number) => {
+        if (!pid) return
+        if (isWin) {
+          execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => {})
+        } else {
+          try { process.kill(pid, 'SIGKILL') } catch { /* already exited */ }
+        }
+      }
+
+      const child = exec(actualCommand, { timeout: TIMEOUT_MS, signal: ctx?.signal, cwd, maxBuffer: 2 * 1024 * 1024, env: sanitizedEnv, encoding: 'buffer' }, (error, stdout, stderr) => {
+        ctx?.signal?.removeEventListener('abort', onAbort)
+        if (error?.killed && child.pid) {
+          killTree(child.pid)
+        }
         const parts: string[] = []
 
         const decodedOut = decodeProcessOutput(stdout)
@@ -157,6 +170,9 @@ export const shellExecTool = buildTool({
 
         resolve(parts.join('\n') || '（无输出）')
       })
+
+      const onAbort = () => { killTree(child.pid) }
+      ctx?.signal?.addEventListener('abort', onAbort, { once: true })
     })
   },
 })

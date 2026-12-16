@@ -44,10 +44,10 @@ export function guardCommand(
     const cwdBoundary = checkCwdBoundary(cwd, policy.workspaceRoot)
     if (cwdBoundary) return { allowed: false, reason: cwdBoundary }
 
-    if (hasShellControlOperator(command) || hasUnsafeShellExpansion(command)) {
+    if (hasShellControlOperator(command) || hasUnsafeShellExpansion(command) || hasObfuscatedCommandBypass(command)) {
       return {
         allowed: false,
-        reason: '非“完全访问”模式禁止带管道、重定向或串联的 Shell 命令，请拆成明确的单条命令后重试。',
+        reason: '非“完全访问”模式禁止带管道、重定向、串联、编码混淆或转义绕过的 Shell 命令，请拆成明确的单条命令后重试。',
       }
     }
 
@@ -120,6 +120,19 @@ function hasShellControlOperator(command: string): boolean {
  */
 function hasUnsafeShellExpansion(command: string): boolean {
   return /\$\(|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|%[A-Za-z_][A-Za-z0-9_]*%|(?:^|[\s"'=])~(?:[\\/]|$)/.test(command)
+}
+
+/**
+ * 拦截 Windows cmd.exe `^` 字符转义绕过（如 `r^m`、`c^md`）及 PowerShell Base64 编码命令（`-EncodedCommand` / `-enc`）。
+ * 这类混淆会令明文正则与路径规则失效，在非完全访问模式下必须 fail-closed。
+ */
+function hasObfuscatedCommandBypass(command: string): boolean {
+  if (/\^[A-Za-z0-9_./\\-]/.test(command)) return true
+  if (/\b(?:powershell|pwsh)(?:\.exe)?\b/i.test(command)
+    && /(?:^|\s)[-/](?:e|ec|en|enc|enco|encod|encode|encoded|encodedcommand)\b/i.test(command)) {
+    return true
+  }
+  return false
 }
 
 function hasExplicitOutsideWorkspacePath(command: string, workspaceRoot?: string): boolean {

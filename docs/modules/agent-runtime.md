@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-16 复核（七）：安全护栏与 Runtime 5 项收口——`tools/registry.ts` 新增全局 64KB UTF-8 工具输出截断天花板（`MAX_GLOBAL_TOOL_OUTPUT_BYTES`）；`agent/subagent.ts` 增加 3 分钟独立总超时（`SUBAGENT_TIMEOUT_MS`）并将子代理 `usage` 计入 `token-budget.ts#recordDailyUsage`；`shell-exec.ts` 超时/取消增加 Windows `taskkill /T /F` 进程树回收，`command-guard.ts` 与 `file-path-guard.ts` 补齐混淆绕过拦截与私钥/云凭据黑名单。
+
 2026-12-16 复核（六）：上下文压缩系统化升级——`session-store.ts` 新增 `sessions.compact_boundary` 持久化自动压缩锚点与摘要（UI 完整历史不变，`runtime.ts` 仅从边界后组装模型输入并在压缩后清空 Delta 快照，彻底消除每轮重复压缩）；`prompts/compact.ts` 升级为反工具声明 + `<analysis>`/`<summary>` 9+1 防漂移模板（`formatCompactSummary` 自动剥离草稿）且 `compileCompactRequest` 去重双份历史；`context-manager.ts` 新增可过期工具原地 `clearExpiredToolResults`、摘要 PTL 渐进砍头 3 次重试、混合固定 Buffer 阈值（`resolveAutoCompactThreshold`）及压缩后恢复当前激活 Skill，权限与沙箱边界不变。
 
 2026-12-16 复核（五）：上下文压缩 6 项漏洞修复与 Claude Code 节奏对齐——`context-manager.ts` 上调压缩阈值至 `0.75 / 0.82 / 0.88 / 0.94` 保护前缀 KV-Cache、`estimateTokens` 计入 `msg.systemReminder`、`stripImagesForCompression` 保留最近窗口（含本轮用户图片）仅剥离历史旧图、`generateLLMSummary` 输出预算升至 `900 / 1500`；`prompts/compact.ts#buildCompactHistoryPrompt` 升级为 24,000 字首尾保留（头 20% + 尾 80%）；`agent/loop.ts` 主动与 413 被动压缩均支持按 Token 缩减生效，不再丢弃历史工具结果修剪与去重折叠。

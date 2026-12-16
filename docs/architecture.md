@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-16 复核（六）：安全护栏与 Runtime 5 项加固——`command-guard.ts` 拦截 Win `^` 转义与 PowerShell `-EncodedCommand`、`file-path-guard.ts` 扩展私钥/证书/云凭据只读黑名单、`shell-exec.ts` 接入 `taskkill /T /F` 进程树回收、`ToolRegistry` 落地全局 64KB UTF-8 输出上限、`subagent.ts` 增加 3 分钟总超时并将 Token 计入每日预算，分层依赖不变。
+>
 > 2026-12-16 复核（五）：上下文压缩系统化升级——`sessions.compact_boundary` 持久化自动压缩锚点（UI 保留全量历史，模型请求从边界后加载消除每轮重压）；`prompts/compact.ts` 升级 `<analysis>`/`<summary>` 9+1 防漂移模板并去除 `compileCompactRequest` 重复历史输入；`context-manager.ts` 新增 `clearExpiredToolResults` 原地清理、摘要 PTL 渐进重试、固定 Buffer 混合阈值与活跃 Skill 恢复，同步更新 `methodology/{m07,m13}`。
 >
 > 2026-12-16 复核（四）：上下文压缩策略升级——阈值调整至 `0.75/0.82/0.88/0.94` 保护多轮 KV-Cache，`estimateTokens` 纳入 `systemReminder`，`stripImagesForCompression` 保护近期窗口图片，摘要历史改为 24K 首尾保留（头 20% + 尾 80%），`loop.ts` 主动与 413 压缩同时按消息数与 Token 缩减判定生效，分层依赖不变。

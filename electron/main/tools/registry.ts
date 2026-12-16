@@ -11,6 +11,21 @@ import { getExecutionSignal, runWithExecutionSignal } from '../utils/execution-c
 const TOOL_TIMEOUT_MS = 30_000
 /** 单批 concurrencySafe 工具最大并行数（M04），防止 Promise.all 打爆资源 */
 const MAX_CONCURRENT_TOOLS = 10
+/** 全局工具返回最大 UTF-8 字节天花板（64KB），防止任意内置/外部工具单次吐出巨型文本撑爆上下文 */
+export const MAX_GLOBAL_TOOL_OUTPUT_BYTES = 64 * 1024
+
+export function truncateGlobalToolOutput(content: string, maxBytes = MAX_GLOBAL_TOOL_OUTPUT_BYTES): string {
+  const totalBytes = Buffer.byteLength(content, 'utf-8')
+  if (totalBytes <= maxBytes) return content
+  let low = 0
+  let high = content.length
+  while (low < high) {
+    const mid = (low + high + 1) >> 1
+    if (Buffer.byteLength(content.slice(0, mid), 'utf-8') <= maxBytes) low = mid
+    else high = mid - 1
+  }
+  return `${content.slice(0, low)}\n\n[工具输出已截断：原始 ${totalBytes} 字节，全局上限 ${maxBytes} 字节]`
+}
 const log = createLogger('ToolRegistry')
 
 export class ToolRegistry {
@@ -231,7 +246,8 @@ export class ToolRegistry {
       const context = toolContext ? { ...toolContext, signal, deadlineAt } : undefined
       const output = await Promise.race([runWithExecutionSignal(signal, () => tool.execute(args, context)), cancelled])
       signal.throwIfAborted()
-      return { ...normalizeToolOutput(output), ...identity }
+      const normalized = normalizeToolOutput(output)
+      return { ...normalized, content: truncateGlobalToolOutput(normalized.content), ...identity }
     } catch (error) {
       if (!signal.aborted) throw error
       const reason = signal.reason === timeoutError ? '工具执行超时。' : '工具调用已取消。'
