@@ -60,6 +60,13 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, on
     }
     let disposed = false
     let cleanup: (() => void) | undefined
+    // 切换主会话或重试初始化时同步复位流态与确认弹窗，防止旧流被 abort 后 sending 永久卡死。
+    setSending(false)
+    setActiveTools([])
+    setConfirmRequest(null)
+    setError(null)
+    setRetryMessage(null)
+    setLoading(true)
     const start = async () => {
       try {
         const session = window.electronAPI?.session?.getOrCreateWorkspace

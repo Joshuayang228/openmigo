@@ -1,5 +1,7 @@
 # 项目进度
 
+- **前端渲染层竞态、ErrorBoundary 与热路径审计收口（2026-12-17）**：新增 `RootErrorBoundary` 兜底渲染异常；补齐 `isSubmitting` 同步发送锁与每轮 `activeTurnToken`/`bgTurnToken`，彻底修复排队消息并发双发反杀实时流与 `A → B → A` 后台流切回脱钩；`session-store` 与 `companion-ipc-bridge` 补齐单调加载序号与流态保护防止过期 `session.get()` 覆盖实时流；`confirmQueue` 绑定 `sessionId` 并在切会话/终态清理；修复 `SideChatPanel` 流式切主会话 `sending` 永久卡死及 `App.tsx` 60Hz 流式热路径冗余开销。
+
 - **Companion 伙伴引擎与备份完整性审计收口（2026-12-17）**：修复信物/礼物异步生图将多 MB base64 直接写入 SQLite 导致后续备份校验永久失败的 P0 问题（改为受控磁盘落盘 + `managed-image:<sha256>` 短引用 + 事务/取消信号）；补齐 `companion_co_decisions` 备份恢复与 `companion_moment_media` 唯一约束判重；修复 `didDeliverUserFacingAction` 漏认共同决策绕过每日主动预算、修复 `vulnerability`/`co-decision`/`nightly-reflection`/`inner-thoughts` 并发竞态双发消息/日记、修复 `world-evolution` 共享自动生图并发超发及日剧本 LLM 失败误吞共同决策。
 
 - **Electron 壳 / Workspace / IPC / Debug / Utils 全面审计收口（2026-12-17）**：封堵外部 Eval 控制器未鉴权本地 RCE（Bearer Token + 禁 Origin + loopback Host + JSON + MCP 门禁）；补齐 `will-quit` 与页面重载对终端进程树、Eval 子进程、`fs.FSWatcher` 的统一回收；`<webview>` 补齐 `will-redirect` 协议校验；`project:openExternal` 拦截可执行后缀改用 `showItemInFolder`，移除 `process.chdir` 并修复无焦点 `dialog` 崩溃；封堵 `debug:eval-unified-run` 费用确认绕过与渲染层 `baseUrl` 注入；补齐日志 16MB 轮转与复合凭据/路径脱敏、`office-pdf-converter` 环境变量脱敏。

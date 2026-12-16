@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-17 **前端渲染层竞态与 ErrorBoundary 审计回归**：新增 `__tests__/unit/renderer-races-and-boundary-20261217.test.ts`（4/4，覆盖 `resetChatTurnState` 清理 `confirmQueue`/`modeChangeNotice`/`activeTurnToken`、`switchSession` 单调序号防旧响应覆盖与切回后台流接续、`executeChatTurn` `turnToken` 隔离与异常清理、以及 `RootErrorBoundary`），配合 `steering-and-sidechat-20261216.test.ts`、`npm run build` 与 Git Hook 全套门禁全绿通过。
+
 2026-12-17 **Companion 伙伴引擎与备份完整性审计回归**：新增 `__tests__/unit/companion-audit-hardening-20261217.test.ts`（3/3，覆盖 `didDeliverUserFacingAction` 识别 `CompanionCoDecisionRecord`、`isValidCompanionBackupSnapshot` 兼容历史 `data:image/` 与 `coDecisions` 校验、`saveManagedCompanionImageBytes`/`readManagedCompanionImageDataUrl` 往返与防穿越），配合 `sqlite-roundtrip-invariants`（2/2）、`npm run typecheck` 与 Git Hook 全套门禁全绿通过。
 
 2026-12-17 **Electron 壳 / Workspace / IPC / Debug / Utils 审计回归**：新增 `__tests__/unit/shell-ipc-debug-utils-hardening-20261217.test.ts`（3/3，覆盖 `verifyExternalEvalRequestAuth`、`isBlockedExternalOpenExtension` 与复合键/Gemini/AWS/Basic/JWT/本机路径脱敏），配合 `logger.test.ts`（8/8）、`text-capture.test.ts`（5/5）、`npm run typecheck` 与 Git Hook 全套门禁全绿通过。

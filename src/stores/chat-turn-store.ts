@@ -24,6 +24,7 @@ import {
 } from '../components/chat/callbacks'
 
 export interface ChatConfirmItem {
+  sessionId?: string
   requestId: string
   name: string
   args: Record<string, unknown>
@@ -47,6 +48,9 @@ export interface ChatEventLogEntry {
 export interface ChatTurnStateData {
   messages: ChatMessage[]
   isStreaming: boolean
+  isSubmitting: boolean
+  activeTurnToken: string | null
+  bgTurnToken: string | null
   streamingSessionId: string | null
   bgStreamingSessionId: string | null
   activeTools: ToolCallbackItem[]
@@ -73,6 +77,9 @@ export function createInitialChatTurnData(): ChatTurnStateData {
   return {
     messages: [],
     isStreaming: false,
+    isSubmitting: false,
+    activeTurnToken: null,
+    bgTurnToken: null,
     streamingSessionId: null,
     bgStreamingSessionId: null,
     activeTools: [],
@@ -190,6 +197,7 @@ export function reduceAgentStreamEvent(
 export interface ChatTurnStore extends ChatTurnStateData {
   setMessages: (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void
   setIsStreaming: (value: boolean) => void
+  setIsSubmitting: (value: boolean) => void
   setStreamingSessionId: (sid: string | null) => void
   setBgStreamingSessionId: (updater: string | null | ((prev: string | null) => string | null)) => void
   setActiveTools: (updater: ToolCallbackItem[] | ((prev: ToolCallbackItem[]) => ToolCallbackItem[])) => void
@@ -212,6 +220,7 @@ export const useChatTurnStore = create<ChatTurnStore>((set) => ({
   ...createInitialChatTurnData(),
   setMessages: (updater) => set((s) => ({ messages: typeof updater === 'function' ? updater(s.messages) : updater })),
   setIsStreaming: (isStreaming) => set({ isStreaming }),
+  setIsSubmitting: (isSubmitting) => set({ isSubmitting }),
   setStreamingSessionId: (streamingSessionId) => set({ streamingSessionId }),
   setBgStreamingSessionId: (updater) => set((s) => ({
     bgStreamingSessionId: typeof updater === 'function' ? updater(s.bgStreamingSessionId) : updater,
@@ -232,11 +241,14 @@ export const useChatTurnStore = create<ChatTurnStore>((set) => ({
     messages: opts?.keepMessages ? s.messages : [],
     isStreaming: false,
     streamingSessionId: null,
+    activeTurnToken: null,
     activeTools: [],
     toolCollapse: {},
     reasoning: resetReasoning(),
     thinkingExpanded: false,
     usage: null,
+    confirmQueue: [],
+    modeChangeNotice: null,
     turnCitations: [],
     manualAbort: false,
     queuedMessages: opts?.clearQueue === false ? s.queuedMessages : [],

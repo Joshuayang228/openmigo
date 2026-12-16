@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { RootErrorBoundary } from './RootErrorBoundary'
 import './index.css'
 
 // 全局滚动条显隐控制：滚动或指针移至可滚动容器右侧滚动条热区时挂 data-scrolling="true"（淡入），
@@ -53,6 +54,8 @@ document.addEventListener(
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    <RootErrorBoundary>
+      <App />
+    </RootErrorBoundary>
   </React.StrictMode>,
 )

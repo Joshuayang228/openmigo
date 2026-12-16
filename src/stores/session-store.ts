@@ -37,6 +37,8 @@ export interface SessionStore {
   togglePin: (sessionId: string) => Promise<void>
 }
 
+let sessionLoadSeq = 0
+
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: [],
   activeSessionId: null,
@@ -57,6 +59,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 
   createNewSession: (opts) => {
     // 仅切回空白草稿态，推迟 session.create() 到首条消息发出时，避免历史列表堆积空对话。
+    sessionLoadSeq += 1
     opts?.onReset?.()
     useChatTurnStore.getState().resetChatTurnState({ keepMessages: false, clearQueue: true, clearEventLog: true })
     set({ activeSessionId: null })
@@ -64,18 +67,28 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 
   switchSession: async (sessionId, opts) => {
     if (sessionId === get().activeSessionId) return
+    const loadSeq = ++sessionLoadSeq
     opts?.onReset?.()
-    useChatTurnStore.getState().resetChatTurnState({ keepMessages: false, clearQueue: true, clearEventLog: true })
+    const prevTurn = useChatTurnStore.getState()
+    const bgRunning = prevTurn.bgStreamingSessionId === sessionId
+    const bgToken = bgRunning ? prevTurn.bgTurnToken : null
+    prevTurn.resetChatTurnState({ keepMessages: false, clearQueue: true, clearEventLog: true })
+    if (bgRunning) {
+      // 切回仍在后台流式运行的会话时，恢复流态锁与 turnToken，无缝接回实时流并防冲突发送。
+      useChatTurnStore.setState({ isStreaming: true, streamingSessionId: sessionId, activeTurnToken: bgToken })
+    }
     set({ activeSessionId: sessionId })
 
     if (typeof window === 'undefined' || !window.electronAPI?.session?.get) return
     const session = await window.electronAPI.session.get(sessionId)
-    if (session && get().activeSessionId === sessionId) {
-      useChatTurnStore.getState().setMessages(session.messages)
+    const turnState = useChatTurnStore.getState()
+    if (session && loadSeq === sessionLoadSeq && get().activeSessionId === sessionId && !turnState.isStreaming) {
+      turnState.setMessages(session.messages)
     }
   },
 
   deleteSession: async (sessionId, opts) => {
+    sessionLoadSeq += 1
     if (typeof window !== 'undefined' && window.electronAPI?.session?.delete) {
       await window.electronAPI.session.delete(sessionId)
     }

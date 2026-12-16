@@ -198,11 +198,14 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
     })
   }
 
+  const turnToken = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   input.onStartTurn?.()
   useChatTurnStore.setState((s) => ({
     messages: [...s.messages, input.userMsg],
     streamingSessionId: sid,
+    activeTurnToken: turnToken,
     bgStreamingSessionId: sid,
+    bgTurnToken: turnToken,
     isStreaming: true,
     activeTools: [],
     toolCollapse: {},
@@ -215,12 +218,16 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
   let finishEvents!: () => void
   const eventsCompleted = new Promise<void>((resolve) => { finishEvents = resolve })
   let turnFailed = false
+  const isCurrentTurnForeground = () => {
+    const st = useChatTurnStore.getState()
+    return st.streamingSessionId === sid && st.activeTurnToken === turnToken
+  }
 
   const cleanup = input.api.onChatEvent((ev) => {
     const evSessionId = (ev as AgentStreamEvent & { sessionId?: string }).sessionId
     if (evSessionId && evSessionId !== sid) return
     if (ev.type === 'done') finishEvents()
-    if (useChatTurnStore.getState().streamingSessionId !== sid) return
+    if (!isCurrentTurnForeground()) return
     if (ev.type === 'error') turnFailed = true
     useChatTurnStore.getState().applyStreamEvent(ev, {
       roleId: input.activeRoleId,
@@ -233,16 +240,16 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
     if (data.sessionId !== sid) return
     useChatTurnStore.getState().setConfirmQueue((q) => [
       ...q,
-      { requestId: data.requestId, name: data.name, args: data.args },
+      { sessionId: data.sessionId, requestId: data.requestId, name: data.name, args: data.args },
     ])
   })
 
   try {
     await input.api.sendChat(sid, input.userMsg, input.goalMode ? { goalMode: true } : undefined)
     await eventsCompleted
-    if (!turnFailed && useChatTurnStore.getState().streamingSessionId === sid) {
+    if (!turnFailed && isCurrentTurnForeground()) {
       const session = await input.api.getSession(sid)
-      if (session && useChatTurnStore.getState().streamingSessionId === sid) {
+      if (session && isCurrentTurnForeground()) {
         const cites = useChatTurnStore.getState().turnCitations
         const msgs = session.messages.map((m) => ({ ...m }))
         for (let i = msgs.length - 1; cites.length && i >= 0; i--) {
@@ -255,7 +262,7 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
       }
     }
   } catch {
-    if (useChatTurnStore.getState().streamingSessionId === sid) {
+    if (isCurrentTurnForeground()) {
       useChatTurnStore.getState().applyStreamEvent(
         { type: 'error', message: '发送未完成，请稍后重试。' },
         { roleId: input.activeRoleId, genId: input.genId },
@@ -264,9 +271,13 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
   } finally {
     cleanup()
     cleanupConfirm()
-    useChatTurnStore.getState().setBgStreamingSessionId((prev) => (prev === sid ? null : prev))
-    if (useChatTurnStore.getState().streamingSessionId === sid) {
-      useChatTurnStore.setState({ isStreaming: false, streamingSessionId: null })
+    useChatTurnStore.getState().setConfirmQueue((q) => q.filter((item) => item.sessionId !== sid))
+    useChatTurnStore.setState((s) => ({
+      bgStreamingSessionId: s.bgStreamingSessionId === sid ? null : s.bgStreamingSessionId,
+      bgTurnToken: s.bgTurnToken === turnToken ? null : s.bgTurnToken,
+    }))
+    if (isCurrentTurnForeground()) {
+      useChatTurnStore.setState({ isStreaming: false, streamingSessionId: null, activeTurnToken: null })
     }
     void input.onReloadSessions()
   }

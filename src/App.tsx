@@ -297,7 +297,7 @@ function App() {
   }, [currentProject?.path])
 
   useEffect(() => {
-    if (!isStreaming) return
+    if (!isStreaming || activeTools.length === 0) return
     let lastUserIdx = -1
     for (let i = messages.length - 1; i >= 0; i--) {
       if (messages[i].role === 'user') {
@@ -880,9 +880,9 @@ function App() {
 
   useEffect(() => {
     if (isNearBottomRef.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      messagesEndRef.current?.scrollIntoView({ behavior: isStreaming ? 'auto' : 'smooth' })
     }
-  }, [messages, activeTools])
+  }, [messages, activeTools, isStreaming])
 
   const handleChatScroll = useCallback(() => {
     const el = chatContainerRef.current
@@ -982,7 +982,7 @@ function App() {
   }, [isStreaming])
 
   useEffect(() => {
-    if (!activeSessionId) return
+    if (!activeSessionId || isStreaming) return
     const last = [...messages].reverse().find(
       (m) => m.role !== 'tool' && typeof m.content === 'string' && m.content.trim(),
     )
@@ -1127,10 +1127,12 @@ function App() {
       }
       return
     }
-    if ((!text && !hasAttachments) || isStreaming) return
+    if ((!text && !hasAttachments) || isStreaming || useChatTurnStore.getState().isSubmitting) return
+    useChatTurnStore.getState().setIsSubmitting(true)
+    const targetSessionId = useSessionStore.getState().activeSessionId
     manualAbortRef.current = false
     const effectiveGoalMode = sendOpts?.goalMode ?? goalMode
-
+    try {
     const fullContent = await buildUserMessageContent({
       text,
       annotations: effectiveAnnotations.length > 0 ? effectiveAnnotations : undefined,
@@ -1155,14 +1157,16 @@ function App() {
     }
 
     await executeChatTurn({
-      sessionId: useSessionStore.getState().activeSessionId,
+      sessionId: targetSessionId,
       activeRoleId: useCompanionStore.getState().activeRoleId,
       userMsg,
       previewTitle: (text || '新对话').slice(0, 30),
       goalMode: effectiveGoalMode,
       genId,
       onSessionCreated: (summary) => {
-        useSessionStore.getState().setActiveSessionId(summary.id)
+        if (useSessionStore.getState().activeSessionId === targetSessionId) {
+          useSessionStore.getState().setActiveSessionId(summary.id)
+        }
         useSessionStore.getState().setSessions((prev) => [summary, ...prev.filter((item) => item.id !== summary.id)])
       },
       onStartTurn: () => {
@@ -1178,13 +1182,16 @@ function App() {
         onConfirmRequest: (cb) => window.electronAPI.chat.onConfirmRequest(cb),
       },
     })
+    } finally {
+      useChatTurnStore.getState().setIsSubmitting(false)
+    }
   }
 
   const sendMessageRef = useRef(sendMessage)
   sendMessageRef.current = sendMessage
 
   useEffect(() => {
-    if (isStreaming || manualAbortRef.current || queuedMessages.length === 0) return
+    if (isStreaming || useChatTurnStore.getState().isSubmitting || manualAbortRef.current || queuedMessages.length === 0) return
     const [next, ...rest] = queuedMessages
     setQueuedMessages(rest)
     void sendMessageRef.current(next.text, {

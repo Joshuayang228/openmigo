@@ -76,8 +76,9 @@ export function mountCompanionIpcBridge(deps: CompanionIpcBridgeDeps): () => voi
       const sid = useSessionStore.getState().activeSessionId
       if (sid && sessionApi?.get) {
         void sessionApi.get(sid).then((s) => {
-          if (s && useSessionStore.getState().activeSessionId === sid) {
-            useChatTurnStore.getState().setMessages(s.messages)
+          const turn = useChatTurnStore.getState()
+          if (s && useSessionStore.getState().activeSessionId === sid && !turn.isStreaming && turn.streamingSessionId !== sid) {
+            turn.setMessages(s.messages)
           }
         }).catch(() => {})
       }
@@ -149,8 +150,9 @@ export function mountCompanionIpcBridge(deps: CompanionIpcBridgeDeps): () => voi
       })
       if (payload.sessionId && useSessionStore.getState().activeSessionId === payload.sessionId && sessionApi?.get) {
         void sessionApi.get(payload.sessionId).then((s) => {
-          if (s && useSessionStore.getState().activeSessionId === payload.sessionId) {
-            useChatTurnStore.getState().setMessages(s.messages)
+          const turn = useChatTurnStore.getState()
+          if (s && useSessionStore.getState().activeSessionId === payload.sessionId && !turn.isStreaming && turn.streamingSessionId !== payload.sessionId) {
+            turn.setMessages(s.messages)
           }
         }).catch(() => {})
       }
