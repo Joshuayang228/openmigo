@@ -21,9 +21,9 @@ export interface TextCapture {
 }
 
 const SENSITIVE_KEY_PATTERN =
-  /^(?:api[-_]?key|apikey|access[-_]?token|accesstoken|auth(?:orization)?|bearer|client[-_]?secret|clientsecret|credential|password|refresh[-_]?token|refreshtoken|secret|token)$/i
+  /(?:api[-_]?key|apikey|access[-_]?token|accesstoken|auth(?:orization)?|bearer|client[-_]?secret|clientsecret|credential|password|passwd|private[-_]?key|refresh[-_]?token|refreshtoken|secret|token|cookie|set-cookie)$/i
 const SENSITIVE_VALUE_PATTERN =
-  /(?:Bearer\s+|sk-(?:ant-)?|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9._~+/=-]{8,}/gi
+  /(?:(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}|(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9._~+/=-]{8,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/gi
 const SENSITIVE_URL_PARAM_PATTERN =
   /([?&](?:api[-_]?key|access[-_]?token|token|secret|password)=)[^&#\s"']+/gi
 

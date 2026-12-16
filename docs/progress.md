@@ -1,5 +1,7 @@
 # 项目进度
 
+- **Electron 壳 / Workspace / IPC / Debug / Utils 全面审计收口（2026-12-17）**：封堵外部 Eval 控制器未鉴权本地 RCE（Bearer Token + 禁 Origin + loopback Host + JSON + MCP 门禁）；补齐 `will-quit` 与页面重载对终端进程树、Eval 子进程、`fs.FSWatcher` 的统一回收；`<webview>` 补齐 `will-redirect` 协议校验；`project:openExternal` 拦截可执行后缀改用 `showItemInFolder`，移除 `process.chdir` 并修复无焦点 `dialog` 崩溃；封堵 `debug:eval-unified-run` 费用确认绕过与渲染层 `baseUrl` 注入；补齐日志 16MB 轮转与复合凭据/路径脱敏、`office-pdf-converter` 环境变量脱敏。
+
 - **外围子系统（skills / scheduler / tools / storage / IPC / SubAgent）全面审计收口（2026-12-16）**：修复全部 6 项 P0 与 9 项 P1——封堵 Skill `allowed_tools` 切 Skill 与 SubAgent 越权逃逸、L0 Skill 摘要防注入与 6K 预算、拒绝符号链接与覆盖内置 Skill；为定时任务与后台队列补齐超时、失败指数退避、休眠唤醒错峰与 headless 循环内预算；修复 `delegate_task` 布尔 `read_only`、`apply_patch` 省略 `path` 绕过中间件、Windows `verifyMiddleware` 失效、`code_search`/`web_search` 取消信号；修复迁移备份字典序误删新备份、WAL 回收统计及 `ipc/chat.ts` 16ms 流式帧合并。
 
 - **上下文压缩补齐 Codex 式用户原话锚点（2026-12-16）**：`context-manager.ts` 新增 `appendVerbatimUserAnchors`（≤2,400 字预算，零额外模型调用），在 L3/L4 压缩摘要末尾保留被压区间的真实用户原话锚点，防止长对话多轮压缩后稀释用户原始意图与口吻。

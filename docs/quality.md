@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-17 **Electron 壳 / Workspace / IPC / Debug / Utils 审计回归**：新增 `__tests__/unit/shell-ipc-debug-utils-hardening-20261217.test.ts`（3/3，覆盖 `verifyExternalEvalRequestAuth`、`isBlockedExternalOpenExtension` 与复合键/Gemini/AWS/Basic/JWT/本机路径脱敏），配合 `logger.test.ts`（8/8）、`text-capture.test.ts`（5/5）、`npm run typecheck` 与 Git Hook 全套门禁全绿通过。
+
 2026-12-16 **外围子系统（skills / scheduler / tools / storage / subagent）全面审计回归**：新增 `__tests__/unit/peripheral-audit-hardening-20261216.test.ts`（5/5，覆盖 `sanitizeSkillMetaText` & `buildSkillSummary` 预算、`AgentHostScopedToolCatalog` 阻断 `skill_invoke_*` 逃逸、`buildChildRegistry` 继承 `readOnly` 与 `allowed_tools` 交集、`resolveDelegateTaskMetadata` 布尔/乱码 fail-closed 及 `resolveWriteToolTargetPath` 从 `apply_patch` 提取路径），配合全量构建与 Git Hook 门禁全绿通过。
 
 2026-12-16 **Codex 式用户原话锚点压缩回归**：扩展 `__tests__/unit/context-estimate.test.ts` 验证 `appendVerbatimUserAnchors` 剥离 `<system-reminder>`、跳过 `user-recovery-*`、遵守字符预算及 L3 Collapse 自动附带 `[压缩区间用户原话锚点]`，配合上下文压缩全套测试与 Git Hook 门禁通过。

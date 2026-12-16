@@ -1,4 +1,4 @@
-import { registerSecureIpcHandler } from './ipc-security'
+import { registerSecureIpcHandler, watchIpcDocument } from './ipc-security'
 /**
  * 右坞命令控制台 IPC（非 PTY）
  *
@@ -106,6 +106,17 @@ export function limitTerminalOutput(text: string, emittedChars: number): {
   }
 }
 
+/** 应用退出时统一终止全部活跃终端进程树，避免 detached 子进程成为孤儿。 */
+export async function shutdownAllTerminalRuns(): Promise<void> {
+  const active = Array.from(runs.values())
+  await Promise.allSettled(active.map(async (run) => {
+    run.abandoned = true
+    run.buffered = []
+    await stopRun(run)
+    run.release()
+  }))
+}
+
 export function registerTerminalIPC(): void {
   registerSecureIpcHandler(
     'terminal:run',
@@ -155,14 +166,15 @@ export function registerTerminalIPC(): void {
         windowsHide: true,
         detached: !isWin,
       })
+      let unwatchDoc: (() => void) | null = null
       const run: TerminalRun = {
         child, senderId: sender.id, ready: false, buffered: [], closed: false, abandoned: false,
         onReady: () => clearTimeout(readyTimer),
         release: () => {
           clearTimeout(timer)
           clearTimeout(readyTimer)
-          sender.removeListener('destroyed', abandon)
-          sender.removeListener('render-process-gone', abandon)
+          unwatchDoc?.()
+          unwatchDoc = null
           runs.delete(runId)
         },
       }
@@ -237,8 +249,7 @@ export function registerTerminalIPC(): void {
         })
       }
       const readyTimer = setTimeout(abandon, HANDSHAKE_TIMEOUT_MS)
-      sender.once('destroyed', abandon)
-      sender.once('render-process-gone', abandon)
+      unwatchDoc = watchIpcDocument(sender, abandon)
 
       child.once('close', (code) => {
         flushStreams()
@@ -253,6 +264,15 @@ export function registerTerminalIPC(): void {
       child.on('error', (err) => {
         log.warn('Terminal process failed', { runId, errorType: err.name, errorLength: err.message.length })
         sendOutput('terminal:stderr', '命令进程启动或执行失败。\n')
+        if (!run.closed) {
+          run.closed = true
+          if (run.ready || run.abandoned) {
+            run.release()
+            if (!run.abandoned) send('terminal:exit', { runId, code: -1 })
+          } else {
+            run.bufferedExit = -1
+          }
+        }
       })
 
       log.info('terminal run', { runId, commandHash: hashForLog(command), commandLength: command.length, cwdHash: hashForLog(cwd), mode })

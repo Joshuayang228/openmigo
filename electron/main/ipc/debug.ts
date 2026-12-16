@@ -66,6 +66,10 @@ let llmDebugUnsubscribe: (() => void) | null = null
 let evalRunner: DebugEvalRunner | null = null
 let evalRunnerUnsubscribe: (() => void) | null = null
 
+export function shutdownDebugEvalRunner(): void {
+  evalRunner?.shutdown()
+}
+
 export function registerDebugIPC(toolRegistry: ToolRegistry): void {
   registerSecureIpcHandler('debug:history-query', (_event, input: unknown) => {
     try { return queryDiagnosticHistory(input) } catch { log.warn('Diagnostic history query rejected or unavailable'); throw new Error('无法读取运行历史，请检查查询范围后重试') }
@@ -298,26 +302,25 @@ export function registerDebugIPC(toolRegistry: ToolRegistry): void {
       return { ok: false, error: '无效的评测运行参数' }
     }
     if (request.target.mode === 'real') {
-      if (request.confirmCost !== true) {
-        const owner = BrowserWindow.fromWebContents(event.sender)
-        if (!owner) return { ok: false, error: '调试窗口已关闭' }
-        const est = estimateUnifiedEvalForDebug({
-          suiteId: request.suiteId,
-          caseIds: request.caseIds,
-          mode: 'real',
-          k: request.target.k ?? 1,
-          maxModelCalls: request.maxModelCalls,
-        })
-        const confirmed = await requestInAppConfirm(owner, {
-          title: '运行真实模型质量验收？',
-          message: `将执行 ${est.totalCases} 题（k=${est.k}），预计调用约 ${est.estimatedTotalModelCalls} 次。`,
-          detail: `预计输入 ~${est.estimatedInputTokens} / 输出 ~${est.estimatedOutputTokens} tokens；报告自动脱敏。`,
-          confirmLabel: '确认运行',
-          cancelLabel: '取消',
-          tone: 'accent',
-        })
-        if (!confirmed) return { ok: false, error: '用户取消运行' }
-      }
+      // 真实模型费用确认必须在主进程无条件触发，禁止渲染层通过 confirmCost: true 绕过。
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      if (!owner) return { ok: false, error: '调试窗口已关闭' }
+      const est = estimateUnifiedEvalForDebug({
+        suiteId: request.suiteId,
+        caseIds: request.caseIds,
+        mode: 'real',
+        k: request.target.k ?? 1,
+        maxModelCalls: request.maxModelCalls,
+      })
+      const confirmed = await requestInAppConfirm(owner, {
+        title: '运行真实模型质量验收？',
+        message: `将执行 ${est.totalCases} 题（k=${est.k}），预计调用约 ${est.estimatedTotalModelCalls} 次。`,
+        detail: `预计输入 ~${est.estimatedInputTokens} / 输出 ~${est.estimatedOutputTokens} tokens；报告自动脱敏。`,
+        confirmLabel: '确认运行',
+        cancelLabel: '取消',
+        tone: 'accent',
+      })
+      if (!confirmed) return { ok: false, error: '用户取消运行' }
       return runUnifiedEvalForDebug(
         { ...request, confirmCost: true },
         {

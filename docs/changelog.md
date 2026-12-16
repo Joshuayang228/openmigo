@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-17 Electron 壳、工作区 IPC、Debug 与 Utils 全面审计加固：`external-controller.ts` 增加 Bearer Token + 禁 Origin + loopback Host + `application/json` 校验与 `MY_AGENT_EVAL_ALLOW_MCP=1` 门禁；`index.ts` `will-quit` 统一回收活跃终端、Eval 子进程与文件监听句柄并为 `<webview>` 补齐 `will-redirect` 协议校验；`ipc/terminal.ts` 接入 `watchIpcDocument` 防页面重载孤儿进程与 `spawn error` 清理；`ipc/project.ts` 拦截可执行后缀 `openExternal`（改为定位目录）、移除 `process.chdir` 防 Windows 锁目录并修复无焦点 `dialog` 崩溃；`ipc/debug.ts` 与 `unified-eval-service.ts` 封堵 `confirmCost` 绕过与渲染层 `baseUrl` 注入；`logger.ts`/`text-capture.ts`/`sanitize-error.ts` 补齐 16MB 轮转/跨天清理与复合键/Gemini/AWS/JWT/路径脱敏；`office-pdf-converter.ts` 改用 `buildSafeChildProcessEnv()`。
+
 2026-12-16 外围子系统全面审计修复：封堵 Skill `allowed_tools` 逃逸与 SubAgent 越权、L0 摘要防注入与 6K 预算、拒绝符号链接与覆盖内置 Skill；为 `scheduler` 与 `task-queue` 补齐超时、失败指数退避、休眠唤醒错峰与 headless 预算检查；修复 `delegate_task` 布尔 `read_only`、`apply_patch` 省略 `path` 中间件绕过、Windows `verifyMiddleware` 失效与 `code_search`/`web_search` 取消响应；修复迁移备份时间戳排序、WAL 回收及 `ipc/chat.ts` 16ms 流式帧合并。
 
 2026-12-16 上下文压缩吸收 Codex 用户原话保留策略：`context-manager.ts` 在 L3/L4 压缩摘要末尾以 2,400 字预算自动附带被压区间的真实用户原话锚点（剥离 `<system-reminder>`、零额外模型调用），防多轮压缩稀释用户原意。

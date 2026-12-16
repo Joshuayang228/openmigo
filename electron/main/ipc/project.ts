@@ -1,5 +1,5 @@
-import { ipcMain, dialog, BrowserWindow } from 'electron'
-import { registerSecureIpcHandler } from './ipc-security'
+import { ipcMain, dialog, BrowserWindow, type WebContents } from 'electron'
+import { registerSecureIpcHandler, watchIpcDocument } from './ipc-security'
 import * as path from 'node:path'
 import * as fs from 'node:fs'
 import * as settings from '../storage/settings-store'
@@ -20,7 +20,18 @@ const MAX_RECENT = 10
 const MAX_TREE_DEPTH = 5
 const MAX_PROJECT_HTML_BYTES = 10 * 1024 * 1024
 
-const watchedFiles = new Map<string, { watcher: fs.FSWatcher; refCount: number }>()
+const watchedFiles = new Map<string, { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> }>()
+const senderWatches = new Map<number, { files: Map<string, number>; unwatchDoc: () => void }>()
+
+const BLOCKED_EXTERNAL_EXEC_EXTS = new Set([
+  '.exe', '.bat', '.cmd', '.com', '.msi', '.msp', '.vbs', '.vbe',
+  '.js', '.jse', '.wsf', '.wsh', '.ps1', '.psm1', '.scr', '.pif',
+  '.lnk', '.url', '.reg', '.hta', '.app', '.command', '.sh',
+])
+
+export function isBlockedExternalOpenExtension(filePath: string): boolean {
+  return BLOCKED_EXTERNAL_EXEC_EXTS.has(path.extname(filePath).toLowerCase())
+}
 
 function emitFileChanged(filePath: string, mtimeMs: number): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -28,36 +39,88 @@ function emitFileChanged(filePath: string, mtimeMs: number): void {
   }
 }
 
-function watchProjectFile(filePath: string): void {
+function watchProjectFile(filePath: string, sender?: WebContents): boolean {
   const existing = watchedFiles.get(filePath)
-  if (existing) { existing.refCount += 1; return }
-  const entry: { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> } = {
-    watcher: undefined as unknown as fs.FSWatcher,
-    refCount: 1,
+  if (existing) {
+    existing.refCount += 1
+  } else {
+    const entry: { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> } = {
+      watcher: undefined as unknown as fs.FSWatcher,
+      refCount: 1,
+    }
+    try {
+      const watcher = fs.watch(filePath, { persistent: false }, () => {
+        if (entry.timer) clearTimeout(entry.timer)
+        entry.timer = setTimeout(() => {
+          try { emitFileChanged(filePath, fs.statSync(filePath).mtimeMs) } catch { /* 文件正在替换或已删除，下一次读取会给出友好错误 */ }
+        }, 80)
+      })
+      watcher.on('error', () => {
+        if (entry.timer) clearTimeout(entry.timer)
+        try { watcher.close() } catch { /* ignore */ }
+        if (watchedFiles.get(filePath) === entry) watchedFiles.delete(filePath)
+      })
+      entry.watcher = watcher
+      watchedFiles.set(filePath, entry)
+    } catch (err) {
+      log.warn('Failed to watch project file', { errorType: err instanceof Error ? err.name : 'unknown' })
+      return false
+    }
   }
-  const watcher = fs.watch(filePath, { persistent: false }, () => {
-    if (entry.timer) clearTimeout(entry.timer)
-    entry.timer = setTimeout(() => {
-      try { emitFileChanged(filePath, fs.statSync(filePath).mtimeMs) } catch { /* 文件正在替换或已删除，下一次读取会给出友好错误 */ }
-    }, 80)
-  })
-  watcher.on('error', () => {
-    if (entry.timer) clearTimeout(entry.timer)
-    try { watcher.close() } catch { /* ignore */ }
-    if (watchedFiles.get(filePath) === entry) watchedFiles.delete(filePath)
-  })
-  entry.watcher = watcher
-  watchedFiles.set(filePath, entry)
+  if (sender && !sender.isDestroyed()) {
+    let bucket = senderWatches.get(sender.id)
+    if (!bucket) {
+      const files = new Map<string, number>()
+      const unwatchDoc = watchIpcDocument(sender, () => {
+        const current = senderWatches.get(sender.id)
+        if (!current) return
+        senderWatches.delete(sender.id)
+        current.unwatchDoc()
+        for (const [watchedPath, count] of current.files) {
+          for (let i = 0; i < count; i++) unwatchProjectFile(watchedPath)
+        }
+      })
+      bucket = { files, unwatchDoc }
+      senderWatches.set(sender.id, bucket)
+    }
+    bucket.files.set(filePath, (bucket.files.get(filePath) ?? 0) + 1)
+  }
+  return true
 }
 
-function unwatchProjectFile(filePath: string): void {
-  const current = watchedFiles.get(filePath) as { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> } | undefined
+function unwatchProjectFile(filePath: string, senderId?: number): void {
+  if (senderId !== undefined) {
+    const bucket = senderWatches.get(senderId)
+    if (bucket) {
+      const count = bucket.files.get(filePath) ?? 0
+      if (count <= 1) bucket.files.delete(filePath)
+      else bucket.files.set(filePath, count - 1)
+      if (bucket.files.size === 0) {
+        bucket.unwatchDoc()
+        senderWatches.delete(senderId)
+      }
+    }
+  }
+  const current = watchedFiles.get(filePath)
   if (!current) return
   current.refCount -= 1
   if (current.refCount > 0) return
   if (current.timer) clearTimeout(current.timer)
   try { current.watcher.close() } catch { /* ignore */ }
   watchedFiles.delete(filePath)
+}
+
+/** 工作区切换或应用退出时释放全部文件监听句柄，防止旧工作区事件继续推送或句柄泄漏。 */
+export function closeAllProjectWatchers(): void {
+  for (const [, entry] of watchedFiles) {
+    if (entry.timer) clearTimeout(entry.timer)
+    try { entry.watcher.close() } catch { /* ignore */ }
+  }
+  watchedFiles.clear()
+  for (const [, bucket] of senderWatches) {
+    bucket.unwatchDoc()
+  }
+  senderWatches.clear()
 }
 
 interface ProjectInfo {
@@ -150,9 +213,10 @@ async function resolveCurrentProjectFile(filePath: unknown): Promise<string | nu
 }
 
 function applyProject(dirPath: string | null): void {
+  // 切换或清空工作区时先关闭旧工作区的全部文件监听；不再调用 process.chdir 以免在 Windows 下锁定用户项目目录。
+  closeAllProjectWatchers()
   setWorkspaceRoot(dirPath || '')
   if (dirPath) {
-    process.chdir(dirPath)
     log.info('Workspace root set', { pathHash: hashForLog(dirPath) })
   } else {
     log.info('Workspace root cleared')
@@ -172,12 +236,13 @@ export function isAuthorizedProjectSelection(
 }
 
 export function registerProjectIPC(): void {
-  registerSecureIpcHandler('project:browse', async () => {
-    const win = BrowserWindow.getFocusedWindow()
-    const result = await dialog.showOpenDialog(win!, {
+  registerSecureIpcHandler('project:browse', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const opts: Electron.OpenDialogOptions = {
       title: '选择项目目录',
       properties: ['openDirectory'],
-    })
+    }
+    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
 
     if (result.canceled || !result.filePaths.length) return null
 
@@ -477,20 +542,20 @@ export function registerProjectIPC(): void {
     return convertOfficeFileToPdf(resolvedFile)
   })
 
-  registerSecureIpcHandler('project:watchFile', async (_event, filePath: string) => {
+  registerSecureIpcHandler('project:watchFile', async (event, filePath: string) => {
     const resolvedFile = await resolveCurrentProjectFile(filePath)
     if (!resolvedFile) return { ok: false as const }
-    watchProjectFile(resolvedFile)
-    return { ok: true as const }
+    const ok = watchProjectFile(resolvedFile, event.sender)
+    return { ok }
   })
 
-  registerSecureIpcHandler('project:unwatchFile', async (_event, filePath: string) => {
+  registerSecureIpcHandler('project:unwatchFile', async (event, filePath: string) => {
     const resolvedFile = await resolveCurrentProjectFile(filePath)
     if (resolvedFile) {
-      unwatchProjectFile(resolvedFile)
+      unwatchProjectFile(resolvedFile, event.sender.id)
     } else if (typeof filePath === 'string' && filePath.trim()) {
       // 文件已被删除或已切换项目时，仍按规范路径清理既有 watcher，防止句柄泄漏
-      unwatchProjectFile(path.resolve(filePath))
+      unwatchProjectFile(path.resolve(filePath), event.sender.id)
     }
     return { ok: true as const }
   })
@@ -501,6 +566,11 @@ export function registerProjectIPC(): void {
       const resolvedFile = await resolveCurrentProjectFile(filePath)
       if (!resolvedFile) return { ok: false, error: '文件不在当前项目内或不是普通文件' }
       const { shell } = await import('electron')
+      if (isBlockedExternalOpenExtension(resolvedFile)) {
+        // 可执行程序/脚本/快捷方式禁止经 shell.openPath 直接执行，改为在文件管理器中定位，避免绕过沙箱。
+        shell.showItemInFolder(resolvedFile)
+        return { ok: true }
+      }
       const err = await shell.openPath(resolvedFile)
       if (err) {
         log.warn('Open project file rejected by shell', { errorLength: err.length })

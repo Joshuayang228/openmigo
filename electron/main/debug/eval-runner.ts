@@ -272,6 +272,14 @@ export class DebugEvalRunner {
     return { ok: true }
   }
 
+  /** 应用退出时清理可能仍在运行的 detached Eval 子进程树。 */
+  shutdown(): void {
+    if (this.status.state === 'running' && this.child) {
+      this.killProcessTree(this.child)
+      this.child = null
+    }
+  }
+
   private consumeOutput(chunk: string): void {
     const clean = redactSensitiveText(chunk).replace(/\u001b\[[0-9;]*m/g, '')
     this.appendOutput(clean)

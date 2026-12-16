@@ -21,6 +21,9 @@ import { createModelContextAssetResolver } from './debug/model-context-assets'
 import { registerSecureIpcHandler, registerTrustedIpcWindow } from './ipc/ipc-security'
 import { getStagedHtmlPreview } from './ipc/browser'
 import { registerAllIPC } from './ipc/index'
+import { shutdownAllTerminalRuns } from './ipc/terminal'
+import { closeAllProjectWatchers } from './ipc/project'
+import { shutdownDebugEvalRunner } from './ipc/debug'
 import { initializeAgentHost, registerAgentHostTools, syncAgentHostSkills } from './agent-host/host'
 import { mcpManager } from './mcp/client'
 import { syncMcpToolsToRegistry } from './mcp/bridge'
@@ -387,7 +390,7 @@ app.whenReady().then(async () => {
   // 关键约束：绝不可返回 allow，也不可放行非 http/https 协议。
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'webview') return
-    contents.on('will-navigate', (navEvent, navUrl) => {
+    const guardWebviewUrl = (navEvent: Electron.Event, navUrl: string) => {
       try {
         const parsed = new URL(navUrl)
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -396,7 +399,9 @@ app.whenReady().then(async () => {
       } catch {
         navEvent.preventDefault()
       }
-    })
+    }
+    contents.on('will-navigate', guardWebviewUrl)
+    contents.on('will-redirect', guardWebviewUrl)
     contents.setWindowOpenHandler(({ url }) => {
       try {
         const parsed = new URL(url)
@@ -507,8 +512,11 @@ app.on('will-quit', (event) => {
   globalShortcut.unregisterAll()
   shutdownScheduler()
   stopLifeTicker()
+  closeAllProjectWatchers()
+  shutdownDebugEvalRunner()
   void (async () => {
     try {
+      await shutdownAllTerminalRuns().catch(() => {})
       await runtime.shutdown()
       await mcpManager.disconnectAll().catch(() => {})
     } finally {

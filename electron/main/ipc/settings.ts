@@ -301,13 +301,14 @@ export function registerSettingsIPC(): void {
 
   registerSecureIpcHandler('settings:get-app-icon-status', async () => getAppIconStatus())
 
-  registerSecureIpcHandler('settings:pick-app-icon', async () => {
-    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
-    const picked = await dialog.showOpenDialog(win ?? undefined, {
+  registerSecureIpcHandler('settings:pick-app-icon', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const opts: Electron.OpenDialogOptions = {
       title: '选择应用图标图片',
       properties: ['openFile'],
       filters: [{ name: '图片文件', extensions: ['png', 'jpg', 'jpeg', 'webp', 'ico', 'bmp'] }],
-    })
+    }
+    const picked = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (picked.canceled || !picked.filePaths[0]) {
       return { ok: false, cancelled: true, summary: '' }
     }

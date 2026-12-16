@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs'
+import { appendFileSync, mkdirSync, existsSync, readdirSync, unlinkSync, statSync, renameSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 
@@ -31,9 +31,14 @@ export function setLogLevel(level: LogLevel): void {
 
 /** 保留最近多少天的日志文件，超出删最旧 */
 const MAX_LOG_DAYS = 7
+/** 单个日志文件最大体积（16 MB），超限轮转为 .1 备份覆盖，避免死循环撑爆磁盘 */
+const MAX_LOG_FILE_BYTES = 16 * 1024 * 1024
+/** 单行落盘日志最大字符数（16 KB） */
+const MAX_LOG_LINE_CHARS = 16_384
 
 let logDir: string | null = null
 let logDirResolved = false
+let lastLoggedDate = ''
 
 /**
  * 惰性解析日志目录。首次写日志时调用一次。
@@ -56,12 +61,6 @@ function resolveLogDir(): string | null {
   return logDir
 }
 
-/** 当前日期的日志文件名 agent-YYYY-MM-DD.log */
-function currentLogFile(dir: string): string {
-  const date = new Date().toISOString().slice(0, 10)  // YYYY-MM-DD
-  return join(dir, `agent-${date}.log`)
-}
-
 /**
  * 纯函数：从日志文件名列表选出需删除的（超过 maxDays 的最旧的）。
  * 文件名含日期，字典序 = 时间序。便于测试，不碰文件系统。
@@ -82,18 +81,32 @@ function cleanupOldLogs(dir: string): void {
   } catch { /* 清理失败不影响写日志 */ }
 }
 
-/** 写一行到当天日志文件（纯文本，无 ANSI 颜色码） */
+/** 写一行到当天日志文件（纯文本，无 ANSI 颜色码）；跨天自动清理旧日志，超 16MB 轮转 */
 function writeToFile(line: string): void {
   const dir = resolveLogDir()
   if (!dir) return
   try {
-    appendFileSync(currentLogFile(dir), line + '\n', 'utf-8')
+    const today = new Date().toISOString().slice(0, 10)
+    if (lastLoggedDate && lastLoggedDate !== today) {
+      cleanupOldLogs(dir)
+    }
+    lastLoggedDate = today
+    const file = join(dir, `agent-${today}.log`)
+    const bounded = line.length > MAX_LOG_LINE_CHARS ? `${line.slice(0, MAX_LOG_LINE_CHARS)}…[truncated]` : line
+    try {
+      if (existsSync(file) && statSync(file).size >= MAX_LOG_FILE_BYTES) {
+        const rotated = `${file}.1`
+        try { if (existsSync(rotated)) unlinkSync(rotated) } catch { /* ignore */ }
+        renameSync(file, rotated)
+      }
+    } catch { /* 轮转失败不阻塞写日志 */ }
+    appendFileSync(file, bounded + '\n', 'utf-8')
   } catch { /* 落盘失败不影响 console 输出 */ }
 }
 
-const SENSITIVE_KEY_PATTERN = /^(?:api[-_]?key|apikey|access[-_]?token|accesstoken|auth(?:orization)?|bearer|client[-_]?secret|clientsecret|credential|password|refresh[-_]?token|refreshtoken|secret|token)$/i
+const SENSITIVE_KEY_PATTERN = /(?:api[-_]?key|apikey|access[-_]?token|accesstoken|auth(?:orization)?|bearer|client[-_]?secret|clientsecret|credential|password|passwd|private[-_]?key|refresh[-_]?token|refreshtoken|secret|token|cookie|set-cookie)$/i
 const SENSITIVE_TEXT_FIELD_PATTERN = /^(?:error|message|reason|query|prompt|command|path|filePath|dirPath|workspaceRoot|cwd|url|uri|baseUrl|content|response|result)$/i
-const SENSITIVE_VALUE_PATTERN = /(?:Bearer\s+|sk-(?:ant-)?|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9._~+/=-]{8,}/gi
+const SENSITIVE_VALUE_PATTERN = /(?:(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}|(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9._~+/=-]{8,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/gi
 const SENSITIVE_URL_PARAM_PATTERN = /([?&](?:api[-_]?key|access[-_]?token|token|secret|password)=)[^&#\s"']+/gi
 
 /** 只用于日志关联，不可逆推出原文的短指纹。 */

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { runtime } from '../agent/runtime'
 
@@ -129,15 +130,42 @@ export function parseExternalEvalRequest(raw: Record<string, unknown>): External
   }
 }
 
+export function verifyExternalEvalRequestAuth(
+  headers: IncomingMessage['headers'],
+  expectedToken: string,
+): { ok: true } | { ok: false; status: number; error: string } {
+  // 拒绝携带 Origin 头的浏览器跨站请求（防御 CORS simple POST / DNS Rebinding）。
+  if (headers.origin) {
+    return { ok: false, status: 403, error: 'Cross-origin requests are forbidden' }
+  }
+  const host = typeof headers.host === 'string' ? headers.host.trim().toLowerCase() : ''
+  if (!host || !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(host)) {
+    return { ok: false, status: 403, error: 'Non-loopback Host header rejected' }
+  }
+  const contentType = typeof headers['content-type'] === 'string' ? headers['content-type'].toLowerCase() : ''
+  if (!contentType.startsWith('application/json')) {
+    return { ok: false, status: 415, error: 'Content-Type must be application/json' }
+  }
+  const auth = typeof headers.authorization === 'string' ? headers.authorization.trim() : ''
+  const provided = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+  const expectedBuf = Buffer.from(expectedToken, 'utf8')
+  const providedBuf = Buffer.from(provided, 'utf8')
+  if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+    return { ok: false, status: 401, error: 'Unauthorized' }
+  }
+  return { ok: true }
+}
+
 /**
  * 启动仅绑定本机的外部评测入口。
  * 背景：外部评测器（Python / Node）需要调用真实 Electron Runtime，直接在 Node 中导入主进程会缺少 Electron 初始化。
  * 设计意图：由 Electron 主进程持有 Runtime，评测器提交任务正文与可选隔离工作区并收到统一终态与轨迹摘要，避免复制第二套 Agent Loop。
- * 关键约束：必须显式设置环境变量才启动，只监听 127.0.0.1，仅开放 GET /health 与 POST /run，单请求体有界，禁止暴露 IPC 或凭据。
+ * 关键约束：必须显式设置环境变量才启动，只监听 127.0.0.1，POST /run 强制 Bearer Token + loopback Host + 禁 Origin + application/json；mcpServers 需额外设置 MY_AGENT_EVAL_ALLOW_MCP=1。
  */
 export function startExternalEvalController(): Server | null {
   if (process.env.MY_AGENT_EVAL_CONTROLLER !== '1') return null
   const port = Number(process.env.MY_AGENT_EVAL_PORT || 48761)
+  const expectedToken = process.env.MY_AGENT_EVAL_TOKEN?.trim() || randomBytes(32).toString('hex')
   const server = createServer(async (request, response) => {
     if (request.method === 'GET' && request.url === '/health') {
       writeJson(response, 200, { ok: true, service: 'my-agent-external-eval' })
@@ -147,10 +175,18 @@ export function startExternalEvalController(): Server | null {
       writeJson(response, 404, { ok: false, error: 'Not found' })
       return
     }
+    const authCheck = verifyExternalEvalRequestAuth(request.headers, expectedToken)
+    if (!authCheck.ok) {
+      writeJson(response, authCheck.status, { ok: false, error: authCheck.error })
+      return
+    }
     let payload: ExternalEvalRequestPayload
     try {
       const raw = JSON.parse(await readBody(request)) as Record<string, unknown>
       payload = parseExternalEvalRequest(raw)
+      if (payload.mcpServers && payload.mcpServers.length > 0 && process.env.MY_AGENT_EVAL_ALLOW_MCP !== '1') {
+        throw new Error('mcpServers requires MY_AGENT_EVAL_ALLOW_MCP=1')
+      }
     } catch (error) {
       writeJson(response, 400, { ok: false, error: error instanceof Error ? error.message : '评测请求格式错误' })
       return

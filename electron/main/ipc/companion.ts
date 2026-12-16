@@ -670,43 +670,51 @@ export function registerCompanionIPC(): void {
   })
 
   /** v0.1.2：导出指定（或当前活跃）角色包为 .zip 文件 */
-  handle('companion:export-role-pack', async (_e, roleId?: string) => {
+  handle('companion:export-role-pack', async (event, roleId?: string) => {
     try {
       const targetRoleId = (typeof roleId === 'string' && roleId.trim()) || (await getActiveRoleId())
       const universeId = (await settings.getSetting('universeId')) || 'default'
-      const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
-      const saved = await dialog.showSaveDialog(win ?? undefined, {
+      const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const saveOpts: Electron.SaveDialogOptions = {
         title: '导出角色包（Role Pack）',
         defaultPath: `${targetRoleId}-role-pack.zip`,
         filters: [{ name: 'OpenMigo 角色包 (.zip)', extensions: ['zip'] }],
-      })
+      }
+      const saved = win ? await dialog.showSaveDialog(win, saveOpts) : await dialog.showSaveDialog(saveOpts)
       if (saved.canceled || !saved.filePath) {
         return { ok: false as const, cancelled: true }
       }
       const res = exportRolePackToZip(targetRoleId, saved.filePath, universeId)
       return { ok: true as const, ...res, filePath: saved.filePath }
     } catch (error) {
-      return { ok: false as const, error: error instanceof Error ? error.message : '导出角色包失败' }
+      log.warn('Export role pack failed', { errorType: error instanceof Error ? error.name : 'unknown' })
+      const msg = error instanceof Error ? error.message : ''
+      const safe = /角色|格式|找不到|无效|已存在/.test(msg) && !/[\\/]/.test(msg) ? msg : '导出角色包失败'
+      return { ok: false as const, error: safe }
     }
   })
 
   /** v0.1.2：从 .zip 文件导入自定义角色包到 userData/universes/<universeId>/roles/ */
-  handle('companion:import-role-pack', async () => {
+  handle('companion:import-role-pack', async (event) => {
     try {
       const universeId = (await settings.getSetting('universeId')) || 'default'
-      const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0]
-      const picked = await dialog.showOpenDialog(win ?? undefined, {
+      const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const openOpts: Electron.OpenDialogOptions = {
         title: '导入角色包（Role Pack）',
         properties: ['openFile'],
         filters: [{ name: 'OpenMigo 角色包 (.zip)', extensions: ['zip'] }],
-      })
+      }
+      const picked = win ? await dialog.showOpenDialog(win, openOpts) : await dialog.showOpenDialog(openOpts)
       if (picked.canceled || !picked.filePaths[0]) {
         return { ok: false as const, cancelled: true }
       }
       const res = importRolePackFromZip(picked.filePaths[0], universeId)
       return { ok: true as const, ...res }
     } catch (error) {
-      return { ok: false as const, error: error instanceof Error ? error.message : '导入角色包失败' }
+      log.warn('Import role pack failed', { errorType: error instanceof Error ? error.name : 'unknown' })
+      const msg = error instanceof Error ? error.message : ''
+      const safe = /角色|格式|找不到|无效|已存在|zip/i.test(msg) && !/[\\/]/.test(msg) ? msg : '导入角色包失败'
+      return { ok: false as const, error: safe }
     }
   })
 }

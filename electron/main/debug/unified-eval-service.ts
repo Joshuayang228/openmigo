@@ -253,10 +253,11 @@ export async function runUnifiedEvalForDebug(
   let patchedJudgeApiKey = false
 
   try {
+    // 安全边界：禁止信任渲染层 IPC 传入的 baseUrl / judgeBaseUrl，防止将环境变量 API Key 发送至外部不可信端点。
     let resolvedModel = request.target.model
-    let resolvedBaseUrl = request.target.baseUrl
+    let resolvedBaseUrl: string | undefined
     let resolvedJudgeModel = request.target.judgeModel
-    let resolvedJudgeBaseUrl = request.target.judgeBaseUrl
+    let resolvedJudgeBaseUrl: string | undefined
 
     const configuredConnections = await readConfiguredConnections()
 

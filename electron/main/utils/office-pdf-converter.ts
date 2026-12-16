@@ -8,6 +8,7 @@
  */
 
 import { execFile } from 'node:child_process'
+import { buildSafeChildProcessEnv } from './safe-process-env'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -208,7 +209,7 @@ async function convertViaLibreOffice(binPath: string, srcPath: string, dstPdfPat
     await execFileAsync(
       binPath,
       ['--headless', '--norestore', '--convert-to', 'pdf', '--outdir', workDir, srcPath],
-      { timeout: CONVERT_TIMEOUT_MS, windowsHide: true },
+      { timeout: CONVERT_TIMEOUT_MS, windowsHide: true, env: buildSafeChildProcessEnv() },
     )
     const expectedName = `${path.basename(srcPath, path.extname(srcPath))}.pdf`
     const produced = path.join(workDir, expectedName)
@@ -233,11 +234,10 @@ async function convertViaWindowsCom(ext: '.docx' | '.pptx', prefer: 'office' | '
       {
         timeout: CONVERT_TIMEOUT_MS,
         windowsHide: true,
-        env: {
-          ...process.env,
+        env: buildSafeChildProcessEnv({
           MY_AGENT_SRC: srcPath,
           MY_AGENT_DST: tmpDst,
-        },
+        }),
       },
     )
     if (!fs.existsSync(tmpDst) || fs.statSync(tmpDst).size === 0) return false
