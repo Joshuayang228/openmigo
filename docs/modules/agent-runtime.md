@@ -1,6 +1,6 @@
 # Agent 运行时
 
-2026-12-18 复核（十五）：`runtime.ts` 将 `acknowledgeRecoverableTurn` 延后至本轮 `ev.reason === 'completed'` 后核销，防止本轮失败或再崩溃丢失未决恢复提示；`loop.ts` 在写入工具执行前账本写入失败时以 `sandbox_blocked` 阻断；`ipc/terminal.ts` 修复 `error` 后 `close` 重复发送 `terminal:exit`；`provider-asset-registry.ts` 补齐 Gemini `x-goog-api-key` 认证识别；`native-sqlite-adapter.ts` 改用原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`。
+2026-12-18 复核（十五）：`runtime.ts` 区分只读与含未决写入副作用恢复（后者仅在工具核实或用户明确放弃后才调用 `acknowledgeRecoverableTurn`）；`loop.ts` 在 Turn 账本初始化失败（`ledgerUnavailable`）或步级落账失败时均以 `sandbox_blocked` 阻断写入工具；`ipc/terminal.ts` 修复 `error` 后 `close` 重复发送 `terminal:exit`；`provider-asset-registry.ts` 补齐 Gemini `x-goog-api-key` 认证识别；`native-sqlite-adapter.ts` 改用原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`。
 
 2026-12-17 复核（十四）：Electron 壳、工作区 IPC、Debug 与 Utils 审计加固——`external-controller.ts` 增加 Bearer Token + 禁 Origin + loopback Host + JSON 校验与 `MY_AGENT_EVAL_ALLOW_MCP=1` 门禁；`index.ts` `will-quit` 统一终止终端、Eval 子进程并释放 `fs.FSWatcher`；`terminal.ts` 接入 `watchIpcDocument` 与 `spawn error` 清理；`ipc/debug.ts` 与 `unified-eval-service.ts` 封堵 `confirmCost` 绕过与渲染层 `baseUrl` 注入；`logger.ts`/`text-capture.ts`/`sanitize-error.ts` 补齐 16MB 轮转与复合键/Gemini/AWS/JWT/路径脱敏；`office-pdf-converter.ts` 改用 `buildSafeChildProcessEnv()`。
 

@@ -161,6 +161,7 @@ export async function* agentLoop(
     toolContext,
     interactionSpanId,
     turnId,
+    ledgerUnavailable,
     skillActivations,
     onCompactBoundary,
     checkBudget,
@@ -871,7 +872,25 @@ export async function* agentLoop(
       : undefined
     const stepIdByCall = new Map<string, string>()
     let executableCalls = pendingCalls
-    if (turnId && toolContext?.sessionId) {
+    if (ledgerUnavailable && toolContext?.sessionId) {
+      const blockedWriteCallIds = new Set<string>()
+      for (const call of pendingCalls) {
+        const meta = registry.resolveEffectiveMetadata(call.name, parsedArgs.get(call.id) ?? {})
+        if (meta?.isReadOnly !== true) {
+          blockedWriteCallIds.add(call.id)
+          results.push({
+            callId: call.id,
+            name: call.name,
+            content: '安全阻断：本轮持久化账本初始化失败，为防止异常中断后副作用不可追踪已禁止写入工具执行。',
+            isError: true,
+            errorCode: 'sandbox_blocked',
+          })
+        }
+      }
+      if (blockedWriteCallIds.size > 0) {
+        executableCalls = pendingCalls.filter((call) => !blockedWriteCallIds.has(call.id))
+      }
+    } else if (turnId && toolContext?.sessionId) {
       const blockedWriteCallIds = new Set<string>()
       for (const call of pendingCalls) {
         const stepId = `${turnId}:step:${++ledgerStepIndex}:${call.id}`

@@ -1,6 +1,6 @@
 # 项目进度
 
-- **发布质量门禁与全栈可靠性加固收口（2026-12-18）**：修复全部 25 项失败单测与 2 处真实生产缺陷（`provider-asset-registry.ts` Gemini `x-goog-api-key` 认证识别、`ipc/terminal.ts` `error`+`close` 重复派发 `terminal:exit`）；在 `.github/workflows/release.yml` 强制加入 `quality-gate` 前置门禁阻断未过测发包；移除旧 `my-agent` 跨目录复制迁移并将 Schema 升级前备份失败改为阻断升级；将 `acknowledgeRecoverableTurn` 延后至本轮完成后核销、对写入工具账本持久化失败改为 `sandbox_blocked` 阻断；收紧 HTML 预览 CSP 为 `connect-src 'none'`；透出跨平台 OS 沙箱真实隔离等级至审批菜单；将 `NativeStatementAdapter.step()` 升级为原生 `node:sqlite` 流式 `iterate()` 游标并新增 `session-store.ts#getSessionMessagesPage` 分页读取。
+- **发布质量门禁与全栈可靠性加固收口（2026-12-18）**：修复全部 25 项失败单测与 2 处真实生产缺陷（`provider-asset-registry.ts` Gemini `x-goog-api-key` 认证识别、`ipc/terminal.ts` `error`+`close` 重复派发 `terminal:exit`）；在 `.github/workflows/release.yml` 强制加入 `quality-gate` 前置门禁阻断未过测发包；移除旧 `my-agent` 跨目录复制迁移并将 Schema 升级前备份失败改为阻断升级；将含未决写入副作用的恢复记录改为需工具核实或用户明确放弃后才核销、Turn/Step 账本任一失败均阻断写入工具；收紧 HTML 预览默认 CSP 全面禁止外部 `http(s)` 资源加载与外联；透出跨平台 OS 沙箱真实隔离等级至审批菜单；将 `NativeStatementAdapter.step()` 升级为原生 `node:sqlite` 流式 `iterate()` 游标并新增 `session-store.ts#getSessionMessagesPage` 分页读取。
 
 - **全量伙伴与 Tab 提示词去 AI 味复查收口（2026-12-17）**：逐一审计全部 16 份伙伴生活/Tab/互动/生图提示词，为日剧本、回归概况与绘画导演补齐去 AI 味与纯白底保护护栏，并修正家居/衣柜单品/文化角投影生图分类为无人物静物 `'mood'`。
 

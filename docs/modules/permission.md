@@ -1,6 +1,6 @@
 # 权限（permission）
 
-2026-12-18 复核（七）：`sandbox/os-sandbox.ts` 新增 `getOsSandboxCapability()` 并经 `settings:get-runtime-summary` + `useOsSandboxCapability` 透出至 `ChatApprovalControl` 底部，诚实展示「系统级沙箱（macOS Seatbelt / Linux Bubblewrap）」与「应用层护栏（无 OS 沙箱）」真实状态；`electron/main/index.ts` 收紧 HTML 预览协议 CSP 为 `connect-src 'none'`；`agent/loop.ts` 在写入工具前置账本失败时以 `sandbox_blocked` 阻断执行。
+2026-12-18 复核（七）：`sandbox/os-sandbox.ts` 新增 `getOsSandboxCapability()` 并经 `settings:get-runtime-summary` + `useOsSandboxCapability` 透出至 `ChatApprovalControl` 底部，诚实展示「系统级沙箱（macOS Seatbelt / Linux Bubblewrap）」与「应用层护栏（无 OS 沙箱）」真实状态；`electron/main/index.ts` 将 HTML 预览协议默认 CSP 收紧为纯离线安全预览（全面移除外部 `https: http:` 资源加载与 `connect-src 'none'`）；`agent/loop.ts` 在 Turn/Step 账本任一失败时均以 `sandbox_blocked` 阻断写入工具。
 
 2026-12-17 复核（六）：`project:openExternal` 拦截可执行/脚本/快捷方式后缀改用 `shell.showItemInFolder`；`<webview>` 补齐 `will-redirect` 的 `http(s)` 协议白名单；`external-controller.ts` 强制 Bearer Token + loopback Host + 禁 Origin；`debug:eval-unified-run` 移除渲染层 `confirmCost` 绕过并禁止渲染层传入 `baseUrl`。
 

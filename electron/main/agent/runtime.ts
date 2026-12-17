@@ -586,15 +586,20 @@ class AgentRuntime {
         }
       }
       let recoveryNotice: string | null = null
-      let pendingRecoveryTurnId: string | null = null
+      let pendingRecovery: { turnId: string; hasUnverifiedWrites: boolean } | null = null
+      let turnExecutedTool = false
       if (!headless) {
         try {
           const recoverable = await getRecoverableTurnSummary(sessionId)
           if (recoverable) {
             recoveryNotice = formatRecoverableTurnNotice(recoverable)
-            // 仅记录待核销 turnId；必须等本轮 Agent Loop 正常完成落盘后再关闭恢复记录，
-            // 避免本轮请求失败或再次崩溃时丢失未决副作用提醒。
-            pendingRecoveryTurnId = recoverable.turnId
+            // 区分「仅只读可重试」与「含未决写入副作用」：
+            // 含未决写入副作用的记录不能因用户一句普通闲聊（如「你好」）而静默核销，
+            // 需在本轮实际调用工具核实或用户明确表示放弃/忽略后才关闭。
+            pendingRecovery = {
+              turnId: recoverable.turnId,
+              hasUnverifiedWrites: recoverable.needsVerificationSteps.length > 0,
+            }
           }
         } catch {
           // 恢复摘要读取失败不阻塞本轮对话
@@ -665,6 +670,7 @@ class AgentRuntime {
           toolContext,
           interactionSpanId: chatSpan.id,  // 传入父 span ID，使 loop 内的子 span 形成调用链树
           turnId: turnStarted ? turnId : undefined,
+          ledgerUnavailable: !headless && !turnStarted,
           filterTools: (allTools) => {
             const selected = selectTurnTools(allTools)
             return isWorkspace ? selected.filter((t) => t.metadata.isReadOnly === true) : selected
@@ -718,16 +724,20 @@ class AgentRuntime {
         }
         if (ev.type === 'done') {
           terminalReason = ev.reason
-          if (ev.reason === 'completed' && pendingRecoveryTurnId) {
-            const turnIdToAck = pendingRecoveryTurnId
-            pendingRecoveryTurnId = null
-            await acknowledgeRecoverableTurn(turnIdToAck).catch((err) => {
-              log.warn('Failed to acknowledge recoverable turn after completion', {
-                sessionId,
-                turnId: turnIdToAck,
-                error: err instanceof Error ? err.message : String(err),
+          if (ev.reason === 'completed' && pendingRecovery) {
+            const userDismissedRecovery = /(?:不用管|忽略|放弃恢复|已核实|算了|没关系|不需要恢复|跳过恢复)/i.test(userMessage.content)
+            const canAcknowledge = !pendingRecovery.hasUnverifiedWrites || turnExecutedTool || userDismissedRecovery
+            if (canAcknowledge) {
+              const turnIdToAck = pendingRecovery.turnId
+              pendingRecovery = null
+              await acknowledgeRecoverableTurn(turnIdToAck).catch((err) => {
+                log.warn('Failed to acknowledge recoverable turn after completion', {
+                  sessionId,
+                  turnId: turnIdToAck,
+                  error: err instanceof Error ? err.message : String(err),
+                })
               })
-            })
+            }
           }
           if (ev.reason === 'completed' && assistantContent && !assistantSaved) {
             const reply: ChatMessage = {
@@ -758,6 +768,7 @@ class AgentRuntime {
         // 生图预览收到 tool_end 就会按会话读取图片引用；先发布会读到尚未保存的记录。
         // 因此工具消息必须保存成功后才能发布；失败交给外层错误通道，不能展示成功结果。
         if (ev.type === 'tool_end') {
+          turnExecutedTool = true
           await store.saveMessage(sessionId, {
             id: `tool-${ev.callId}`,
             role: 'tool',
