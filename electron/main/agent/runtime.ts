@@ -42,6 +42,7 @@ import {
   formatRecoverableTurnNotice,
   getRecoverableTurnSummary,
   markInterruptedAgentTurns,
+  shouldAcknowledgeRecoveryOnCompletion,
   startAgentTurn,
   updateAgentTurn,
 } from '../storage/agent-turn-ledger'
@@ -588,23 +589,14 @@ class AgentRuntime {
       }
       let recoveryNotice: string | null = null
       let pendingRecovery: { turnId: string; hasUnverifiedWrites: boolean } | null = null
-      let verifiedWorkspaceWithTool = false
-      const WORKSPACE_VERIFICATION_TOOLS = new Set([
-        'file_read',
-        'file_list',
-        'code_search',
-        'shell_exec',
-        'git_status',
-        'git_diff',
-      ])
       if (!headless) {
         try {
           const recoverable = await getRecoverableTurnSummary(sessionId)
           if (recoverable) {
             recoveryNotice = formatRecoverableTurnNotice(recoverable)
             // 区分「仅只读可重试」与「含未决写入副作用」：
-            // 含未决写入副作用的记录不能因无关工具或日常闲聊被静默核销，
-            // 仅在本轮成功执行工作区核实工具或用户明确指令放弃恢复、且回复落盘后才关闭。
+            // 含未决写入副作用的记录绝不因执行任何工具或普通闲聊自动核销，
+            // 仅在用户明确指令确认/放弃恢复且本轮回复成功落盘后才关闭。
             pendingRecovery = {
               turnId: recoverable.turnId,
               hasUnverifiedWrites: recoverable.needsVerificationSteps.length > 0,
@@ -760,30 +752,32 @@ class AgentRuntime {
             chatSpan.setAttribute('assistantContentLength', assistantContent.length)
             chatSpan.end('ok')
           }
-          // 必须在回复持久化完成后再核销旧恢复记录；含未决写入时仅接受工作区核实工具成功或明确放弃恢复指令
-          if (ev.reason === 'completed' && pendingRecovery && !hasUnconfirmedWriteSideEffect) {
-            const explicitRecoveryDismissal = /(?:放弃恢复|忽略恢复|已核实恢复|跳过恢复|清除恢复记录|不用恢复了)/i.test(userMessage.content)
-            const canAcknowledge = !pendingRecovery.hasUnverifiedWrites || verifiedWorkspaceWithTool || explicitRecoveryDismissal
-            if (canAcknowledge) {
-              const turnIdToAck = pendingRecovery.turnId
-              pendingRecovery = null
-              await acknowledgeRecoverableTurn(turnIdToAck).catch((err) => {
-                log.warn('Failed to acknowledge recoverable turn after completion', {
-                  sessionId,
-                  turnId: turnIdToAck,
-                  error: err instanceof Error ? err.message : String(err),
-                })
+          // 必须在回复持久化完成后再核销旧恢复记录；含未决写入时仅接受用户明确确认/放弃恢复指令
+          if (
+            ev.reason === 'completed'
+            && pendingRecovery
+            && shouldAcknowledgeRecoveryOnCompletion({
+              hasUnverifiedWrites: pendingRecovery.hasUnverifiedWrites,
+              userMessageContent: userMessage.content,
+              replyPersisted: !assistantContent || assistantSaved,
+              hasUnconfirmedWriteSideEffect,
+            })
+          ) {
+            const turnIdToAck = pendingRecovery.turnId
+            pendingRecovery = null
+            await acknowledgeRecoverableTurn(turnIdToAck).catch((err) => {
+              log.warn('Failed to acknowledge recoverable turn after completion', {
+                sessionId,
+                turnId: turnIdToAck,
+                error: err instanceof Error ? err.message : String(err),
               })
-            }
+            })
           }
           doneEmitted = true
         }
         // 生图预览收到 tool_end 就会按会话读取图片引用；先发布会读到尚未保存的记录。
         // 因此工具消息必须保存成功后才能发布；失败交给外层错误通道，不能展示成功结果。
         if (ev.type === 'tool_end') {
-          if (!ev.isError && WORKSPACE_VERIFICATION_TOOLS.has(ev.name)) {
-            verifiedWorkspaceWithTool = true
-          }
           await store.saveMessage(sessionId, {
             id: `tool-${ev.callId}`,
             role: 'tool',

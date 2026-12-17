@@ -1,6 +1,6 @@
 # Agent 运行时
 
-2026-12-18 复核（十五）：`runtime.ts` 区分只读与含未决写入副作用恢复（后者仅在工作区核实工具成功或明确放弃恢复指令且回复落盘后才核销）；`loop.ts` 在 Turn/Step 前置账本失败时以 `sandbox_blocked` 阻断写入工具并成对派发 `tool_end`，步级结果落账失败时经 `onUnconfirmedWriteLedgerFailure` 保留 Turn 为 `needs_recovery`；`ipc/terminal.ts` 修复 `error` 后 `close` 重复发送 `terminal:exit`；`provider-asset-registry.ts` 补齐 Gemini `x-goog-api-key` 认证识别；`native-sqlite-adapter.ts` 改用原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`。
+2026-12-18 复核（十五）：`agent-turn-ledger.ts` 将 `Turn=needs_recovery` 下残留的 `executing` 步骤按只读/写入纳入恢复摘要并导出 `shouldAcknowledgeRecoveryOnCompletion`；`runtime.ts` 移除基于工具名的启发式核销，含未决写入副作用的恢复记录仅在用户明确确认/放弃恢复且回复落盘后核销；`loop.ts` 在 Turn/Step 前置账本失败时以 `sandbox_blocked` 阻断写入工具并成对派发 `tool_end`，步级结果落账失败时保留 Turn 为 `needs_recovery`；`ipc/terminal.ts` 修复 `error` 后 `close` 重复发送 `terminal:exit`；`provider-asset-registry.ts` 补齐 Gemini `x-goog-api-key` 认证识别；`native-sqlite-adapter.ts` 改用原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`。
 
 2026-12-17 复核（十四）：Electron 壳、工作区 IPC、Debug 与 Utils 审计加固——`external-controller.ts` 增加 Bearer Token + 禁 Origin + loopback Host + JSON 校验与 `MY_AGENT_EVAL_ALLOW_MCP=1` 门禁；`index.ts` `will-quit` 统一终止终端、Eval 子进程并释放 `fs.FSWatcher`；`terminal.ts` 接入 `watchIpcDocument` 与 `spawn error` 清理；`ipc/debug.ts` 与 `unified-eval-service.ts` 封堵 `confirmCost` 绕过与渲染层 `baseUrl` 注入；`logger.ts`/`text-capture.ts`/`sanitize-error.ts` 补齐 16MB 轮转与复合键/Gemini/AWS/JWT/路径脱敏；`office-pdf-converter.ts` 改用 `buildSafeChildProcessEnv()`。
 

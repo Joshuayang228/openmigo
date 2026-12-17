@@ -207,10 +207,28 @@ export async function getRecoverableTurnSummary(sessionId: string): Promise<Reco
     turnId,
     sessionId,
     completedSteps: steps.filter((s) => s.status === 'completed'),
-    retryableSteps: steps.filter((s) => s.status === 'retryable'),
-    needsVerificationSteps: steps.filter((s) => s.status === 'needs_verification'),
+    // 兼容 Turn 被标记为 needs_recovery 但步级结果落账失败而停留在 executing 的场景
+    retryableSteps: steps.filter((s) => s.status === 'retryable' || (s.status === 'executing' && s.isReadOnly)),
+    needsVerificationSteps: steps.filter((s) => s.status === 'needs_verification' || (s.status === 'executing' && !s.isReadOnly)),
     abortedSteps: steps.filter((s) => s.status === 'aborted' || s.status === 'denied'),
   }
+}
+
+const EXPLICIT_RECOVERY_DISMISSAL_RE = /(?:放弃恢复|忽略恢复|已核实恢复|跳过恢复|清除恢复记录|不用恢复了)/i
+
+/**
+ * 判断本轮正常完成后是否允许核销旧的恢复记录。
+ * 含未决写入副作用时绝不因执行无关工具或闲聊自动核销，仅在用户明确核实/放弃且本轮回复已持久化后允许关闭。
+ */
+export function shouldAcknowledgeRecoveryOnCompletion(input: {
+  hasUnverifiedWrites: boolean
+  userMessageContent: string
+  replyPersisted: boolean
+  hasUnconfirmedWriteSideEffect: boolean
+}): boolean {
+  if (!input.replyPersisted || input.hasUnconfirmedWriteSideEffect) return false
+  if (!input.hasUnverifiedWrites) return true
+  return EXPLICIT_RECOVERY_DISMISSAL_RE.test(input.userMessageContent)
 }
 
 /**

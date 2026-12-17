@@ -1,6 +1,6 @@
 # 记忆（memory）
 
-2026-12-18 复核（八）：`storage/database.ts` 移除旧 `my-agent` 目录拷贝并在 Schema 升级前备份/建表异常时关闭连接并阻断升级；`storage/native-sqlite-adapter.ts` 升级 `step()` 为 `node:sqlite` 流式 `iterate()` 游标；`storage/session-store.ts` 新增 `getSessionMessagesPage()` 分页读取，记忆表结构与本地 BM25 召回契约不变。
+2026-12-18 复核（八）：`storage/database.ts` 移除旧 `my-agent` 目录拷贝并在 Schema 升级前备份/建表异常时关闭连接并阻断升级；`storage/agent-turn-ledger.ts` 补齐 `needs_recovery + executing` 恢复摘要一致性与显式核销判定；`storage/native-sqlite-adapter.ts` 升级 `step()` 为 `node:sqlite` 流式 `iterate()` 游标；`storage/session-store.ts` 新增 `getSessionMessagesPage()` 分页读取，记忆表结构与本地 BM25 召回契约不变。
 
 2026-12-17 复核（七）：`storage/companion-backup.ts` 补齐 `companion_co_decisions` 备份恢复链、兼容历史 `data:image/` URL 并修复 `companion_moment_media` `UNIQUE(event_id, id)` 冲突，长期记忆存储与本地 BM25 召回契约不变。
 

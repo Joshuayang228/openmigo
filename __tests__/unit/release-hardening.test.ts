@@ -12,6 +12,15 @@ vi.mock('electron', () => ({
 
 import { closeDatabase } from '../../electron/main/storage/database'
 import { createSession, getSessionMessagesPage, saveMessage } from '../../electron/main/storage/session-store'
+import {
+  acknowledgeRecoverableTurn,
+  formatRecoverableTurnNotice,
+  getRecoverableTurnSummary,
+  recordAgentTurnStep,
+  shouldAcknowledgeRecoveryOnCompletion,
+  startAgentTurn,
+  updateAgentTurn,
+} from '../../electron/main/storage/agent-turn-ledger'
 
 describe('Release hardening invariants', () => {
   beforeEach(() => {
@@ -90,5 +99,76 @@ describe('Release hardening invariants', () => {
     const p3 = await getSessionMessagesPage(session.id, { limit: 3, beforeSortOrder: p2.oldestSortOrder! })
     expect(p3.messages.map((m) => m.id)).toEqual(['m-1'])
     expect(p3.hasMore).toBe(false)
+  })
+
+  it('写入成功但 Step 结果落账失败（Turn=needs_recovery + Step=executing）仍被恢复摘要捕获', async () => {
+    const session = await createSession('恢复一致测试', 'luffy')
+    await startAgentTurn({ turnId: 'turn-write-gap', sessionId: session.id, model: 'test-model', requestFingerprint: 'u-1' })
+    await recordAgentTurnStep({
+      stepId: 'step-write-1',
+      turnId: 'turn-write-gap',
+      sessionId: session.id,
+      stepIndex: 1,
+      toolCallId: 'tc-1',
+      toolName: 'file_write',
+      isReadOnly: false,
+      status: 'executing',
+    })
+    // 模拟工具执行完但 updateAgentTurnStep 落账失败，Runtime 将 Turn 标记为 needs_recovery
+    await updateAgentTurn('turn-write-gap', { status: 'needs_recovery', terminalReason: 'completed' })
+
+    const summary = await getRecoverableTurnSummary(session.id)
+    expect(summary).not.toBeNull()
+    expect(summary!.needsVerificationSteps.map((s) => s.toolName)).toEqual(['file_write'])
+    expect(formatRecoverableTurnNotice(summary!)).toContain('file_write')
+  })
+
+  it('未决写入恢复：读无关文件或闲聊不关闭，回复落盘失败不关闭，仅明确放弃/核实后才关闭', async () => {
+    const session = await createSession('恢复核销边界测试', 'luffy')
+    await startAgentTurn({ turnId: 'turn-unverified', sessionId: session.id, model: 'test-model', requestFingerprint: 'u-2' })
+    await recordAgentTurnStep({
+      stepId: 'step-write-2',
+      turnId: 'turn-unverified',
+      sessionId: session.id,
+      stepIndex: 1,
+      toolCallId: 'tc-2',
+      toolName: 'file_edit',
+      isReadOnly: false,
+      status: 'executing',
+    })
+    await updateAgentTurn('turn-unverified', { status: 'needs_recovery', terminalReason: 'aborted' })
+
+    // 1. 用户读取无关文件或闲聊（即使回复已落盘）也不允许关闭
+    expect(shouldAcknowledgeRecoveryOnCompletion({
+      hasUnverifiedWrites: true,
+      userMessageContent: '帮我读一下 B.md 的内容',
+      replyPersisted: true,
+      hasUnconfirmedWriteSideEffect: false,
+    })).toBe(false)
+    expect(shouldAcknowledgeRecoveryOnCompletion({
+      hasUnverifiedWrites: true,
+      userMessageContent: '算了，今天不出门了',
+      replyPersisted: true,
+      hasUnconfirmedWriteSideEffect: false,
+    })).toBe(false)
+
+    // 2. 回复持久化失败时（即使明确放弃）也不允许关闭
+    expect(shouldAcknowledgeRecoveryOnCompletion({
+      hasUnverifiedWrites: true,
+      userMessageContent: '放弃恢复吧',
+      replyPersisted: false,
+      hasUnconfirmedWriteSideEffect: false,
+    })).toBe(false)
+
+    // 3. 用户明确放弃恢复且回复已落盘 -> 允许关闭并实际核销
+    expect(shouldAcknowledgeRecoveryOnCompletion({
+      hasUnverifiedWrites: true,
+      userMessageContent: '已核实恢复，继续后面的任务',
+      replyPersisted: true,
+      hasUnconfirmedWriteSideEffect: false,
+    })).toBe(true)
+
+    await acknowledgeRecoverableTurn('turn-unverified')
+    expect(await getRecoverableTurnSummary(session.id)).toBeNull()
   })
 })

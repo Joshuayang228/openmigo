@@ -4,7 +4,7 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
-> 2026-12-18 复核（十五）：`.github/workflows/release.yml` 强制接入 `quality-gate` 前置门禁；`database.ts` 移除旧 `my-agent` 跨目录复制并在 Schema 升级前备份/建表异常时关闭连接并阻断升级；`native-sqlite-adapter.ts` 切换至 `node:sqlite` 原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`；`settings:get-runtime-summary` 透出 `osSandbox` 实际隔离等级至前端 `useOsSandboxCapability` / `ChatApprovalControl`；HTML 预览协议与 `srcDoc` 降级双路径默认 CSP 统一收紧为纯离线安全预览，分层依赖方向不变。
+> 2026-12-18 复核（十五）：`.github/workflows/release.yml` 强制接入 `quality-gate` 前置门禁；`database.ts` 移除旧 `my-agent` 跨目录复制并在 Schema 升级前备份/建表异常时关闭连接并阻断升级；`agent-turn-ledger.ts` 补齐 `needs_recovery + executing` 恢复摘要一致与显式核销；`native-sqlite-adapter.ts` 切换至 `node:sqlite` 原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`；`settings:get-runtime-summary` 透出 `osSandbox` 实际隔离等级至前端 `useOsSandboxCapability` / `ChatApprovalControl`；HTML 预览协议与 `srcDoc` 降级双路径默认 CSP 统一收紧为纯离线安全预览，分层依赖方向不变。
 >
 > 2026-12-17 复核（十四）：人物世界收口为「日剧本单主线 + 闭环自循环 + 统一事件驱动投影」——停用 `engine.ts` 独立机械轮转，由 `script-generator.ts` 喂入各切面距上次更新天数、`moments.ts` 在 `markEventPublished` 后经 `projectDayScriptEventToWorldTabs` 统一投影足迹/家居/衣柜/文化角/伙伴赠礼并自动配图（全局 8 张/天安全阀），分层依赖方向不变。
 >
