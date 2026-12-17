@@ -44,6 +44,7 @@ const {
   recordUserCareEcho,
   consumeUserCareEcho,
   canReserveSharedAutoImage,
+  recordSharedAutoImageUsage,
 } = await import('../../electron/main/companion/life/world-evolution')
 
 const { ensureStarterAssets, listAssets } = await import('../../electron/main/companion/life/assets')
@@ -165,8 +166,22 @@ describe('companion world living cadence v2 (Batch 1-5)', () => {
     expect(idleStep).toEqual({ evolved: false, skippedReason: 'user_idle' })
 
     // 共享自动生图配额在政策开启且未超限时可用
-    const imgGate = await canReserveSharedAutoImage('luffy', baseNow + 14 * 24 * 3600_000)
+    const imgGate = await canReserveSharedAutoImage('luffy', baseNow + 14 * 24 * 3600_000, 'footprint')
     expect(imgGate.allowed).toBe(true)
+
+    // 分 Tab 独立配额：footprint 消耗当日生图后，仅拦截 footprint 自身，不阻断 home / wardrobe / 朋友圈
+    const tQuota = baseNow + 15 * 24 * 3600_000
+    await recordSharedAutoImageUsage({
+      roleId: 'luffy',
+      eventId: 'world-evo:footprint-demo-1',
+      imageId: 'a'.repeat(64),
+      status: 'stored',
+      reason: 'world-evolution:footprint',
+      now: tQuota,
+    })
+    expect((await canReserveSharedAutoImage('luffy', tQuota + 1000, 'footprint')).allowed).toBe(false)
+    expect((await canReserveSharedAutoImage('luffy', tQuota + 1000, 'home')).allowed).toBe(true)
+    expect((await canReserveSharedAutoImage('luffy', tQuota + 1000, 'wardrobe')).allowed).toBe(true)
 
     const allAssets = await listAssets('luffy')
     expect(allAssets.some((a) => a.payload.evolvedBy === 'world-evolution')).toBe(true)

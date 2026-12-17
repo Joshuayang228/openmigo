@@ -71,6 +71,11 @@ export interface ProjectMomentOpts {
   publishedAt?: number
   /** 保留事件事实但跳过朋友圈投影。 */
   suppressMoment?: boolean
+  /**
+   * 推迟自动配图至外层 markEventPublished 提交后执行。
+   * 背景：projectRange 中事件在 DB 仍是 planned，必须先提交 published 再绑定图片，否则 prepareMomentImageTarget 会以 moment-link-rejected 拒绑。
+   */
+  deferAutoMedia?: boolean
 }
 
 /** 将已 published 事件投影为 moment（幂等） */
@@ -267,7 +272,7 @@ export async function projectMomentFromEvent(
   })
   const moment = projected.moment
   if (!moment) return null
-  if (opts?.automatic && (await getSetting('companionMomentImagePolicy')) === 'generated') {
+  if (!opts?.deferAutoMedia && opts?.automatic && (await getSetting('companionMomentImagePolicy')) === 'generated') {
     await generateAutomaticMomentMedia(event.roleId, event, moment)
   }
   return moment
@@ -330,6 +335,7 @@ async function projectRange(
       }))
       const moment = await runWithTraceContext({ roleId: ev.roleId, parentSpanId: span.id }, () => projectMomentFromEvent(published, {
         ...opts,
+        deferAutoMedia: true,
         suppressMoment: opts?.automatic ? !decision.allow || ev.id !== selected?.id : opts?.suppressMoment,
         publishedAt: opts?.automatic ? toMs : opts?.publishedAt,
       }))
@@ -347,6 +353,11 @@ async function projectRange(
           momentId: persistedMoment?.id ?? null,
         })
       })
+      // 必须在 markEventPublished 落库提交后再自动配图，确保 attachMomentImageForRole 读到 status === 'published'。
+      if (opts?.automatic && persistedMoment && (await getSetting('companionMomentImagePolicy')) === 'generated') {
+        await runWithTraceContext({ roleId: ev.roleId, parentSpanId: span.id }, () =>
+          generateAutomaticMomentMedia(ev.roleId, published, persistedMoment))
+      }
       if (persistedMoment) span.setAttribute('momentId', persistedMoment.id)
       span.end()
     } catch (error) { span.end('error'); throw error }

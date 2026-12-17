@@ -67,7 +67,7 @@ async function maybeAttachSharedAutoImageToAsset(
   now: number,
   category?: CompanionImageCategory,
 ): Promise<boolean> {
-  const gate = await canReserveSharedAutoImage(roleId, now)
+  const gate = await canReserveSharedAutoImage(roleId, now, asset.kind)
   if (!gate.allowed) return false
   const config = await loadImageGenerationConfig().catch(() => null)
   if (!config) return false
@@ -440,21 +440,28 @@ export async function consumeUserCareEcho(roleId: string, now = Date.now()): Pro
 }
 
 /**
- * 共享自动生图预算检查与记账（Batch 4）：
- * 当朋友圈未消耗每日 1 张配额且满足 48h 冷却与非离线态时，允许其他视觉 Tab 复用同一配额。
+ * 各资产 Tab（footprint / home / wardrobe / culture）独立自动生图预算检查与记账：
+ * 传入 scopeKind 时仅统计该 Tab 自身的生图记录，不与朋友圈或其他 Tab 互抢配额或互相触发冷却。
  */
-export async function canReserveSharedAutoImage(roleId: string, now = Date.now()): Promise<{ allowed: boolean; reason?: string }> {
+export async function canReserveSharedAutoImage(
+  roleId: string,
+  now = Date.now(),
+  scopeKind?: CompanionAsset['kind'],
+): Promise<{ allowed: boolean; reason?: string }> {
   const policy = await getSetting('companionMomentImagePolicy')
   if (policy !== 'generated') return { allowed: false, reason: 'policy-not-generated' }
   const maxPerDay = Math.max(1, Math.min(3, Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10) || COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget))
   const lastUserMessageAt = await getLastUserInteractionAt(roleId)
   const idle = evaluateUserIdleThrottle({ now, lastUserMessageAt })
   const attempts = await listMomentMediaAttempts(roleId, 100)
+  const scopedAttempts = scopeKind
+    ? attempts.filter((item) => item.momentId === null && item.reason === `world-evolution:${scopeKind}`)
+    : attempts.filter((item) => item.momentId === null && item.eventId.startsWith('world-evo:'))
   return canSpendSharedAutoImageBudget({
     now,
     maxPerDay,
     autoPhotoCooldownHours: COMPANION_CADENCE_DEFAULTS.moments.autoPhotoCooldownHours,
-    priorAttempts: attempts,
+    priorAttempts: scopedAttempts,
     isIdle: idle.isIdle,
   })
 }

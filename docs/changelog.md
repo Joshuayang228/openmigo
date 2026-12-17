@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-17 修复朋友圈自动配图必现 `moment-link-rejected` 顺序 Bug 并拆分各 Tab 独立生图额度：`moments.ts#projectRange` 将自动配图推迟至 `markEventPublished` 事务提交后执行，避免图片已生成落盘却因数据库事件仍为 `planned` 被 `prepareMomentImageTarget` 拒绑；`automatic-moment-media.ts` 与 `world-evolution.ts` 按 Tab（朋友圈 / 足迹 / 家居 / 衣柜 / 文化角）独立计算自动生图每日上限与冷却，互不抢占额度。
+
 2026-12-17 **发布 `v0.1.6`**：整合全栈深度审计与体验升级——① 新增 macOS Seatbelt / Linux Bubblewrap OS 级进程沙箱与五层应用护栏加固；② Agent Runtime 全面加固（三端 SSE 超时与缓存计账、多轮 Thinking/Reasoning 回传、`file_read` mtime 防冲突守卫、`shell_exec` 流式 spawn、崩溃恢复消费、Codex 式用户原话锚点压缩）；③ 新增运行中用户插话队列（Mid-Turn Steering）与侧边聊天只读隔离/持久化/一键引用；④ 外围子系统全量收口（Skill `allowed_tools` 与 SubAgent 隔离、定时任务/队列超时与退避、外部 Eval 鉴权与子进程/监听句柄回收、日志轮转与凭据脱敏）；⑤ 伙伴引擎并发锁与定情信物/礼物磁盘落盘修复备份恢复、共同决策入备份；⑥ 前端新增 `RootErrorBoundary` 并根治排队双发/旧会话覆盖/后台流切回与 `SideChatPanel` 卡死问题。
 
 2026-12-17 前端渲染层竞态与稳定性审计修复：新增根级 `RootErrorBoundary` 防渲染异常白屏；`App.tsx` 与 `chat-turn-store.ts`/`chat-send-service.ts` 补齐同步发送锁 `isSubmitting`、轮次令牌 `activeTurnToken`/`bgTurnToken` 与 `confirmQueue` 跨会话清理，修复多条排队消息并发双发反杀实时流问题；`session-store.ts` 与 `companion-ipc-bridge.ts` 增加单调 `sessionLoadSeq` 与流态保护，防过期 `session.get()` 覆盖实时流并支持 `A → B → A` 切回后台流无损接续；`SideChatPanel.tsx` 修复切主会话后 `sending` 永久卡死；`App.tsx` 优化流式期间滚动、预览与自动展开热路径。

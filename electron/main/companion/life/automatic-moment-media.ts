@@ -67,17 +67,19 @@ export async function generateAutomaticMomentMedia(roleId: string, event: Compan
   await recordMomentMediaAttempt({ roleId, eventId: event.id, momentId: moment.id, status: 'started', reason: 'requested', imageId: null, attemptedAt, completedAt: null })
   try {
     const maxPerDay = Math.max(1, Math.min(3, Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10) || COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget))
-    const todayAttempts = await listMomentMediaAttempts(roleId, 100)
+    const allAttempts = await listMomentMediaAttempts(roleId, 100)
+    // 朋友圈自动生图额度独立计算（仅统计 momentId 非空的朋友圈配图记录），不与足迹/家居/衣柜等资产 Tab 共享配额或冷却。
+    const momentAttempts = allAttempts.filter((item) => item.momentId !== null)
     const lastUserMessageAt = await getLastUserInteractionAt(roleId)
     const idle = evaluateUserIdleThrottle({ now: attemptedAt, lastUserMessageAt })
     const budget = canSpendSharedAutoImageBudget({
       now: attemptedAt,
       maxPerDay,
       autoPhotoCooldownHours: COMPANION_CADENCE_DEFAULTS.moments.autoPhotoCooldownHours,
-      priorAttempts: todayAttempts.filter((item) => item.eventId !== event.id),
+      priorAttempts: momentAttempts.filter((item) => item.eventId !== event.id),
       isIdle: idle.isIdle,
     })
-    if (!budget.allowed || shouldSkipAutomaticMomentImage({ attemptedAt, maxPerDay, priorAttempts: todayAttempts })) {
+    if (!budget.allowed || shouldSkipAutomaticMomentImage({ attemptedAt, maxPerDay, priorAttempts: momentAttempts })) {
       const reason = !budget.allowed
         ? (budget.reason === 'user_idle' ? 'user-idle-throttle' : budget.reason === 'cooldown' ? 'auto-photo-cooldown' : 'daily-image-limit')
         : 'daily-image-limit'
