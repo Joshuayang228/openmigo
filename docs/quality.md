@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-17 **单主线日剧本自循环与统一事件投影回归**：扩展 `__tests__/unit/day-script-llm.test.ts`（9/9，覆盖 3 阶段夜猫子主线、`wantPhoto`、`projections` 每日 2 个截断与 `formatRecencyDaysLabel`）与 `__tests__/unit/world-evolution.test.ts`（5/5，覆盖 8 张/天全局安全阀与 `projectDayScriptEventToWorldTabs` 幂等投影），同步更新 `__tests__/unit/architecture-boundaries.test.ts`（13/13），配合 8 组关联单测（51/51）、`npm run build` 与全套 Git Hook 门禁全绿通过。
+
 2026-12-17 **朋友圈自动配图顺序与分 Tab 独立额度回归**：扩展 `__tests__/unit/world-evolution.test.ts` 验证 `footprint` 消耗当日生图后仅拦截 `footprint` 自身、不阻断 `home`/`wardrobe`/朋友圈，并验证 `moments.ts` 自动配图顺序修复、`npm run typecheck` 与 Git Hook 全套门禁通过。
 
 2026-12-17 **前端渲染层竞态与 ErrorBoundary 审计回归**：新增 `__tests__/unit/renderer-races-and-boundary-20261217.test.ts`（4/4，覆盖 `resetChatTurnState` 清理 `confirmQueue`/`modeChangeNotice`/`activeTurnToken`、`switchSession` 单调序号防旧响应覆盖与切回后台流接续、`executeChatTurn` `turnToken` 隔离与异常清理、以及 `RootErrorBoundary`），配合 `steering-and-sidechat-20261216.test.ts`、`npm run build` 与 Git Hook 全套门禁全绿通过。

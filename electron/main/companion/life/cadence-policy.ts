@@ -39,7 +39,7 @@ export interface CompanionCadencePolicy {
 }
 
 export const COMPANION_CADENCE_DEFAULTS: CompanionCadencePolicy = {
-  moments: { maxPerDay: 1, minCooldownHours: 12, autoPhotoCooldownHours: 48 },
+  moments: { maxPerDay: 1, minCooldownHours: 12, autoPhotoCooldownHours: 0 },
   diary: { minCooldownHours: 48, requireSignificantEvent: true },
   culture: {
     minCooldownHours: 48,
@@ -56,7 +56,7 @@ export const COMPANION_CADENCE_DEFAULTS: CompanionCadencePolicy = {
   cast: { maxStatusRefreshPerDay: 2 },
   gifts: { minCooldownHours: 168 },
   dailyAuxBudget: 5,
-  dailyAutoImageBudget: 1,
+  dailyAutoImageBudget: 8,
 }
 
 export type RoleChronotype = 'early' | 'regular' | 'night_owl'

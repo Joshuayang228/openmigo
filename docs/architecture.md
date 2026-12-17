@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-17 复核（十四）：人物世界收口为「日剧本单主线 + 闭环自循环 + 统一事件驱动投影」——停用 `engine.ts` 独立机械轮转，由 `script-generator.ts` 喂入各切面距上次更新天数、`moments.ts` 在 `markEventPublished` 后经 `projectDayScriptEventToWorldTabs` 统一投影足迹/家居/衣柜/文化角/伙伴赠礼并自动配图（全局 8 张/天安全阀），分层依赖方向不变。
+>
 > 2026-12-17 复核（十三）：Electron 壳、工作区 IPC、Debug 与 Utils 审计加固——外部 Eval 控制器增加 Bearer Token / Host / Origin / JSON 鉴权与 MCP 门禁；`will-quit` 与 `watchIpcDocument` 统一回收终端进程树、Eval 子进程与文件监听句柄；`<webview>` 补齐 `will-redirect` 校验；`project:openExternal` 拦截可执行后缀改用 `showItemInFolder`；日志 16MB 轮转与复合凭据/路径脱敏、`office-pdf-converter` 走 `buildSafeChildProcessEnv()`，架构分层不变。
 >
 > 2026-12-16 复核（十二）：外围子系统全面审计收口——补齐 `skills` L0 防注入与预算、`allowed_tools` 主循环/SubAgent 闭环、`scheduler`/`task-queue` 超时与失败退避及休眠唤醒错峰、`delegate_task` 布尔元数据、`verifyMiddleware` Windows 修复、`code_search`/`web_search` 取消信号、`database.ts` 备份时间戳裁剪、WAL 回收与 `ipc/chat.ts` 16ms 帧合并，分层依赖不变。

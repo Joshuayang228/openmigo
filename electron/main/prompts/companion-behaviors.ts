@@ -115,17 +115,19 @@ export function buildLlmPrompt(input: {
     behavior: { key: PROMPT_BEHAVIOR_IDS.dayScript, purpose: '一日生活剧本', characterSupplement: input.behaviorPrompt },
     facts: layeredBehaviorFacts('dayScript', `日期：${input.date}
 人物与默认世界参考（只用于保持生活连续性，不要逐条复述）：
-${input.characterHint || '（无）'}${input.lifeContext?.trim() ? `\n\n近期生活与现实线索（自然衔接前几天的事，勿机械复述）：\n${input.lifeContext.trim()}` : ''}`,
+${input.characterHint || '（无）'}${input.lifeContext?.trim() ? `\n\n近期生活与自循环沉淀线索（自然衔接前几天的事与各切面更新间隔，勿机械复述）：\n${input.lifeContext.trim()}` : ''}`,
       `人物语气（只影响活动气质，勿写成对白）：${input.voiceHint || '（无）'}\n功能适配：${input.behaviorPrompt || '（无）'}`,
-      `只输出符合 schema 的 JSON 日程；slots ${SLOT_COUNT_MIN}～${SLOT_COUNT_MAX} 条。`,
+      `只输出符合 schema 的 JSON 日程；slots ${SLOT_COUNT_MIN}～${SLOT_COUNT_MAX} 条（推荐 3～4 条主线阶段）。`,
     ),
     output: { format: `要求：
-1. 贴合当前人物的真实生活世界与节奏，不违背角色世界观；地点用简短自然词（优先使用人物默认居所与常去地点）
-2. slots ${SLOT_COUNT_MIN}～${SLOT_COUNT_MAX} 条，按时间升序；hour 0-23，minute 0 或 30
-3. type 只能是 "moment"（适合发动态）或 "activity"（推进日程）；至少 2 条 moment
-4. theme / activity / mood / location 各不超过 ${TEXT_MAX} 字
-5. 可选：整天最多 1 个 slot 带 grantAsset（购得/获赠的小物），形如 {"kind":"wardrobe","name":"短名","payload":{"color":"…"}}；日常勿滥发
-6. 只输出 JSON：{"theme":"...","slots":[{"hour":8,"minute":0,"activity":"...","mood":"...","location":"...","type":"activity"}]}` },
+1. 【单主线聚焦】整天只围绕 1 条核心主线展开（theme 写简短主题，可选 storyline 写一句话起因/目标），用 3～4 个自然演进的阶段（起 → 承 → 收）把这件事讲出细节与画面感；不要写成“起床→早饭→午饭→睡午觉→晚饭”的零散流水账。允许偶尔是犯懒或平淡主题（如雨天窝屋里翻旧书）。
+2. 【尊重角色作息】slots ${SLOT_COUNT_MIN}～${SLOT_COUNT_MAX} 条，按时间升序；hour 0-23，minute 0 或 30。时段完全跟随角色自己的作息（早起型可集中在清晨到午后；夜猫子型可以白天睡大觉、傍晚到深夜/凌晨干活，不必硬凑早 8 点到晚 9 点）。
+3. 【朋友圈与配图意愿】type 只能是 "moment"（适合分享到朋友圈）或 "activity"（推进主线）；整天安排 1～2 条 moment。moment 可附带 "wantPhoto": true|false——有画面感、场景感或新发现时设为 true（尽量带图），随口吐槽/纯心情可设为 false。
+4. 【主线驱动世界投影】参考上下文里“各切面距上次更新天数”，若今天主线自然产生了生活沉淀，可在对应阶段附带 "projections": [{"kind":"footprint"|"home"|"wardrobe"|"culture"|"gift","name":"短名","summary":"一句话来历","subKind":"可选分类","fromCast":"赠礼配角名"}]：
+   - 节奏参考：footprint（新足迹，约隔 2～3 天）；home（家居小物，约隔 4～6 天）；wardrobe（新衣物单品，约隔 4～6 天，subKind 可填 outerwear/top/bottom/shoes/accessory）；culture（书影音乐，约隔 1～2 天，subKind 可填 book/film/music/photo）；gift（同世界观伙伴顺手送礼，约隔 5～7 天，需填 fromCast）。
+   - 整天所有 slot 的 projections 合计克制在 0～2 个，必须从今天主线自然长出来，严禁与最近已有名称重复，不要为了填满切面硬塞。
+5. 【长度与格式】theme / storyline / activity / mood / location 各不超过 ${TEXT_MAX} 字。
+6. 只输出 JSON：{"theme":"...","storyline":"...","slots":[{"hour":10,"minute":0,"activity":"...","mood":"...","location":"...","type":"activity"},{"hour":15,"minute":30,"activity":"...","mood":"...","location":"...","type":"moment","wantPhoto":true,"projections":[{"kind":"footprint","name":"...","summary":"..."}]}]}` },
   })
 }
 

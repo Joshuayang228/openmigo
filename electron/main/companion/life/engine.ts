@@ -20,7 +20,6 @@ import {
   pickWardrobeAssetId,
   shouldAttachBookshelfRef,
 } from './assets'
-import { runWorldEvolutionStep } from './world-evolution'
 import { computeNaturalJitterMinutes } from './cadence-policy'
 import { publishAndProjectDue } from './moments'
 import { maybeNotifyNewMoments } from './moment-tips'
@@ -141,11 +140,12 @@ async function materializePlannedEvents(
     if (slot.type === 'moment') {
       const baseDay = new Date(`${payload.date}T12:00:00`)
       const dayOfWeek = Number.isNaN(baseDay.getTime()) ? 1 : baseDay.getDay()
-      const jitter = computeNaturalJitterMinutes({
+      const jitter = Math.max(-30, Math.min(30, computeNaturalJitterMinutes({
         seed: `${roleId}|${payload.date}|${slot.hour}:${slot.minute}`,
         isWeekend: dayOfWeek === 0 || dayOfWeek === 6,
-      })
-      const clampedMinutes = Math.max(8 * 60 + 5, Math.min(22 * 60 + 50, slot.hour * 60 + slot.minute + jitter))
+      })))
+      // 尊重角色自己的作息（含夜猫子深夜发动态），不再强行钳制到 08:05–22:50；勿扰仅拦截弹窗提醒。
+      const clampedMinutes = Math.max(0, Math.min(23 * 60 + 55, slot.hour * 60 + slot.minute + jitter))
       slotHour = Math.floor(clampedMinutes / 60)
       slotMinute = clampedMinutes % 60
     }
@@ -178,6 +178,8 @@ async function materializePlannedEvents(
         theme: payload.theme,
         ...(assetId ? { assetId } : {}),
         ...(bookAssetId ? { bookAssetId } : {}),
+        ...(slot.wantPhoto !== undefined ? { wantPhoto: slot.wantPhoto } : {}),
+        ...(slot.projections?.length ? { projections: slot.projections } : {}),
         ...(slot.grantAsset ? { grantAsset: slot.grantAsset } : {}),
       },
     })
@@ -228,13 +230,7 @@ export async function tickActiveRole(now: number, binding?: { roleId: string; un
       // M23-G2：用最近 published 事件刷新短期情境（居所/时区保持稳定）
       await refreshSituationFromLife(roleId, now)
       signal?.throwIfAborted()
-      // v2：按统一 8 维冷却与 72h 离线降频轮转推进（足迹 72h → 文化角读书 48h → 家居 120h → 衣柜新单品 120h，每次最多 1 维）
-      try {
-        await runWorldEvolutionStep(roleId, now, { universeId })
-      } catch (err) {
-        log.warn('runWorldEvolutionStep failed', { roleId, error: String(err) })
-      }
-      signal?.throwIfAborted()
+      // v3：足迹/家居/衣柜/文化角/伙伴赠礼已全部收归日剧本事件发布时统一投影，不再在心跳中按 Tab 机械轮转。
       await updateCompanionRuntimeLifecycle({ roleId, lastTickAt: now, updatedAt: now })
       // M31-G1：有新投影时可选应用内轻提示（失败不阻断 tick）
       if (published > 0) {

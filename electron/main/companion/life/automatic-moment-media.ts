@@ -66,20 +66,21 @@ export async function generateAutomaticMomentMedia(roleId: string, event: Compan
   }
   await recordMomentMediaAttempt({ roleId, eventId: event.id, momentId: moment.id, status: 'started', reason: 'requested', imageId: null, attemptedAt, completedAt: null })
   try {
-    const maxPerDay = Math.max(1, Math.min(3, Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10) || COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget))
+    const globalCap = COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget
+    const configuredMomentCap = Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10)
+    const maxPerDay = Math.max(1, Math.min(globalCap, Number.isFinite(configuredMomentCap) ? configuredMomentCap : globalCap))
     const allAttempts = await listMomentMediaAttempts(roleId, 100)
-    // 朋友圈自动生图额度独立计算（仅统计 momentId 非空的朋友圈配图记录），不与足迹/家居/衣柜等资产 Tab 共享配额或冷却。
-    const momentAttempts = allAttempts.filter((item) => item.momentId !== null)
     const lastUserMessageAt = await getLastUserInteractionAt(roleId)
     const idle = evaluateUserIdleThrottle({ now: attemptedAt, lastUserMessageAt })
+    // 后台自动生图只受 72h 离线静默 + 全局每日安全阀（默认 8 张/天）保护，不再施加 48h 硬冷却。
     const budget = canSpendSharedAutoImageBudget({
       now: attemptedAt,
       maxPerDay,
-      autoPhotoCooldownHours: COMPANION_CADENCE_DEFAULTS.moments.autoPhotoCooldownHours,
-      priorAttempts: momentAttempts.filter((item) => item.eventId !== event.id),
+      autoPhotoCooldownHours: 0,
+      priorAttempts: allAttempts.filter((item) => item.eventId !== event.id),
       isIdle: idle.isIdle,
     })
-    if (!budget.allowed || shouldSkipAutomaticMomentImage({ attemptedAt, maxPerDay, priorAttempts: momentAttempts })) {
+    if (!budget.allowed || shouldSkipAutomaticMomentImage({ attemptedAt, maxPerDay, priorAttempts: allAttempts })) {
       const reason = !budget.allowed
         ? (budget.reason === 'user_idle' ? 'user-idle-throttle' : budget.reason === 'cooldown' ? 'auto-photo-cooldown' : 'daily-image-limit')
         : 'daily-image-limit'

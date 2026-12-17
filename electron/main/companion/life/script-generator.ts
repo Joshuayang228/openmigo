@@ -19,7 +19,7 @@ import {
   formatRoleProfileForPrompt,
   formatRoleWorldDefaultsForPrompt,
 } from '../identity/profile'
-import type { DayScriptPayload, DayScriptSlot } from '../types'
+import type { DayScriptPayload, DayScriptProjection, DayScriptProjectionKind, DayScriptSlot } from '../types'
 import { normalizeGrantAsset } from './grant-asset'
 
 const log = createLogger('DayScriptGen')
@@ -141,7 +141,7 @@ export function generateDayScript(roleId: string, date: string): DayScriptPayloa
   const seed = hashSeed(roleId, date)
   const { themes, activities } = poolFor(roleId)
   const theme = themes[seed % themes.length]
-  const slotHours = [8, 9, 11, 13, 16, 19, 21]
+  const slotHours = [9, 13, 17, 21]
   const slots: DayScriptSlot[] = slotHours.map((hour, i) => {
     const base = activities[(seed + i) % activities.length]
     return {
@@ -153,6 +153,9 @@ export function generateDayScript(roleId: string, date: string): DayScriptPayloa
       type: base.type,
     }
   })
+  if (!slots.some((s) => s.type === 'moment')) {
+    slots[Math.min(2, slots.length - 1)].type = 'moment'
+  }
   return { date, theme, slots }
 }
 
@@ -167,6 +170,41 @@ function normalizeMinute(n: number): number {
   if (n < 15) return 0
   if (n < 45) return 30
   return 0
+}
+
+const VALID_PROJECTION_KINDS = new Set<DayScriptProjectionKind>(['footprint', 'home', 'wardrobe', 'culture', 'gift'])
+const MAX_DAILY_PROJECTIONS = 2
+
+export function normalizeDayScriptProjections(raw: unknown): DayScriptProjection[] {
+  if (!Array.isArray(raw)) return []
+  const out: DayScriptProjection[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const rec = item as Record<string, unknown>
+    const kind = typeof rec.kind === 'string' ? rec.kind.trim().toLowerCase() : ''
+    if (!VALID_PROJECTION_KINDS.has(kind as DayScriptProjectionKind)) continue
+    const name = clipText(rec.name, '').slice(0, 40)
+    if (!name) continue
+    const summary = typeof rec.summary === 'string' ? rec.summary.trim().replace(/\s+/g, ' ').slice(0, 120) : ''
+    const subKind = typeof rec.subKind === 'string' ? rec.subKind.trim().slice(0, 24) : ''
+    const fromCast = typeof rec.fromCast === 'string' ? rec.fromCast.trim().slice(0, 32) : ''
+    out.push({
+      kind: kind as DayScriptProjectionKind,
+      name,
+      ...(summary ? { summary } : {}),
+      ...(subKind ? { subKind } : {}),
+      ...(fromCast ? { fromCast } : {}),
+    })
+  }
+  return out
+}
+
+/** 格式化「距上次沉淀已过天数」供日剧本自循环上下文使用。 */
+export function formatRecencyDaysLabel(lastAt: number | null | undefined, now: number): string {
+  if (typeof lastAt !== 'number' || !Number.isFinite(lastAt) || lastAt <= 0) return '尚无新增记录'
+  const diffDays = Math.max(0, Math.floor((now - lastAt) / 86_400_000))
+  if (diffDays === 0) return '今天刚更新过'
+  return `${diffDays} 天前`
 }
 
 /**
@@ -190,6 +228,7 @@ export function parseDayScriptPayload(
   const rec = obj as Record<string, unknown>
   const theme = clipText(rec.theme, '')
   if (!theme) return null
+  const storyline = clipText(rec.storyline, '')
   if (!Array.isArray(rec.slots)) return null
   if (rec.slots.length < SLOT_COUNT_MIN || rec.slots.length > SLOT_COUNT_MAX) return null
 
@@ -207,6 +246,8 @@ export function parseDayScriptPayload(
     const mood = clipText(s.mood, '平静')
     const location = clipText(s.location, '某处')
     if (!activity) return null
+    const wantPhoto = typeof s.wantPhoto === 'boolean' ? s.wantPhoto : undefined
+    const projections = normalizeDayScriptProjections(s.projections)
     const grantAsset = normalizeGrantAsset(s.grantAsset) ?? undefined
     slots.push({
       hour,
@@ -215,6 +256,8 @@ export function parseDayScriptPayload(
       mood,
       location,
       type,
+      ...(wantPhoto !== undefined ? { wantPhoto } : {}),
+      ...(projections.length ? { projections } : {}),
       ...(grantAsset ? { grantAsset } : {}),
     })
   }
@@ -222,7 +265,22 @@ export function parseDayScriptPayload(
   slots.sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute))
   // 至少一条 moment，便于朋友圈有截面
   if (!slots.some((s) => s.type === 'moment')) {
-    slots[Math.min(3, slots.length - 1)].type = 'moment'
+    slots[Math.min(Math.floor(slots.length / 2), slots.length - 1)].type = 'moment'
+  }
+  // 整天最多 2 个非朋友圈投影，防模型偶发刷屏；同类不重复
+  let projectionBudget = MAX_DAILY_PROJECTIONS
+  const seenKinds = new Set<DayScriptProjectionKind>()
+  for (const slot of slots) {
+    if (!slot.projections?.length) continue
+    const kept: DayScriptProjection[] = []
+    for (const proj of slot.projections) {
+      if (projectionBudget <= 0 || seenKinds.has(proj.kind)) continue
+      seenKinds.add(proj.kind)
+      kept.push(proj)
+      projectionBudget -= 1
+    }
+    if (kept.length) slot.projections = kept
+    else delete slot.projections
   }
   // 每天最多一件 grant，防 LLM 刷柜
   let grantSeen = false
@@ -232,7 +290,12 @@ export function parseDayScriptPayload(
     else grantSeen = true
   }
 
-  return { date, theme, slots }
+  return {
+    date,
+    theme,
+    ...(storyline ? { storyline } : {}),
+    slots,
+  }
 }
 
 /**
@@ -264,13 +327,45 @@ export async function collectDayScriptLifeContext(
     if (hostCare) parts.push(hostCare)
 
     const { listAssets } = await import('./assets')
-    const footprints = await listAssets(roleId, { kind: 'footprint' })
+    const allAssets = await listAssets(roleId)
+    const footprints = allAssets.filter(a => a.kind === 'footprint')
     const activeTrip = footprints.find(a => a.payload.recordType === 'trip' && a.payload.status === 'active')
     if (activeTrip) {
       const stops = Array.isArray(activeTrip.payload.stops) ? activeTrip.payload.stops as Array<Record<string, unknown>> : []
       const lastStop = typeof stops[stops.length - 1]?.name === 'string' ? String(stops[stops.length - 1].name).trim() : ''
       parts.push(`当前正进行的航程/旅行：${activeTrip.name}${lastStop ? `（刚到达：${lastStop}）` : ''}`)
     }
+
+    // 闭环自循环：将各生活切面距上次沉淀的天数与最近条目反馈给今日剧本，由模型按自然节奏决策是否投影。
+    try {
+      const nowMs = Date.now()
+      const { listMoments } = await import('../core/persistence/life-repository')
+      const recentMoments = await listMoments(roleId, { limit: 1 })
+      const latestMoment = recentMoments[0]
+      const pickLatestAsset = (kinds: string[]) => {
+        const list = allAssets
+          .filter((a) => kinds.includes(a.kind) && !a.id.startsWith('starter-') && !a.id.includes(':starter-'))
+          .sort((a, b) => b.acquiredAt - a.acquiredAt)
+        return list[0] ?? allAssets.filter((a) => kinds.includes(a.kind)).sort((a, b) => b.acquiredAt - a.acquiredAt)[0]
+      }
+      const latestFootprint = pickLatestAsset(['footprint'])
+      const latestHome = pickLatestAsset(['furniture', 'home'])
+      const latestWardrobe = pickLatestAsset(['wardrobe'])
+      const latestCulture = pickLatestAsset(['culture'])
+      const { listReceivedGifts } = await import('./gifting')
+      const gifts = await listReceivedGifts(roleId).catch(() => [])
+      const latestCastGift = gifts.find((g) => g.giverName && g.giverName !== '你')
+
+      const recencyLines = [
+        `朋友圈：${formatRecencyDaysLabel(latestMoment?.publishedAt, nowMs)}${latestMoment ? `（${latestMoment.text.slice(0, 18)}）` : ''}`,
+        `足迹：${formatRecencyDaysLabel(latestFootprint?.acquiredAt, nowMs)}${latestFootprint ? `（${latestFootprint.name}）` : ''}`,
+        `家居：${formatRecencyDaysLabel(latestHome?.acquiredAt, nowMs)}${latestHome ? `（${latestHome.name}）` : ''}`,
+        `衣柜：${formatRecencyDaysLabel(latestWardrobe?.acquiredAt, nowMs)}${latestWardrobe ? `（${latestWardrobe.name}）` : ''}`,
+        `文化角：${formatRecencyDaysLabel(latestCulture?.acquiredAt, nowMs)}${latestCulture ? `（${latestCulture.name}）` : ''}`,
+        `伙伴赠礼：${formatRecencyDaysLabel(latestCastGift?.createdAt, nowMs)}${latestCastGift ? `（${latestCastGift.giftName}）` : ''}`,
+      ]
+      parts.push(`各切面距上次更新：${recencyLines.join('｜')}`)
+    } catch { /* 非关键自循环统计失败时安全降级 */ }
 
     const { listLifeResonances, markResonancesAbsorbed } = await import('./chat-resonance')
     const activeResonances = await listLifeResonances(roleId, { status: 'active', limit: 3 })

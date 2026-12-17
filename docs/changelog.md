@@ -1,5 +1,10 @@
 # 变更日志
 
+2026-12-17 **人物世界升级为「日剧本单主线 + 闭环自循环 + 统一事件驱动投影」并发布 `v0.1.7`**：
+- **单主线日剧本与尊重作息**：`behavior-limits.ts` 收敛槽位为 `3–6` 条（推荐 3–4 个起承收阶段）、上限放宽至 60 字；`companion-behaviors.ts#buildLlmPrompt` 重写为单主线导演 Prompt，支持夜猫子/早起型按自身真实作息排布时段；`engine.ts` 与 `moments.ts` 移除强行 08:05–22:50 钳制与夜间禁发朋友圈（勿扰仅拦弹窗提醒）。
+- **闭环自循环上下文**：`script-generator.ts#collectDayScriptLifeContext` 注入各切面（朋友圈/足迹/家居/衣柜/文化角/伙伴赠礼）距上次沉淀天数与最近条目，由剧本模型按自然生活常识决策是否投影（整天最多 2 个非朋友圈投影）。
+- **统一事件驱动投影与视觉 Tab 必配图**：`world-evolution.ts#projectDayScriptEventToWorldTabs` 在 `moments.ts` 的 `markEventPublished` 之后统一将主线事件携带的 `projections` 幂等投影到各 Tab，足迹/家居/衣柜/文化角新条目/伙伴赠礼（含 `gifting.ts#recordCastGift`）新增必自动配图；朋友圈按剧本 `wantPhoto` 尽量配图；停用 `engine.ts` 中旧的定时机械轮转；后台自动生图全局安全阀设为 8 张/天 + 72h 离线静默。
+
 2026-12-17 修复朋友圈自动配图必现 `moment-link-rejected` 顺序 Bug 并拆分各 Tab 独立生图额度：`moments.ts#projectRange` 将自动配图推迟至 `markEventPublished` 事务提交后执行，避免图片已生成落盘却因数据库事件仍为 `planned` 被 `prepareMomentImageTarget` 拒绑；`automatic-moment-media.ts` 与 `world-evolution.ts` 按 Tab（朋友圈 / 足迹 / 家居 / 衣柜 / 文化角）独立计算自动生图每日上限与冷却，互不抢占额度。
 
 2026-12-17 **发布 `v0.1.6`**：整合全栈深度审计与体验升级——① 新增 macOS Seatbelt / Linux Bubblewrap OS 级进程沙箱与五层应用护栏加固；② Agent Runtime 全面加固（三端 SSE 超时与缓存计账、多轮 Thinking/Reasoning 回传、`file_read` mtime 防冲突守卫、`shell_exec` 流式 spawn、崩溃恢复消费、Codex 式用户原话锚点压缩）；③ 新增运行中用户插话队列（Mid-Turn Steering）与侧边聊天只读隔离/持久化/一键引用；④ 外围子系统全量收口（Skill `allowed_tools` 与 SubAgent 隔离、定时任务/队列超时与退避、外部 Eval 鉴权与子进程/监听句柄回收、日志轮转与凭据脱敏）；⑤ 伙伴引擎并发锁与定情信物/礼物磁盘落盘修复备份恢复、共同决策入备份；⑥ 前端新增 `RootErrorBoundary` 并根治排队双发/旧会话覆盖/后台流切回与 `SideChatPanel` 卡死问题。

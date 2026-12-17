@@ -32,7 +32,7 @@ import {
   evaluateWorldCadence,
   shouldTriggerImperfectDay,
 } from './cadence-policy'
-import type { CompanionAsset } from '../types'
+import type { CompanionAsset, CompanionEvent, DayScriptProjection } from '../types'
 
 const log = createLogger('WorldEvolution')
 const CARE_ECHO_TTL_MS = 48 * 3600 * 1000
@@ -60,6 +60,9 @@ export interface WorldEvolutionStepResult {
  * Batch 4：为跨 Tab 新推进的资产（足迹/家居/衣柜）尝试共享每日 1 张、48h 冷却的自动生图配额。
  * 严格受 canReserveSharedAutoImage 与 loadImageGenerationConfig 双重门控，零额外费用超支。
  */
+/**
+ * 为日剧本事件投影出来的视觉资产自动配图（受 72h 离线静默 + 全局 8 张/天安全阀保护）。
+ */
 async function maybeAttachSharedAutoImageToAsset(
   roleId: string,
   asset: CompanionAsset,
@@ -67,7 +70,7 @@ async function maybeAttachSharedAutoImageToAsset(
   now: number,
   category?: CompanionImageCategory,
 ): Promise<boolean> {
-  const gate = await canReserveSharedAutoImage(roleId, now, asset.kind)
+  const gate = await canReserveSharedAutoImage(roleId, now)
   if (!gate.allowed) return false
   const config = await loadImageGenerationConfig().catch(() => null)
   if (!config) return false
@@ -440,28 +443,200 @@ export async function consumeUserCareEcho(roleId: string, now = Date.now()): Pro
 }
 
 /**
- * 各资产 Tab（footprint / home / wardrobe / culture）独立自动生图预算检查与记账：
- * 传入 scopeKind 时仅统计该 Tab 自身的生图记录，不与朋友圈或其他 Tab 互抢配额或互相触发冷却。
+ * 统一事件驱动的世界 Tab 投影器：
+ * 背景：此前各 Tab 由独立机械轮转硬塞写死素材，与日剧本剧情割裂。
+ * 设计意图：当核心主线事件发布时，将其携带的 projections 幂等投影到足迹/家居/衣柜/文化角/伙伴赠礼，
+ *          视觉 Tab 新增必自动配图（受 72h 离线静默与全局 8 张/天安全阀保护），保证所有 Tab 与主线 100% 因果一致。
+ */
+export async function projectDayScriptEventToWorldTabs(
+  roleId: string,
+  event: CompanionEvent,
+  now = Date.now(),
+  universeId?: string,
+): Promise<{ projected: number; imagesAttached: number }> {
+  const raw = event.payload.projections
+  if (!Array.isArray(raw) || raw.length === 0) return { projected: 0, imagesAttached: 0 }
+
+  const projections = raw.filter(
+    (item): item is DayScriptProjection =>
+      Boolean(item && typeof item === 'object' && typeof (item as DayScriptProjection).kind === 'string' && typeof (item as DayScriptProjection).name === 'string'),
+  )
+  if (projections.length === 0) return { projected: 0, imagesAttached: 0 }
+
+  const resolvedUniverse = universeId || resolveRoleUniverseId(roleId)
+  const existingAssets = await listAssets(roleId)
+  const alreadyFromEvent = existingAssets.some((a) => a.payload.sourceEventId === event.id)
+  if (alreadyFromEvent) return { projected: 0, imagesAttached: 0 }
+
+  const activity = typeof event.payload.activity === 'string' ? event.payload.activity : ''
+  const location = typeof event.payload.location === 'string' ? event.payload.location : ''
+  let projected = 0
+  let imagesAttached = 0
+
+  for (const proj of projections) {
+    const name = proj.name.trim()
+    if (!name) continue
+    const summary = (proj.summary?.trim() || activity || `${name}`).slice(0, 160)
+
+    if (proj.kind === 'footprint') {
+      if (existingAssets.some((a) => a.kind === 'footprint' && a.name === name)) continue
+      const created = await addAsset({
+        roleId,
+        kind: 'footprint',
+        name,
+        acquiredAt: now,
+        payload: {
+          recordType: 'place',
+          destination: location || name,
+          story: summary,
+          mood: typeof event.payload.mood === 'string' ? event.payload.mood : '好奇',
+          evolvedBy: 'day-script-projection',
+          evolvedAt: now,
+          sourceEventId: event.id,
+        },
+      })
+      projected += 1
+      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `${name}：${summary}`, now, 'outing')) {
+        imagesAttached += 1
+      }
+      continue
+    }
+
+    if (proj.kind === 'home') {
+      if (existingAssets.some((a) => (a.kind === 'furniture' || a.kind === 'home') && a.name === name)) continue
+      const created = await addAsset({
+        roleId,
+        kind: 'furniture',
+        name,
+        acquiredAt: now,
+        payload: {
+          displayInHome: true,
+          description: summary,
+          evolvedBy: 'day-script-projection',
+          evolvedAt: now,
+          sourceEventId: event.id,
+        },
+      })
+      projected += 1
+      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `特写静物插画：家居小物「${name}」，${summary}，温暖柔和光线，干净画面，无文字水印。`, now, 'gift')) {
+        imagesAttached += 1
+      }
+      continue
+    }
+
+    if (proj.kind === 'wardrobe') {
+      if (existingAssets.some((a) => a.kind === 'wardrobe' && a.name === name)) continue
+      const category = proj.subKind && ['outerwear', 'top', 'bottom', 'shoes', 'accessory'].includes(proj.subKind)
+        ? proj.subKind
+        : 'top'
+      const created = await addAsset({
+        roleId,
+        kind: 'wardrobe',
+        name,
+        acquiredAt: now,
+        payload: {
+          recordType: 'garment',
+          category,
+          style: summary,
+          description: summary,
+          evolvedBy: 'day-script-projection',
+          evolvedAt: now,
+          sourceEventId: event.id,
+        },
+      })
+      projected += 1
+      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `干净纯白底单品展示图：服装单品「${name}」，${summary}，平铺或立体衣架展示，无人物无文字水印。`, now, 'gift')) {
+        imagesAttached += 1
+      }
+      continue
+    }
+
+    if (proj.kind === 'culture') {
+      const existingSame = existingAssets.find((a) => a.kind === 'culture' && a.name === name)
+      if (existingSame) {
+        const progressed = await advanceActiveBookIfDue(roleId, now, { force: true })
+        if (progressed.advanced) projected += 1
+        continue
+      }
+      const cultureType = proj.subKind && ['book', 'film', 'music', 'photo'].includes(proj.subKind)
+        ? proj.subKind
+        : 'book'
+      const created = await addAsset({
+        roleId,
+        kind: 'culture',
+        name,
+        acquiredAt: now,
+        payload: {
+          cultureType,
+          status: cultureType === 'book' ? 'reading' : 'experienced',
+          summary,
+          evolvedBy: 'day-script-projection',
+          evolvedAt: now,
+          sourceEventId: event.id,
+        },
+      })
+      projected += 1
+      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `质感封面插画：${cultureType === 'film' ? '电影/影像' : cultureType === 'music' ? '音乐专辑' : '书籍作品'}「${name}」，${summary}，简洁构图，无文字水印。`, now, 'cover')) {
+        imagesAttached += 1
+      }
+      continue
+    }
+
+    if (proj.kind === 'gift') {
+      const manifest = (() => { try { return loadUniverseManifest(resolvedUniverse) } catch { return null } })()
+      const castIds = manifest?.castIds ?? []
+      let fromCastId = castIds[0] || 'companion-friend'
+      let fromCastName = proj.fromCast?.trim() || '伙伴'
+      for (const cid of castIds) {
+        try {
+          const pack = loadRolePack(cid, resolvedUniverse)
+          if (pack.name === fromCastName || cid === fromCastName) {
+            fromCastId = cid
+            fromCastName = pack.name
+            break
+          }
+        } catch { /* ignore */ }
+      }
+      const gift = await recordCastGift({
+        roleId,
+        giftName: name,
+        category: 'emotional',
+        fromCastId,
+        fromCastName,
+        note: summary,
+        reaction: `${fromCastName}顺手送了「${name}」，${summary}`,
+        now,
+        force: true,
+      })
+      if (gift) {
+        projected += 1
+        imagesAttached += 1
+      }
+    }
+  }
+
+  if (projected > 0) {
+    log.info('DayScript event projected to world tabs', { roleId, eventId: event.id, projected, imagesAttached })
+  }
+  return { projected, imagesAttached }
+}
+
+/**
+ * 后台自动生图全局安全阀检查（72h 离线静默 + 每日上限 8 张，不再拆 Tab 冷却）。
  */
 export async function canReserveSharedAutoImage(
   roleId: string,
   now = Date.now(),
-  scopeKind?: CompanionAsset['kind'],
 ): Promise<{ allowed: boolean; reason?: string }> {
-  const policy = await getSetting('companionMomentImagePolicy')
-  if (policy !== 'generated') return { allowed: false, reason: 'policy-not-generated' }
-  const maxPerDay = Math.max(1, Math.min(3, Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10) || COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget))
+  const maxPerDay = COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget
   const lastUserMessageAt = await getLastUserInteractionAt(roleId)
   const idle = evaluateUserIdleThrottle({ now, lastUserMessageAt })
   const attempts = await listMomentMediaAttempts(roleId, 100)
-  const scopedAttempts = scopeKind
-    ? attempts.filter((item) => item.momentId === null && item.reason === `world-evolution:${scopeKind}`)
-    : attempts.filter((item) => item.momentId === null && item.eventId.startsWith('world-evo:'))
   return canSpendSharedAutoImageBudget({
     now,
     maxPerDay,
-    autoPhotoCooldownHours: COMPANION_CADENCE_DEFAULTS.moments.autoPhotoCooldownHours,
-    priorAttempts: scopedAttempts,
+    autoPhotoCooldownHours: 0,
+    priorAttempts: attempts,
     isIdle: idle.isIdle,
   })
 }

@@ -276,7 +276,21 @@ export interface GrantAssetSpec {
   payload?: Record<string, unknown>
 }
 
-/** 日剧本槽位（W2 LifeEngine；哈希确定性 / LLM 可选） */
+/** 日剧本主线事件可投影到的世界 Tab 类型 */
+export type DayScriptProjectionKind = 'footprint' | 'home' | 'wardrobe' | 'culture' | 'gift'
+
+/** 挂在日剧本主线阶段上的结构化世界投影（由核心事件统一驱动，不再拆 Tab 机械轮转） */
+export interface DayScriptProjection {
+  kind: DayScriptProjectionKind
+  name: string
+  summary?: string
+  /** wardrobe 可选分类（outerwear/top/bottom/shoes/accessory），culture 可选类型（book/film/music/photo） */
+  subKind?: string
+  /** gift 可选同行配角名或 id */
+  fromCast?: string
+}
+
+/** 日剧本槽位（W2 LifeEngine；单主线 3–4 阶段演进，时段跟随角色作息） */
 export interface DayScriptSlot {
   hour: number
   minute: number
@@ -284,13 +298,19 @@ export interface DayScriptSlot {
   mood: string
   location: string
   type: 'moment' | 'activity'
-  /** 发布该槽事件时入库一件资产（可选；哈希剧本默认不填） */
+  /** type 为 moment 时是否适合配图（缺省为 true，随口碎碎念可设为 false 发纯文字） */
+  wantPhoto?: boolean
+  /** 随该主线阶段自然沉淀的世界 Tab 投影（可选，全天克制在 0–2 个） */
+  projections?: DayScriptProjection[]
+  /** 发布该槽事件时入库一件资产（可选；向后兼容 M25-G2） */
   grantAsset?: GrantAssetSpec
 }
 
 export interface DayScriptPayload {
   date: string
   theme: string
+  /** 一句话主线起因或今日目标（可选） */
+  storyline?: string
   slots: DayScriptSlot[]
 }
 

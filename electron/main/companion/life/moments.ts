@@ -43,7 +43,7 @@ const log = createLogger('CompanionMoments')
 import { getSetting } from '../../storage/settings-store'
 import { generateAutomaticMomentMedia } from './automatic-moment-media'
 import { COMPANION_CADENCE_DEFAULTS, evaluateUserIdleThrottle } from './cadence-policy'
-import { getLastUserInteractionAt, pickAssetContinuityAnchor } from './world-evolution'
+import { getLastUserInteractionAt, pickAssetContinuityAnchor, projectDayScriptEventToWorldTabs } from './world-evolution'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
 import { appendCompanionDomainEvent, getCompanionDomainEventById } from '../core/events/domain-events'
 import { assertCompanionOutboxClaim, dispatchCompanionOutbox, enqueueCompanionOutbox, getNextScopedOutboxAttempt } from '../core/outbox/outbox'
@@ -353,8 +353,15 @@ async function projectRange(
           momentId: persistedMoment?.id ?? null,
         })
       })
-      // 必须在 markEventPublished 落库提交后再自动配图，确保 attachMomentImageForRole 读到 status === 'published'。
-      if (opts?.automatic && persistedMoment && (await getSetting('companionMomentImagePolicy')) === 'generated') {
+      // 统一事件驱动投影：将主线事件携带的 projections 投影到足迹/家居/衣柜/文化角/伙伴赠礼（视觉 Tab 必配图）。
+      try {
+        await runWithTraceContext({ roleId: ev.roleId, parentSpanId: span.id }, () =>
+          projectDayScriptEventToWorldTabs(ev.roleId, published, toMs, opts?.universeId))
+      } catch (err) {
+        log.warn('projectDayScriptEventToWorldTabs failed', { roleId: ev.roleId, eventId: ev.id, error: String(err) })
+      }
+      // 必须在 markEventPublished 落库提交后再自动配图，确保 attachMomentImageForRole 读到 status === 'published'；遵循剧本 wantPhoto 意愿。
+      if (opts?.automatic && persistedMoment && published.payload.wantPhoto !== false && (await getSetting('companionMomentImagePolicy')) === 'generated') {
         await runWithTraceContext({ roleId: ev.roleId, parentSpanId: span.id }, () =>
           generateAutomaticMomentMedia(ev.roleId, published, persistedMoment))
       }
@@ -374,12 +381,7 @@ async function projectRange(
 async function canAutomaticallyPost(roleId: string, now: number, candidate: CompanionEvent): Promise<{ allow: boolean; reason: string }> {
   const cadence = await getSetting('companionMomentCadence')
   if (cadence === 'manual') return { allow: false, reason: 'manual-mode' }
-  const hour = new Date(now).getHours()
-  const parsedQuietStart = Number.parseInt(await getSetting('companionMomentPostingQuietStart'), 10)
-  const quietStart = Math.max(0, Math.min(23, Number.isFinite(parsedQuietStart) ? parsedQuietStart : 23))
-  const parsedQuietEnd = Number.parseInt(await getSetting('companionMomentPostingQuietEnd'), 10)
-  const quietEnd = Math.max(0, Math.min(23, Number.isFinite(parsedQuietEnd) ? parsedQuietEnd : 8))
-  if (quietStart !== quietEnd && (quietStart < quietEnd ? hour >= quietStart && hour < quietEnd : hour >= quietStart || hour < quietEnd)) return { allow: false, reason: 'posting-quiet-hours' }
+  // 尊重角色自身作息（夜猫子深夜照常推进生活与发动态）；夜间勿扰仅拦截弹窗/主动提醒（见 moment-tips / proactive-budget）。
 
   const parsedMaxPerDay = Number.parseInt(await getSetting('companionMomentMaxPerDay'), 10)
   const maxPerDay = Math.max(1, Math.min(10, Number.isFinite(parsedMaxPerDay) ? parsedMaxPerDay : COMPANION_CADENCE_DEFAULTS.moments.maxPerDay))

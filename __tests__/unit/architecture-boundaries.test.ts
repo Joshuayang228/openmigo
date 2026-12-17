@@ -176,7 +176,7 @@ it('平台生活引擎、成长模块、通用 Prompt 与共享错误承接禁�
 it('核心活人感生活引擎能力必须存在真实生产调用方，禁止仅单测调用的悬空死代码', () => {
   const allMainSources = files(root).map(file => fs.readFileSync(file, 'utf8'))
   const coreCapabilities = [
-    'runWorldEvolutionStep',
+    'projectDayScriptEventToWorldTabs',
     'computeNaturalJitterMinutes',
     'evaluateUserIdleThrottle',
     'recordUserCareEcho',

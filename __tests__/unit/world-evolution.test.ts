@@ -40,6 +40,7 @@ const { advanceBookReadingProgress } = await import('../../electron/main/compani
 
 const {
   runWorldEvolutionStep,
+  projectDayScriptEventToWorldTabs,
   pickAssetContinuityAnchor,
   recordUserCareEcho,
   consumeUserCareEcho,
@@ -57,25 +58,30 @@ describe('companion world living cadence v2 (Batch 1-5)', () => {
     settingMap.companionMomentImageMaxPerDay = '1'
   })
 
-  it('Batch 1: aligns single source of truth defaults (1 moment/day, 12h cooldown, 48h auto-photo cooldown)', () => {
+  it('Batch 1: aligns single source of truth defaults (1 moment/day, 12h cooldown, 0h photo cooldown & 8/day global auto-image cap)', () => {
     expect(COMPANION_CADENCE_DEFAULTS.moments.maxPerDay).toBe(1)
     expect(COMPANION_CADENCE_DEFAULTS.moments.minCooldownHours).toBe(12)
-    expect(COMPANION_CADENCE_DEFAULTS.moments.autoPhotoCooldownHours).toBe(48)
+    expect(COMPANION_CADENCE_DEFAULTS.moments.autoPhotoCooldownHours).toBe(0)
+    expect(COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget).toBe(8)
 
     const now = Date.UTC(2026, 11, 13, 12, 0, 0)
-    // 24h 前刚存过 1 张图 -> 受 48h 冷却拦截
+    // 未达每日 8 张上限时放行，不再受 48h 冷却拦截
     expect(canSpendSharedAutoImageBudget({
       now,
-      maxPerDay: 1,
-      priorAttempts: [{ attemptedAt: now - 24 * 3600_000, status: 'stored' }],
-    })).toEqual({ allowed: false, reason: 'cooldown' })
-
-    // 49h 前存过 -> 放行
-    expect(canSpendSharedAutoImageBudget({
-      now,
-      maxPerDay: 1,
-      priorAttempts: [{ attemptedAt: now - 49 * 3600_000, status: 'stored' }],
+      maxPerDay: 8,
+      priorAttempts: [{ attemptedAt: now - 2 * 3600_000, status: 'stored' }],
     })).toEqual({ allowed: true })
+
+    // 达到每日 8 张全局安全阀时拦截
+    const eightToday = Array.from({ length: 8 }, (_, i) => ({
+      attemptedAt: now - (i + 1) * 60_000,
+      status: 'stored',
+    }))
+    expect(canSpendSharedAutoImageBudget({
+      now,
+      maxPerDay: 8,
+      priorAttempts: eightToday,
+    })).toEqual({ allowed: false, reason: 'daily_cap' })
   })
 
   it('Batch 2: enforces 72h user idle throttle and natural chronotype jitter', () => {
@@ -165,25 +171,46 @@ describe('companion world living cadence v2 (Batch 1-5)', () => {
     })
     expect(idleStep).toEqual({ evolved: false, skippedReason: 'user_idle' })
 
-    // 共享自动生图配额在政策开启且未超限时可用
-    const imgGate = await canReserveSharedAutoImage('luffy', baseNow + 14 * 24 * 3600_000, 'footprint')
+    // 全局自动生图安全阀（8 张/天）在未超限时可用，同一事件投影幂等落库
+    const imgGate = await canReserveSharedAutoImage('luffy', baseNow + 14 * 24 * 3600_000)
     expect(imgGate.allowed).toBe(true)
 
-    // 分 Tab 独立配额：footprint 消耗当日生图后，仅拦截 footprint 自身，不阻断 home / wardrobe / 朋友圈
-    const tQuota = baseNow + 15 * 24 * 3600_000
-    await recordSharedAutoImageUsage({
+    const projRes = await projectDayScriptEventToWorldTabs('luffy', {
+      id: 'evt-storyline-1',
       roleId: 'luffy',
-      eventId: 'world-evo:footprint-demo-1',
-      imageId: 'a'.repeat(64),
-      status: 'stored',
-      reason: 'world-evolution:footprint',
-      now: tQuota,
-    })
-    expect((await canReserveSharedAutoImage('luffy', tQuota + 1000, 'footprint')).allowed).toBe(false)
-    expect((await canReserveSharedAutoImage('luffy', tQuota + 1000, 'home')).allowed).toBe(true)
-    expect((await canReserveSharedAutoImage('luffy', tQuota + 1000, 'wardrobe')).allowed).toBe(true)
+      scheduledAt: baseNow + 15 * 24 * 3600_000,
+      status: 'published',
+      type: 'moment',
+      dayScriptId: 'ds-1',
+      payload: {
+        activity: '逛浮岛温泉集市淘了一只温泉石小杯',
+        mood: '开心',
+        location: '浮岛温泉集市',
+        projections: [
+          { kind: 'footprint', name: '浮岛温泉集市', summary: '顺着瀑布雾气逛到集市' },
+          { kind: 'home', name: '温泉石小杯', summary: '在集市淘回来的粗陶热饮杯' },
+        ],
+      },
+    }, baseNow + 15 * 24 * 3600_000, 'default')
+    expect(projRes.projected).toBe(2)
+    // 同一 eventId 重复投影幂等跳过
+    const projDup = await projectDayScriptEventToWorldTabs('luffy', {
+      id: 'evt-storyline-1',
+      roleId: 'luffy',
+      scheduledAt: baseNow + 15 * 24 * 3600_000,
+      status: 'published',
+      type: 'moment',
+      dayScriptId: 'ds-1',
+      payload: {
+        activity: '逛浮岛温泉集市淘了一只温泉石小杯',
+        projections: [{ kind: 'footprint', name: '浮岛温泉集市' }],
+      },
+    }, baseNow + 15 * 24 * 3600_000, 'default')
+    expect(projDup.projected).toBe(0)
 
     const allAssets = await listAssets('luffy')
+    expect(allAssets.some((a) => a.name === '浮岛温泉集市')).toBe(true)
+    expect(allAssets.some((a) => a.name === '温泉石小杯' && a.kind === 'furniture')).toBe(true)
     expect(allAssets.some((a) => a.payload.evolvedBy === 'world-evolution')).toBe(true)
   })
 
@@ -199,7 +226,7 @@ describe('companion world living cadence v2 (Batch 1-5)', () => {
     }
     const files = walk(mainRoot).map((f) => ({ file: f, text: fs.readFileSync(f, 'utf8') }))
     const requiredCapabilities = [
-      'runWorldEvolutionStep',
+      'projectDayScriptEventToWorldTabs',
       'computeNaturalJitterMinutes',
       'evaluateUserIdleThrottle',
       'recordUserCareEcho',

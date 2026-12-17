@@ -654,6 +654,9 @@ export async function recordCastGift(input: {
     persist()
   })
 
+  // 伙伴赠礼同样异步生成静物插画，落盘受控目录短引用，保证礼物柜必有配图。
+  void scheduleReceivedGiftImageGeneration(input.roleId, id, input.giftName.trim(), input.note)
+
   return {
     id,
     roleId: input.roleId,
