@@ -243,6 +243,14 @@ export function HtmlAnnotatePreview({
     () => buildHtmlPickerSrcDoc(draftHtml, false, channelToken, { standby: true }),
     [draftHtml, channelToken],
   )
+  // 降级到 srcDoc 预览时注入与隔离协议一致的离线安全 CSP，阻断外部资源外传
+  const offlineSafeSrcDoc = useMemo(() => {
+    const cspMeta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none';">`
+    if (/<head[^>]*>/i.test(srcDoc)) {
+      return srcDoc.replace(/<head[^>]*>/i, (match) => `${match}\n${cspMeta}`)
+    }
+    return `${cspMeta}\n${srcDoc}`
+  }, [srcDoc])
 
   const pickedAnchorRect = useMemo<AnnotationAnchorRect | null>(() => {
     if (!picked?.rect || picked.rect.top === undefined || picked.rect.left === undefined) return null
@@ -357,7 +365,7 @@ export function HtmlAnnotatePreview({
                 ref={iframeRef}
                 title={filePath}
                 sandbox="allow-scripts"
-                srcDoc={srcDoc}
+                srcDoc={offlineSafeSrcDoc}
                 onLoad={syncPickerMode}
                 className="h-full min-h-[220px] w-full border-0 bg-white"
                 data-testid="html-annotate-iframe"

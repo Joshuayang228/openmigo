@@ -162,6 +162,7 @@ export async function* agentLoop(
     interactionSpanId,
     turnId,
     ledgerUnavailable,
+    onUnconfirmedWriteLedgerFailure,
     skillActivations,
     onCompactBoundary,
     checkBudget,
@@ -872,13 +873,15 @@ export async function* agentLoop(
       : undefined
     const stepIdByCall = new Map<string, string>()
     let executableCalls = pendingCalls
+    const blockedWriteResults: ToolResult[] = []
+    const stepIsReadOnlyByCall = new Map<string, boolean>()
     if (ledgerUnavailable && toolContext?.sessionId) {
       const blockedWriteCallIds = new Set<string>()
       for (const call of pendingCalls) {
         const meta = registry.resolveEffectiveMetadata(call.name, parsedArgs.get(call.id) ?? {})
         if (meta?.isReadOnly !== true) {
           blockedWriteCallIds.add(call.id)
-          results.push({
+          blockedWriteResults.push({
             callId: call.id,
             name: call.name,
             content: '安全阻断：本轮持久化账本初始化失败，为防止异常中断后副作用不可追踪已禁止写入工具执行。',
@@ -897,6 +900,7 @@ export async function* agentLoop(
         stepIdByCall.set(call.id, stepId)
         const meta = registry.resolveEffectiveMetadata(call.name, parsedArgs.get(call.id) ?? {})
         const isReadOnly = meta?.isReadOnly === true
+        stepIsReadOnlyByCall.set(call.id, isReadOnly)
         try {
           await recordAgentTurnStep({
             stepId,
@@ -914,7 +918,7 @@ export async function* agentLoop(
           if (!isReadOnly) {
             // 有副作用的工具必须先落账本再执行，防止崩溃后副作用不可追踪。
             blockedWriteCallIds.add(call.id)
-            results.push({
+            blockedWriteResults.push({
               callId: call.id,
               name: call.name,
               content: '安全阻断：写入工具执行前账本持久化失败，为防止异常中断后副作用不可追踪已中止本次执行。',
@@ -928,12 +932,12 @@ export async function* agentLoop(
         executableCalls = pendingCalls.filter((call) => !blockedWriteCallIds.has(call.id))
       }
     }
-    const batchResults = executableCalls.length > 0
+    const executedResults = executableCalls.length > 0
       ? await registry.executeAll(executableCalls, executionToolContext)
       : []
     execSpan.end('ok')
     if (stepIdByCall.size > 0) {
-      for (const result of batchResults) {
+      for (const result of executedResults) {
         const stepId = stepIdByCall.get(result.callId)
         if (!stepId) continue
         const stepStatus = result.errorCode === 'unknown_outcome'
@@ -943,13 +947,21 @@ export async function* agentLoop(
             : result.isError
               ? 'failed'
               : 'completed'
+        if (stepStatus === 'needs_verification' && stepIsReadOnlyByCall.get(result.callId) !== true) {
+          onUnconfirmedWriteLedgerFailure?.()
+        }
         try {
           await updateAgentTurnStep(stepId, { status: stepStatus, errorCode: result.errorCode })
         } catch {
           log.warn('Failed to persist step result in turn ledger', { turnId, callId: result.callId })
+          if (stepIsReadOnlyByCall.get(result.callId) !== true) {
+            onUnconfirmedWriteLedgerFailure?.()
+          }
         }
       }
     }
+    // 将账本阻断结果并入 batchResults，保证每条已发 tool_start 的调用都成对发出 tool_end 并关闭 span。
+    const batchResults = [...blockedWriteResults, ...executedResults]
     results.push(...batchResults)
 
     for (const result of batchResults) {

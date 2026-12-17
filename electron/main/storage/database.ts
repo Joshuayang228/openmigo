@@ -198,10 +198,22 @@ export async function getDatabase(): Promise<SqlJsDatabase> {
         })
         throw new Error('数据库完整性校验失败，已保留原始数据现场未覆盖。请勿删除数据文件，建议从备份恢复。')
       }
-      await maybeCreatePreMigrationBackup(opened, userDataDir)
+      try {
+        await maybeCreatePreMigrationBackup(opened, userDataDir)
+      } catch (err) {
+        try { opened.close() } catch { /* ignore */ }
+        dbInitPromise = null
+        throw err
+      }
     }
 
-    initSchema(opened)
+    try {
+      initSchema(opened)
+    } catch (err) {
+      try { opened.close() } catch { /* ignore */ }
+      dbInitPromise = null
+      throw err
+    }
     db = opened
 
     log.info('Native SQLite database initialized', {

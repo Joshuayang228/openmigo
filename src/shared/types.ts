@@ -1106,6 +1106,8 @@ export interface AgentLoopOptions {
   turnId?: string
   /** 非 headless 场景下若 Turn 账本初始化失败，必须同样阻断有副作用的写入工具 */
   ledgerUnavailable?: boolean
+  /** 写入工具执行后若步级账本落盘失败，通知 Runtime 保留 Turn 为 needs_recovery */
+  onUnconfirmedWriteLedgerFailure?: () => void
   /** 每轮 LLM 调用前的 Token 预算检查回调，超限时立即终止循环 */
   checkBudget?: () => Promise<{ allowed: boolean; warning?: string }>
   /** 工具间隙/收尾前拉取运行中用户插话队列的回调（Mid-Turn Steering） */
