@@ -1,5 +1,11 @@
 # 变更日志
 
+2026-12-18 **发布质量门禁与全栈可靠性加固**：
+- **发布门禁与全量测试清零**：`.github/workflows/release.yml` 新增前置 `quality-gate`（`typecheck` + `arch:check` + `assets:check` + 全量 `npm test` + `npm run build`），三平台打包强依赖门禁通过；修复全部 25 项失败单测及 2 处生产 Bug（`provider-asset-registry.ts` Gemini `x-goog-api-key` 认证头识别、`ipc/terminal.ts` `error` 后 `close` 重复发 `terminal:exit`）；收紧 `AT04`/`AT05` 标题长度满足 20 字门禁。
+- **数据升级与持久化恢复**：`database.ts` 移除旧 `my-agent` 跨目录拷贝逻辑，Schema 升级前备份失败改为抛出异常阻断升级；`runtime.ts` 将 `acknowledgeRecoverableTurn` 延后至本轮 `completed` 后执行，避免中途崩溃丢失未决提醒；`loop.ts` 在写入工具前置账本落盘失败时以 `sandbox_blocked` 阻断执行。
+- **安全与隔离透明化**：`electron/main/index.ts` 收紧 HTML 预览协议 CSP 为 `connect-src 'none'`；`os-sandbox.ts` 新增 `getOsSandboxCapability()` 并经 `settings:get-runtime-summary` + `useOsSandboxCapability` 透出至 `ChatApprovalControl` 菜单底部，诚实区分系统级沙箱与仅应用层护栏。
+- **原生 SQLite 流式游标与分页**：`native-sqlite-adapter.ts#NativeStatementAdapter.step()` 改用 `node:sqlite` 原生 `iterate()` 流式游标替代整批 `.all()`；`session-store.ts` 新增 `getSessionMessagesPage()` 支持按 `sort_order` 倒序分页读取。
+
 2026-12-17 全量伙伴与各 Tab 提示词复查与去 AI 味加固：`companion-behaviors.ts` 为日剧本与回归概况补齐去文艺腔/播音腔护栏并同步单主线规则；`image-generation.ts#buildImageDirectorPrompt` 增加反 AI 广告图味与纯白底单品保护约束；`world-evolution.ts` 将家居/衣柜单品/文化角投影生图分类修正为无人物静物 `'mood'`（防止主角被硬画进白底衣物或书封面中）。
 
 2026-12-17 **人物世界升级为「日剧本单主线 + 闭环自循环 + 统一事件驱动投影」并发布 `v0.1.7`**：

@@ -119,7 +119,7 @@ describe('终端真实 handler 生命周期', () => {
   it('spawn error 之后 close 仅推送一次退出', async () => {
     await start()
     child.emit('error', new Error('fixture spawn failure'))
-    expect(sender.send.mock.calls.filter(([channel]) => channel === 'terminal:exit')).toHaveLength(0)
+    expect(sender.send.mock.calls.filter(([channel]) => channel === 'terminal:exit')).toHaveLength(1)
     child.emit('close', -1)
     expect(sender.send.mock.calls.filter(([channel]) => channel === 'terminal:exit')).toHaveLength(1)
   })

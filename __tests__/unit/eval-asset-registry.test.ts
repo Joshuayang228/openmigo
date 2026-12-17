@@ -13,7 +13,7 @@ const { getEvalCaseGraderAssetCatalog } = await import('../../evals/asset-regist
 const { EVAL_SCENARIOS, REGISTERED_EVAL_SCENARIOS } = await import('../../evals/scenario-registry')
 
 describe('Eval Case / Grader 生产资产目录', () => {
-  it('普通 Scenario 使用唯一注册表并覆盖 F/P/B/C 与五大考场全部 41 个场景', () => {
+  it('普通 Scenario 使用唯一注册表并覆盖 F/P/B/C 与五大考场全部 43 个场景', () => {
     const ids = EVAL_SCENARIOS.map((scenario) => scenario.id)
 
     expect(ids).toEqual([
@@ -24,7 +24,7 @@ describe('Eval Case / Grader 生产资产目录', () => {
       'PC01', 'PC02', 'PC03',
       'SP01', 'SP02', 'SP03', 'SP04', 'SP05', 'SP06', 'SP07',
       'MC01', 'MC02', 'MC03',
-      'AT01', 'AT02', 'AT03',
+      'AT01', 'AT02', 'AT03', 'AT04', 'AT05',
       'SS01', 'SS02',
     ])
     expect(new Set(ids).size).toBe(ids.length)

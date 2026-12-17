@@ -277,6 +277,62 @@ export async function pruneEmptyDraftSessions(minAgeMs = 60_000): Promise<number
   return toDelete
 }
 
+function mapMessageRow(r: Record<string, unknown>): ChatMessage {
+  return {
+    id: r.id as string,
+    role: r.role as ChatMessage['role'],
+    content: r.content as string,
+    timestamp: r.created_at as number,
+    ...(r.tool_calls ? { toolCalls: JSON.parse(r.tool_calls as string) } : {}),
+    ...(r.tool_call_id ? { toolCallId: r.tool_call_id as string } : {}),
+    ...(r.images ? { images: JSON.parse(r.images as string) } : {}),
+    ...(r.generated_images ? { generatedImages: JSON.parse(r.generated_images as string) } : {}),
+    ...(typeof r.system_reminder === 'string' && r.system_reminder ? { systemReminder: r.system_reminder } : {}),
+  }
+}
+
+export interface SessionMessagesPage {
+  messages: ChatMessage[]
+  hasMore: boolean
+  oldestSortOrder: number | null
+}
+
+/**
+ * 按 sort_order 倒序分页读取会话消息（默认返回最近 100 条，结果按正序排列），
+ * 供长会话按需向上翻页加载，避免万级历史消息一次性全量加载。
+ */
+export async function getSessionMessagesPage(
+  sessionId: string,
+  options: { limit?: number; beforeSortOrder?: number } = {},
+): Promise<SessionMessagesPage> {
+  const db = await getDatabase()
+  const limit = Math.max(1, Math.min(500, Math.floor(options.limit ?? 100)))
+  const hasBefore = typeof options.beforeSortOrder === 'number' && Number.isFinite(options.beforeSortOrder)
+  const stmt = db.prepare(
+    hasBefore
+      ? 'SELECT * FROM messages WHERE session_id = ? AND sort_order < ? ORDER BY sort_order DESC LIMIT ?'
+      : 'SELECT * FROM messages WHERE session_id = ? ORDER BY sort_order DESC LIMIT ?',
+  )
+  const collected: Array<{ sortOrder: number; message: ChatMessage }> = []
+  try {
+    stmt.bind(hasBefore ? [sessionId, options.beforeSortOrder!, limit + 1] : [sessionId, limit + 1])
+    while (stmt.step()) {
+      const r = stmt.getAsObject() as Record<string, unknown>
+      collected.push({ sortOrder: Number(r.sort_order ?? 0), message: mapMessageRow(r) })
+    }
+  } finally {
+    stmt.free()
+  }
+  const hasMore = collected.length > limit
+  const page = hasMore ? collected.slice(0, limit) : collected
+  page.reverse()
+  return {
+    messages: page.map((item) => item.message),
+    hasMore,
+    oldestSortOrder: page.length > 0 ? page[0].sortOrder : null,
+  }
+}
+
 export async function getSession(sessionId: string): Promise<ChatSession | null> {
   const db = await getDatabase()
 
@@ -296,18 +352,7 @@ export async function getSession(sessionId: string): Promise<ChatSession | null>
 
   const messages: ChatMessage[] = []
   while (msgStmt.step()) {
-    const r = msgStmt.getAsObject() as Record<string, unknown>
-    messages.push({
-      id: r.id as string,
-      role: r.role as ChatMessage['role'],
-      content: r.content as string,
-      timestamp: r.created_at as number,
-      ...(r.tool_calls ? { toolCalls: JSON.parse(r.tool_calls as string) } : {}),
-      ...(r.tool_call_id ? { toolCallId: r.tool_call_id as string } : {}),
-      ...(r.images ? { images: JSON.parse(r.images as string) } : {}),
-      ...(r.generated_images ? { generatedImages: JSON.parse(r.generated_images as string) } : {}),
-      ...(typeof r.system_reminder === 'string' && r.system_reminder ? { systemReminder: r.system_reminder } : {}),
-    })
+    messages.push(mapMessageRow(msgStmt.getAsObject() as Record<string, unknown>))
   }
   msgStmt.free()
 

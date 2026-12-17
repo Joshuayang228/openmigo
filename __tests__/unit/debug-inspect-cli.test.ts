@@ -182,9 +182,9 @@ describe('debug:inspect CLI 核心逻辑', () => {
     expect(resolveDefaultDbPath('win32', { APPDATA: 'C:\\Users\\demo\\AppData\\Roaming' }, 'C:\\Users\\demo'))
       .toContain('my-agent.db')
     expect(resolveDefaultDbPath('darwin', {}, '/Users/demo'))
-      .toBe('/Users/demo/Library/Application Support/my-agent/my-agent.db')
+      .toBe('/Users/demo/Library/Application Support/openmigo/my-agent.db')
     expect(resolveDefaultDbPath('linux', { XDG_CONFIG_HOME: '/tmp/cfg' }, '/home/demo'))
-      .toBe('/tmp/cfg/my-agent/my-agent.db')
+      .toBe('/tmp/cfg/openmigo/my-agent.db')
   })
 
   it('严格脱敏 API Key、密文和敏感字段', () => {

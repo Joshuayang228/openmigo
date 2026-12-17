@@ -23,6 +23,7 @@ interface RawStatement {
   all(...args: unknown[]): Array<Record<string, unknown>>
   get(...args: unknown[]): Record<string, unknown> | undefined
   run(...args: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint }
+  iterate?(...args: unknown[]): IterableIterator<Record<string, unknown>>
   columns?(): Array<{ name: string }>
 }
 
@@ -89,6 +90,16 @@ function invokeAll(rawStmt: RawStatement, params?: BindParams): Array<Record<str
   return rows.map(toPlainRow)
 }
 
+function invokeIterate(rawStmt: RawStatement, params?: BindParams): IterableIterator<Record<string, unknown>> | null {
+  if (typeof rawStmt.iterate !== 'function') return null
+  const normalized = normalizeParams(params)
+  return normalized.kind === 'none'
+    ? rawStmt.iterate()
+    : normalized.kind === 'positional'
+      ? rawStmt.iterate(...normalized.args)
+      : rawStmt.iterate(normalized.obj)
+}
+
 function invokeRun(rawStmt: RawStatement, params?: BindParams): void {
   const normalized = normalizeParams(params)
   if (normalized.kind === 'none') {
@@ -113,9 +124,12 @@ class NativeStatementAdapter {
   private readonly rawStmt: RawStatement
   private readonly ensureOpen: () => void
   private boundParams: BindParams | undefined
-  private rows: Array<Record<string, SqlValue>> = []
-  private cursor = -1
+  private iterator: Iterator<Record<string, unknown>> | null = null
+  private currentRow: Record<string, SqlValue> | null = null
+  private fallbackRows: Array<Record<string, SqlValue>> = []
+  private fallbackCursor = -1
   private executed = false
+  private exhausted = false
   private freed = false
   private columnNamesCache: string[] | null = null
 
@@ -134,25 +148,58 @@ class NativeStatementAdapter {
     }
   }
 
+  private closeCursor(): void {
+    if (this.iterator && typeof this.iterator.return === 'function') {
+      try { this.iterator.return() } catch { /* ignore */ }
+    }
+    this.iterator = null
+    this.currentRow = null
+    this.fallbackRows = []
+    this.fallbackCursor = -1
+    this.executed = false
+    this.exhausted = false
+  }
+
   bind(values?: BindParams): boolean {
     this.assertUsable()
     this.boundParams = values
-    this.rows = []
-    this.cursor = -1
-    this.executed = false
+    this.closeCursor()
     return true
   }
 
   step(): boolean {
     this.assertUsable()
+    if (this.exhausted) return false
     if (!this.executed) {
-      this.rows = invokeAll(this.rawStmt, this.boundParams)
       this.executed = true
-      this.cursor = 0
-    } else {
-      this.cursor++
+      // 优先走 node:sqlite 原生流式游标 iterate()，避免大结果集整批拉入内存。
+      const iter = invokeIterate(this.rawStmt, this.boundParams)
+      if (iter) {
+        this.iterator = iter
+      } else {
+        this.fallbackRows = invokeAll(this.rawStmt, this.boundParams)
+        this.fallbackCursor = -1
+      }
     }
-    return this.cursor < this.rows.length
+    if (this.iterator) {
+      const next = this.iterator.next()
+      if (next.done) {
+        this.closeCursor()
+        this.executed = true
+        this.exhausted = true
+        return false
+      }
+      this.currentRow = toPlainRow(next.value)
+      return true
+    }
+    this.fallbackCursor++
+    if (this.fallbackCursor < this.fallbackRows.length) {
+      this.currentRow = this.fallbackRows[this.fallbackCursor]
+      return true
+    }
+    this.currentRow = null
+    this.exhausted = true
+    return false
   }
 
   get(params?: BindParams): SqlValue[] {
@@ -161,11 +208,8 @@ class NativeStatementAdapter {
       this.bind(params)
       if (!this.step()) return []
     }
-    if (!this.executed || this.cursor < 0 || this.cursor >= this.rows.length) {
-      return []
-    }
-    const row = this.rows[this.cursor]
-    return Object.keys(row).map((k) => row[k])
+    if (!this.currentRow) return []
+    return Object.keys(this.currentRow).map((k) => this.currentRow![k])
   }
 
   getAsObject(params?: BindParams): Record<string, SqlValue> {
@@ -174,10 +218,8 @@ class NativeStatementAdapter {
       this.bind(params)
       if (!this.step()) return {}
     }
-    if (!this.executed || this.cursor < 0 || this.cursor >= this.rows.length) {
-      return {}
-    }
-    return { ...this.rows[this.cursor] }
+    if (!this.currentRow) return {}
+    return { ...this.currentRow }
   }
 
   getColumnNames(): string[] {
@@ -189,34 +231,31 @@ class NativeStatementAdapter {
         return [...this.columnNamesCache]
       } catch { /* fallback below */ }
     }
-    if (this.rows.length > 0) {
-      return Object.keys(this.rows[0])
+    if (this.currentRow) {
+      return Object.keys(this.currentRow)
     }
     return []
   }
 
   run(values?: BindParams): void {
     this.assertUsable()
+    this.closeCursor()
     invokeRun(this.rawStmt, values ?? this.boundParams)
     this.reset()
   }
 
   reset(): void {
     this.assertUsable()
-    this.rows = []
-    this.cursor = -1
-    this.executed = false
+    this.closeCursor()
   }
 
   freemem(): void {
-    this.rows = []
+    this.closeCursor()
   }
 
   free(): boolean {
     this.freed = true
-    this.rows = []
-    this.cursor = -1
-    this.executed = false
+    this.closeCursor()
     return true
   }
 }

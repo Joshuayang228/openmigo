@@ -870,11 +870,14 @@ export async function* agentLoop(
         }
       : undefined
     const stepIdByCall = new Map<string, string>()
+    let executableCalls = pendingCalls
     if (turnId && toolContext?.sessionId) {
+      const blockedWriteCallIds = new Set<string>()
       for (const call of pendingCalls) {
         const stepId = `${turnId}:step:${++ledgerStepIndex}:${call.id}`
         stepIdByCall.set(call.id, stepId)
         const meta = registry.resolveEffectiveMetadata(call.name, parsedArgs.get(call.id) ?? {})
+        const isReadOnly = meta?.isReadOnly === true
         try {
           await recordAgentTurnStep({
             stepId,
@@ -883,15 +886,32 @@ export async function* agentLoop(
             stepIndex: ledgerStepIndex,
             toolCallId: call.id,
             toolName: call.name,
-            isReadOnly: meta?.isReadOnly === true,
+            isReadOnly,
             status: 'executing',
           })
         } catch {
-          log.warn('Failed to persist step start in turn ledger', { turnId, callId: call.id })
+          stepIdByCall.delete(call.id)
+          log.warn('Failed to persist step start in turn ledger', { turnId, callId: call.id, isReadOnly })
+          if (!isReadOnly) {
+            // 有副作用的工具必须先落账本再执行，防止崩溃后副作用不可追踪。
+            blockedWriteCallIds.add(call.id)
+            results.push({
+              callId: call.id,
+              name: call.name,
+              content: '安全阻断：写入工具执行前账本持久化失败，为防止异常中断后副作用不可追踪已中止本次执行。',
+              isError: true,
+              errorCode: 'sandbox_blocked',
+            })
+          }
         }
       }
+      if (blockedWriteCallIds.size > 0) {
+        executableCalls = pendingCalls.filter((call) => !blockedWriteCallIds.has(call.id))
+      }
     }
-    const batchResults = await registry.executeAll(pendingCalls, executionToolContext)
+    const batchResults = executableCalls.length > 0
+      ? await registry.executeAll(executableCalls, executionToolContext)
+      : []
     execSpan.end('ok')
     if (stepIdByCall.size > 0) {
       for (const result of batchResults) {

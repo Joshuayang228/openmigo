@@ -252,6 +252,7 @@ export function registerTerminalIPC(): void {
       unwatchDoc = watchIpcDocument(sender, abandon)
 
       child.once('close', (code) => {
+        if (run.closed) return
         flushStreams()
         run.closed = true
         clearTimeout(timer)
@@ -266,6 +267,7 @@ export function registerTerminalIPC(): void {
         sendOutput('terminal:stderr', '命令进程启动或执行失败。\n')
         if (!run.closed) {
           run.closed = true
+          clearTimeout(timer)
           if (run.ready || run.abandoned) {
             run.release()
             if (!run.abandoned) send('terminal:exit', { runId, code: -1 })

@@ -26,7 +26,7 @@ describe('AgentError', () => {
     const payload = err.toEventPayload()
     expect(payload.code).toBe(AgentErrorCode.LLM_REQUEST_FAILED)
     expect(payload.message).not.toContain('sk-abcd1234efgh5678')
-    expect(payload.message).toContain('sk-***')
+    expect(payload.message).toContain('[REDACTED]')
   })
 
   it('chain() 沿 cause 链收集诊断信息', () => {

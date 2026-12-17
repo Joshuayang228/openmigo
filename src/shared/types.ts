@@ -948,11 +948,12 @@ export type RolePackArchiveResult =
   | { ok: true; roleId: string; roleName: string; fileCount: number; filePath?: string }
   | { ok: false; cancelled?: boolean; error?: string }
 
-export interface SettingsRuntimeSummary {
-  dailyUsed: number
-  dailyBudget: number
-  appVersion: string
-  isPackaged: boolean
+export interface OsSandboxCapability {
+  available: boolean
+  backend: 'macos-sandbox-exec' | 'linux-bwrap' | 'app-guard-only'
+  platform: string
+  labelZh: string
+  detailZh: string
 }
 
 export interface SettingsRuntimeSummary {
@@ -960,6 +961,7 @@ export interface SettingsRuntimeSummary {
   dailyBudget: number
   appVersion: string
   isPackaged: boolean
+  osSandbox?: OsSandboxCapability
 }
 
 export interface LLMConfig {

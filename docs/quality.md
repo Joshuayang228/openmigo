@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-18 **发布质量门禁与可靠性加固全量回归**：`.github/workflows/release.yml` 新增前置 `quality-gate` 阻断未过测发布；修复全部 25 项失败单测并新增 `__tests__/unit/release-hardening.test.ts`（3/3，覆盖 `getOsSandboxCapability` 跨平台探测、`NativeStatementAdapter` 流式游标与提前中断释放、`getSessionMessagesPage` 倒序分页）；全量验证 `npm run typecheck`、`npm run arch:check`（18/18）、`npm run assets:check`（135/135）、全量单测（342 文件 / 2,150+ 项 0 失败）、`npm run build` 及 Git Hook 全部通过。
+
 2026-12-17 **单主线日剧本自循环与统一事件投影回归**：扩展 `__tests__/unit/day-script-llm.test.ts`（9/9，覆盖 3 阶段夜猫子主线、`wantPhoto`、`projections` 每日 2 个截断与 `formatRecencyDaysLabel`）与 `__tests__/unit/world-evolution.test.ts`（5/5，覆盖 8 张/天全局安全阀与 `projectDayScriptEventToWorldTabs` 幂等投影），同步更新 `__tests__/unit/architecture-boundaries.test.ts`（13/13），配合 8 组关联单测（51/51）、`npm run build` 与全套 Git Hook 门禁全绿通过。
 
 2026-12-17 **朋友圈自动配图顺序与分 Tab 独立额度回归**：扩展 `__tests__/unit/world-evolution.test.ts` 验证 `footprint` 消耗当日生图后仅拦截 `footprint` 自身、不阻断 `home`/`wardrobe`/朋友圈，并验证 `moments.ts` 自动配图顺序修复、`npm run typecheck` 与 Git Hook 全套门禁通过。

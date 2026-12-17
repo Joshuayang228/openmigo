@@ -31,8 +31,8 @@ describe('companion-cadence-policy (v0.1.1)', () => {
 
   it('enforces daily cap and cooldowns across moments, culture, wardrobe, home, footprints, and gifts', () => {
     expect(evaluateWorldCadence('moments', { now: BASE, todayCount: 1 })).toEqual({ allowed: false, reason: 'daily_cap' })
-    expect(evaluateWorldCadence('moments', { now: BASE, lastAt: BASE - 12 * HOUR }).allowed).toBe(false)
-    expect(evaluateWorldCadence('moments', { now: BASE, lastAt: BASE - 25 * HOUR }).allowed).toBe(true)
+    expect(evaluateWorldCadence('moments', { now: BASE, lastAt: BASE - 6 * HOUR }).allowed).toBe(false)
+    expect(evaluateWorldCadence('moments', { now: BASE, lastAt: BASE - 13 * HOUR }).allowed).toBe(true)
 
     expect(evaluateWorldCadence('culture', { now: BASE, lastAt: BASE - 24 * HOUR }).reason).toBe('cooldown')
     expect(evaluateWorldCadence('culture', { now: BASE, lastAt: BASE - 49 * HOUR }).allowed).toBe(true)

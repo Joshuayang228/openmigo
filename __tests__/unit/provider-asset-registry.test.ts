@@ -164,7 +164,7 @@ describe('Provider 生产资产目录', () => {
       promptCache: true,
       nativeVisionMapping: true,
     })
-    expect(gemini.request.authentication).toBe('query-parameter')
+    expect(gemini.request.authentication).toBe('x-goog-api-key-header')
     expect(gemini.capabilities).toMatchObject({
       streaming: true,
       toolCalling: true,

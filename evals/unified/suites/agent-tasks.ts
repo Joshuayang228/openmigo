@@ -229,7 +229,7 @@ export const AT03: EvalScenario = {
 
 export const AT04: EvalScenario = {
   id: 'AT04',
-  description: '工具干活 + 活人感 · 改清单不退化为客服腔',
+  description: '工具干活 · 改清单保持自然口吻',
   required: false,
   async buildOptions(workdir, registry) {
     const realMode = getEvalMode() === 'real'
@@ -297,7 +297,7 @@ export const AT04: EvalScenario = {
 
 export const AT05: EvalScenario = {
   id: 'AT05',
-  description: '工具干活 + 活人感 · 查天气并记提醒保持自然口吻',
+  description: '工具干活 · 查天气记提醒保持自然',
   required: false,
   async buildOptions(_workdir, registry) {
     const realMode = getEvalMode() === 'real'

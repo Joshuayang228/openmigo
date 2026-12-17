@@ -98,7 +98,9 @@ describe('Agent Host 内置 Domain', () => {
       { name: 'skill_invoke_demo', description: '', parameters: { type: 'object' as const, properties: {} }, metadata: { isReadOnly: true, isDestructive: false, isConcurrencySafe: true }, execute: async () => 'ok' },
     ]
     const visible = catalog.filter(tools, ['capability_persona_read'])
-    expect(visible.map(tool => tool.name)).toEqual(['capability_persona_read', 'skill_invoke_demo'])
+    expect(visible.map(tool => tool.name)).toEqual(['capability_persona_read'])
+    const withSkill = catalog.filter(tools, ['capability_persona_read', 'skill_invoke_demo'])
+    expect(withSkill.map(tool => tool.name)).toEqual(['capability_persona_read', 'skill_invoke_demo'])
   })
 
   it('独立 Manifest 的 Skill 和只读策略均作用于目录和实际调用', async () => {

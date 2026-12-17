@@ -170,7 +170,7 @@ describe('companion world media pipeline (Batch A)', () => {
       useDirector: false,
     })
 
-    expect(prepared.refLabels).toEqual(['avatar-override:luffy', 'outfit:海风卫衣', 'room-asset:home-deck'])
+    expect(prepared.refLabels).toEqual(['avatar-override:luffy', 'outfit:海风卫衣', 'room-asset:阳光甲板'])
     expect(prepared.referenceImages).toHaveLength(3)
     expect(prepared.visualAnchor).toContain('当前穿着：海风卫衣')
     expect(prepared.visualAnchor).not.toContain(ANTI_CLONE_REF_SHEET_GUARD)
@@ -209,7 +209,7 @@ describe('companion world media pipeline (Batch A)', () => {
       useDirector: false,
     })
 
-    expect(prepared.refLabels).toEqual(['ref-sheet-luffy.png', 'cast:zoro'])
+    expect(prepared.refLabels).toEqual(['ref-sheet-luffy-base.png', 'cast:索隆'])
     expect(prepared.visualAnchor).toContain('同框伙伴 索隆')
     expect(prepared.visualAnchor).toContain(ANTI_CLONE_REF_SHEET_GUARD)
   })

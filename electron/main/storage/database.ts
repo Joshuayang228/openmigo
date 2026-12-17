@@ -142,9 +142,12 @@ async function maybeCreatePreMigrationBackup(opened: NativeSqliteDatabase, userD
       try { fs.unlinkSync(path.join(backupDir, oldest)) } catch { /* ignore */ }
     }
   } catch (err) {
-    log.warn('Pre-migration backup failed (continuing cautiously)', {
+    log.error('Pre-migration backup failed; aborting schema upgrade to protect user data', {
+      fromVersion: existingVersion,
+      toVersion: SCHEMA_VERSION,
       errorType: err instanceof Error ? err.name : 'unknown',
     })
+    throw new Error(`数据库升级前备份失败（v${existingVersion} → v${SCHEMA_VERSION}），已中止升级以保护本地数据`)
   }
 }
 
@@ -160,23 +163,6 @@ export async function getDatabase(): Promise<SqlJsDatabase> {
   dbInitPromise = (async () => {
     const userDataDir = app.getPath('userData')
     dbPath = path.join(userDataDir, 'my-agent.db')
-    // 品牌从 my-agent 升级为 openmigo 时，首次启动自动继承旧 userData 目录中的数据库（仅拷贝不删旧档）
-    if (!fs.existsSync(dbPath) && path.basename(userDataDir).toLowerCase() === 'openmigo') {
-      const legacyDbPath = path.join(path.dirname(userDataDir), 'my-agent', 'my-agent.db')
-      if (fs.existsSync(legacyDbPath)) {
-        try {
-          if (!fs.existsSync(userDataDir)) fs.mkdirSync(userDataDir, { recursive: true })
-          for (const suffix of ['', '-wal', '-shm']) {
-            if (fs.existsSync(legacyDbPath + suffix)) {
-              fs.copyFileSync(legacyDbPath + suffix, dbPath + suffix)
-            }
-          }
-          log.info('Migrated legacy my-agent database into openmigo userData directory')
-        } catch (err) {
-          log.warn('Legacy my-agent database copy skipped', { errorType: err instanceof Error ? err.name : 'unknown' })
-        }
-      }
-    }
     const existed = fs.existsSync(dbPath)
     log.info('Opening native SQLite database', { pathHash: hashForLog(dbPath), existed })
 

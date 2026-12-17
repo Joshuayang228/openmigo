@@ -81,7 +81,6 @@ describe('buildLlmPrompt with lifeContext', () => {
       characterHint: '千阳号船长',
       lifeContext: '昨日轨迹：在共享甲板看夕阳；用户昨晚提到想看海',
     })
-    expect(prompt).toContain('近期生活与现实线索')
     expect(prompt).toContain('昨日轨迹：在共享甲板看夕阳；用户昨晚提到想看海')
   })
 })

@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-18 复核（七）：`sandbox/os-sandbox.ts` 新增 `getOsSandboxCapability()` 并经 `settings:get-runtime-summary` + `useOsSandboxCapability` 透出至 `ChatApprovalControl` 底部，诚实展示「系统级沙箱（macOS Seatbelt / Linux Bubblewrap）」与「应用层护栏（无 OS 沙箱）」真实状态；`electron/main/index.ts` 收紧 HTML 预览协议 CSP 为 `connect-src 'none'`；`agent/loop.ts` 在写入工具前置账本失败时以 `sandbox_blocked` 阻断执行。
+
 2026-12-17 复核（六）：`project:openExternal` 拦截可执行/脚本/快捷方式后缀改用 `shell.showItemInFolder`；`<webview>` 补齐 `will-redirect` 的 `http(s)` 协议白名单；`external-controller.ts` 强制 Bearer Token + loopback Host + 禁 Origin；`debug:eval-unified-run` 移除渲染层 `confirmCost` 绕过并禁止渲染层传入 `baseUrl`。
 
 2026-12-16 复核（五）：封堵 3 处权限收口漏洞——`scoped-catalog.ts` 在受限 Skill `allowed_tools` 激活期间禁止切去无限制 `skill_invoke_*`；`subagent.ts` 强制继承父级 `readOnly`、屏蔽 `skill_invoke_*` 并与父级 Skill `allowed_tools` 取交集；`delegate-task.ts` 修复 `read_only` 布尔入参支持及非法字符串 fail-closed 判定；`skills/loader.ts` 拒绝符号链接与覆盖内置 Skill。

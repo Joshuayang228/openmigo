@@ -9,6 +9,7 @@ import { applyGlobalWakeShortcut } from '../services/global-shortcut-service'
 import { isValidCustomShortcutsJson, isValidShortcutAccelerator } from '../../../src/shared/shortcuts'
 import { getDailyUsage } from '../agent/token-budget'
 import { loadRules, validatePermissionRules } from '../sandbox/permission-engine'
+import { getOsSandboxCapability } from '../sandbox/os-sandbox'
 import { chatComplete, LLMError } from '../llm/index'
 import { loadMainLLMConfig } from '../llm/aux-config'
 import { sameConnectionEndpoint, validateLLMConnectionTestInput } from '../../../src/shared/llm-connection-test'
@@ -296,6 +297,7 @@ export function registerSettingsIPC(): void {
       dailyBudget: Number.parseInt(dailyBudgetRaw || '0', 10) || 0,
       appVersion: app.getVersion(),
       isPackaged: app.isPackaged,
+      osSandbox: getOsSandboxCapability(),
     }
   })
 

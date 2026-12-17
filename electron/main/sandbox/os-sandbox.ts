@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { SandboxMode } from './policy'
+import type { OsSandboxCapability } from '../../../src/shared/types'
 
 export type OsSandboxBackend = 'macos-sandbox-exec' | 'linux-bwrap'
 
@@ -179,4 +180,38 @@ export function resolveOsSandboxCommand(input: {
   }
 
   return { wrapped: false, reason: `no OS sandbox backend on ${platform}` }
+}
+
+/**
+ * 探测当前平台实际的操作系统级沙箱能力，向 UI 诚实透出隔离等级而非静默降级。
+ */
+export function getOsSandboxCapability(
+  platform: NodeJS.Platform = process.platform,
+  checkExecutable: (p: string) => boolean = isExecutable,
+): OsSandboxCapability {
+  if (platform === 'darwin' && checkExecutable(MACOS_SANDBOX_EXEC)) {
+    return {
+      available: true,
+      backend: 'macos-sandbox-exec',
+      platform,
+      labelZh: '系统级沙箱（macOS Seatbelt）',
+      detailZh: '受限模式下子进程写入受操作系统策略限制在工作区内',
+    }
+  }
+  if (platform === 'linux' && LINUX_BWRAP_CANDIDATES.some(checkExecutable)) {
+    return {
+      available: true,
+      backend: 'linux-bwrap',
+      platform,
+      labelZh: '系统级沙箱（Linux Bubblewrap）',
+      detailZh: '受限模式下子进程文件系统受操作系统命名空间隔离',
+    }
+  }
+  return {
+    available: false,
+    backend: 'app-guard-only',
+    platform,
+    labelZh: '应用层护栏（无 OS 沙箱）',
+    detailZh: '当前平台无操作系统级沙箱，仅依赖应用层命令校验与人工审批',
+  }
 }

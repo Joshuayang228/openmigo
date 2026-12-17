@@ -61,6 +61,7 @@ import {
 } from './components/chat/right-dock/preview/annotation-store'
 import { ChatAttachmentTray } from './components/chat/ChatAttachments'
 import { ChatApprovalControl, type ChatApprovalMode } from './components/chat/ChatApprovalControl'
+import { useOsSandboxCapability } from './hooks/useOsSandboxCapability'
 import { ChatMessageFrame } from './components/chat/ChatMessageFrame'
 import { ActionButton } from './components/foundation/ActionButton'
 import { IconButton } from './components/foundation/IconButton'
@@ -277,6 +278,7 @@ function App() {
   // 入口在浏览器中默认可见，避免把“没有桌面连接”和“没有开发入口”混成同一个故障；Electron 仍以持久化开发者设置为准。
   const [developerMode, setDeveloperMode] = useState(() => import.meta.env.MODE === 'ui-e2e' || !window.electronAPI)
   const [approvalMode, setApprovalMode] = useState<ChatApprovalMode>('confirm-all')
+  const osSandboxCapability = useOsSandboxCapability()
 
   const [currentProject, setCurrentProject] = useState<{ path: string; name: string } | null>(null)
   const [recentProjects, setRecentProjects] = useState<{ path: string; name: string }[]>([])
@@ -1606,7 +1608,7 @@ function App() {
           />
           </>
         )}
-        approvalControl={<ChatApprovalControl value={approvalMode} onChange={async mode => {
+        approvalControl={<ChatApprovalControl value={approvalMode} osSandbox={osSandboxCapability} onChange={async mode => {
           if (!window.electronAPI) throw new Error('Settings unavailable')
           await window.electronAPI.settings.set('executionMode', mode)
           setApprovalMode(mode)

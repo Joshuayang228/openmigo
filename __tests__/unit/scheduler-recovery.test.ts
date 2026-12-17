@@ -8,6 +8,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => fixture.directory },
   Notification: { isSupported: () => false },
   BrowserWindow: { getAllWindows: () => [] },
+  powerMonitor: { on: vi.fn() },
 }))
 
 import { closeDatabase, getDatabase, withDatabaseTransaction } from '../../electron/main/storage/database'

@@ -156,6 +156,7 @@ function requestShape(input: {
 function authMethod(shape: ReturnType<typeof requestShape>): string {
   if (shape.headerNames.includes('Authorization')) return 'bearer-header'
   if (shape.headerNames.includes('x-api-key')) return 'x-api-key-header'
+  if (shape.headerNames.includes('x-goog-api-key')) return 'x-goog-api-key-header'
   if (shape.queryParameters.includes('key')) return 'query-parameter'
   return 'none'
 }

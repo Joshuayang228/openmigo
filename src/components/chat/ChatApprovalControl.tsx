@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ListChecks, Shield, ShieldCheck, Zap } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { PopoverSurface } from '../foundation/PopoverSurface'
+import type { OsSandboxCapability } from '../../shared/types'
 
 export type ChatApprovalMode = 'auto' | 'confirm-all' | 'plan-first' | 'full-access'
 
@@ -17,10 +18,11 @@ export const APPROVAL_MODE_OPTIONS = [
  * 设计意图：共享基础按钮和菜单反馈，模式只由调用方成功写入后回传，不在呈现层乐观修改权限。
  * 关键约束：主进程确认不得绕过；在途单次写入，候选禁用，关闭 / 卸载后不得抢焦点，hover 不改变入口尺寸。
  */
-export function ChatApprovalControl({ value, onChange, disabled = false }: {
+export function ChatApprovalControl({ value, onChange, disabled = false, osSandbox = null }: {
   value: ChatApprovalMode
   onChange?: (mode: ChatApprovalMode) => Promise<void>
   disabled?: boolean
+  osSandbox?: OsSandboxCapability | null
 }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -105,6 +107,16 @@ export function ChatApprovalControl({ value, onChange, disabled = false }: {
       </ActionButton>)}
       {pending && <p role="status" className="px-2 py-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>正在保存…</p>}
       {error && <p role="alert" className="px-2 py-1 text-[11px]" style={{ color: 'var(--danger)' }}>未能更改审批方式，当前模式未变。请重试。</p>}
+      {osSandbox && (
+        <div
+          className="mt-1 border-t px-2 pb-1 pt-1.5 text-[10.5px] leading-4"
+          style={{ borderColor: 'var(--border-subtle)', color: osSandbox.available ? 'var(--text-muted)' : 'var(--warning)' }}
+          data-testid="sandbox-isolation-status"
+        >
+          <div className="font-medium">{osSandbox.labelZh}</div>
+          <div className="opacity-85">{osSandbox.detailZh}</div>
+        </div>
+      )}
     </PopoverSurface>
   </div>
 }

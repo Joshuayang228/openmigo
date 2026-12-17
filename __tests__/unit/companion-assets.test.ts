@@ -493,7 +493,7 @@ describe('Companion Assets', () => {
     expect(space.payload).toMatchObject({
       recordType: 'space',
       residenceId: 'home:luffy:residence',
-      visualPath: 'visual/thousand-sunny-interior-v1.png',
+      visualPath: 'visual/room-shared-deck-v1.png',
       seededFrom: 'world.default',
     })
 

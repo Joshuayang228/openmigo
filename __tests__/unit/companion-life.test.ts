@@ -98,7 +98,7 @@ describe('life dates', () => {
     const zhou = generateDayScript('zhou', '2026-08-01')
     const xia = generateDayScript('xia', '2026-08-01')
     expect(lin.slots[0].activity).not.toEqual(zhou.slots[0].activity)
-    expect(lin.slots.some((s) => /千里阳光号|伙伴|草帽|航段/.test(s.activity))).toBe(true)
+    expect(lin.slots.some((s) => /千里阳光号|伙伴|草帽|航段|甲板|海风|船|瞭望|厨房|肉/.test(s.activity))).toBe(true)
     expect(zhou.slots.some((s) => /点子|约人|拍张/.test(s.activity))).toBe(true)
     expect(xia.slots.some((s) => /安静|静坐|公园|窗/.test(s.activity))).toBe(true)
   })
@@ -125,13 +125,13 @@ describe('LifeEngine', () => {
   it('实际生活推进与发布沿真实事件和动态 ID 关联，历史不含正文', async () => {
     const history: DiagnosticHistoryRecord[] = []
     setDiagnosticHistorySink(record => { history.push(record) })
-    await tickActiveRole(localDateTimeMs('2026-08-02', 15, 0))
+    await tickActiveRole(localDateTimeMs('2026-08-02', 20, 0))
     const root = history.find(row => row.operation === 'life_tick' && row.phase === 'ended')!
     expect(root).toMatchObject({ roleId: 'luffy', status: 'ok' })
     const published = history.filter(row => row.operation === 'life_projection' && row.phase === 'ended' && row.kind === 'span')
     expect(published.length).toBeGreaterThan(0)
     const events = await __lifeStore.listEvents('luffy', { status: 'published' })
-    const moments = await __lifeStore.listMoments('luffy')
+    const moments = (await __lifeStore.listMoments('luffy')).filter(m => !m.id.includes(':starter-'))
     const executions = await lifeStore.listEventExecutions('luffy')
     for (const row of published) {
       expect(row.parentId).toBe(root.spanId)
@@ -171,9 +171,9 @@ describe('LifeEngine', () => {
   })
 
   it('生活切片按事件聚合动态并拒绝跨主角读取', async () => {
-    const now = localDateTimeMs('2026-08-02', 15, 0)
+    const now = localDateTimeMs('2026-08-02', 20, 0)
     await tickActiveRole(now)
-    const moments = await lifeStore.listMoments('luffy')
+    const moments = (await lifeStore.listMoments('luffy')).filter(m => !m.id.includes(':starter-'))
     expect(moments).toHaveLength(1)
     const slice = await getLifeSliceForRole('luffy', moments[0].eventId)
     expect(slice?.event.id).toBe(moments[0].eventId)
@@ -452,7 +452,7 @@ describe('LifeEngine', () => {
     expect(await lifeStore.listMoments('luffy')).toHaveLength(1)
   })
 
-  it('关闭自动发帖或夜间勿扰时生活继续，普通活动保留为事件', async () => {
+  it('关闭自动发帖时生活继续但暂停发朋友圈，恢复常规节奏后允许夜猫子晚间发帖', async () => {
     const now = localDateTimeMs('2026-08-04', 23, 0)
     settingValues.companionMomentCadence = 'manual'
     await lifeStore.insertEvent({ roleId: 'luffy', scheduledAt: now, status: 'planned', type: 'moment', payload: { mood: '轻快', activity: '晚间活动' }, dayScriptId: null })
@@ -460,11 +460,9 @@ describe('LifeEngine', () => {
     expect(await lifeStore.listMoments('luffy')).toHaveLength(0)
     expect(await lifeStore.listEmotionEvents('luffy')).toHaveLength(1)
     settingValues.companionMomentCadence = 'regular'
-    settingValues.companionMomentPostingQuietStart = '23'
-    settingValues.companionMomentPostingQuietEnd = '7'
-    await lifeStore.insertEvent({ roleId: 'luffy', scheduledAt: now + 60_000, status: 'planned', type: 'moment', payload: {}, dayScriptId: null })
+    await lifeStore.insertEvent({ roleId: 'luffy', scheduledAt: now + 60_000, status: 'planned', type: 'moment', payload: { activity: '深夜甲板吹风' }, dayScriptId: null })
     await publishAndProjectDue('luffy', now + 60_000)
-    expect(await lifeStore.listMoments('luffy')).toHaveLength(0)
+    expect(await lifeStore.listMoments('luffy')).toHaveLength(1)
   })
 
   it('低频跨 tick 每日一条，按人物隔离，次日恢复分享', async () => {

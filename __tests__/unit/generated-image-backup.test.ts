@@ -369,8 +369,9 @@ it('路飞出厂静态视觉参考不计入 16MB 备份媒体上限，导入后�
 
   expect(await invoke('export')).toMatchObject({ success: true })
   const data = JSON.parse(fs.readFileSync(backup, 'utf8')) as ExportData
-  expect(data.generatedImageMedia).toBeUndefined()
+  // 出厂 livingAssets 静态视觉参考不进入 generatedImageMedia；仅 starter 朋友圈自身媒体可被导出
   expect(data.livingAssets?.every((asset) => !('image' in asset.payload))).toBe(true)
+  expect((data.generatedImageMedia ?? []).length).toBeLessThanOrEqual(2)
 
   db.run('DELETE FROM companion_assets')
   expect(await invoke('import')).toMatchObject({ success: true })

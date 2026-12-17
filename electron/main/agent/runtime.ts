@@ -586,12 +586,15 @@ class AgentRuntime {
         }
       }
       let recoveryNotice: string | null = null
+      let pendingRecoveryTurnId: string | null = null
       if (!headless) {
         try {
           const recoverable = await getRecoverableTurnSummary(sessionId)
           if (recoverable) {
             recoveryNotice = formatRecoverableTurnNotice(recoverable)
-            await acknowledgeRecoverableTurn(recoverable.turnId)
+            // 仅记录待核销 turnId；必须等本轮 Agent Loop 正常完成落盘后再关闭恢复记录，
+            // 避免本轮请求失败或再次崩溃时丢失未决副作用提醒。
+            pendingRecoveryTurnId = recoverable.turnId
           }
         } catch {
           // 恢复摘要读取失败不阻塞本轮对话
@@ -715,6 +718,17 @@ class AgentRuntime {
         }
         if (ev.type === 'done') {
           terminalReason = ev.reason
+          if (ev.reason === 'completed' && pendingRecoveryTurnId) {
+            const turnIdToAck = pendingRecoveryTurnId
+            pendingRecoveryTurnId = null
+            await acknowledgeRecoverableTurn(turnIdToAck).catch((err) => {
+              log.warn('Failed to acknowledge recoverable turn after completion', {
+                sessionId,
+                turnId: turnIdToAck,
+                error: err instanceof Error ? err.message : String(err),
+              })
+            })
+          }
           if (ev.reason === 'completed' && assistantContent && !assistantSaved) {
             const reply: ChatMessage = {
               id: `assistant-${randomUUID()}`,

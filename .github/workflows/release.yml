@@ -26,7 +26,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality-gate:
+    name: Release Quality Gate
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_OVERRIDE_DIST_PATH: /tmp/electron-placeholder
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Architecture & Asset Governance Gate
+        run: npm run arch:check && npm run assets:check
+
+      - name: Full Unit Tests
+        run: npm test
+
+      - name: Production Build Check
+        run: npm run build
+
   build-win:
+    needs: quality-gate
     if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'win'
     runs-on: windows-latest
     env:
@@ -60,6 +91,7 @@ jobs:
           if-no-files-found: error
 
   build-mac-arm64:
+    needs: quality-gate
     if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'mac' || inputs.platform == 'mac-arm64'
     runs-on: macos-latest
     env:
@@ -93,6 +125,7 @@ jobs:
           if-no-files-found: error
 
   build-mac-x64:
+    needs: quality-gate
     if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'mac' || inputs.platform == 'mac-x64'
     runs-on: macos-15-intel
     env:

@@ -24,6 +24,11 @@ const mockListMomentsForRole = vi.fn()
 vi.mock('../../electron/main/companion/life/moments', () => ({
   listMomentsForRole: (...args: unknown[]) => mockListMomentsForRole(...args),
 }))
+vi.mock('../../electron/main/storage/settings-store', () => ({
+  getSetting: vi.fn(async (key: string) => (key === 'activeRoleId' ? 'test-custom-role' : null)),
+  setSetting: vi.fn(async () => {}),
+  isActiveRole: vi.fn(async () => true),
+}))
 
 const { auditReplyMomentConsistency } = await import('../../electron/main/companion/life/moment-consistency')
 const {
@@ -85,7 +90,9 @@ describe('WISH-054: moment consistency audit & scheduled co-decision trigger', (
     expect(await checkAndTriggerScheduledCoDecision(roleId, quietNow)).toBeNull()
 
     // Daytime (14:00 local) with no history should create a pending decision
-    const dayNow = new Date(2026, 11, 13, 14, 0, 0).getTime()
+    const nowDate = new Date()
+    nowDate.setHours(14, 0, 0, 0)
+    const dayNow = nowDate.getTime()
     const created = await checkAndTriggerScheduledCoDecision(roleId, dayNow)
     expect(created).not.toBeNull()
     expect(created?.status).toBe('pending')
@@ -94,11 +101,12 @@ describe('WISH-054: moment consistency audit & scheduled co-decision trigger', (
     expect(await checkAndTriggerScheduledCoDecision(roleId, dayNow + 60_000)).toBeNull()
 
     // Resolve it, then verify cooldown blocks immediate re-trigger
-    await resolveCoDecision(created!.id, created!.options[0].id)
+    const resolved = await resolveCoDecision(created!.id, created!.options[0].id)
+    expect(resolved?.status).toBe('resolved')
     expect(await checkAndTriggerScheduledCoDecision(roleId, dayNow + 2 * 24 * 3600 * 1000)).toBeNull()
 
     // After 14+ days (generic template repeats after 14d), it can trigger again in daytime
-    const laterHour = new Date(dayNow + CO_DECISION_AUTO_COOLDOWN_MS * 3)
+    const laterHour = new Date(Date.now() + CO_DECISION_AUTO_COOLDOWN_MS * 3)
     laterHour.setHours(15, 0, 0, 0)
     const next = await checkAndTriggerScheduledCoDecision(roleId, laterHour.getTime())
     expect(next).not.toBeNull()
