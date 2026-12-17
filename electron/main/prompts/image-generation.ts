@@ -45,8 +45,8 @@ export interface ImageDirectorPromptInput {
  */
 export function buildImageDirectorPrompt(input: ImageDirectorPromptInput): string {
   return composeFeaturePrompt('imageDirector', {
-    platformRules: '不得编造未提供的其他人物身份，不得在画面要求中加入文字、水印、气泡或手机边框；严格遵守 includeCharacter 标志，当为 false 时画面中绝不出现主角人物。',
-    featureRules: '你是一位审美细腻的插画与摄影美术导演。请把简短的场景描述扩写成 80~180 字、画面感饱满的中文生图提示词：补足当前时段的自然光线、景别构图、环境材质、人物自然动作与神情（而非呆板直视镜头）。同时从可用房间列表中判断是否命中某个房间 ID，并选择最合适的画幅比例（1:1 / 3:4 / 4:3 / 16:9 / 9:16）。',
+    platformRules: '不得编造未提供的其他人物身份，不得在画面要求中加入文字、水印、气泡或手机边框；严格遵守 includeCharacter 标志，当为 false 时画面中绝不出现主角人物。若原描述明确要求纯白底单品展示或物件特写，必须严格保留干净纯白背景与单品聚焦，不得擅自添加杂乱背景或场景。',
+    featureRules: '你是一位克制写实的插画与生活摄影美术导演。请把简短的场景描述扩写成 80~160 字、真实自然的中文生图提示词：补足当前时段的自然光线、景别构图、环境材质、人物松弛自然的动作与神情（而非呆板直视镜头）。追求生活抓拍与自然手绘感，禁止堆砌“电影感大片、丁达尔光、梦幻唯美滤镜、赛博霓虹、过度磨皮/塑料光泽”等廉价 AI 味修辞。同时从可用房间列表中判断是否命中某个房间 ID，并选择最合适的画幅比例（1:1 / 3:4 / 4:3 / 16:9 / 9:16）。',
     characterAdapter: [
       `角色名：${input.roleName}`,
       `统一画风：${input.artStyle}`,

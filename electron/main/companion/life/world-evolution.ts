@@ -518,7 +518,7 @@ export async function projectDayScriptEventToWorldTabs(
         },
       })
       projected += 1
-      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `特写静物插画：家居小物「${name}」，${summary}，温暖柔和光线，干净画面，无文字水印。`, now, 'gift')) {
+      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `静物特写：家居物件「${name}」，${summary}，画面干净自然，无人物，无文字水印。`, now, 'mood')) {
         imagesAttached += 1
       }
       continue
@@ -545,7 +545,7 @@ export async function projectDayScriptEventToWorldTabs(
         },
       })
       projected += 1
-      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `干净纯白底单品展示图：服装单品「${name}」，${summary}，平铺或立体衣架展示，无人物无文字水印。`, now, 'gift')) {
+      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `纯白底服装单品展示图：「${name}」，${summary}，平铺或正面展示，干净纯白背景，无人物，无文字水印。`, now, 'mood')) {
         imagesAttached += 1
       }
       continue
@@ -576,7 +576,7 @@ export async function projectDayScriptEventToWorldTabs(
         },
       })
       projected += 1
-      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `质感封面插画：${cultureType === 'film' ? '电影/影像' : cultureType === 'music' ? '音乐专辑' : '书籍作品'}「${name}」，${summary}，简洁构图，无文字水印。`, now, 'cover')) {
+      if (await maybeAttachSharedAutoImageToAsset(roleId, created, `静物封面特写：${cultureType === 'film' ? '电影/影像' : cultureType === 'music' ? '唱片/音乐' : '书籍'}「${name}」，${summary}，无人物，无文字水印。`, now, 'mood')) {
         imagesAttached += 1
       }
       continue
@@ -604,7 +604,7 @@ export async function projectDayScriptEventToWorldTabs(
         fromCastId,
         fromCastName,
         note: summary,
-        reaction: `${fromCastName}顺手送了「${name}」，${summary}`,
+        reaction: `${fromCastName}顺手塞给我一件「${name}」，${summary}`,
         now,
         force: true,
       })

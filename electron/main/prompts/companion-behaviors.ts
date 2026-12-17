@@ -12,7 +12,7 @@ import { composeFeaturePrompt } from './composition'
 
 const BEHAVIOR_FEATURE_RULES: Record<'momentPolish' | 'dayScript' | 'catchup' | 'reflection', string> = {
   momentPolish: '基于下面给出的真实活动事实，写一句角色随手发的朋友圈动态。',
-  dayScript: '基于角色生活世界与近期线索，编排这一天的日常行程。',
+  dayScript: '基于角色生活世界与近期自循环线索，围绕 1 条核心主线编排今日 3–4 个自然阶段并按需投影生活沉淀。',
   catchup: '把暂停期间到最近几天的生活衔接成一段简短概况。',
   reflection: '结合近期对话和反馈，判断是否需要小幅微调默认表达习惯。',
 }
@@ -96,7 +96,8 @@ export function buildCatchupLlmPrompt(input: {
 1. 只输出一段中文概况，不要 JSON、不要列表、不要标题
 2. 总长不超过 ${SUMMARY_MAX_CHARS} 字；前一段用一两句粗略带过，重点落回最近几天接上的日常
 3. 禁止伪造「此刻正在发生」的具体约会/对话；不要写精确钟点行程
-4. 不要把人物设定照搬成自我介绍，也不要发明新身份` },
+4. 不要把人物设定照搬成自我介绍，也不要发明新身份
+5. 像熟人久违碰面随口聊近况，用大白话；禁止“充实而平静”“收获满满”类播音总结腔与抒情鸡汤` },
   })
 }
 
@@ -126,7 +127,7 @@ ${input.characterHint || '（无）'}${input.lifeContext?.trim() ? `\n\n近期�
 4. 【主线驱动世界投影】参考上下文里“各切面距上次更新天数”，若今天主线自然产生了生活沉淀，可在对应阶段附带 "projections": [{"kind":"footprint"|"home"|"wardrobe"|"culture"|"gift","name":"短名","summary":"一句话来历","subKind":"可选分类","fromCast":"赠礼配角名"}]：
    - 节奏参考：footprint（新足迹，约隔 2～3 天）；home（家居小物，约隔 4～6 天）；wardrobe（新衣物单品，约隔 4～6 天，subKind 可填 outerwear/top/bottom/shoes/accessory）；culture（书影音乐，约隔 1～2 天，subKind 可填 book/film/music/photo）；gift（同世界观伙伴顺手送礼，约隔 5～7 天，需填 fromCast）。
    - 整天所有 slot 的 projections 合计克制在 0～2 个，必须从今天主线自然长出来，严禁与最近已有名称重复，不要为了填满切面硬塞。
-5. 【长度与格式】theme / storyline / activity / mood / location 各不超过 ${TEXT_MAX} 字。
+5. 【去 AI 味与长度】theme / storyline / activity / mood / location 各不超过 ${TEXT_MAX} 字。一律用大白话、具体动作和实景细节来写，严禁文艺散文腔、打卡口号与抒情套话（如“治愈”“邂逅”“慢下来”“小确幸”“微光”“一场关于…的旅程”）。
 6. 只输出 JSON：{"theme":"...","storyline":"...","slots":[{"hour":10,"minute":0,"activity":"...","mood":"...","location":"...","type":"activity"},{"hour":15,"minute":30,"activity":"...","mood":"...","location":"...","type":"moment","wantPhoto":true,"projections":[{"kind":"footprint","name":"...","summary":"..."}]}]}` },
   })
 }

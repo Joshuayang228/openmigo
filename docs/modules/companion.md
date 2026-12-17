@@ -1,5 +1,7 @@
 # 伙伴世界（Companion）
 
+2026-12-17 复核（四）：全量审计 16 份伙伴生活与生图提示词——`prompts/companion-behaviors.ts` 为 `dayScript`/`catchup` 补齐去文艺腔/播音腔护栏；`prompts/image-generation.ts#buildImageDirectorPrompt` 增加反 AI 广告图味与纯白底单品保真规则；`life/world-evolution.ts` 将家居/衣柜/文化角投影生图分类统一修正为无人物静物 `'mood'`。
+
 2026-12-17 复核（三）：人物世界演进架构升级为「日剧本单主线 + 闭环自循环 + 统一事件驱动投影」——① `prompts/companion-behaviors.ts#buildLlmPrompt` 与 `behavior-limits.ts` 改为 3–6 槽（推荐 3–4 阶段单主线）、尊重角色真实作息并内嵌自然生活节奏软指引；② `life/script-generator.ts` 新增 `formatRecencyDaysLabel` 闭环反馈各切面距上次更新天数与最近条目，解析 `storyline`/`wantPhoto`/`projections`（每日上限 2 个非重复投影）；③ `life/world-evolution.ts#projectDayScriptEventToWorldTabs` 接入 `life/moments.ts` 在 `markEventPublished` 后幂等投影足迹/家居/衣柜/文化角/伙伴赠礼并自动配图（`gifting.ts#recordCastGift` 同步补齐异步配图）；④ 停用 `life/engine.ts` 中的定时机械轮转与 08:05–22:50 强钳制，全局自动生图安全阀设为 8 张/天 + 72h 离线静默。
 
 2026-12-17 复核（二）：修复 `life/moments.ts#projectRange` 先调用 `generateAutomaticMomentMedia` 后 `markEventPublished` 导致自动配图被 `prepareMomentImageTarget` 拒绑（`moment-link-rejected`）的顺序缺陷；将 `automatic-moment-media.ts`（仅统计 `momentId !== null`）与 `world-evolution.ts#canReserveSharedAutoImage(roleId, now, scopeKind)` 改为按 Tab 独立核算自动生图每日配额与冷却，朋友圈与各视觉资产 Tab 互不干扰。

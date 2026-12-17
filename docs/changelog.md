@@ -1,5 +1,7 @@
 # 变更日志
 
+2026-12-17 全量伙伴与各 Tab 提示词复查与去 AI 味加固：`companion-behaviors.ts` 为日剧本与回归概况补齐去文艺腔/播音腔护栏并同步单主线规则；`image-generation.ts#buildImageDirectorPrompt` 增加反 AI 广告图味与纯白底单品保护约束；`world-evolution.ts` 将家居/衣柜单品/文化角投影生图分类修正为无人物静物 `'mood'`（防止主角被硬画进白底衣物或书封面中）。
+
 2026-12-17 **人物世界升级为「日剧本单主线 + 闭环自循环 + 统一事件驱动投影」并发布 `v0.1.7`**：
 - **单主线日剧本与尊重作息**：`behavior-limits.ts` 收敛槽位为 `3–6` 条（推荐 3–4 个起承收阶段）、上限放宽至 60 字；`companion-behaviors.ts#buildLlmPrompt` 重写为单主线导演 Prompt，支持夜猫子/早起型按自身真实作息排布时段；`engine.ts` 与 `moments.ts` 移除强行 08:05–22:50 钳制与夜间禁发朋友圈（勿扰仅拦弹窗提醒）。
 - **闭环自循环上下文**：`script-generator.ts#collectDayScriptLifeContext` 注入各切面（朋友圈/足迹/家居/衣柜/文化角/伙伴赠礼）距上次沉淀天数与最近条目，由剧本模型按自然生活常识决策是否投影（整天最多 2 个非朋友圈投影）。
