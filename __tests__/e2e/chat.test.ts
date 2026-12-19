@@ -7883,3 +7883,27 @@ test('后台任务通知重复投递与启动同步只展示一次并发送接�
   expect(await page.evaluate(() => [...new Set((window as unknown as { __taskAcks: string[] }).__taskAcks)])).toEqual(['durable-completed-task'])
   expect(errors).toEqual([])
 })
+
+for (const [theme, width] of [['porcelain-blue', 1280], ['yao-stone', 960]] as const) {
+  test(`正式分栏键盘调整 ${theme} ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 740 })
+    await installProductionElectronStub(page)
+    await page.addInitScript(theme => {
+      localStorage.setItem('theme', theme)
+      localStorage.setItem('layout.sidebarWidth', '248')
+    }, theme)
+    await page.goto('/')
+    const sidebar = page.getByTestId('sidebar-transition-shell')
+    const handle = sidebar.getByRole('separator', { name: '拖动调整侧栏宽度' })
+    await expect(sidebar).toHaveCSS('width', '249px')
+    await handle.press('ArrowRight')
+    await expect(sidebar).toHaveCSS('width', '259px')
+    await handle.press('Shift+ArrowLeft')
+    await handle.press('ArrowUp')
+    await expect(sidebar).toHaveCSS('width', '258px')
+    await expect(handle).toBeFocused()
+    await page.screenshot({ path: info.outputPath('resize.png') })
+    for (let i = 0; i < 5; i++) await handle.press('ArrowLeft')
+    await expect(sidebar).toHaveCSS('width', '217px')
+  })
+}

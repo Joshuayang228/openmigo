@@ -61,9 +61,21 @@ export function ResizeHandle({
   return (
     <div
       role="separator"
+      tabIndex={0}
+      aria-label={title || (isVertical ? '调整宽度' : '调整高度')}
+      onKeyDown={event => {
+        // 不同宿主的增量方向和边界不同。键盘沿用拖动协议，避免绕过已有的布局限制与持久化。
+        if (dragging.current || event.altKey || event.ctrlKey || event.metaKey) return
+        const decrease = isVertical ? 'ArrowLeft' : 'ArrowUp'
+        const increase = isVertical ? 'ArrowRight' : 'ArrowDown'
+        if (event.key !== decrease && event.key !== increase) return
+        event.preventDefault()
+        event.stopPropagation()
+        onDelta((event.key === increase ? 1 : -1) * (event.shiftKey ? 1 : 10))
+      }}
       aria-orientation={isVertical ? 'vertical' : 'horizontal'}
       title={title || (isVertical ? '拖动调整宽度' : '拖动调整高度')}
-      className={`resize-handle ${isVertical ? 'resize-handle-v' : 'resize-handle-h'} ${className}`}
+      className={`resize-handle focus-visible:bg-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${isVertical ? 'resize-handle-v' : 'resize-handle-h'} ${className}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={end}

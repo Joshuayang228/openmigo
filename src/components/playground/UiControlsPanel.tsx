@@ -271,7 +271,7 @@ function ResizeStory() {
           <ResizeHandle orientation="vertical" onDelta={(delta) => setWidth((value) => Math.min(320, Math.max(120, value + delta)))} title="调整内容区宽度" />
           <div className="flex min-w-0 flex-1 items-center justify-center text-[11px]" style={{ color: 'var(--text-muted)', background: 'var(--bg-secondary)' }}>辅助区 · {width}px</div>
         </div>
-        <p className="mt-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>边界：拖动中保持 120–320px 范围，键盘和窄宽验收不能让主操作消失。</p>
+        <p className="mt-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>拖动或聚焦后按左右键调整宽度，每次 10px，按住 Shift 微调 1px。此示例限于 120–320px。</p>
       </StoryBlock>
     </div>
   )

@@ -1,5 +1,7 @@
 # 项目进度
 
+- 修复工作区分栏键盘操作。聚焦分隔线后使用对应方向键调整 10px，按住 Shift 微调 1px，沿用各面板原有尺寸限制。
+
 - **2026-12-19（四）** 补齐流式干活可见性与伙伴任务承接体验：在 `ChatMessageFrame` 身份栏接入 Codex 风格实时工作计时胶囊 `WorkingTimerBadge`（独立 1s tick 不触发父级重渲染，展示「思考中 / 处理中 · 已工作 Xs」）；在先输出开场白正文后仍处于思考/工具流式生成时于消息底部渲染 `StreamingTailStatus` 活态状态；在 `ReasoningCallback` 折叠态展示最新一行尾段滚动预览；并在 `prompts/compiler.ts` 主对话能力边界中明确约束接到写代码/画图/生成文件等任务时须明确承接并说明正在着手处理，不再只抛生活状态后沉默。
 
 - **2026-12-19（三）** 修复 Windows 实测反馈的 4 项问题（含 11 项回归单测）：① 打包态/命中 `.asar` 时 `unified-eval-service.ts#resolveUnifiedReportsDir` 改落 `userData/eval-reports/unified` 消除 `ENOTDIR`，`UnifiedEvalWorkbench` 在运行失败时清理未落盘的临时「通过」覆盖确保状态一致；② `resolve-tools-for-message.ts#isToolResultErrorContent` 识别「用户拒绝」「`[SANDBOX BLOCKED]`」「`[用户已取消`」「错误：」等结果，`ToolCallbackList` 按状态区分动词（拒绝写入显示「已拒绝修改」+「已拒绝」，不再误报「修改了」或生成产物卡）；③ `file-path-guard.ts#resolveToolWorkspaceRoot` 严格区分显式 `workspaceRoot: undefined` 与回退 `workdir`，接入 `file_write`/`file_edit`/`file_delete`/`apply_patch` 防止未选项目时静默写入安装目录 `process.cwd()` 并提示先选项目；④ 新增 `buildStreamingProcessStatusText` 在大体积参数流式生成与思考阶段透出实时阶段与已生成体积，减少多轮任务长时间停留在静态「正在处理中（已完成 1 步）…」。

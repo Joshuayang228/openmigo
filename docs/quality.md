@@ -1,5 +1,7 @@
 # 质量总控
 
+分栏键盘回归使用 `npm run test:e2e -- --grep 正式分栏键盘调整`。覆盖正式侧栏瓷青 1280px 和曜石 960px，验证方向键、Shift 微调、忽略跨轴按键、焦点保持和最小宽度。
+
 2026-12-19 **流式工作计时与任务承接 Prompt 回归**：扩展 `__tests__/unit/v013-manual-qa-regressions.test.ts`（13/13）覆盖 `formatWorkingElapsed` 与 `compileMainChatPrompt` 任务承接约束，通过 `typecheck`、`arch:check`（18/18）、`assets:check`（135/135）与 Git Hook 门禁。
 
 2026-12-19 **Windows 手测 4 项问题回归**：新增 `__tests__/unit/v013-manual-qa-regressions.test.ts`（11/11），覆盖打包 `.asar` 质量验收目录切至 `userData`、用户拒绝 `file_write` 历史还原为 `error` 且不生成产物卡与「已拒绝修改」文案、未选项目 `workspaceRoot: undefined` 不回退写入安装目录 `workdir`、以及大体积参数流式生成实时进度文案；配合 `file-path-guard`/`resolve-tools-for-message`/`file-delete` 单测、`typecheck`、`arch:check`（18/18）与 `assets:check`（135/135）全部通过。
