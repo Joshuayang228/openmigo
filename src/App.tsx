@@ -592,6 +592,26 @@ function App() {
   const activeSessionIdRef = useRef<string | null>(null)
   const { toast } = useToast()
 
+  const forkFromMessage = async (messageId: string) => {
+    const api = window.electronAPI
+    if (!api || !activeSessionId) return
+    const forked = await api.session.fork(activeSessionId, messageId).catch(() => null)
+    if (!forked) {
+      toast('创建分支失败，请刷新会话后重试。', 'error')
+      return
+    }
+    // 分支已提交，列表加载失败不能引导用户重复创建。等待期间若已切换会话，也不要抢回当前页面。
+    if (activeSessionIdRef.current === activeSessionId) {
+      setActiveSessionId(forked.id)
+      setMessages(forked.messages)
+    }
+    try {
+      setSessions(await api.session.list())
+    } catch {
+      toast('分支已创建，会话列表刷新失败。', 'warning')
+    }
+  }
+
   useEffect(() => { sessionsRef.current = sessions }, [sessions])
   useEffect(() => { activeSessionIdRef.current = activeSessionId }, [activeSessionId])
 
@@ -2277,16 +2297,7 @@ function App() {
                             {!isStreaming && (
                               <>
                                 <MsgBtn onClick={() => { setEditingMsgId(msg.id); setEditingContent(msg.content) }} title="编辑"><Pencil size={14} /></MsgBtn>
-                                <MsgBtn onClick={async () => {
-                                  if (!activeSessionId) return
-                                  const forked = await window.electronAPI?.session.fork(activeSessionId, msg.id)
-                                  if (forked) {
-                                    const list = await window.electronAPI?.session.list() || []
-                                    setSessions(list)
-                                    setActiveSessionId(forked.id)
-                                    setMessages(forked.messages)
-                                  }
-                                }} title="分支"><GitBranch size={14} /></MsgBtn>
+                                <MsgBtn onClick={() => { void forkFromMessage(msg.id) }} title="分支"><GitBranch size={14} /></MsgBtn>
                                 <MsgBtn onClick={async () => {
                                   setMessages(prev => prev.filter(m => m.id !== msg.id))
                                   await window.electronAPI?.session.deleteMessage(msg.id)
@@ -2310,16 +2321,7 @@ function App() {
                           )}
                           {!isStreaming && (
                             <>
-                              <MsgBtn onClick={async () => {
-                                if (!activeSessionId) return
-                                const forked = await window.electronAPI?.session.fork(activeSessionId, msg.id)
-                                if (forked) {
-                                  const list = await window.electronAPI?.session.list() || []
-                                  setSessions(list)
-                                  setActiveSessionId(forked.id)
-                                  setMessages(forked.messages)
-                                }
-                              }} title="分支"><GitBranch size={14} /></MsgBtn>
+                              <MsgBtn onClick={() => { void forkFromMessage(msg.id) }} title="分支"><GitBranch size={14} /></MsgBtn>
                               <MsgBtn onClick={async () => {
                                 setMessages(prev => prev.filter(m => m.id !== msg.id))
                                 await window.electronAPI?.session.deleteMessage(msg.id)

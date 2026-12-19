@@ -18,7 +18,7 @@ vi.mock('../../electron/main/storage/database', async importOriginal => ({ ...aw
 const SQL = await initSqlJs()
 let db: InstanceType<typeof SQL.Database>
 let root: string
-const { createSession, saveMessage, getSession, forkSession, deleteSession } = await import('../../electron/main/storage/session-store')
+const { createSession, saveMessage, getSession, getSessionMessagesPage, forkSession, deleteSession } = await import('../../electron/main/storage/session-store')
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'generated-image-read-'))
   db = new SQL.Database()
@@ -28,6 +28,38 @@ beforeEach(() => {
   runMigrations(db)
 })
 afterEach(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }) })
+
+it.each(['invalid', 'missing', 'write'])('分支失败不留下会话或已复制的消息 %s', async mode => {
+  const { id } = await createSession('role')
+  await saveMessage(id, { id: 'first', role: 'user', content: '一', timestamp: 1 })
+  await saveMessage(id, { id: 'last', role: 'assistant', content: '二', timestamp: 2 })
+  if (mode === 'invalid') db.run("UPDATE messages SET images = ? WHERE id = 'last'", ['[invalid'])
+  if (mode === 'write') db.run("CREATE TRIGGER reject_second BEFORE INSERT ON messages WHEN NEW.content = '二' BEGIN SELECT RAISE(ABORT, 'write failed'); END")
+  const before = () => db.exec('SELECT (SELECT count(*) FROM sessions), (SELECT count(*) FROM messages)')[0].values[0]
+  const counts = before()
+  const result = await Promise.allSettled([forkSession(id, mode === 'missing' ? 'deleted' : 'last')])
+  expect(before()).toEqual(counts)
+  expect(result[0].status).toBe('rejected')
+})
+
+it.each(['[invalid', '{}', '[null]'])('历史读取拒绝损坏的消息字段且不暴露内容 %s', async value => {
+  const { id } = await createSession('role')
+  await saveMessage(id, { id: 'bad', role: 'user', content: '一', timestamp: 1 })
+  db.run('UPDATE messages SET tool_calls = ? WHERE session_id = ?', [value, id])
+  await expect(getSession(id)).rejects.toThrow(/^会话消息数据损坏。$/)
+  await expect(getSessionMessagesPage(id)).rejects.toThrow(/^会话消息数据损坏。$/)
+  await expect(forkSession(id, 'bad')).rejects.toThrow(/^会话消息数据损坏。$/)
+})
+
+it('分页只校验当前页，不解析用于判断是否有更早记录的额外行', async () => {
+  const { id } = await createSession('role')
+  await saveMessage(id, { id: 'old', role: 'user', content: '一', timestamp: 1 })
+  await saveMessage(id, { id: 'new', role: 'assistant', content: '二', timestamp: 2 })
+  db.run("UPDATE messages SET generated_images = ? WHERE id = 'old'", ['[invalid'])
+  const page = await getSessionMessagesPage(id, { limit: 1 })
+  expect(page).toMatchObject({ hasMore: true, messages: [{ id: 'new' }] })
+  await expect(getSessionMessagesPage(id, { beforeSortOrder: page.oldestSortOrder! })).rejects.toThrow('会话消息数据损坏')
+})
 
 it('生成引用经真实 SQLite 保存、导出重开、分支后不丢失，删除不影响分支', async () => {
   const session = await createSession('role')

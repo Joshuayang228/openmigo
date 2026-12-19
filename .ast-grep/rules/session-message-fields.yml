@@ -1,0 +1,11 @@
+id: session-message-fields
+language: TypeScript
+severity: error
+message: "会话历史和分支必须通过 mapMessageRow 校验消息字段，禁止直接解析数据库中的 JSON 列。"
+files:
+  - electron/main/storage/session-store.ts
+rule:
+  pattern: JSON.parse($ARG)
+constraints:
+  ARG:
+    regex: '\.(tool_calls|images|generated_images)\b'

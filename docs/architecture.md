@@ -788,6 +788,8 @@ my-agent/
 
 统一 Eval 通过 AsyncLocalStorage 隔离每次试验的模型请求计数。引擎按剩余预算设置上限，LLM 层在 fetch 前计次并在流中汇总 usage。普通聊天不启用评测计数。
 
+会话分支由 session-store 在 withDatabaseTransaction 内查找源会话及分支起点、创建会话并复制消息。消息行通过 mapMessageRow 校验后才复制，任何失败均回滚。
+
 会话历史的分页读取经 preload 的 session.getMessagesPage 进入 session:getMessagesPage，校验游标后由存储层按 sort_order 取最近 100 条并正序返回。正式 Chat、模型上下文与导出仍使用完整历史。插话和前段回复在同一保存点写入，删除现存会话时运行步骤与轮次跟随会话一起回滚或提交。
 
 ### 用户输入 → AI 响应（主链路）

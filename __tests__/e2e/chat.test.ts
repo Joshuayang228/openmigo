@@ -3772,6 +3772,37 @@ test.describe('My Agent UI', () => {
     expect(await page.evaluate(() => (window as any).__sideChatHarness.listeners())).toBe(0)
   })
 
+  test('分支失败留在原会话，重试后显示新分支', async ({ page }) => {
+    await installProductionElectronStub(page)
+    await page.addInitScript(() => {
+      const session = (window as any).electronAPI.session
+      const original = { id: 'original', title: '分支来源', createdAt: 1, updatedAt: 1, roleId: 'lin' }
+      const branch = { ...original, id: 'branch', title: '创建的分支' }
+      const messages = [
+        { id: 'question', role: 'user', content: '原始提问', timestamp: 1 },
+        { id: 'reply', role: 'assistant', content: '原始回答', timestamp: 2 },
+      ]
+      let attempts = 0
+      session.list = async () => attempts > 1 ? [branch, original] : [original]
+      session.get = async (id: string) => ({ id, messages: id === branch.id ? messages.slice(0, 1) : messages })
+      session.fork = async (_: string, anchor: string) => {
+        if (++attempts === 1) throw new Error('fixture-fork-failed')
+        return { id: branch.id, messages: messages.slice(0, anchor === 'question' ? 1 : 2) }
+      }
+    })
+    await page.goto('/')
+    await page.getByText('分支来源', { exact: true }).click()
+    const chat = page.getByTestId('chat-messages')
+    const buttons = chat.getByRole('button', { name: '分支', exact: true })
+    await buttons.last().click()
+    await expect(page.getByText('创建分支失败，请刷新会话后重试。')).toBeVisible()
+    await expect(chat).toContainText('原始回答')
+    await buttons.first().click()
+    await expect(page.getByText('创建的分支', { exact: true }).first()).toBeVisible()
+    await expect(chat).toContainText('原始提问')
+    await expect(chat).not.toContainText('原始回答')
+  })
+
   for (const kind of ['typescript', 'markdown', 'html', 'spreadsheet']) {
     test('工作区保存期间保留后续编辑 ' + kind, async ({ page }) => {
       await installProductionElectronStub(page)

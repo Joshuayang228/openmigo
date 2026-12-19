@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { getDatabase } from './database'
+import { z } from 'zod'
+import { getDatabase, withDatabaseTransaction } from './database'
 import { createLogger } from '../utils/logger'
 import { getSetting } from './settings-store'
 import { llmDebugStore } from './llm-debug-store'
@@ -275,16 +276,33 @@ export async function pruneEmptyDraftSessions(minAgeMs = 60_000): Promise<number
   return toDelete
 }
 
+const toolCallsSchema = z.array(z.object({ id: z.string(), name: z.string(), arguments: z.string() }))
+const imagesSchema = z.array(z.object({ dataUrl: z.string(), mimeType: z.string(), fileName: z.string().optional() }))
+const generatedImagesSchema = z.array(z.object({
+  id: z.string(), path: z.string(), mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+  width: z.number(), height: z.number(), byteLength: z.number(),
+}))
+
+// 历史消息还会回放给模型。损坏的调用或附件不能当成空列表继续回放，也不能把解析器截取的原文带出存储层。
+function readMessageField<T>(value: unknown, schema: z.ZodType<T>): T {
+  try {
+    if (typeof value === 'string') return schema.parse(JSON.parse(value))
+  } catch {
+    throw new Error('会话消息数据损坏。')
+  }
+  throw new Error('会话消息数据损坏。')
+}
+
 function mapMessageRow(r: Record<string, unknown>): ChatMessage {
   return {
     id: r.id as string,
     role: r.role as ChatMessage['role'],
     content: r.content as string,
     timestamp: r.created_at as number,
-    ...(r.tool_calls ? { toolCalls: JSON.parse(r.tool_calls as string) } : {}),
+    ...(r.tool_calls != null ? { toolCalls: readMessageField(r.tool_calls, toolCallsSchema) } : {}),
     ...(r.tool_call_id ? { toolCallId: r.tool_call_id as string } : {}),
-    ...(r.images ? { images: JSON.parse(r.images as string) } : {}),
-    ...(r.generated_images ? { generatedImages: JSON.parse(r.generated_images as string) } : {}),
+    ...(r.images != null ? { images: readMessageField(r.images, imagesSchema) } : {}),
+    ...(r.generated_images != null ? { generatedImages: readMessageField(r.generated_images, generatedImagesSchema) } : {}),
     ...(typeof r.system_reminder === 'string' && r.system_reminder ? { systemReminder: r.system_reminder } : {}),
   }
 }
@@ -307,18 +325,21 @@ export async function getSessionMessagesPage(
       ? 'SELECT * FROM messages WHERE session_id = ? AND sort_order < ? ORDER BY sort_order DESC LIMIT ?'
       : 'SELECT * FROM messages WHERE session_id = ? ORDER BY sort_order DESC LIMIT ?',
   )
-  const collected: Array<{ sortOrder: number; message: ChatMessage }> = []
+  const page: Array<{ sortOrder: number; message: ChatMessage }> = []
+  let hasMore = false
   try {
     stmt.bind(hasBefore ? [sessionId, options.beforeSortOrder!, limit + 1] : [sessionId, limit + 1])
     while (stmt.step()) {
       const r = stmt.getAsObject() as Record<string, unknown>
-      collected.push({ sortOrder: Number(r.sort_order ?? 0), message: mapMessageRow(r) })
+      if (page.length === limit) {
+        hasMore = true
+        break
+      }
+      page.push({ sortOrder: Number(r.sort_order ?? 0), message: mapMessageRow(r) })
     }
   } finally {
     stmt.free()
   }
-  const hasMore = collected.length > limit
-  const page = hasMore ? collected.slice(0, limit) : collected
   page.reverse()
   return {
     messages: page.map((item) => item.message),
@@ -345,10 +366,13 @@ export async function getSession(sessionId: string): Promise<ChatSession | null>
   msgStmt.bind([sessionId])
 
   const messages: ChatMessage[] = []
-  while (msgStmt.step()) {
-    messages.push(mapMessageRow(msgStmt.getAsObject() as Record<string, unknown>))
+  try {
+    while (msgStmt.step()) {
+      messages.push(mapMessageRow(msgStmt.getAsObject() as Record<string, unknown>))
+    }
+  } finally {
+    msgStmt.free()
   }
-  msgStmt.free()
 
   return {
     id: session.id as string,
@@ -572,83 +596,59 @@ export async function setSessionCompactBoundary(sessionId: string, boundary: Per
 }
 
 export async function forkSession(sourceSessionId: string, upToMessageId: string): Promise<ChatSession> {
-  const db = await getDatabase()
-  const newId = randomUUID()
-  const now = Date.now()
+  // 分支锚点可能已被删除或压缩。先校验归属，再在同一事务内复制，任何一行失败都不能留下部分历史。
+  const fork = await withDatabaseTransaction(async db => {
+    const source = db.exec(
+      `SELECT s.title, s.role_id, s.session_kind, m.sort_order
+       FROM sessions s JOIN messages m ON m.session_id = s.id
+       WHERE s.id = ? AND m.id = ?`,
+      [sourceSessionId, upToMessageId],
+    )[0]?.values[0]
+    if (!source) throw new Error('分支起点不存在，请刷新会话后重试。')
+    const newId = randomUUID()
+    const now = Date.now()
+    const title = String(source[0]) + ' (分支)'
+    const roleId = (source[1] as string) || await getSetting('activeRoleId')
+    const sessionKind = readSessionKind(source[2])
+    const maxOrder = source[3] as number
+    db.run(
+      `INSERT INTO sessions (id, title, created_at, updated_at, role_id, session_kind)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [newId, title, now, now, roleId, sessionKind],
+    )
 
-  const titleStmt = db.prepare('SELECT title, role_id, session_kind FROM sessions WHERE id = ?')
-  titleStmt.bind([sourceSessionId])
-  let title = '分支对话'
-  let roleId = ''
-  let sessionKind: SessionKind = 'main'
-  if (titleStmt.step()) {
-    const row = titleStmt.getAsObject() as Record<string, unknown>
-    title = `${row.title as string} (分支)`
-    roleId = (row.role_id as string) || ''
-    sessionKind = readSessionKind(row.session_kind)
-  }
-  titleStmt.free()
-  if (!roleId) {
-    roleId = await getSetting('activeRoleId')
-  }
-
-  db.run(
-    `INSERT INTO sessions (id, title, created_at, updated_at, role_id, session_kind)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [newId, title, now, now, roleId, sessionKind],
-  )
-
-  const targetStmt = db.prepare('SELECT sort_order FROM messages WHERE id = ? AND session_id = ?')
-  targetStmt.bind([upToMessageId, sourceSessionId])
-  let maxOrder = -1
-  if (targetStmt.step()) {
-    maxOrder = (targetStmt.getAsObject() as Record<string, unknown>).sort_order as number
-  }
-  targetStmt.free()
-
-  if (maxOrder < 0) {
-    return { id: newId, messages: [], createdAt: now, roleId, sessionKind }
-  }
-
-  const msgStmt = db.prepare(
-    'SELECT * FROM messages WHERE session_id = ? AND sort_order <= ? ORDER BY sort_order ASC'
-  )
-  msgStmt.bind([sourceSessionId, maxOrder])
-
-  const messages: ChatMessage[] = []
-  let order = 0
-  while (msgStmt.step()) {
-    const r = msgStmt.getAsObject() as Record<string, unknown>
-    // 保留受控压缩摘要的 ID 前缀，避免 fork 后的会话因 UUID 覆写导致下轮 rehydratePersistedContextMessage 无法识别
-    const origId = typeof r.id === 'string' ? r.id : ''
-    const compactPrefix = r.role === 'system'
-      ? (['context-summary', 'auto-compact-summary', 'context-file-restore'].find(
-          prefix => origId === prefix || origId.startsWith(`${prefix}-`),
-        ) ?? null)
-      : null
-    const msgId = compactPrefix ? `${compactPrefix}-${randomUUID()}` : randomUUID()
-    db.run(`
-      INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [msgId, newId, r.role as string, r.content as string, r.tool_calls as string | null, r.tool_call_id as string | null, typeof r.images === 'string' ? r.images : null, r.created_at as number, order, typeof r.generated_images === 'string' ? r.generated_images : null, typeof r.system_reminder === 'string' ? r.system_reminder : null])
-
-    messages.push({
-      id: msgId,
-      role: r.role as ChatMessage['role'],
-      content: r.content as string,
-      timestamp: r.created_at as number,
-      ...(r.tool_calls ? { toolCalls: JSON.parse(r.tool_calls as string) } : {}),
-      ...(r.tool_call_id ? { toolCallId: r.tool_call_id as string } : {}),
-      ...(r.images ? { images: JSON.parse(r.images as string) } : {}),
-      ...(r.generated_images ? { generatedImages: JSON.parse(r.generated_images as string) } : {}),
-      ...(typeof r.system_reminder === 'string' && r.system_reminder ? { systemReminder: r.system_reminder } : {}),
-    })
-    order++
-  }
-  msgStmt.free()
-
-  log.info('Session forked', { sourceId: sourceSessionId, newId, messageCount: messages.length, roleId })
-  return { id: newId, messages, createdAt: now, roleId, sessionKind }
+    const msgStmt = db.prepare(
+      'SELECT * FROM messages WHERE session_id = ? AND sort_order <= ? ORDER BY sort_order ASC',
+    )
+    const messages: ChatMessage[] = []
+    try {
+      msgStmt.bind([sourceSessionId, maxOrder])
+      let order = 0
+      while (msgStmt.step()) {
+        const r = msgStmt.getAsObject() as Record<string, unknown>
+        // 保留受控压缩摘要的 ID 前缀，避免 fork 后的会话因 UUID 覆写导致下轮 rehydratePersistedContextMessage 无法识别
+        const origId = typeof r.id === 'string' ? r.id : ''
+        const compactPrefix = r.role === 'system'
+          ? (['context-summary', 'auto-compact-summary', 'context-file-restore'].find(
+              prefix => origId === prefix || origId.startsWith(`${prefix}-`),
+            ) ?? null)
+          : null
+        const msgId = compactPrefix ? `${compactPrefix}-${randomUUID()}` : randomUUID()
+        const message = mapMessageRow(r)
+        db.run(`
+          INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, [msgId, newId, r.role as string, r.content as string, r.tool_calls as string | null, r.tool_call_id as string | null, typeof r.images === 'string' ? r.images : null, r.created_at as number, order, typeof r.generated_images === 'string' ? r.generated_images : null, typeof r.system_reminder === 'string' ? r.system_reminder : null])
+        messages.push({ ...message, id: msgId })
+        order++
+      }
+    } finally {
+      msgStmt.free()
+    }
+    return { id: newId, messages, createdAt: now, roleId, sessionKind }
+  })
+  log.info('Session forked', { sourceId: sourceSessionId, newId: fork.id, messageCount: fork.messages.length, roleId: fork.roleId })
+  return fork
 }
 
 /**
