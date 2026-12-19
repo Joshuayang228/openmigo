@@ -1,0 +1,8 @@
+id: model-parameter-parsing
+valid:
+  - readModelParameter('llmTopP', settings.llmTopP)
+  - parseInt(count, 10)
+invalid:
+  - parseFloat(settings.llmTopP) || undefined
+  - parseInt(settings.llmMaxTokens)
+  - parseInt(settings.llmMaxTokens, 10)

@@ -10,7 +10,16 @@ rule:
     - pattern: watch($$$)
   not:
     inside:
-      kind: lexical_declaration
-      follows:
-        regex: "\\.on\\(['\"]error['\"]"
+      stopBy: end
+      any:
+        - pattern: const $WATCHER = fs.watch($$$)
+        - pattern: const $WATCHER = watch($$$)
+        - pattern: let $WATCHER = fs.watch($$$)
+        - pattern: let $WATCHER = watch($$$)
+      precedes:
         stopBy: neighbor
+        kind: expression_statement
+        has:
+          any:
+            - pattern: $WATCHER.on('error', $HANDLER)
+            - pattern: $WATCHER.on("error", $HANDLER)

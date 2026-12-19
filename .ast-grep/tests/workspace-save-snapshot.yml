@@ -1,0 +1,8 @@
+id: workspace-save-snapshot
+valid:
+  - savedContentRef.current = submitted
+  - 'await window.electronAPI?.project.saveSpreadsheetCells({ filePath, edits: submitted })'
+invalid:
+  - savedContentRef.current = draftRef.current
+  - savedHtmlRef.current = draftHtmlRef.current
+  - 'await window.electronAPI?.project.saveSpreadsheetCells({ filePath, edits: editsRef.current, })'

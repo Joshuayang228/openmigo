@@ -1,0 +1,19 @@
+id: no-naked-fs-watch
+valid:
+  - |
+    const watcher = fs.watch(file, { persistent: false }, notify)
+    watcher.on('error', () => watcher.close())
+  - |
+    let w = watch(file, notify)
+    w.on("error", report)
+invalid:
+  - fs.watch(file, notify)
+  - |
+    const w = watch(file, notify)
+    other.on('error', report)
+  - |
+    const w = fs.watch(file, notify)
+    w.on('change', report)
+  - |
+    other.on('error', report)
+    const w = fs.watch(file, notify)

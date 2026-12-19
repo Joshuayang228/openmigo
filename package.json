@@ -34,7 +34,7 @@
     "debug:inspect": "node scripts/debug-inspect.mjs",
     "eval:cli": "node scripts/eval-cli.mjs",
     "eval:mcp": "node scripts/eval-mcp-server.mjs",
-    "audit:ast": "ast-grep scan",
+    "audit:ast": "ast-grep test --test-dir .ast-grep/tests --skip-snapshot-tests && ast-grep scan",
     "audit:fuzz": "vitest run __tests__/unit/property-invariants.test.ts __tests__/unit/sqlite-roundtrip-invariants.test.ts",
     "audit:eslint": "eslint src electron/main",
     "audit:deadcode": "knip",

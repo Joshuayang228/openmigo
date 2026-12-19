@@ -1,0 +1,8 @@
+id: session-message-fields
+valid:
+  - readMessageField(r.images, imagesSchema)
+  - JSON.parse(value)
+invalid:
+  - JSON.parse(r.images as string)
+  - JSON.parse(row.generated_images)
+  - JSON.parse(row.tool_calls)

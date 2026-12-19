@@ -1,0 +1,6 @@
+id: outbox-decode-after-claim
+valid:
+  - 'for (const row of rows) { try { deliver(rowToOutbox(row)) } catch { markFailed(row) } }'
+  - 'if (existing) return rowToOutbox(existing)'
+invalid:
+  - 'for (const row of rows) { const message = rowToOutbox(row); try { deliver(message) } catch { markFailed(row) } }'
