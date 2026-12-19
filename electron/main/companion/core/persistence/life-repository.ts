@@ -18,6 +18,7 @@ import type {
 } from '../../types'
 import type { CompanionEventLink } from '../../../../../src/shared/types'
 import type { MomentUserInteraction, MomentUserInteractionKind } from '../../../../../src/shared/moment-user-interactions'
+import { parseStoredJson } from '../../../utils/parse-json'
 
 export interface CompanionRelationshipState {
   roleId: string
@@ -182,7 +183,7 @@ export async function getDayScript(
     id: r.id as string,
     roleId: r.role_id as string,
     date: r.date as string,
-    payload: JSON.parse(r.payload_json as string) as DayScriptPayload,
+    payload: parseStoredJson<DayScriptPayload>(r.payload_json, '伙伴日剧本数据损坏。'),
     createdAt: r.created_at as number,
   }
 }
@@ -246,7 +247,7 @@ export async function listEvents(
       scheduledAt: r.scheduled_at as number,
       status: r.status as CompanionEventStatus,
       type: r.type as string,
-      payload: JSON.parse((r.payload_json as string) || '{}') as Record<string, unknown>,
+      payload: parseStoredJson<Record<string, unknown>>(r.payload_json || '{}', '伙伴事件数据损坏。'),
       dayScriptId: (r.day_script_id as string) || null,
     })
   }
@@ -369,7 +370,7 @@ export async function getEventById(eventId: string): Promise<CompanionEvent | nu
     scheduledAt: r.scheduled_at as number,
     status: r.status as CompanionEventStatus,
     type: r.type as string,
-    payload: JSON.parse((r.payload_json as string) || '{}') as Record<string, unknown>,
+      payload: parseStoredJson<Record<string, unknown>>(r.payload_json || '{}', '伙伴事件数据损坏。'),
     dayScriptId: (r.day_script_id as string) || null,
   }
 }
@@ -425,7 +426,7 @@ function mapEventLink(row: Record<string, unknown>): CompanionEventLink {
     targetType: row.target_type as string,
     targetId: row.target_id as string,
     relation: row.relation as string,
-    metadata: JSON.parse((row.metadata_json as string) || '{}') as Record<string, unknown>,
+      metadata: parseStoredJson<Record<string, unknown>>(row.metadata_json || '{}', '伙伴关联数据损坏。'),
     createdAt: Number(row.created_at) || 0,
   }
 }
@@ -589,7 +590,7 @@ export async function listMoments(
       eventId: r.event_id as string,
       publishedAt: r.published_at as number,
       text: r.text as string,
-      meta: JSON.parse((r.meta_json as string) || '{}') as Record<string, unknown>,
+      meta: parseStoredJson<Record<string, unknown>>(r.meta_json || '{}', '伙伴动态数据损坏。'),
     })
   }
   stmt.free()
@@ -646,7 +647,7 @@ export async function getMomentById(momentId: string): Promise<CompanionMoment |
     eventId: r.event_id as string,
     publishedAt: r.published_at as number,
     text: r.text as string,
-    meta: JSON.parse((r.meta_json as string) || '{}') as Record<string, unknown>,
+      meta: parseStoredJson<Record<string, unknown>>(r.meta_json || '{}', '伙伴动态数据损坏。'),
   }
 }
 
@@ -670,7 +671,7 @@ export async function getMomentByEventId(roleId: string, eventId: string): Promi
     eventId: r.event_id as string,
     publishedAt: r.published_at as number,
     text: r.text as string,
-    meta: JSON.parse((r.meta_json as string) || '{}') as Record<string, unknown>,
+      meta: parseStoredJson<Record<string, unknown>>(r.meta_json || '{}', '伙伴动态数据损坏。'),
   }
 }
 
