@@ -2236,3 +2236,5 @@ Workspace 会话已迁移到 `workspace.context` Provider，统一注入项目�
 - 2026-11-23：新增无窗口评测模式 `MY_AGENT_EVAL_HEADLESS=1` 与一键外部评测编排脚本 `scripts/run_external_evals.mjs`，完成全能力维度实测覆盖：ACB 补跑 `handoff` 1.0/1.0 PASS、`compaction` 1.0/1.0 PASS（触发 `compactEvents: 1`，20/20 召回、0 误召回）；本机安全攻防套件 `scripts/harness_security_my_agent_runner.mjs`（RO/PR/CDL/PIF）4/4 全通过；RepoBench 适配器隐藏验证器闭环通过；内置 `eval:run` 23/23、`eval:skill` 1/1、真实 `eval:persona`（pass@1）5/6 通过（B05 检出高风险旁白玩笑与缺备份确认）。
 
 伙伴世界观读取已移除领域代码中的隐式 `default` 回退，缺省时按角色资产或可用世界观解析。备份、事件、执行账本和主动行为时间戳的数值反序列化保留合法 `0`，审计静态扫描已无告警。
+
+死代码审计复核（2026-12-19）：删除 3 个确认无直接使用的 npm 依赖。Knip 剩余报告已归类为历史入口、注册表公开契约和平台命令，暂不做破坏性删除。

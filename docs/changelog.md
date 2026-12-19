@@ -2074,3 +2074,5 @@ Playground 提示词管理器 v3 候选：调整文字职责与阅读比例，�
 2026-11-23：新增显式开启的本机外部评测 Controller，外部评测器可通过 HTTP 调用 Electron Runtime 并获取统一任务终态；扩展支持隔离工作区、多轮会话复用、无窗口并行评测模式（`MY_AGENT_EVAL_HEADLESS=1`）与轨迹/Token/压缩指标返回，接入 `Agent Context Benchmark`、`RepoBench` 与本机安全攻防套件（RO/PR/CDL/PIF）并通过 `scripts/run_external_evals.mjs` 一键编排。
 
 - 收口伙伴世界观解析和数值反序列化边界。缺省世界观按角色资产解析，数值字段不再用假值回退吞掉合法 `0`。
+
+本轮死代码审计移除 `@codemirror/language`、`@electron/rebuild` 和直接声明的 `tailwindcss` 依赖。Knip 仍报告 15 个历史入口文件与 193 个公开导出，涉及 Debug / Playground 保留源、测试门面和 IPC / 资产注册契约，当前不删除以免破坏已验证入口。`taskkill.exe` 为 Windows 系统命令。

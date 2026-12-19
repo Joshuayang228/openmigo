@@ -1568,3 +1568,5 @@ Projection Adapter 回归覆盖朋友圈、关系、情绪、事件关联和执�
 - 2026-12-13：补齐 `companion-assets.test.ts`（出厂朋友圈配图直落 `companion_moment_media`）与 `settings-security.test.ts`（首次绑定有效 `image` 路由自动开启 `generated` 且不覆盖显式 `never`）；质量验收 2.0 `eval:cli` 真实模型（`deepseek-v4-flash` · `luffy`）6 题活人感与场景抽测（`SP01`/`SP02`/`SP05`/`U01`/`U04`/`U05`）**6/6 PASS（100%）**；同步在 `character-draft-full-publish.test.ts` 补齐批量 `sections`、自动派生 `universeId`、配角 `voice.md`、简化 L2 宽容归一化与非法 JSON 拦截回归，并用真实 DeepSeek 3 轮实测 `character-system-builder`（14→4 次工具调用，L1+L2 100% 命中）；新增 `__tests__/unit/world-evolution.test.ts` 完成人物世界 v2 14 天全维度仿真、72h 离线降频、48h 共享生图冷却、犯懒短推进、48h 一次性延迟惦记及 10 项核心活人感能力生产调用方防悬空门禁回归；同步新增 `.ast-grep/rules/companion-no-as-any-member.yml` 拦截 `companion/` 内 `(x as any).prop` 绕过类型读空字段，并在 `architecture-boundaries.test.ts` 扩充零角色耦合词表与生产调用方门禁。
 
 2026-12-19 静态审计复核：`npm run audit:ast` 的伙伴世界观隐式回退与数值假值回退规则均无命中，类型检查通过。相关路径覆盖编排器、生活调度、通讯录、备份快照、领域事件和执行账本。
+
+2026-12-19 死代码门禁复核：依赖清理后类型检查、单测、构建和审计门禁需重新通过。Knip 的剩余文件与导出报告已登记为待单独评估的历史债务，不纳入本批删除。
