@@ -102,7 +102,8 @@ export async function getActiveRole(): Promise<RoleSummary & { universeId: strin
 
 export async function getRoleVisuals(roleId?: string) {
   const targetId = roleId || (await getActiveRoleId())
-  const universeId = (await settings.getSetting('universeId')) || 'default'
+  const configuredUniverseId = await settings.getSetting('universeId')
+  const universeId = configuredUniverseId?.trim() || identity.resolveRoleUniverseId(targetId)
   return identity.getRoleVisuals(targetId, universeId)
 }
 
@@ -448,7 +449,9 @@ export async function startSummonSession(
 }
 
 export function listActiveUniverseProtagonists(universeId?: string): RoleSummary[] {
-  return identity.listProtagonists(universeId ?? 'default')
+  const resolvedUniverseId = universeId?.trim() || identity.listAvailableUniverseIds()[0]
+  if (!resolvedUniverseId) throw new Error('未找到可用的伙伴世界观。')
+  return identity.listProtagonists(resolvedUniverseId)
 }
 
 export function listAvailableUniverseIds(): string[] {

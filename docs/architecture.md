@@ -938,3 +938,5 @@ Companion 执行账本在读取幂等命令前回收超过租约窗口的 `runni
 LLM 请求预算由模型能力元数据进入 Agent Runtime，durable turn ledger 记录运行中断与终态，Provider failover 通过过程事件进入 UI 事件流；语气收放层（`agent/tone-control.ts`）在检测到显式严格格式约束信号（`strict-format`）时自动收紧语气并抑制 `~>` 旁白，避免人格表达干扰精确格式交付；会话消息表（`messages.images`，DB v29）持久化用户图片附件，保证运行时重载会话历史与前端回显一致；办公文档附件通过 `chat:parseAttachment` IPC 在主进程 `utils/document-parser.ts` 提取纯文本后随用户消息落盘。
 
 外部评测通过显式环境变量开启的本机 Controller 进入 Electron 主进程（叠加 `MY_AGENT_EVAL_HEADLESS=1` 时以无窗口模式独立初始化数据库、Skill、权限规则与 Controller，跳过单实例锁且不启动生活时钟/托盘），再由 `runtime.runExternalEvalTurn` 复走真实 `chat()` 与工具沙箱链路；支持显式隔离 `workspaceRoot`、多轮 `sessionId` 复用与 turn 级临时 stdio `mcpServers` 隔离挂载，不污染全局工作区或 `mcpManager`，也不放松生产 `runHeadless` 只读边界。评测器只提交有界任务正文并接收统一终态与轨迹摘要，不直接导入主进程模块或复制 Agent Loop。`settings:save-model-configuration` 与 `ensureStarterMoments` 分别保持模型路由→配图策略联动与出厂朋友圈媒体入库单源闭环；`companion_character_draft` 与 `draft-store.ts` 保持会话头像物化与 L2 预设归一化闭环；`LifeEngine` 通过 `world-evolution.ts` 统一协调 8 维低频轮转、72h 离线降频与跨 Tab 共享自动生图预算，`companion-life-ticker.ts` 在总控入口同步执行 72h 离线静默与深夜日记平淡日跳过门控。
+
+伙伴领域的世界观边界由角色资产解析器统一提供。调用方缺少显式 `universeId` 时按角色定位或从已登记世界观选择，数值持久化读取使用 `Number.isFinite` 区分无效值与合法 `0`。

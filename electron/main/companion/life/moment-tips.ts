@@ -204,7 +204,8 @@ export async function maybeNotifyNewMoments(
 
   let roleName = id
   try {
-    const universeId = (await settings.getSetting('universeId')) || 'default'
+    const configuredUniverseId = await settings.getSetting('universeId')
+    const universeId = configuredUniverseId?.trim() || identity.resolveRoleUniverseId(id)
     roleName = identity.loadRolePack(id, universeId).name
   } catch {
     /* id 即可 */

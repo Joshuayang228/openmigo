@@ -353,7 +353,7 @@ export function collectCompanionBackupSnapshot(db: Database): {
     ? queryRows(db, 'SELECT role_id, body, version, updated_at FROM companion_mutable ORDER BY role_id ASC').map(r => ({
         roleId: String(r.role_id),
         body: String(r.body),
-        version: Number(r.version) || 1,
+        version: Number.isFinite(Number(r.version)) ? Number(r.version) : 1,
         updatedAt: Number(r.updated_at) || 0,
       }))
     : []
@@ -362,7 +362,7 @@ export function collectCompanionBackupSnapshot(db: Database): {
     ? queryRows(db, 'SELECT id, role_id, version, body, created_at, summary FROM companion_mutable_versions ORDER BY role_id ASC, version ASC').map(r => ({
         id: String(r.id),
         roleId: String(r.role_id),
-        version: Number(r.version) || 1,
+        version: Number.isFinite(Number(r.version)) ? Number(r.version) : 1,
         body: String(r.body),
         createdAt: Number(r.created_at) || 0,
         summary: String(r.summary ?? ''),
@@ -556,7 +556,7 @@ export function collectCompanionBackupSnapshot(db: Database): {
         assetId: String(r.asset_id),
         outfitName: String(r.outfit_name),
         triggerReason: String(r.trigger_reason),
-        outfitVersion: Number(r.outfit_version) || 1,
+        outfitVersion: Number.isFinite(Number(r.outfit_version)) ? Number(r.outfit_version) : 1,
         createdAt: Number(r.created_at) || 0,
       }))
     : []

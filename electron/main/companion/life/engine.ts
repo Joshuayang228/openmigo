@@ -37,8 +37,11 @@ import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
 
 /** 解析当前活跃主角（不经过 orchestrator，避免 life ↔ orchestrator 循环依赖） */
 export async function resolveActiveLifeScope(): Promise<{ roleId: string; universeId: string }> {
-  const universeId = (await settings.getSetting('universeId')) || 'default'
   const active = await settings.getSetting('activeRoleId')
+  const configuredUniverseId = await settings.getSetting('universeId')
+  const universeId = configuredUniverseId?.trim()
+    || (active ? identity.resolveRoleUniverseId(active) : identity.listAvailableUniverseIds()[0])
+  if (!universeId) throw new Error('未找到可用的伙伴世界观。')
   const roleId = active && identity.isKnownProtagonist(active, universeId) ? active : identity.getDefaultProtagonistId(universeId)
   return { roleId, universeId }
 }

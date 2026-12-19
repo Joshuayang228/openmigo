@@ -123,7 +123,10 @@ async function runSpontaneousImpulse(
   lastStmt.bind([roleId])
   let lastImpulseAt: number | null = null
   try {
-    if (lastStmt.step()) lastImpulseAt = Number(lastStmt.getAsObject().created_at) || null
+    if (lastStmt.step()) {
+      const parsedLastImpulseAt = Number(lastStmt.getAsObject().created_at)
+      lastImpulseAt = Number.isFinite(parsedLastImpulseAt) ? parsedLastImpulseAt : null
+    }
   } finally {
     lastStmt.free()
   }

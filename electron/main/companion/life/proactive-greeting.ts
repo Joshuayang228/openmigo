@@ -143,7 +143,8 @@ export async function maybeProactiveGreeting(
   let roleName = id
   let roleBrief = ''
   try {
-    const universeId = (await settings.getSetting('universeId')) || 'default'
+    const configuredUniverseId = await settings.getSetting('universeId')
+    const universeId = configuredUniverseId?.trim() || identity.resolveRoleUniverseId(id)
     const pack = identity.loadRolePack(id, universeId)
     roleName = pack.name
     roleBrief = `${pack.description}\n${pack.voice ?? ''}`.slice(0, 800)

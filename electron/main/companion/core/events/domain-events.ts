@@ -67,7 +67,7 @@ function rowToEvent(row: unknown[]): CompanionDomainEvent {
     idempotencyKey: String(row[8]),
     occurredAt: Number(row[9]) || 0,
     payload: parseStoredJson<Record<string, unknown>>(row[10], '伙伴事件数据损坏。'),
-    schemaVersion: Number(row[11]) || 1,
+    schemaVersion: Number.isFinite(Number(row[11])) ? Number(row[11]) : 1,
     executionId: row[12] == null ? null : String(row[12]),
   }
 }

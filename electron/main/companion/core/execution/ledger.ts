@@ -156,7 +156,7 @@ function rowToExecution(row: unknown[]): CompanionExecutionRun {
     eventId: row[4] == null ? null : String(row[4]),
     actionType: String(row[5]),
     status: String(row[6]) as CompanionExecutionStatus,
-    attempt: Number(row[7]) || 1,
+    attempt: Number.isFinite(Number(row[7])) ? Number(row[7]) : 1,
     errorCode: row[8] == null ? null : String(row[8]),
     errorMessage: row[9] == null ? null : String(row[9]),
     result: row[10] == null ? undefined : parseStoredJson(row[10], '伙伴执行结果数据损坏。'),

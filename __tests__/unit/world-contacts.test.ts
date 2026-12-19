@@ -10,6 +10,7 @@ vi.mock('../../electron/main/companion/identity/loader', () => ({
   loadRelations: () => ({ edges: [{ from: 'lin', to: 'yao', type: 'friend', note: '相处方式' }] }),
   getRoleVisuals: () => { throw new Error('cast-only role has no protected.md') },
   getRoleVisualDataUrl: (id: string, _rel?: string, universeId?: string) => (id === 'yao' && universeId === 'default' ? 'data:image/png;base64,yao-avatar' : null),
+  resolveRoleUniverseId: () => 'default',
 }))
 vi.mock('../../electron/main/companion/cast/roster', () => ({ listRelatedCast: () => [{ id: 'yao', name: '阿遥', description: '人物介绍', summary: '摘要' }] }))
 const { getContactsForRole } = await import('../../electron/main/companion/cast/contacts')

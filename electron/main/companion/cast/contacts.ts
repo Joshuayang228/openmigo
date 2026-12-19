@@ -1,4 +1,4 @@
-import { getRoleVisualDataUrl, getRoleVisuals, loadRelations, loadRolePack } from '../identity/loader'
+import { getRoleVisualDataUrl, getRoleVisuals, loadRelations, loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { listRelatedCast } from './roster'
 import { formatRelationSummary } from './relation-summary'
 import { listEvents, listEventLinks, getMomentByEventId } from '../core/persistence/life-repository'
@@ -10,12 +10,12 @@ import type { CompanionContactsData, CompanionContactExperience } from '../../..
  * 设计意图：人物浅层与关系分离，只投影已发布且明确共同在场关联的事件。
  * 关键约束：事件、动态、旅行和关联都限定 ownerRoleId；缺失目标不提供死链接，不写第二份事实库。
  */
-export async function getContactsForRole(roleId: string, universeId = 'default'): Promise<CompanionContactsData> {
-  const resolvedUniverseId = universeId?.trim() || 'default'
-  const cast = listRelatedCast(roleId, universeId)
+export async function getContactsForRole(roleId: string, universeId?: string): Promise<CompanionContactsData> {
+  const resolvedUniverseId = universeId?.trim() || resolveRoleUniverseId(roleId)
+  const cast = listRelatedCast(roleId, resolvedUniverseId)
   const ids = new Set(cast.map(person => person.id))
   const nameById = new Map(cast.map(person => [person.id, person.name]))
-  const relations = loadRelations(universeId).edges.flatMap(edge => {
+  const relations = loadRelations(resolvedUniverseId).edges.flatMap(edge => {
     const personId = edge.from === roleId ? edge.to : edge.to === roleId ? edge.from : null
     return personId && ids.has(personId) ? [{ ownerRoleId: roleId, personId, relationType: edge.type, summary: formatRelationSummary(edge) }] : []
   })
