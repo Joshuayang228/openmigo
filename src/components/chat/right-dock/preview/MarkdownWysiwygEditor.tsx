@@ -96,7 +96,7 @@ export function MarkdownWysiwygEditor({
       const combined = joinYamlFrontmatter(frontmatterRef.current, serializedBody)
       draftRef.current = combined
       setDraftMarkdown(combined)
-      const nextDirty = combined !== savedContentRef.current
+      const nextDirty = savingRef.current || combined !== savedContentRef.current
       setDirty(nextDirty)
       onDirtyChangeRef.current?.(nextDirty)
     },
@@ -125,8 +125,10 @@ export function MarkdownWysiwygEditor({
 
   const performSave = useCallback(async (force = false): Promise<{ ok: boolean; error?: string }> => {
     if (!canSave) return { ok: true }
-    if (draftRef.current === savedContentRef.current && !force) return { ok: true }
     if (savingRef.current) return { ok: false, error: '正在保存中，请稍候' }
+    // 写入期间仍允许输入和撤销，只有送入 IPC 的快照能成为新基线。未完成前不能放行关闭。
+    const submitted = draftRef.current
+    if (submitted === savedContentRef.current && !force) return { ok: true }
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
@@ -134,7 +136,7 @@ export function MarkdownWysiwygEditor({
     try {
       const result = await window.electronAPI!.project.writeFile({
         filePath,
-        content: draftRef.current,
+        content: submitted,
         expectedMtimeMs: force ? undefined : mtimeRef.current,
         force,
       })
@@ -146,11 +148,11 @@ export function MarkdownWysiwygEditor({
         }
         return { ok: false, error: msg }
       }
-      savedContentRef.current = draftRef.current
+      savedContentRef.current = submitted
       mtimeRef.current = result.mtimeMs
-      setDirty(false)
-      onDirtyChangeRef.current?.(false)
-      return { ok: true }
+      return draftRef.current === submitted
+        ? { ok: true }
+        : { ok: false, error: '保存期间内容已更改，请再次保存。' }
     } catch {
       const msg = '文件保存失败，可能正被其他应用占用'
       setSaveError(msg)
@@ -158,6 +160,9 @@ export function MarkdownWysiwygEditor({
     } finally {
       savingRef.current = false
       setSaving(false)
+      const unsaved = draftRef.current !== savedContentRef.current
+      setDirty(unsaved)
+      onDirtyChangeRef.current?.(unsaved)
     }
   }, [canSave, filePath])
 
@@ -201,7 +206,7 @@ export function MarkdownWysiwygEditor({
     const split = splitYamlFrontmatter(nextSource)
     frontmatterRef.current = split.frontmatter
     setFrontmatter(split.frontmatter)
-    const nextDirty = nextSource !== savedContentRef.current
+    const nextDirty = savingRef.current || nextSource !== savedContentRef.current
     setDirty(nextDirty)
     onDirtyChangeRef.current?.(nextDirty)
   }, [])

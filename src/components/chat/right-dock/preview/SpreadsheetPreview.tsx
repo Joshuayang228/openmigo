@@ -67,7 +67,6 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
   const savingRef = useRef(saving)
   const activeSheetRef = useRef<SpreadsheetSheetData | null>(null)
   editsRef.current = edits
-  savingRef.current = saving
 
   const activeSheet = localSheets[sheetIndex] ?? localSheets[0] ?? null
   activeSheetRef.current = activeSheet
@@ -92,13 +91,15 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
   const saveEdits = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
     if (!editsRef.current.length) return { ok: true }
     if (savingRef.current || !activeSheetRef.current) return { ok: false, error: '正在保存中，请稍候' }
+    const submitted = editsRef.current
+    savingRef.current = true
     setSaving(true)
     setSaveError(null)
     try {
       const result = await window.electronAPI?.project.saveSpreadsheetCells({
         filePath,
         expectedMtimeMs: mtimeRef.current,
-        edits: editsRef.current,
+        edits: submitted,
       })
       if (!result || !result.ok) {
         const msg = result?.error || '保存失败，请重试'
@@ -106,16 +107,22 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
         return { ok: false, error: msg }
       }
       if (typeof result.mtimeMs === 'number') mtimeRef.current = result.mtimeMs
-      setLocalSheets(result.sheets)
-      setEdits([])
-      setEditing(null)
-      onDirtyChange?.(false)
-      return { ok: true }
+      // 同一单元格再次提交会生成新对象。按对象身份移除已写入的记录，按坐标清除会丢失新值。
+      const acknowledged = new Set(submitted)
+      const pending = editsRef.current.filter(edit => !acknowledged.has(edit))
+      editsRef.current = pending
+      setEdits(pending)
+      if (!pending.length) setLocalSheets(result.sheets)
+      onDirtyChange?.(pending.length > 0)
+      return pending.length
+        ? { ok: false, error: '保存期间内容已更改，请再次保存。' }
+        : { ok: true }
     } catch {
       const msg = '文件保存失败，可能正被其他应用占用；请关闭 WPS/Excel 后重试'
       setSaveError(msg)
       return { ok: false, error: msg }
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }, [filePath, onDirtyChange])

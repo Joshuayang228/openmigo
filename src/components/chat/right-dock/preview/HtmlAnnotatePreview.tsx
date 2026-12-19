@@ -105,8 +105,10 @@ export function HtmlAnnotatePreview({
 
   const performSave = useCallback(async (force = false): Promise<{ ok: boolean; error?: string }> => {
     if (!canSave) return { ok: true }
-    if (draftHtmlRef.current === savedHtmlRef.current && !force) return { ok: true }
     if (savingRef.current) return { ok: false, error: '正在保存中，请稍候' }
+    // 写入期间仍允许输入和撤销，只有送入 IPC 的快照能成为新基线。未完成前不能放行关闭。
+    const submitted = draftHtmlRef.current
+    if (submitted === savedHtmlRef.current && !force) return { ok: true }
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
@@ -114,7 +116,7 @@ export function HtmlAnnotatePreview({
     try {
       const result = await window.electronAPI!.project.writeFile({
         filePath,
-        content: draftHtmlRef.current,
+        content: submitted,
         expectedMtimeMs: force ? undefined : mtimeRef.current,
         force,
       })
@@ -126,11 +128,11 @@ export function HtmlAnnotatePreview({
         }
         return { ok: false, error: msg }
       }
-      savedHtmlRef.current = draftHtmlRef.current
+      savedHtmlRef.current = submitted
       mtimeRef.current = result.mtimeMs
-      setDirty(false)
-      onDirtyChangeRef.current?.(false)
-      return { ok: true }
+      return draftHtmlRef.current === submitted
+        ? { ok: true }
+        : { ok: false, error: '保存期间内容已更改，请再次保存。' }
     } catch {
       const msg = '文件保存失败，可能正被其他应用占用'
       setSaveError(msg)
@@ -138,6 +140,9 @@ export function HtmlAnnotatePreview({
     } finally {
       savingRef.current = false
       setSaving(false)
+      const unsaved = draftHtmlRef.current !== savedHtmlRef.current
+      setDirty(unsaved)
+      onDirtyChangeRef.current?.(unsaved)
     }
   }, [canSave, filePath])
 
@@ -400,7 +405,7 @@ export function HtmlAnnotatePreview({
             onChange={(next) => {
               draftHtmlRef.current = next
               setDraftHtml(next)
-              const nextDirty = next !== savedHtmlRef.current
+              const nextDirty = savingRef.current || next !== savedHtmlRef.current
               setDirty(nextDirty)
               onDirtyChangeRef.current?.(nextDirty)
             }}

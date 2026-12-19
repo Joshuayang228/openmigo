@@ -140,8 +140,10 @@ export function CodeMirrorEditor({
 
   const performSave = useCallback(async (force = false): Promise<{ ok: boolean; error?: string }> => {
     if (!canSave) return { ok: true }
-    if (currentContentRef.current === savedContentRef.current && !force) return { ok: true }
     if (savingRef.current) return { ok: false, error: '正在保存中，请稍候' }
+    // 写入期间仍允许输入和撤销，只有送入 IPC 的快照能成为新基线。未完成前不能放行关闭。
+    const submitted = currentContentRef.current
+    if (submitted === savedContentRef.current && !force) return { ok: true }
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
@@ -149,7 +151,7 @@ export function CodeMirrorEditor({
     try {
       const result = await window.electronAPI!.project.writeFile({
         filePath,
-        content: currentContentRef.current,
+        content: submitted,
         expectedMtimeMs: force ? undefined : mtimeRef.current,
         force,
       })
@@ -161,12 +163,12 @@ export function CodeMirrorEditor({
         }
         return { ok: false, error: msg }
       }
-      savedContentRef.current = currentContentRef.current
+      savedContentRef.current = submitted
       mtimeRef.current = result.mtimeMs
-      setDirty(false)
-      onDirtyChangeRef.current?.(false)
       onSaved?.(savedContentRef.current, result.mtimeMs)
-      return { ok: true }
+      return currentContentRef.current === submitted
+        ? { ok: true }
+        : { ok: false, error: '保存期间内容已更改，请再次保存。' }
     } catch {
       const msg = '文件保存失败，可能正被其他应用占用'
       setSaveError(msg)
@@ -174,6 +176,9 @@ export function CodeMirrorEditor({
     } finally {
       savingRef.current = false
       setSaving(false)
+      const unsaved = currentContentRef.current !== savedContentRef.current
+      setDirty(unsaved)
+      onDirtyChangeRef.current?.(unsaved)
     }
   }, [canSave, filePath, onSaved])
 
@@ -220,7 +225,7 @@ export function CodeMirrorEditor({
       currentContentRef.current = next
       onChangeRef.current?.(next)
       if (!embedded) {
-        const isDirty = next !== savedContentRef.current
+        const isDirty = savingRef.current || next !== savedContentRef.current
         setDirty(isDirty)
         onDirtyChangeRef.current?.(isDirty)
       }

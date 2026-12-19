@@ -1,0 +1,11 @@
+id: workspace-save-snapshot
+language: TSX
+severity: error
+message: "保存完成时只能确认发给 IPC 的快照，不能把等待期间变化的草稿标成已保存。"
+files:
+  - src/components/chat/right-dock/preview/*.tsx
+rule:
+  any:
+    - pattern: savedContentRef.current = $DRAFT.current
+    - pattern: savedHtmlRef.current = $DRAFT.current
+    - pattern: "await window.electronAPI?.project.saveSpreadsheetCells({ $$$BEFORE, edits: editsRef.current, $$$AFTER })"

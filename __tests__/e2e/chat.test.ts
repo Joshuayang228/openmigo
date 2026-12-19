@@ -3772,6 +3772,64 @@ test.describe('My Agent UI', () => {
     expect(await page.evaluate(() => (window as any).__sideChatHarness.listeners())).toBe(0)
   })
 
+  for (const kind of ['typescript', 'markdown', 'html', 'spreadsheet']) {
+    test('工作区保存期间保留后续编辑 ' + kind, async ({ page }) => {
+      await installProductionElectronStub(page)
+      await page.addInitScript(kind => {
+        const project = (window as any).electronAPI.project
+        const sheet = (value: string) => [{ name: 'Sheet1', editable: true, rows: [[value]] }]
+        project.readFile = async () => kind === 'spreadsheet'
+          ? { kind, sheets: sheet('initial'), mtimeMs: 10 }
+          : { kind: 'text', content: 'initial', languageHint: kind, mtimeMs: 10 }
+        const state = { writes: [] as unknown[], release: () => {} }
+        ;(window as any).__saveProbe = state
+        project.writeFile = project.saveSpreadsheetCells = async (input: { content?: string; edits?: { value: string }[]; expectedMtimeMs: number }) => {
+          const value = input.content ?? input.edits![0].value
+          state.writes.push([value, input.expectedMtimeMs])
+          if (state.writes.length === 1) await new Promise<void>(resolve => { state.release = resolve })
+          if (state.writes.length === 2) return { ok: false, error: '文件暂时被占用' }
+          return { ok: true, mtimeMs: 10 + state.writes.length, sheets: sheet(value) }
+        }
+      }, kind)
+      await page.goto('/')
+      await page.getByRole('button', { name: '打开工作区', exact: true }).click()
+      const dock = page.getByTestId('chat-right-dock')
+      await dock.getByTestId('file-browser-tree').getByRole('button', { name: 'App.tsx' }).click()
+      if (kind === 'markdown' || kind === 'html') await dock.getByText('源码', { exact: true }).click()
+      const change = async (value: string) => {
+        if (kind === 'spreadsheet') {
+          const sheet = dock.getByTestId('spreadsheet-preview')
+          await sheet.locator('td').last().dblclick()
+          const input = sheet.locator('input')
+          await input.fill(value)
+          await input.press('Enter')
+        } else {
+          const editor = dock.locator('.cm-content')
+          await editor.click()
+          await editor.press('Control+a')
+          await page.keyboard.insertText(value)
+          await expect(editor).toHaveText(value)
+        }
+      }
+      await change('first')
+      await dock.getByRole('button', { name: /^保存/ }).click()
+      const writes = () => page.evaluate(() => (window as any).__saveProbe.writes)
+      await expect.poll(writes).toEqual([['first', 10]])
+      await change('second')
+      await page.evaluate(() => (window as any).__saveProbe.release())
+      await expect(dock.getByText('保存中…')).toHaveCount(0)
+      await dock.getByRole('button', { name: '关闭• App.tsx', exact: true }).click()
+      const modal = page.getByTestId('unsaved-changes-modal')
+      const save = modal.getByRole('button', { name: '保存并继续' })
+      await save.click()
+      await expect(modal).toContainText('文件暂时被占用')
+      await save.click()
+      await expect.poll(writes).toEqual([['first', 10], ['second', 11], ['second', 11]])
+      await expect(modal).toHaveCount(0)
+      await expect(dock.getByTestId('workspace-file-preview-tab')).toHaveCount(0)
+    })
+  }
+
   test('正式右坞文件内部预览与折叠状态保留', async ({ page }) => {
     await installProductionElectronStub(page)
     await page.goto('/')
