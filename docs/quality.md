@@ -1,5 +1,7 @@
 # 质量总控
 
+真实 Eval 在请求发出前检查剩余次数，工具续写、重试和裁判请求都计入上限。报告按模型返回的 usage 汇总 Token，列出实际启动的工具。未返回 usage 的请求仍计次，Token 合计不能用作账单。MC02 允许说明过去的城市和职业，由裁判核对当前信息。
+
 分栏键盘回归使用 `npm run test:e2e -- --grep 正式分栏键盘调整`。覆盖正式侧栏瓷青 1280px 和曜石 960px，验证方向键、Shift 微调、忽略跨轴按键、焦点保持和最小宽度。
 
 2026-12-19 **流式工作计时与任务承接 Prompt 回归**：扩展 `__tests__/unit/v013-manual-qa-regressions.test.ts`（13/13）覆盖 `formatWorkingElapsed` 与 `compileMainChatPrompt` 任务承接约束，通过 `typecheck`、`arch:check`（18/18）、`assets:check`（135/135）与 Git Hook 门禁。

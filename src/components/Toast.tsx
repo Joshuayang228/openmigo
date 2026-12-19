@@ -137,7 +137,7 @@ export function ToastBubble({ item, onDismiss, staticPreview = false }: { item: 
 
   return (
     <div ref={element}
-      className={`pointer-events-auto flex items-start gap-2 rounded-lg border px-3.5 py-2.5 shadow-lg backdrop-blur-sm transition-all duration-300 ${item.onClick ? 'cursor-pointer hover:opacity-95' : ''} ${staticPreview ? 'w-full' : ''} ${visible ? 'translate-x-0 opacity-100' : 'translate-x-8 opacity-0'}`}
+      className={`${item.onClick ? 'pointer-events-auto' : 'pointer-events-none'} flex items-start gap-2 rounded-lg border px-3.5 py-2.5 shadow-lg backdrop-blur-sm transition-all duration-300 ${item.onClick ? 'cursor-pointer hover:opacity-95' : ''} ${staticPreview ? 'w-full' : ''} ${visible ? 'translate-x-0 opacity-100' : 'translate-x-8 opacity-0'}`}
       style={{ borderColor: style.border, background: style.background, color: style.color }}
       role="status"
       onMouseEnter={() => setHovered(true)}
@@ -152,7 +152,7 @@ export function ToastBubble({ item, onDismiss, staticPreview = false }: { item: 
           e.stopPropagation()
           onDismiss(item.id)
         }}
-        className={`mt-0.5 shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${staticPreview ? 'ml-auto' : ''}`}
+        className={`pointer-events-auto mt-0.5 shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${staticPreview ? 'ml-auto' : ''}`}
         style={{ color: 'var(--text-muted)' }}
         aria-label="关闭通知"
       >

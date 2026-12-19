@@ -11,6 +11,7 @@
  * - 所有落盘与返回报告必须脱敏，禁止暴露 API Key 或凭据
  */
 
+import { requestMeter, type RequestMeter } from '../../electron/main/llm/request-meter'
 import { randomUUID } from 'node:crypto'
 import type {
   EvalRunRequest,
@@ -125,7 +126,7 @@ async function executeDefaultTrial(
     pass: res.pass,
     durationMs: res.durationMs,
     agentTexts: [...res.agentTexts],
-    toolCalls: [],
+    toolCalls: res.toolCalls,
     usage: { promptTokens: 0, completionTokens: 0 },
     graderResults: res.graderResults.map((gr) => ({
       graderName: gr.graderName,
@@ -259,9 +260,20 @@ export async function runUnifiedEval(
             break
           }
 
-          const trial = await executeTrial(item, trialIndex)
+          const meter: RequestMeter = {
+            limit: mode === 'real' ? maxModelCalls - modelCallsExecuted : 0,
+            calls: 0, blocked: false, usage: { promptTokens: 0, completionTokens: 0 },
+          }
+          const trial = await requestMeter.run(meter, () => executeTrial(item, trialIndex))
+          if (!options.executeTrialOverride) trial.usage = meter.usage
+          modelCallsExecuted += meter.calls
+          if (meter.blocked) {
+            trial.pass = false
+            trial.error = '已达到模型请求次数上限'
+            abortedByBudget = true
+            emit({ type: 'budget_abort', caseId: item.id, trialIndex, modelCallsExecuted, maxModelCalls })
+          }
           trials.push(trial)
-          modelCallsExecuted += callsNeededPerTrial
 
           emit({
             type: 'trial_done',
@@ -274,6 +286,7 @@ export async function runUnifiedEval(
             maxModelCalls,
           })
 
+          if (abortedByBudget) break
           if (options.signal?.aborted) {
             cancelled = true
             break

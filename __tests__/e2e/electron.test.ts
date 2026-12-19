@@ -30,23 +30,17 @@ test.beforeEach(async () => {
   })
   page = await electronApp.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  await expect(page.getByTestId('settings-panel')).toBeVisible()
-  await page.getByTestId('settings-nav-model').click()
-  await page.getByRole('button', { name: '添加连接', exact: true }).click()
-  const form = page.getByTestId('model-connection-form')
-  await form.getByRole('radio', { name: '自定义连接', exact: true }).click()
-  await form.getByLabel('连接名称', { exact: true }).fill('外部模型验收')
-  await form.getByLabel('连接适配器', { exact: true }).selectOption('openai-compatible')
-  await form.getByLabel('Base URL', { exact: true }).fill(BASE_URL)
-  await form.getByLabel('API Key', { exact: true }).fill(API_KEY)
-  await form.getByRole('button', { name: '保存连接', exact: true }).click()
-  const input = page.getByRole('textbox', { name: '手动添加模型 外部模型验收', exact: true })
-  await expect(input).toBeVisible({ timeout: 20_000 })
-  await input.fill(MODEL)
-  await input.press('Enter')
-  await page.getByLabel('添加主对话模型').selectOption({ label: '外部模型验收 · ' + MODEL })
+  // 冷启动会在聊天页上覆盖欢迎弹窗。必须走真实快速配置并等弹窗卸载，
+  // 仅等待输入框可见会在连接仍在验证时误点底层发送按钮。
+  const modal = page.getByTestId('cold-start-onboarding-modal')
+  await modal.getByRole('button', { name: '30 秒配置模型开始' }).click()
+  await modal.getByLabel('快速开始服务商', { exact: true }).selectOption('custom')
+  await modal.getByLabel('快速开始自定义接口地址').fill(BASE_URL)
+  await modal.getByLabel('快速开始模型 ID', { exact: true }).fill(MODEL)
+  await modal.getByLabel('快速开始 API Key', { exact: true }).fill(API_KEY)
+  await modal.getByTestId('model-quick-start-submit').click()
+  await expect(modal).toBeHidden({ timeout: 45_000 })
   await expect.poll(() => page.evaluate(async () => (await window.electronAPI.settings.get()).llmConnectionReady)).toBe('true')
-  await page.getByTestId('settings-back').click()
   await expect(page.getByTestId('chat-current-model')).toHaveText(MODEL)
   await page.evaluate(() => {
     const target = window as ObservedWindow
@@ -59,11 +53,17 @@ test.afterEach(async () => {
   try {
     if (electronApp) {
       await page?.evaluate(() => (window as ObservedWindow).__externalModelOff?.()).catch(() => undefined)
-      await electronApp.close()
+      // 测试结束后等待进程释放缓存目录。窗口关闭可能只进托盘，不能据此清理数据。
+      const child = electronApp.process()
+      if (child.exitCode === null && child.signalCode === null) {
+        const closed = new Promise<void>(resolve => child.once('exit', () => resolve()))
+        await electronApp.evaluate(({ app }) => app.exit(0)).catch(() => { child.kill() })
+        await closed
+      }
     }
   } finally {
     electronApp = undefined
-    if (userDataDir) await rm(userDataDir, { recursive: true, force: true })
+    if (userDataDir) await rm(userDataDir, { recursive: true, force: true, maxRetries: 6 })
     userDataDir = ''
   }
 })

@@ -130,6 +130,7 @@ export interface ScenarioResult {
   }>
   /** 供远程报告审阅的用户可见回复，不含 reasoning / tool 原始输出。 */
   agentTexts: string[]
+  toolCalls: string[]
   /** 本次 Trial 实际传给 AgentLoop 的初始输入，不含 API Key。 */
   agentInput?: PersonaEvalAgentInputSnapshot
   /** Agent 回复后，一次性发送给 Model Judge 的全部检查项。 */

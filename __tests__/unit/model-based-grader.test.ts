@@ -16,6 +16,13 @@ describe('model-based grader', () => {
     process.env.LLM_API_KEY = 'test-key'
   })
 
+  it.each(['1 [NOT_FOUND]: 通过', '1. [1] NOT_FOUND: 通过', '[1] NOT_FOUND'])('解析真实裁判编号 %s', async line => {
+    chatComplete.mockResolvedValue(line)
+    const grader = makeModelBasedGrader('judge', 'context', [{ id: 'one', question: '违规？' }])
+    const result = await grader.grade({ workdir: '.', scenarioId: 'T01', transcript: [{ type: 'text', content: '回复' }] })
+    expect(result.pass).toBe(true)
+  })
+
   it('直接解析 chatComplete 返回的字符串', async () => {
     chatComplete.mockResolvedValue('[1] NOT_FOUND\n[2] VIOLATION_FOUND: 原文证据')
     const grader = makeModelBasedGrader(

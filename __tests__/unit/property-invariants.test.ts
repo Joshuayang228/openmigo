@@ -15,7 +15,7 @@ import { sanitizeMessages } from '../../electron/main/agent/message-pipeline'
 import { compressContext, emergencyTruncate } from '../../electron/main/agent/context-manager'
 import { buildOpenAICompatibleMessages } from '../../electron/main/llm/request-builders'
 import { buildAnthropicBody, buildGeminiBody } from '../../electron/main/llm/provider-router'
-import { streamChat } from '../../electron/main/llm/index'
+import { streamChat, STREAM_IDLE_TIMEOUT_MS } from '../../electron/main/llm/index'
 import { compileAgentRequest, compileDefaultSystem, readRegisteredSystemText } from '../../electron/main/prompts/registered-request'
 import { applyPatchTool } from '../../electron/main/tools/builtins/apply-patch'
 import { checkFileReadSandbox, checkFileWriteSandbox, resolveToolFilePath } from '../../electron/main/sandbox/file-path-guard'
@@ -317,4 +317,33 @@ it('未决写入只接受完整确认指令，否定、引用和疑问不能核�
       }
     },
   ))
+})
+
+it.each(['abort', 'timeout'])('流式部分回复后 %s 不能被判为正常 EOF', async mode => {
+  const systemPrompt = compileDefaultSystem()
+  const request = compileAgentRequest({ systemPrompt, messages: [
+    { id: 'system', role: 'system', content: readRegisteredSystemText(systemPrompt), timestamp: 0 },
+    { id: 'u', role: 'user', content: 'hi', timestamp: 1 },
+  ], deniedTools: [], deniedCommands: [] })
+  const cancel = vi.fn()
+  const controller = new AbortController()
+  vi.useFakeTimers()
+  try {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(stream) { stream.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"部分"}}]}\n')) },
+      cancel,
+    }))))
+    const stream = streamChat({ config: { ...dummyConfig, provider: 'openai' }, request, caller: 'main', signal: controller.signal })
+    expect((await stream.next()).value).toMatchObject({ type: 'text' })
+    const pending = stream.next()
+    await vi.advanceTimersByTimeAsync(0)
+    const check = expect(pending).rejects.toThrow(mode === 'abort' ? /aborted/ : /stalled/)
+    if (mode === 'abort') controller.abort()
+    else await vi.advanceTimersByTimeAsync(STREAM_IDLE_TIMEOUT_MS)
+    await check
+    expect(cancel).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
 })

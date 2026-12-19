@@ -1,3 +1,4 @@
+import { countModelRequest, requestMeter } from './request-meter'
 import { createHash } from 'node:crypto'
 import type {
   ChatMessage,
@@ -229,6 +230,8 @@ async function fetchWithConnectTimeout(
   }
 
   try {
+    timeoutController.signal.throwIfAborted()
+    countModelRequest()
     return await fetch(url, { ...init, signal: timeoutController.signal })
   } catch (err) {
     if (timedOut && !userSignal?.aborted) {
@@ -257,16 +260,16 @@ async function readChunkWithIdleTimeout(
   let timer: ReturnType<typeof setTimeout> | undefined
   let onAbort: (() => void) | undefined
   try {
+    // cancel() 会让挂起的 read() 先以 EOF 成功返回，导致半截回复被提交。
+    // 这里只拒绝读取，三个协议适配器统一在 finally 中取消并释放 reader。
     return await Promise.race([
       reader.read(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          reader.cancel().catch(() => {})
           reject(new LLMError(`LLM stream stalled (no chunk for ${idleTimeoutMs}ms)`, 504))
         }, idleTimeoutMs)
         if (userSignal) {
           onAbort = () => {
-            reader.cancel().catch(() => {})
             const abortErr = new Error('The operation was aborted')
             abortErr.name = 'AbortError'
             reject(abortErr)
@@ -604,6 +607,11 @@ export async function* streamChat(
       while (true) {
         const next = await stream.next()
         if (next.done) return next.value
+        const meter = requestMeter.getStore()
+        if (meter && next.value.type === 'usage') {
+          meter.usage.promptTokens += next.value.promptTokens
+          meter.usage.completionTokens += next.value.completionTokens
+        }
         modelOutputStarted = true
         if (
           firstTokenMs === undefined

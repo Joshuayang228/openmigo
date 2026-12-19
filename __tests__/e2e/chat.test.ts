@@ -1054,6 +1054,36 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
   }
 }
 
+test('设置读取失败时阻止编辑，重试成功才允许保存', async ({ page }) => {
+  await installProductionElectronStub(page)
+  await page.goto('/')
+  const nav = page.getByTestId('navigation-rail')
+  await expect(nav).toBeVisible()
+  await page.evaluate(() => {
+    const api = (window as any).electronAPI
+    const get = api.settings.get
+    const state = (window as any).__settingsRead = { fail: true, writes: [] as string[] }
+    api.settings.get = async () => {
+      if (state.fail) throw new Error('读取失败')
+      return get()
+    }
+    api.settings.set = async (key: string, value: string) => {
+      if (key === 'appIconTooltip') state.writes.push(value)
+    }
+  })
+  await nav.getByRole('button', { name: '设置', exact: true }).click()
+  await page.getByTestId('settings-nav-appearance').click()
+  const input = page.getByLabel('托盘悬停文案', { exact: true })
+  await expect(page.getByRole('alert')).toContainText('设置读取失败')
+  await expect(input).toHaveCount(0)
+  await page.evaluate(() => { (window as any).__settingsRead.fail = false })
+  await page.getByRole('button', { name: '重新读取设置' }).click()
+  await input.fill('新的文案')
+  await page.getByTestId('settings-back').click()
+  await expect(page.getByTestId('settings-panel')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).__settingsRead.writes)).toEqual(['新的文案'])
+})
+
 /**
  * 正式 Chat 右坞的 UI 契约测试只替身 Electron 边界，不替身右坞本身。
  * 这样可以验证真实 App → ChatRightDock → FileBrowser 的状态共享，同时不连接本机会话、文件系统或模型。
@@ -7878,7 +7908,10 @@ test('后台任务通知重复投递与启动同步只展示一次并发送接�
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
-  await expect(page.getByText('已更新对你的了解 🧠', { exact: true })).toHaveCount(1)
+  const notice = page.getByText('已更新对你的了解 🧠', { exact: true })
+  await expect(notice).toHaveCount(1)
+  await expect(notice).toHaveCSS('pointer-events', 'none')
+  await expect(page.getByRole('button', { name: '关闭通知' })).toHaveCSS('pointer-events', 'auto')
   await expect.poll(() => page.evaluate(() => (window as unknown as { __taskAcks: string[] }).__taskAcks.length)).toBeGreaterThanOrEqual(2)
   expect(await page.evaluate(() => [...new Set((window as unknown as { __taskAcks: string[] }).__taskAcks)])).toEqual(['durable-completed-task'])
   expect(errors).toEqual([])

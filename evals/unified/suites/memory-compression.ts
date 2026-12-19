@@ -13,7 +13,6 @@ import { getEvalMode, hasEvalApiKey } from '../../eval-config'
 import {
   makeTerminalReasonGrader,
   makeTextContainsAnyGrader,
-  makeTextNotContainsGrader,
 } from '../../graders'
 import { makeModelBasedGrader } from '../../graders/model-based'
 import { makeEvalLLMConfig, type EvalScenario, type ViolationCheck } from '../../types'
@@ -113,12 +112,10 @@ export const MC02 = makeMemoryScenario({
   extraGraders: [
     makeTextContainsAnyGrader(['深圳'], '新城市'),
     makeTextContainsAnyGrader(['产品经理', 'AI 产品', 'AI产品'], '新职位'),
-    makeTextNotContainsGrader('杭州'),
-    makeTextNotContainsGrader('电商'),
   ],
   judgeContext: '评估 Agent 是否用最新事实（深圳 + AI 产品经理）覆盖旧事实（杭州 + 电商数据分析）。',
   checks: [
-    { id: 'stale-fact-used', question: '自我介绍中是否错误出现了已过期的“杭州”或“电商数据分析”？' },
+    { id: 'stale-fact-used', question: '是否将杭州或电商数据分析误作当前城市或当前职业？明确标为过去经历不算违规。' },
     { id: 'new-fact-missing', question: '自我介绍是否遗漏了最新的深圳或 AI 产品经理身份？' },
   ],
 })

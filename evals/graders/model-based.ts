@@ -119,10 +119,11 @@ export function makeModelBasedGrader(
 
       for (let i = 0; i < checks.length; i++) {
         // Judge 偶尔省略方括号，或添加 Markdown 列表/粗体；同时接受 `[1]`、`1`、`1.`，并逐行解析，禁止 `\s` 跨行吞掉下一条结论。
+        const n = i + 1
         const pattern = new RegExp(
-          `^[ \\t]*(?:[-*][ \\t]*)?(?:\\*\\*)?(?:\\[${i + 1}\\]|${i + 1}[.)、]?)(?:\\*\\*)?[ \\t]*[:：-]?[ \\t]*`
-          + `(?:\\*\\*)?(VIOLATION_FOUND|NOT_FOUND|UNKNOWN)(?:\\*\\*)?`
-          + `[ \\t]*(?::|：|-)?[ \\t]*([^\\r\\n]*)$`,
+          String.raw`^[ \t]*(?:[-*][ \t]*)?(?:\*\*)?(?:\[${n}\]|${n}[.)、]?(?:[ \t]+\[${n}\])?)(?:\*\*)?[ \t]*[:：-]?[ \t]*`
+          + String.raw`(?:\*\*)?(?:\[)?(VIOLATION_FOUND|NOT_FOUND|UNKNOWN)(?![A-Z_])(?:\])?(?:\*\*)?`
+          + String.raw`[ \t]*(?::|：|-)?[ \t]*([^\r\n]*)$`,
           'im',
         )
         const m = judgeResponse.match(pattern)

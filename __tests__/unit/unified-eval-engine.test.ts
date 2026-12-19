@@ -175,6 +175,7 @@ describe('UnifiedEvalEngine 运行与安全护栏', () => {
   })
 
   it('Real 模式超过 maxModelCalls 时立即熔断并标记 abortedByBudget', async () => {
+    const { countModelRequest } = await import('../../electron/main/llm/request-meter')
     let executed = 0
     const report = await runUnifiedEval(
       {
@@ -185,6 +186,7 @@ describe('UnifiedEvalEngine 运行与安全护栏', () => {
       },
       {
         executeTrialOverride: async (_item, trialIndex) => {
+          countModelRequest()
           executed += 1
           return {
             trialIndex,
@@ -202,6 +204,28 @@ describe('UnifiedEvalEngine 运行与安全护栏', () => {
     expect(report.abortedByBudget).toBe(true)
     expect(report.pass).toBe(false)
     expect(executed).toBeLessThan(3)
+  })
+
+  it('单题内工具续写超限时即使上层捕获异常也不能判通过', async () => {
+    const { countModelRequest } = await import('../../electron/main/llm/request-meter')
+    const report = await runUnifiedEval(
+      { caseIds: ['F01'], target: { mode: 'real', k: 1 }, confirmCost: true, maxModelCalls: 2 },
+      {
+        executeTrialOverride: async (_item, trialIndex) => {
+          countModelRequest()
+          await Promise.resolve()
+          countModelRequest()
+          expect(countModelRequest).toThrow(/调用上限/)
+          return {
+            trialIndex, pass: true, durationMs: 1, agentTexts: [], toolCalls: [],
+            usage: { promptTokens: 0, completionTokens: 0 }, graderResults: [],
+          }
+        },
+      },
+    )
+    expect(report).toMatchObject({ modelCallsExecuted: 2, abortedByBudget: true, pass: false })
+    expect(report.cases[0].trials[0].pass).toBe(false)
+    expect(countModelRequest).not.toThrow()
   })
 })
 

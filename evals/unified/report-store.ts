@@ -111,6 +111,8 @@ export function formatUnifiedEvalReportMarkdown(report: UnifiedEvalReport): stri
     lines.push('', `## ${item.id} · ${item.description}`, '')
     for (const trial of item.trials) {
       lines.push(`### Trial ${trial.trialIndex + 1} — ${trial.pass ? 'PASS' : 'FAIL'} (${trial.durationMs}ms)`, '')
+      lines.push(`- 已报告 Token：输入 ${trial.usage.promptTokens}，输出 ${trial.usage.completionTokens}`)
+      if (trial.toolCalls.length) lines.push(`- 工具调用：${trial.toolCalls.join(' → ')}`)
       if (trial.error) {
         lines.push(`- 运行错误：${trial.error}`, '')
       }

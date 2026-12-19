@@ -216,7 +216,8 @@ export function SettingsPanel({
     if (preview) setActiveSection(previewInitialSection ?? 'appearance')
   }, [preview, previewInitialSection])
   // 背景：全表保存会把未编辑的旧配置覆盖回去。只排队真实修改，串行落盘；失败项保留供重试。
-  const settingsLoadedRef = useRef(false)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const pendingSettingsRef = useRef(new Map<keyof SettingsForm, string>())
   const savingRef = useRef<Promise<boolean> | null>(null)
   const permissionSavesRef = useRef(0)
@@ -283,7 +284,11 @@ export function SettingsPanel({
 
   useEffect(() => {
     if (preview || !window.electronAPI) return
+    // 默认表单只用于预览。首次读取和重试完成前不挂载编辑器，避免默认值覆盖真实设置；
+    // 旧请求返回时必须忽略，不能把另一轮的草稿重置掉。
+    let active = true
     window.electronAPI.settings.get().then((s) => {
+      if (!active) return
       const shortcut = s.sendShortcut === 'ctrl-enter' ? 'ctrl-enter' : 'enter'
       localStorage.setItem('chatSendShortcut', shortcut)
       setForm({
@@ -329,17 +334,24 @@ export function SettingsPanel({
       setModelRoutes(s.modelRoutes || '[]')
       setWebSearchProvider((s.webSearchProvider as WebSearchProvider) || 'tavily')
       setWebSearchHasApiKey(s.webSearchApiKeyConfigured === 'true')
-      settingsLoadedRef.current = true
+      setLoadState('ready')
       try {
         const servers = JSON.parse(s.mcpServers || '[]')
         setMcpServers(servers)
       } catch { /* ignore */ }
+    }).catch(() => {
+      if (active) setLoadState('failed')
     })
+    return () => { active = false }
+  }, [preview, loadAttempt])
+
+  useEffect(() => {
+    if (preview || !window.electronAPI) return
     window.electronAPI.settings.getAppIconStatus?.().then(setAppIcon).catch(() => {})
     window.electronAPI.settings.getRuntimeSummary?.().then(setRuntimeSummary).catch(() => {})
     window.electronAPI.companion.listProtagonists().then(setProtagonists).catch(() => {})
     window.electronAPI.companion.getActive?.().then((role) => { if (role) setActiveCompanion(role) }).catch(() => {})
-    refreshMcpStatus()
+    void refreshMcpStatus()
     const unsubscribe = window.electronAPI.mcp.onStatusChanged?.((snapshot) => {
       // 背景：断开推送会与旧查询交错；新事件使旧读取失效而不等待旧请求，工具清单也必须属于同一代快照。
       const generation = ++mcpReadGeneration.current
@@ -362,7 +374,8 @@ export function SettingsPanel({
 
   const persistSettings = useCallback((): Promise<boolean> => {
     if (savingRef.current) return savingRef.current
-    if (preview || !window.electronAPI || !settingsLoadedRef.current) return Promise.resolve(true)
+    if (preview || !pendingSettingsRef.current.size) return Promise.resolve(true)
+    if (!window.electronAPI || loadState !== 'ready') return Promise.resolve(false)
     const flush = async () => {
       try {
         while (pendingSettingsRef.current.size) {
@@ -390,7 +403,7 @@ export function SettingsPanel({
     }
     savingRef.current = flush().finally(() => { savingRef.current = null })
     return savingRef.current
-  }, [preview, toast])
+  }, [preview, toast, loadState])
 
   // 背景：子页草稿不属于自动保存字段；意图：所有导航先检查再清空保存队列；约束：防抖仍只调用 persistSettings，不能自动提交连接草稿。
   const prepareToLeave = useCallback(async () => {
@@ -1044,7 +1057,14 @@ export function SettingsPanel({
           if (id === page) return
           void prepareToLeave().then((allowed) => { if (allowed) { setRoleShelfOpen(false); setActiveSection(PAGE_SECTIONS[id]) } })
         }}>
-        {activeSection === 'companion' && roleShelfOpen && !preview
+        {!preview && loadState !== 'ready'
+          ? <div className="flex items-center gap-3 p-6 text-sm" role={loadState === 'failed' ? 'alert' : 'status'}>
+              {loadState === 'failed' ? <>
+                设置读取失败，请重试。
+                <ActionButton onClick={() => { setLoadState('loading'); setLoadAttempt(n => n + 1) }}>重新读取设置</ActionButton>
+              </> : '正在读取设置…'}
+            </div>
+          : activeSection === 'companion' && roleShelfOpen && !preview
           ? <CharacterShelfPanel onClose={() => setRoleShelfOpen(false)} onCreateCharacter={onCreateCharacter} onSwitched={(role) => {
               setForm((current) => ({ ...current, activeRoleId: role.id }))
               setActiveCompanion(role)

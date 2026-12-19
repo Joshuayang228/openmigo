@@ -80,6 +80,7 @@ export async function runScenario(scenario: EvalScenario): Promise<ScenarioResul
   mkdirSync(workdir, { recursive: true })
 
   const transcript: AgentStreamEvent[] = []
+  const toolCalls: string[] = []
   let agentInput: PersonaEvalAgentInputSnapshot | undefined
   const judge = snapshotJudgePlan(scenario)
 
@@ -114,6 +115,7 @@ export async function runScenario(scenario: EvalScenario): Promise<ScenarioResul
     // 运行 agentLoop，收集全部事件
     for await (const ev of agentLoop(loopOptions, registry)) {
       transcript.push(ev)
+      if (ev.type === 'tool_start') toolCalls.push(ev.name)
     }
   } catch (err) {
     const errorMsg = err instanceof Error ? err.message : String(err)
@@ -124,6 +126,7 @@ export async function runScenario(scenario: EvalScenario): Promise<ScenarioResul
       durationMs: Date.now() - start,
       graderResults: [],
       agentTexts: [],
+      toolCalls,
       agentInput,
       judge,
       error: errorMsg,
@@ -162,6 +165,7 @@ export async function runScenario(scenario: EvalScenario): Promise<ScenarioResul
     pass: allPass,
     durationMs: Date.now() - start,
     graderResults,
+    toolCalls,
     agentTexts: (() => {
       const text = collectAgentText(transcript)
       return text ? [text] : []
