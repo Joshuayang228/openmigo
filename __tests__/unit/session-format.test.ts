@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { formatSessionPreview, formatSessionStamp } from '../../src/components/shell/session-format'
-import { shouldShowSecondaryNav } from '../../src/components/shell/SecondaryNav'
 
 describe('session-format', () => {
   it('formatSessionStamp 今天/昨天/更早', () => {
@@ -16,18 +15,5 @@ describe('session-format', () => {
   it('formatSessionPreview 截断', () => {
     expect(formatSessionPreview('你好\n世界')).toBe('你好 世界')
     expect(formatSessionPreview('a'.repeat(50)).endsWith('…')).toBe(true)
-  })
-})
-
-describe('shouldShowSecondaryNav', () => {
-  it('产品壳不再显示二级列，记忆与 Skills 由设置进入', () => {
-    expect(shouldShowSecondaryNav('chat')).toBe(false)
-    expect(shouldShowSecondaryNav('settings')).toBe(false)
-    expect(shouldShowSecondaryNav('debug')).toBe(false)
-    expect(shouldShowSecondaryNav('playground')).toBe(false)
-    expect(shouldShowSecondaryNav('world')).toBe(false)
-    expect(shouldShowSecondaryNav('moments')).toBe(false)
-    expect(shouldShowSecondaryNav('memory')).toBe(false)
-    expect(shouldShowSecondaryNav('skills')).toBe(false)
   })
 })

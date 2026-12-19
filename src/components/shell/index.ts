@@ -9,11 +9,7 @@ export {
   reorderRailShortcuts,
 } from './NavigationRail'
 export { ResizeHandle } from './ResizeHandle'
-export {
-  SecondaryNav,
-  shouldShowSecondaryNav,
-  type ShellView,
-} from './SecondaryNav'
+export type { ShellView } from './shell-view'
 export {
   WorldHub,
   isWorldView,

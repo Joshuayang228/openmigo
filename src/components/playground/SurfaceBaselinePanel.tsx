@@ -808,11 +808,6 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                         onOpen: () => onNavigate?.('world'),
                         onTalkAbout: () => setJourney('conversation'),
                       }}
-                      onGreet={() => setJourney('conversation')}
-                      onPlanDay={() => setJourney('conversation')}
-                      onAskRecent={() => setJourney('conversation')}
-                      onOpenWorld={() => onNavigate?.('world')}
-                      actionTestId="chat-journey-quick-action"
                     />
                   ) : journey === 'history' ? (
                     <HistoryPageCandidate name={persona.name} />

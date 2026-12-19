@@ -50,22 +50,15 @@ export function buildChatWelcomeSuggestions(
 interface ChatWelcomeProps {
   title: string
   subtitle: string
-  /** 保留可选属性兼容历史调用方；空态首屏不再重复渲染中间头像 */
-  avatarSrc?: string | null
   roleName?: string
   /** 居中输入框插槽：置于问候标题台词与毛玻璃朋友圈回声悬浮卡之间 */
   composer?: ReactNode
-  /** 可选的首屏体验推荐项（仅在传入时渲染，兼容历史无胶囊单测契约） */
+  /** 可选的首屏体验推荐项 */
   starterPrompts?: readonly ChatWelcomeStarterPrompt[]
   /** 最新 1 条真实朋友圈动态悬浮切片卡：克制展示伙伴近期生活（支持有图/纯文两种形态） */
   latestMoment?: ChatWelcomeLatestMoment | null
   /** 未连接模型时展示的温和快捷入口，点击重新唤起首页快速配置弹窗 */
   onOpenQuickSetup?: () => void
-  onGreet?: () => void
-  onPlanDay?: () => void
-  onAskRecent?: () => void
-  onOpenWorld?: () => void
-  actionTestId?: string
 }
 
 function formatRelativeMomentTime(publishedAt: number): string {

@@ -8,7 +8,7 @@ import {
   Plus, Search, X, Pin, Sparkles, Settings,
   Bug, FlaskConical, PanelLeftClose,
 } from 'lucide-react'
-import type { ShellView } from './SecondaryNav'
+import type { ShellView } from './shell-view'
 import { isWorldView } from './WorldHub'
 import { formatSessionPreview, formatSessionStamp } from './session-format'
 import { ActionButton } from '../foundation/ActionButton'

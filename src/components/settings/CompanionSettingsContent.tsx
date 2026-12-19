@@ -25,14 +25,6 @@ export interface CompanionSettingsContentProps {
   onMomentTipsMutedChange: (value: boolean) => void
   proactiveGreeting: boolean
   onProactiveGreetingChange: (value: boolean) => void
-  /** @deprecated 已迁移至外观与界面设置，仅保留类型兼容。 */
-  chatBackdropEnabled?: boolean
-  /** @deprecated 已迁移至外观与界面设置，仅保留类型兼容。 */
-  onChatBackdropEnabledChange?: (value: boolean) => void
-  /** @deprecated 已迁移至外观与界面设置，仅保留类型兼容。 */
-  chatBackdropOpacity?: number
-  /** @deprecated 已迁移至外观与界面设置，仅保留类型兼容。 */
-  onChatBackdropOpacityChange?: (value: number) => void
   quietStart: string
   quietEnd: string
   maxPerDay: string

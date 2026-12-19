@@ -625,10 +625,6 @@ export function SettingsPanel({
     onMomentTipsMutedChange={(value) => update('companionMomentTipsMuted', value ? 'true' : 'false')}
     proactiveGreeting={form.companionProactiveGreetingEnabled === 'true'}
     onProactiveGreetingChange={(value) => update('companionProactiveGreetingEnabled', value ? 'true' : 'false')}
-    chatBackdropEnabled={form.companionChatBackdropEnabled !== 'false'}
-    onChatBackdropEnabledChange={(value) => update('companionChatBackdropEnabled', value ? 'true' : 'false')}
-    chatBackdropOpacity={Math.min(35, Math.max(0, form.companionChatBackdropOpacity !== '' && Number.isFinite(Number(form.companionChatBackdropOpacity)) ? Number(form.companionChatBackdropOpacity) : 12))}
-    onChatBackdropOpacityChange={(value) => update('companionChatBackdropOpacity', String(Math.min(35, Math.max(0, Math.round(value)))))}
     quietStart={form.companionMomentTipsQuietStart}
     quietEnd={form.companionMomentTipsQuietEnd}
     maxPerDay={form.companionMomentTipsMaxPerDay}
@@ -1057,7 +1053,7 @@ export function SettingsPanel({
           if (id === page) return
           void prepareToLeave().then((allowed) => { if (allowed) { setRoleShelfOpen(false); setActiveSection(PAGE_SECTIONS[id]) } })
         }}>
-        {!preview && loadState !== 'ready'
+        {!preview && window.electronAPI && loadState !== 'ready'
           ? <div className="flex items-center gap-3 p-6 text-sm" role={loadState === 'failed' ? 'alert' : 'status'}>
               {loadState === 'failed' ? <>
                 设置读取失败，请重试。

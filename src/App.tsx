@@ -2197,10 +2197,6 @@ function App() {
                   } : null}
                   starterPrompts={buildChatWelcomeSuggestions(currentPersonaName, (prompt) => { void sendMessage(prompt) })}
                   onOpenQuickSetup={!llmReady ? () => setOnboardingStep('setup') : undefined}
-                  onGreet={() => { void sendMessage('你好，介绍一下你自己') }}
-                  onPlanDay={() => { void sendMessage('今天打算怎么过？陪我想想。') }}
-                  onAskRecent={() => { void sendMessage('最近在忙啥呢？跟我聊聊。') }}
-                  onOpenWorld={() => { setWorldTab('moments'); setActiveView('world') }}
                 />
               </div>
             )}

@@ -30,6 +30,13 @@ function rendersSharedTabs(source: string, componentName = 'TabStrip', moduleSuf
 }
 
 describe('UI component asset registry', () => {
+  it('产品壳只导出当前导航，不登记已移除的二级入口', () => {
+    const entry = readFileSync('src/components/shell/index.ts', 'utf8')
+    expect(entry).toContain('NavigationRail')
+    expect(entry).not.toContain('SecondaryNav')
+    expect(UI_COMPONENT_REGISTRY).not.toHaveProperty(['layout.secondary-nav'])
+  })
+
   it('保存运行与问候证据在正式容器中使用共享阅读层', () => {
     for (const [file, suffix] of [['src/components/debug/SavedEvidencePanel.tsx', './HistoryEvidenceReading']]) {
       const source = readFileSync(file, 'utf8')

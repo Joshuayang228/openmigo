@@ -23,7 +23,7 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react'
-import type { ShellView } from './SecondaryNav'
+import type { ShellView } from './shell-view'
 import { isWorldView, type WorldTab } from './WorldHub'
 import { CompanionAvatar } from '../CompanionAvatar'
 import { ActionButton } from '../foundation/ActionButton'

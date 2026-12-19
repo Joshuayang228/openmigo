@@ -2,7 +2,7 @@
  * 对话内 debugMode 纯函数（M32-G7）。
  *
  * 背景：全页 Debug/Playground 与聊天叠加是两码事；叠加层开关与展示计算需可单测。
- * 调用方：App 聊天底栏、ConversationDebugOverlay、settings 读写。
+ * 调用方：App 聊天底栏、ConversationDebugAside、settings 读写。
  */
 
 export function parseConversationDebugMode(value: string | undefined | null): boolean {
