@@ -10,6 +10,9 @@
  */
 import { buildTool } from '../builder'
 import {
+  MAX_STEPS,
+  MAX_STEP_DESCRIPTION_LENGTH,
+  MAX_STEP_RESULT_LENGTH,
   loadPlan,
   savePlan,
   deletePlan,
@@ -20,9 +23,6 @@ import {
 
 const MAX_GOAL_LENGTH = 20_000
 const MAX_STEPS_JSON_LENGTH = 200_000
-const MAX_STEPS = 200
-const MAX_STEP_DESCRIPTION_LENGTH = 10_000
-const MAX_STEP_RESULT_LENGTH = 20_000
 const VALID_STEP_STATUSES = new Set<TaskStep['status']>(['in_progress', 'done', 'skipped'])
 
 export const taskPlanTool = buildTool({
@@ -116,10 +116,8 @@ export const taskPlanTool = buildTool({
       }
 
       if (action === 'clear') {
-        const plan = await loadPlan(sessionId)
-        const hadPlan = !!plan
-        await deletePlan(sessionId)
-        return hadPlan ? '计划已清除。' : '此前没有活动计划。'
+        const deleted = await deletePlan(sessionId)
+        return deleted ? '计划已清除。' : '此前没有活动计划。'
       }
 
       return `未知操作： ${action}`

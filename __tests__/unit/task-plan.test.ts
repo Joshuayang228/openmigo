@@ -71,6 +71,28 @@ describe('task_plan tool', () => {
     expect(result).toContain('所有步骤均已完成')
   })
 
+  it.each(['{broken', '[]', '[null]', '[{"id":2,"description":"A","status":"pending"}]', '[{"id":1,"description":"A","status":"unknown"}]'])('损坏的步骤不能被读取或覆盖，但允许显式清除 %s', async raw => {
+    await execute({ action: 'create', goal: 'Original', steps: '["A"]' })
+    const db = await database.getDatabase()
+    db.run('UPDATE task_plans SET steps = ? WHERE session_id = ?', [raw, 'main'])
+    expect(await execute({ action: 'status' })).toContain('错误')
+    expect(await execute({ action: 'update', stepId: '1', stepStatus: 'done' })).toContain('错误')
+    expect(db.exec('SELECT steps FROM task_plans')[0].values).toEqual([[raw]])
+    expect(await execute({ action: 'clear' })).toBe('计划已清除。')
+    expect(await execute({ action: 'clear' })).toBe('此前没有活动计划。')
+  })
+
+  it('清除写入失败保留原计划，重试只报告一次成功', async () => {
+    await execute({ action: 'create', goal: 'Original', steps: '["A"]' })
+    const db = await database.getDatabase()
+    db.run("CREATE TRIGGER fail_clear BEFORE DELETE ON task_plans BEGIN SELECT RAISE(ABORT, 'disk-full'); END")
+    expect(await execute({ action: 'clear' })).toContain('错误')
+    expect(await execute({ action: 'status' })).toContain('Original')
+    db.run('DROP TRIGGER fail_clear')
+    const results = await Promise.all([execute({ action: 'clear' }), execute({ action: 'clear' })])
+    expect(results.sort()).toEqual(['此前没有活动计划。', '计划已清除。'].sort())
+  })
+
   it('clears plan', async () => {
     await execute({
       action: 'create',

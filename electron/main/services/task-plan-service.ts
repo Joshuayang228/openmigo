@@ -5,15 +5,25 @@
  * 工具层包装在 tools/builtins/task-plan.ts。
  */
 
+import { z } from 'zod'
 import { getDatabase, withDatabaseTransaction } from '../storage/database'
 import { getExecutionSignal } from '../utils/execution-cancellation'
 
-export interface TaskStep {
-  id: number
-  description: string
-  status: 'pending' | 'in_progress' | 'done' | 'skipped'
-  result?: string
-}
+export const MAX_STEPS = 200
+export const MAX_STEP_DESCRIPTION_LENGTH = 10_000
+export const MAX_STEP_RESULT_LENGTH = 20_000
+
+const stepSchema = z.object({
+  id: z.number().int().positive(),
+  description: z.string().max(MAX_STEP_DESCRIPTION_LENGTH).refine(text => text.trim().length > 0),
+  status: z.enum(['pending', 'in_progress', 'done', 'skipped']),
+  result: z.string().max(MAX_STEP_RESULT_LENGTH).optional(),
+})
+export type TaskStep = z.infer<typeof stepSchema>
+
+// 更新按编号查找，展示按数组顺序排列。读取时拒绝错位或重复编号，避免更新错误的步骤后覆盖原计划。
+const stepsSchema = z.array(stepSchema).min(1).max(MAX_STEPS)
+  .refine(steps => steps.every((step, index) => step.id === index + 1))
 
 export interface TaskPlan {
   goal: string
@@ -33,8 +43,12 @@ export async function loadPlan(sessionId: string): Promise<TaskPlan | null> {
   const rows = db.exec('SELECT goal, steps, created_at FROM task_plans WHERE session_id = ? ORDER BY updated_at DESC LIMIT 1', [sessionId])
   if (!rows[0]?.values.length) return null
   const [goal, stepsJson, createdAt] = rows[0].values[0] as [string, string, number]
-  const steps = JSON.parse(stepsJson) as TaskStep[]
-  return { goal, steps, createdAt, sessionId }
+  try {
+    const steps = stepsSchema.parse(JSON.parse(stepsJson))
+    return { goal, steps, createdAt, sessionId }
+  } catch {
+    throw new Error('任务计划数据损坏。')
+  }
 }
 
 /** 并行会话必须使用显式主键，成功响应之前整份计划已持久化。
@@ -60,12 +74,12 @@ export async function savePlan(plan: TaskPlan): Promise<void> {
   })
 }
 
-export async function deletePlan(sessionId: string): Promise<void> {
+export async function deletePlan(sessionId: string): Promise<boolean> {
   assertSessionId(sessionId)
-  if (!await loadPlan(sessionId)) return
-  await withDatabaseTransaction(async db => {
+  return withDatabaseTransaction(async db => {
     getExecutionSignal()?.throwIfAborted()
     db.run('DELETE FROM task_plans WHERE session_id = ?', [sessionId])
+    return db.getRowsModified() > 0
   })
 }
 
