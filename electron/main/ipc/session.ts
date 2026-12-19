@@ -54,6 +54,13 @@ export function registerSessionIPC(): void {
     })
   })
 
+  handle('session:getMessagesPage', async (_event, sessionId: unknown, before: unknown) => {
+    if (!validId(sessionId) || (before !== undefined && (typeof before !== 'number' || !Number.isSafeInteger(before) || before < 0))) {
+      throw new Error('会话或分页位置无效')
+    }
+    return store.getSessionMessagesPage(sessionId, { beforeSortOrder: before })
+  })
+
   handle('session:get', async (_event, sessionId: unknown) =>
     validId(sessionId) ? store.getSession(sessionId) : null)
 

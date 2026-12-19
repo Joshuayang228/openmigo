@@ -1,5 +1,9 @@
 # 变更日志
 
+### 2026-12-19
+
+修正误解恢复指令、插话历史顺序与自动配图重复计数。删除会话时同步清理其运行账本。Playground 可体验长会话翻页和失败重试。
+
 2026-12-18 **发布质量门禁与全栈可靠性加固**：
 - **发布门禁与全量测试清零**：`.github/workflows/release.yml` 新增前置 `quality-gate`（`typecheck` + `arch:check` + `assets:check` + 全量 `npm test` + `npm run build`），三平台打包强依赖门禁通过；修复全部 25 项失败单测及 2 处生产 Bug（`provider-asset-registry.ts` Gemini `x-goog-api-key` 认证头识别、`ipc/terminal.ts` `error` 后 `close` 重复发 `terminal:exit`）；收紧 `AT04`/`AT05` 标题长度满足 20 字门禁。
 - **数据升级与持久化恢复**：`database.ts` 移除旧 `my-agent` 跨目录拷贝逻辑，Schema 升级前备份或初始化失败时关闭连接并抛错阻断升级；`runtime.ts` 与 `agent-turn-ledger.ts` 区分只读与含未决写入副作用恢复，将 `needs_recovery` 下残留的 `executing` 步骤纳入恢复摘要，并移除基于工具名的自动核销（仅在用户明确核实/放弃恢复且回复落盘后关闭）；`loop.ts` 在 Turn/Step 账本前置失败时阻断写入工具并成对发出 `tool_end`，步级结果落账失败时保留 Turn 为 `needs_recovery`。

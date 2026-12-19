@@ -16,6 +16,7 @@ import type {
   AgentAssetUsageQueryResult,
   ChatMessage,
   ChatSession,
+  SessionMessagesPage,
   ProjectConvertOfficePdfResult,
   ProjectFileChangedEvent,
   ProjectReadFileResult,
@@ -110,6 +111,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('session:getOrCreateWorkspace', parentSessionId),
     clearWorkspace: (parentSessionId: string): Promise<ChatSession> =>
       ipcRenderer.invoke('session:clearWorkspace', parentSessionId),
+    getMessagesPage: (id: string, before?: number): Promise<SessionMessagesPage> =>
+      ipcRenderer.invoke('session:getMessagesPage', id, before),
     get: (id: string): Promise<ChatSession | null> => ipcRenderer.invoke('session:get', id),
     delete: (id: string): Promise<void> => ipcRenderer.invoke('session:delete', id),
     rename: (id: string, title: string): Promise<void> => ipcRenderer.invoke('session:rename', id, title),

@@ -685,11 +685,6 @@ class AgentRuntime {
             if (!queued || queued.length === 0) return []
             const drained = queued.splice(0, queued.length)
             this.steeringQueues.delete(sessionId)
-            if (!headless) {
-              for (const msg of drained) {
-                await store.saveMessage(sessionId, msg).catch(() => undefined)
-              }
-            }
             return drained
           },
           onCompactBoundary: headless ? undefined : async (boundary) => {
@@ -713,18 +708,15 @@ class AgentRuntime {
             reason: ev.reason,
           })
         }
-        if (ev.type === 'steering_applied') {
-          // 若插话发生在模型输出完文本后，先把前段 assistant 回复落库再重置缓冲，避免两段回复拼接
-          if (assistantContent && !assistantSaved && !headless) {
-            const priorReply: ChatMessage = {
-              id: `assistant-${randomUUID()}`,
-              role: 'assistant',
-              content: assistantContent,
-              timestamp: Date.now(),
-            }
-            await store.saveMessage(sessionId, priorReply).catch(() => undefined)
-            assistantContent = ''
+        if (ev.type === 'steering_applied' && !headless) {
+          // Loop 已按「前段回复 → 插话」更新上下文。落库必须保持同序，
+          // 只有整批提交后才能清空文本并把已应用事件发给界面，失败走外层错误通道。
+          const batch: ChatMessage[] = []
+          if (assistantContent && !assistantSaved) {
+            batch.push({ id: `assistant-${randomUUID()}`, role: 'assistant', content: assistantContent, timestamp: Date.now() })
           }
+          await store.appendSessionMessages(sessionId, [...batch, ...ev.messages])
+          assistantContent = ''
         }
         if (ev.type === 'done') {
           terminalReason = ev.reason
@@ -759,7 +751,7 @@ class AgentRuntime {
             && shouldAcknowledgeRecoveryOnCompletion({
               hasUnverifiedWrites: pendingRecovery.hasUnverifiedWrites,
               userMessageContent: userMessage.content,
-              replyPersisted: !assistantContent || assistantSaved,
+              replyPersisted: assistantSaved && assistantContent.trim().length > 0,
               hasUnconfirmedWriteSideEffect,
             })
           ) {

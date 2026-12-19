@@ -144,11 +144,13 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     const toggle = page.getByRole('button', { name: '打开工作区', exact: true })
     await expect(toggle).toBeVisible()
     const input = page.getByRole('textbox', { name: '消息', exact: true })
-    await page.getByRole('button', { name: '生成图片', exact: true }).click()
+    await page.getByRole('button', { name: '添加内容', exact: true }).click()
+    await page.getByRole('menuitem', { name: '生成图片', exact: true }).click()
     await expect(input).toHaveValue('请生成一张图片：')
     expect(await page.evaluate(() => (window as any).__chatRollout.sends.length)).toBe(0)
     await input.fill('保留我的草稿')
-    await page.getByRole('button', { name: '生成图片', exact: true }).click()
+    await page.getByRole('button', { name: '添加内容', exact: true }).click()
+    await page.getByRole('menuitem', { name: '生成图片', exact: true }).click()
     await expect(input).toHaveValue('保留我的草稿')
     const content = (await page.getByTestId('chat-content').boundingBox())!
     const composer = (await page.getByTestId('chat-composer').boundingBox())!
@@ -168,10 +170,10 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.evaluate(() => (window as any).__chatRollout.emit({ sessionId: 'e2e-session', type: 'thinking', content: '真实事件中的思考文字。\n'.repeat(80) }))
     const reasoning = page.locator('[data-callback="reasoning"]').filter({ visible: true })
     await expect(reasoning).toHaveClass(/reasoning-callback-stable/)
-    const reasoningToggle = reasoning.getByRole('button', { name: '思考过程' })
-    await reasoningToggle.click()
+    const reasoningToggle = reasoning.getByRole('button', { name: '让我想想…' })
+    if (await reasoningToggle.getAttribute('aria-expanded') === 'false') await reasoningToggle.click()
     await expect(reasoningToggle).toHaveAttribute('aria-expanded', 'true')
-    const pre = reasoning.locator('pre')
+    const pre = reasoning.locator('.reasoning-callback-content > div')
     expect(await pre.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(reasoning.locator('.reasoning-callback-content')).toHaveCSS('transition-duration', '0s')
@@ -291,7 +293,7 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
 
 
 
-for (const [mode, label] of [['auto', '替我审批'], ['full-access', '完全访问权限']]) {
+for (const [mode, label] of [['auto', '自动审批'], ['full-access', '完全访问']]) {
   test('审批保存失败不改变当前模式 ' + mode, async ({ page }) => {
     await installProductionElectronStub(page)
     await page.addInitScript(() => {
@@ -311,12 +313,12 @@ for (const [mode, label] of [['auto', '替我审批'], ['full-access', '完全�
     await trigger.click()
     await control.getByRole('menuitemradio', { name: new RegExp(label) }).click()
     await expect(control.getByRole('alert')).toContainText('当前模式未变')
-    await expect(trigger).toHaveAccessibleName('确认模式')
+    await expect(trigger).toHaveAccessibleName('每次确认')
     await page.evaluate(() => { (window as any).__approval.fail = false })
     const option = control.getByRole('menuitemradio', { name: new RegExp(label) })
     await option.click()
     await expect(control.getByRole('status')).toHaveText('正在保存…')
-    await expect(trigger).toHaveAccessibleName('确认模式')
+    await expect(trigger).toHaveAccessibleName('每次确认')
     await option.dispatchEvent('click')
     expect(await page.evaluate(() => (window as any).__approval.calls)).toEqual([mode, mode])
     await option.press('Escape')
@@ -2596,7 +2598,8 @@ test('正式生图入口回流到 Chat 并保持操作槽尺寸', async ({ page 
   await page.goto('/')
 
   const composer = page.getByTestId('chat-composer')
-  const chatImageButton = composer.getByRole('button', { name: '生成图片', exact: true })
+  await page.getByRole('button', { name: '添加内容', exact: true }).click()
+  const chatImageButton = page.getByRole('menuitem', { name: '生成图片', exact: true })
   await expect(chatImageButton).toBeVisible()
   const composerBefore = await composer.boundingBox()
   await chatImageButton.click()
@@ -2604,6 +2607,7 @@ test('正式生图入口回流到 Chat 并保持操作槽尺寸', async ({ page 
   await expect(input).toHaveValue('请生成一张图片：')
   await expect(input).toBeFocused()
   await input.fill('保留我写的生图草稿')
+  await page.getByRole('button', { name: '添加内容', exact: true }).click()
   await chatImageButton.click()
   await expect(input).toHaveValue('保留我写的生图草稿')
   expect(await composer.boundingBox()).toEqual(composerBefore)
@@ -5056,6 +5060,36 @@ test.describe('My Agent UI', () => {
     expect(scrollMetrics.scrollWidth).toBeGreaterThanOrEqual(scrollMetrics.clientWidth)
   })
 
+  for (const [theme, width] of [['porcelain-blue', 1300], ['yao-stone', 760]] as const) {
+    test('长会话分页候选 ' + theme, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 920 })
+      await page.addInitScript(theme => {
+        localStorage.setItem('theme', theme)
+        localStorage.setItem('playground.active-tab', 'chat')
+      }, theme)
+      await page.goto('/')
+      await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
+      await page.getByRole('tab', { name: '长会话', exact: true }).click()
+      const list = page.getByTestId('history-pages')
+      await expect(list.locator('[data-history-id]')).toHaveCount(100)
+      await list.scrollIntoViewIfNeeded()
+      expect(await list.evaluate(el => el.clientWidth)).toBeGreaterThan(250)
+      await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+      await page.screenshot({ path: info.outputPath('history.png') })
+      await list.evaluate(el => { el.scrollTop = 0 })
+      await expect(list.locator('[data-history-id]')).toHaveCount(200)
+      expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+      await page.getByRole('button', { name: '模拟读取失败' }).click()
+      await expect(list.getByRole('alert')).toBeVisible()
+      await list.getByRole('button', { name: '重试' }).click()
+      await expect(list.locator('[data-history-id]')).toHaveCount(300)
+      await page.getByRole('button', { name: '查看空会话' }).click()
+      await expect(list).toContainText('还没有消息')
+      await page.getByRole('button', { name: '恢复样例' }).click()
+      await expect(list.locator('[data-history-id]')).toHaveCount(100)
+    })
+  }
+
   test('Playground 角色架入口真实可达且设置预览不触发生产读取', async ({ page }) => {
     await page.addInitScript(() => {
       const original = window.localStorage.getItem('playground.active-tab')
@@ -5659,13 +5693,13 @@ test.describe('My Agent UI', () => {
     await page.goto('/')
 
     const developerNav = page.getByTestId('rail-nav-debug')
-    const playgroundNav = page.getByTestId('rail-nav-playground')
+    const playgroundRailButton = page.getByTestId('rail-nav-playground')
     const sessionList = page.locator('[data-testid="sidebar-session-list"]')
     const primarySidebar = page.locator('[data-testid="primary-sidebar"]')
     await expect(primarySidebar).not.toContainText('开发')
     await expect(primarySidebar).not.toContainText('产品')
     await expect(developerNav).toBeVisible()
-    await expect(playgroundNav).toBeVisible()
+    await expect(playgroundRailButton).toBeVisible()
     await expect(sessionList).toBeVisible()
     await expect(sessionList).toHaveClass(/scrollbar-hover/)
 

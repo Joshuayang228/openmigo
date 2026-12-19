@@ -17,6 +17,7 @@ import type {
   AgentAssetUsageQueryResult,
   ChatMessage,
   ChatSession,
+  SessionMessagesPage,
   ProjectConvertOfficePdfResult,
   ProjectFileChangedEvent,
   ProjectReadFileResult,
@@ -100,6 +101,7 @@ declare global {
         createWorkspace: () => Promise<ChatSession>
         getOrCreateWorkspace: (parentSessionId?: string) => Promise<ChatSession>
         clearWorkspace: (parentSessionId: string) => Promise<ChatSession>
+        getMessagesPage: (id: string, before?: number) => Promise<SessionMessagesPage>
         get: (id: string) => Promise<ChatSession | null>
         delete: (id: string) => Promise<void>
         rename: (id: string, title: string) => Promise<void>

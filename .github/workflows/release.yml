@@ -50,6 +50,9 @@ jobs:
       - name: Architecture & Asset Governance Gate
         run: npm run arch:check && npm run assets:check
 
+      - name: Collect UI regression tests
+        run: npx playwright test --project=ui --list
+
       - name: Full Unit Tests
         run: npm test
 

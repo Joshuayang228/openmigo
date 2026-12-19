@@ -1,5 +1,7 @@
 # 项目进度
 
+- **2026-12-19** 恢复核销、插话写入和配图统计修正，发布流程加入 UI 收集检查。会话分页 IPC 和按会话清理已接入，正式 Chat 分页等待 Playground 验收确认。
+
 - **发布质量门禁与全栈可靠性加固收口（2026-12-18）**：修复全部 25 项失败单测与 2 处真实生产缺陷（`provider-asset-registry.ts` Gemini `x-goog-api-key` 认证识别、`ipc/terminal.ts` `error`+`close` 重复派发 `terminal:exit`）；在 `.github/workflows/release.yml` 强制加入 `quality-gate` 前置门禁阻断未过测发包；移除旧 `my-agent` 跨目录复制迁移并将 Schema 升级前备份/建表异常改为关闭连接并阻断升级；将含未决写入副作用的恢复记录改为仅在用户明确核实/放弃恢复且回复落盘后才核销（彻底移除工具名启发式）、Turn=needs_recovery 下残留 executing 步骤纳入恢复摘要、Turn/Step 账本任一失败均阻断写入工具并保证 `tool_end` 成对派发与 `needs_recovery` 保留；收紧 HTML 预览协议与 `srcDoc` 降级双路径默认 CSP 全面禁止外部 `http(s)` 资源与外联；透出跨平台 OS 沙箱真实隔离等级至审批菜单；将 `NativeStatementAdapter.step()` 升级为原生 `node:sqlite` 流式 `iterate()` 游标并新增 `session-store.ts#getSessionMessagesPage` 分页读取。
 
 - **全量伙伴与 Tab 提示词去 AI 味复查收口（2026-12-17）**：逐一审计全部 16 份伙伴生活/Tab/互动/生图提示词，为日剧本、回归概况与绘画导演补齐去 AI 味与纯白底保护护栏，并修正家居/衣柜单品/文化角投影生图分类为无人物静物 `'mood'`。

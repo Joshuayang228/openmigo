@@ -20,7 +20,7 @@ import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { createLogger } from '../../utils/logger'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack, loadRoleWorldDefaults, loadUniverseManifest, resolveRoleUniverseId } from '../identity/loader'
-import { listMomentMediaAttempts, recordMomentMediaAttempt } from '../adapters/moment-media-store'
+import { listDailyImageAttempts, recordMomentMediaAttempt } from '../adapters/moment-media-store'
 import { saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
 import { addAsset, advanceActiveBookIfDue, listAssets, updateAsset } from './assets'
 import { recordCastGift } from './gifting'
@@ -631,7 +631,7 @@ export async function canReserveSharedAutoImage(
   const maxPerDay = COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget
   const lastUserMessageAt = await getLastUserInteractionAt(roleId)
   const idle = evaluateUserIdleThrottle({ now, lastUserMessageAt })
-  const attempts = await listMomentMediaAttempts(roleId, 100)
+  const attempts = await listDailyImageAttempts(roleId, now)
   return canSpendSharedAutoImageBudget({
     now,
     maxPerDay,

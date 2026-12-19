@@ -52,6 +52,27 @@ export async function storeMomentMedia(input: Omit<StoredMomentMedia, 'id' | 'pa
   return { id, roleId: input.roleId, eventId: input.eventId, momentId: input.momentId, path: target, mimeType: 'image/png', width: input.width, height: input.height, byteLength: input.bytes.length, createdAt }
 }
 
+/**
+ * 开始和终态分别追加，原始记录供诊断保留。预算只读取本地当天每次尝试的最终状态，
+ * 避免 100 行截断和 started 重复计费。同一事件的开始时间贯穿终态，不能用完成时间分组。
+ */
+export async function listDailyImageAttempts(roleId: string, now: number) {
+  await ensureTables()
+  const db = await getDatabase()
+  const day = new Date(now)
+  const start = day.setHours(0, 0, 0, 0)
+  const end = day.setDate(day.getDate() + 1)
+  const rows = db.exec(`SELECT event_id, attempted_at,
+      CASE WHEN MAX(status = 'stored') THEN 'stored' ELSE 'started' END
+    FROM companion_moment_media_attempts
+    WHERE role_id = ? AND attempted_at >= ? AND attempted_at < ?
+    GROUP BY event_id, attempted_at
+    HAVING MAX(status = 'stored') OR MIN(status = 'started')`, [roleId, start, end])[0]
+  return (rows?.values ?? []).map(row => ({
+    eventId: String(row[0]), attemptedAt: Number(row[1]), status: String(row[2]),
+  }))
+}
+
 export async function listMomentMediaAttempts(roleId: string, limit = 50): Promise<MomentMediaAttempt[]> {
   await ensureTables()
   const db = await getDatabase()
@@ -70,7 +91,7 @@ export async function listMomentMediaAttempts(roleId: string, limit = 50): Promi
 export async function getLatestMomentMediaAttempt(roleId: string, eventId: string): Promise<MomentMediaAttempt | null> {
   await ensureTables()
   const db = await getDatabase()
-  const rows = db.exec('SELECT id, role_id, event_id, moment_id, status, reason, image_id, attempted_at, completed_at FROM companion_moment_media_attempts WHERE role_id = ? AND event_id = ? ORDER BY attempted_at DESC, id DESC LIMIT 1', [roleId, eventId])[0]
+  const rows = db.exec('SELECT id, role_id, event_id, moment_id, status, reason, image_id, attempted_at, completed_at FROM companion_moment_media_attempts WHERE role_id = ? AND event_id = ? ORDER BY attempted_at DESC, completed_at DESC, id DESC LIMIT 1', [roleId, eventId])[0]
   const row = rows?.values[0]
   if (!row) return null
   return {

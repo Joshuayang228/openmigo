@@ -10,8 +10,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => fixture.dir },
 }))
 
-import { closeDatabase } from '../../electron/main/storage/database'
-import { createSession, getSessionMessagesPage, saveMessage } from '../../electron/main/storage/session-store'
+import { closeDatabase, getDatabase } from '../../electron/main/storage/database'
+import { deleteSession, appendSessionMessages, createSession, getSession, getSessionMessagesPage, saveMessage } from '../../electron/main/storage/session-store'
 import {
   acknowledgeRecoverableTurn,
   formatRecoverableTurnNotice,
@@ -74,6 +74,44 @@ describe('Release hardening invariants', () => {
     } finally {
       db.close()
     }
+  })
+
+  it('会话删除失败回滚账本，成功只删除当前会话', async () => {
+    const db = await getDatabase()
+    const ids = [(await createSession('A', 'luffy')).id, (await createSession('B', 'luffy')).id]
+    for (const id of ids) {
+      await startAgentTurn({ turnId: id, sessionId: id, model: 'test', requestFingerprint: id })
+      await recordAgentTurnStep({ stepId: id, turnId: id, sessionId: id, stepIndex: 1, toolCallId: id,
+        toolName: 'file_write', isReadOnly: false, status: 'executing' })
+    }
+    const count = () => db.exec('SELECT session_id FROM agent_turn_steps UNION ALL SELECT session_id FROM agent_turns')[0].values.flat()
+    db.run("CREATE TEMP TRIGGER stop_delete BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'stop'); END")
+    await expect(deleteSession(ids[0])).rejects.toThrow()
+    expect(count().sort()).toEqual([...ids, ...ids].sort())
+    db.run('DROP TRIGGER stop_delete')
+    await deleteSession(ids[0])
+    expect(count()).toEqual([ids[1], ids[1]])
+  })
+
+  it('万条历史只取最近百条，向前翻页无重复', async () => {
+    const { id } = await createSession('万条', 'luffy')
+    const db = await getDatabase()
+    db.run(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<10000)
+      INSERT INTO messages(id,session_id,role,content,created_at,sort_order) SELECT 'm'||i,?,'user','x',i,i FROM seq`, [id])
+    const latest = await getSessionMessagesPage(id)
+    expect(latest.messages).toHaveLength(100)
+    expect(latest.oldestSortOrder).toBe(9901)
+    const previous = await getSessionMessagesPage(id, { beforeSortOrder: latest.oldestSortOrder! })
+    expect(previous.messages.at(-1)?.id).toBe('m9900')
+  })
+
+  it('插话顺序与 Loop 一致，批次中任一消息失败不能留下部分历史', async () => {
+    const { id } = await createSession('插话回放', 'luffy')
+    const reply = { id: 'reply', role: 'assistant' as const, content: '回复', timestamp: 3 }
+    const follow = { id: 'follow', role: 'user' as const, content: '追问', timestamp: 2 }
+    await appendSessionMessages(id, [reply, follow])
+    await expect(appendSessionMessages(id, [{ ...reply, id: 'rollback' }, follow])).rejects.toThrow()
+    expect((await getSession(id))?.messages.map(m => m.id)).toEqual(['reply', 'follow'])
   })
 
   it('getSessionMessagesPage 按 sort_order 倒序分页并返回正序切片与 hasMore 标记', async () => {

@@ -8,7 +8,7 @@ import { prepareCompanionImageGen } from './image-gen-prep'
 import { formatRoleAppearanceForImagePrompt } from '../identity/profile'
 import { getCurrentWearingSummary } from './assets'
 import { attachMomentImageForRole } from './moment-images'
-import { getLatestMomentMediaAttempt, listMomentMediaAttempts, recordMomentMediaAttempt, storeMomentMedia } from '../adapters/moment-media-store'
+import { getLatestMomentMediaAttempt, listDailyImageAttempts, recordMomentMediaAttempt, storeMomentMedia } from '../adapters/moment-media-store'
 import { getCompanionRuntimeReadModel } from '../core/read-models/runtime-read-model'
 import { narrativeMood } from './world-codec'
 import { getSetting } from '../../storage/settings-store'
@@ -69,7 +69,7 @@ export async function generateAutomaticMomentMedia(roleId: string, event: Compan
     const globalCap = COMPANION_CADENCE_DEFAULTS.dailyAutoImageBudget
     const configuredMomentCap = Number.parseInt(await getSetting('companionMomentImageMaxPerDay'), 10)
     const maxPerDay = Math.max(1, Math.min(globalCap, Number.isFinite(configuredMomentCap) ? configuredMomentCap : globalCap))
-    const allAttempts = await listMomentMediaAttempts(roleId, 100)
+    const allAttempts = await listDailyImageAttempts(roleId, attemptedAt)
     const lastUserMessageAt = await getLastUserInteractionAt(roleId)
     const idle = evaluateUserIdleThrottle({ now: attemptedAt, lastUserMessageAt })
     // 后台自动生图只受 72h 离线静默 + 全局每日安全阀（默认 8 张/天）保护，不再施加 48h 硬冷却。

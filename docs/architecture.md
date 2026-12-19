@@ -780,6 +780,8 @@ my-agent/
 
 ## 核心数据流
 
+会话历史的分页读取经 preload 的 session.getMessagesPage 进入 session:getMessagesPage，校验游标后由存储层按 sort_order 取最近 100 条并正序返回。正式 Chat、模型上下文与导出仍使用完整历史。插话和前段回复在同一保存点写入，删除现存会话时运行步骤与轮次跟随会话一起回滚或提交。
+
 ### 用户输入 → AI 响应（主链路）
 
 ```

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import fc from 'fast-check'
+import { shouldAcknowledgeRecoveryOnCompletion } from '../../electron/main/storage/agent-turn-ledger'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -300,4 +301,20 @@ describe('Property-Based Invariants (fast-check fuzzing)', () => {
     // 工作区根目录本身永不允许删除
     expect(isBypassImmuneDeleteTarget(wsRoot, wsRoot)).toBe(true)
   })
+})
+
+it('未决写入只接受完整确认指令，否定、引用和疑问不能核销', () => {
+  fc.assert(fc.property(
+    fc.constantFrom('放弃恢复', '忽略恢复', '已核实恢复', '跳过恢复', '清除恢复记录', '不用恢复了'),
+    fc.string({ maxLength: 40 }),
+    (command, extra) => {
+      const check = (userMessageContent: string) => shouldAcknowledgeRecoveryOnCompletion({
+        userMessageContent, hasUnverifiedWrites: true, replyPersisted: true, hasUnconfirmedWriteSideEffect: false,
+      })
+      expect(check(command)).toBe(true)
+      for (const text of ['不要' + command, '我没有说' + command, command + '？', '“' + command + '”', extra + '说：' + command]) {
+        expect(check(text)).toBe(false)
+      }
+    },
+  ))
 })

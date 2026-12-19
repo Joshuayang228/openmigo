@@ -7,7 +7,7 @@ let db: InstanceType<typeof import('sql.js').Database>
 vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: async () => db, persist: vi.fn() }))
 
 const SQL = await initSqlJs()
-const { recordMomentMediaAttempt, storeMomentMedia, listMomentMediaAttempts, getLatestMomentMediaAttempt } = await import('../../electron/main/companion/adapters/moment-media-store')
+const { listDailyImageAttempts, recordMomentMediaAttempt, storeMomentMedia, listMomentMediaAttempts, getLatestMomentMediaAttempt } = await import('../../electron/main/companion/adapters/moment-media-store')
 const { shouldSkipAutomaticMomentImage, buildAutomaticMomentImageDescription } = await import('../../electron/main/companion/life/automatic-moment-media')
 
 describe('moment media store', () => {
@@ -23,6 +23,23 @@ describe('moment media store', () => {
     expect(attempts[0]).toMatchObject({ eventId: 'event-1', status: 'failed', reason: 'no-image-config' })
     expect(await getLatestMomentMediaAttempt('luffy', 'event-1')).toMatchObject({ eventId: 'event-1', status: 'failed' })
     expect(await getLatestMomentMediaAttempt('other', 'event-1')).toBeNull()
+  })
+
+  it('同一尝试只算一次，终态优先于随机 ID，跳过和失败释放占位', async () => {
+    const now = new Date(2026, 11, 18, 12).getTime()
+    const common = { roleId: 'r', eventId: 'e', momentId: null, reason: 'test', imageId: null, attemptedAt: now }
+    const first = await recordMomentMediaAttempt({ ...common, status: 'started', completedAt: null })
+    db.run("UPDATE companion_moment_media_attempts SET id = 'zz' WHERE id = ?", [first.id])
+    expect(await listDailyImageAttempts('r', now)).toHaveLength(1)
+    await recordMomentMediaAttempt({ ...common, status: 'stored', completedAt: now })
+    for (const status of ['skipped', 'failed'] as const) {
+      await recordMomentMediaAttempt({ ...common, eventId: status, status: 'started', completedAt: null })
+      await recordMomentMediaAttempt({ ...common, eventId: status, status, completedAt: now })
+    }
+    expect((await getLatestMomentMediaAttempt('r', 'e'))?.status).toBe('stored')
+    expect(await listDailyImageAttempts('r', now)).toEqual([{ eventId: 'e', attemptedAt: now, status: 'stored' }])
+    expect(await listDailyImageAttempts('other', now)).toEqual([])
+    expect(await listDailyImageAttempts('r', now + 86400000)).toEqual([])
   })
 
   it('图片预算按本地日历日计算', () => {

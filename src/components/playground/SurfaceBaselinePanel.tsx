@@ -27,6 +27,7 @@ import { ChatModelSwitcherMenu } from '../chat/ChatModelSwitcherMenu'
 import { ChatAttachmentTray, ChatFileChip, type ChatFileAttachmentView } from '../chat/ChatAttachments'
 import { ChatApprovalControl, type ChatApprovalMode } from '../chat/ChatApprovalControl'
 import type { ChatModelMenuGroups, ChatModelOption } from '../../shared/model-routing'
+import { HistoryPageCandidate } from './HistoryPageCandidate'
 import { ChatMessageFrame } from '../chat/ChatMessageFrame'
 import { MarkdownRenderer } from '../MarkdownRenderer'
 import { ImagePreviewImage } from '../foundation/ImagePreviewImage'
@@ -289,6 +290,11 @@ const PAGE_CANDIDATE_STYLE = `
     .playground-sidebar-candidate > [data-testid="primary-sidebar"] {
       flex: 0 0 auto;
     }
+    /* 窄样张同时放两层侧栏会把消息压成竖排。按样张容器判断，仅长会话候选收起内侧栏。 */
+    @container history-stage (max-width: 680px) {
+      .playground-sidebar-candidate { display: none; }
+      [data-testid="surface-sidebar-reopen"] { display: none; }
+    }
     .playground-chat-sidebar-motion {
       overflow: hidden;
       transition: width var(--motion-normal) var(--motion-ease), opacity var(--motion-normal) var(--motion-ease);
@@ -305,11 +311,12 @@ const PAGE_CANDIDATE_STYLE = `
     }
   `
 
-type ChatJourney = 'welcome' | 'conversation' | 'stream' | 'attachments' | 'work' | 'confirmation' | 'completed' | 'failed'
+type ChatJourney = 'history' | 'welcome' | 'conversation' | 'stream' | 'attachments' | 'work' | 'confirmation' | 'completed' | 'failed'
 
 const CHAT_JOURNEYS: Array<{ id: ChatJourney; label: string; description: string }> = [
   { id: 'welcome', label: '初次进入', description: '轻量欢迎，不打断主任务。' },
   { id: 'conversation', label: '正在聊天', description: '对话成为页面的唯一主叙事。' },
+  { id: 'history', label: '长会话', description: '向上滚动读取更早的消息。' },
   { id: 'stream', label: '思考与工具', description: '完整展示思考中/完成、工具七态、旁白、生图与人格化报错。' },
   { id: 'attachments', label: '图片与文件', description: '展示已发送的图片/文件消息样式与输入区待发送图片缩略图、文件附件胶囊。' },
   { id: 'work', label: '处理中', description: '需要工作区时，再让它按需出现。' },
@@ -703,7 +710,7 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
       <div className="mx-auto w-full transition-[max-width]" style={{ maxWidth: viewport === 'split' ? 760 : 1040 }}>
         <SurfaceViewport testId="chat-surface-viewport">
           <style>{PAGE_CANDIDATE_STYLE}</style>
-          <div className="relative flex h-full min-h-[580px] overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
+          <div className="relative flex h-full min-h-[580px] overflow-hidden" style={{ background: 'var(--bg-primary)', container: journey === 'history' ? 'history-stage / inline-size' : undefined }}>
             <CompanionSceneBackdrop roleId={persona.id} bannerSrc={visuals?.bannerSrc} />
             <NavigationRail
               personaName={persona.name}
@@ -807,6 +814,8 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                       onOpenWorld={() => onNavigate?.('world')}
                       actionTestId="chat-journey-quick-action"
                     />
+                  ) : journey === 'history' ? (
+                    <HistoryPageCandidate name={persona.name} />
                   ) : journey === 'stream' ? (
                     <div className={`mx-auto w-full ${LAYOUT_CLASSES.section} py-4`} style={{ maxWidth: 'var(--layout-width)' }} data-testid="chat-surface-message-flow">
                       <ChatMessageFrame role="user" showUserAvatar={false}>

@@ -2,14 +2,14 @@ import { trustedIpcEvent } from '../helpers/trusted-ipc-event'
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ chat: vi.fn(), abort: vi.fn(), remove: vi.fn() }))
+const mocks = vi.hoisted(() => ({ chat: vi.fn(), abort: vi.fn(), page: vi.fn(), remove: vi.fn() }))
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   const ipc = Object.assign(new EventEmitter(), { handle: vi.fn() })
   return { ipcMain: ipc }
 })
 vi.mock('../../electron/main/agent/runtime', () => ({ runtime: { chat: mocks.chat, abort: mocks.abort } }))
-vi.mock('../../electron/main/storage/session-store', () => ({ deleteSession: mocks.remove }))
+vi.mock('../../electron/main/storage/session-store', () => ({ getSessionMessagesPage: mocks.page, deleteSession: mocks.remove }))
 
 import { ipcMain } from 'electron'
 import { registerChatIPC } from '../../electron/main/ipc/chat'
@@ -40,6 +40,17 @@ beforeEach(() => {
 })
 
 describe('Chat / Session 真实 handler 生命周期', () => {
+  it('分页只接收非负整数游标，不允许调用方扩大页长', async () => {
+    const read = handlers.get('session:getMessagesPage')!
+    const event = trustedIpcEvent(sender(1))
+    for (const cursor of [-1, 0.5, NaN, Infinity, '5', { limit: 10000 }]) {
+      await expect(read(event, 'side-1', cursor)).rejects.toThrow()
+    }
+    expect(mocks.page).not.toHaveBeenCalled()
+    await read(event, 'side-1', 10)
+    expect(mocks.page).toHaveBeenCalledWith('side-1', { beforeSortOrder: 10 })
+  })
+
   it('done 事件之后仍等待 Runtime 收尾，取消/关闭期间拒绝重复发送，合并重复删除', async () => {
     const cleanup = deferred()
     const reachedDone = deferred()

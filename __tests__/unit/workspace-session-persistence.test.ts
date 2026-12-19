@@ -62,6 +62,7 @@ const {
 describe('工作区会话持久化（Workspace Session Persistence）', () => {
   beforeEach(async () => {
     memDb = new SQL.Database()
+    memDb.run('CREATE TABLE agent_turn_steps (session_id TEXT); CREATE TABLE agent_turns (session_id TEXT);')
     memDb.run(`
       CREATE TABLE IF NOT EXISTS sessions (
         id                       TEXT PRIMARY KEY,

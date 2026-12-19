@@ -214,7 +214,9 @@ export async function getRecoverableTurnSummary(sessionId: string): Promise<Reco
   }
 }
 
-const EXPLICIT_RECOVERY_DISMISSAL_RE = /(?:放弃恢复|忽略恢复|已核实恢复|跳过恢复|清除恢复记录|不用恢复了)/i
+// 未决写入可能已经产生外部影响。只接受整句指令和明确的继续任务后缀，
+// 避免否定、引用或询问中的关键词让下一轮丢失核实提醒。
+const EXPLICIT_RECOVERY_DISMISSAL_RE = /^(?:放弃恢复|忽略恢复|已核实恢复|跳过恢复|清除恢复记录|不用恢复了)(?:吧|[，,] *继续(?:后面的任务|任务)?)?[。！!]?$/
 
 /**
  * 判断本轮正常完成后是否允许核销旧的恢复记录。
@@ -228,7 +230,7 @@ export function shouldAcknowledgeRecoveryOnCompletion(input: {
 }): boolean {
   if (!input.replyPersisted || input.hasUnconfirmedWriteSideEffect) return false
   if (!input.hasUnverifiedWrites) return true
-  return EXPLICIT_RECOVERY_DISMISSAL_RE.test(input.userMessageContent)
+  return EXPLICIT_RECOVERY_DISMISSAL_RE.test(input.userMessageContent.trim())
 }
 
 /**

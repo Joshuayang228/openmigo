@@ -3,7 +3,7 @@ import { getDatabase, persist } from './database'
 import { createLogger } from '../utils/logger'
 import { getSetting } from './settings-store'
 import { llmDebugStore } from './llm-debug-store'
-import type { ChatMessage, ChatSession, SessionKind } from '../../../src/shared/types'
+import type { ChatMessage, ChatSession, SessionKind, SessionMessagesPage } from '../../../src/shared/types'
 
 const log = createLogger('SessionStore')
 
@@ -291,11 +291,7 @@ function mapMessageRow(r: Record<string, unknown>): ChatMessage {
   }
 }
 
-export interface SessionMessagesPage {
-  messages: ChatMessage[]
-  hasMore: boolean
-  oldestSortOrder: number | null
-}
+export type { SessionMessagesPage } from '../../../src/shared/types'
 
 /**
  * 按 sort_order 倒序分页读取会话消息（默认返回最近 100 条，结果按正序排列），
@@ -370,6 +366,10 @@ export async function deleteSession(sessionId: string): Promise<void> {
   const db = await getDatabase()
   db.run('SAVEPOINT delete_session')
   try {
+    // 只删除现存会话的账本，保留历史孤立记录。步骤与轮次必须在删除会话前同事务清理，
+    // 否则会话删除失败时无法恢复未决写入提醒。
+    db.run('DELETE FROM agent_turn_steps WHERE session_id = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ?)', [sessionId, sessionId])
+    db.run('DELETE FROM agent_turns WHERE session_id = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ?)', [sessionId, sessionId])
     db.run('DELETE FROM messages WHERE session_id = ?', [sessionId])
     db.run('UPDATE sessions SET compact_boundary = NULL WHERE id = ?', [sessionId])
     db.run('DELETE FROM sessions WHERE id = ?', [sessionId])
@@ -400,6 +400,13 @@ export async function getSessionTitle(sessionId: string): Promise<string | null>
 // ── 消息持久化 ──
 
 export async function saveMessage(sessionId: string, message: ChatMessage): Promise<void> {
+  await appendSessionMessages(sessionId, [message])
+}
+
+/** 插话可能紧跟已输出的半轮回复。按调用方顺序同步写入同一保存点，
+ * 避免中途失败只留下前半段。读取尾序号后到释放保存点之间不能 await。 */
+export async function appendSessionMessages(sessionId: string, messages: readonly ChatMessage[]): Promise<void> {
+  if (!messages.length) return
   const db = await getDatabase()
 
   const stmt = db.prepare(
@@ -412,22 +419,24 @@ export async function saveMessage(sessionId: string, message: ChatMessage): Prom
 
   db.run('SAVEPOINT save_message')
   try {
-    db.run(`
-      INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      message.id,
-      sessionId,
-      message.role,
-      message.content,
-      message.toolCalls ? JSON.stringify(message.toolCalls) : null,
-      message.toolCallId || null,
-      message.images?.length ? JSON.stringify(message.images) : null,
-      message.timestamp,
-      maxOrder + 1,
-      message.role === 'tool' && message.generatedImages?.length ? JSON.stringify(message.generatedImages) : null,
-      message.role === 'user' && message.systemReminder ? message.systemReminder : null,
-    ])
+    messages.forEach((message, index) => {
+      db.run(`
+        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        message.id,
+        sessionId,
+        message.role,
+        message.content,
+        message.toolCalls ? JSON.stringify(message.toolCalls) : null,
+        message.toolCallId || null,
+        message.images?.length ? JSON.stringify(message.images) : null,
+        message.timestamp,
+        maxOrder + index + 1,
+        message.role === 'tool' && message.generatedImages?.length ? JSON.stringify(message.generatedImages) : null,
+        message.role === 'user' && message.systemReminder ? message.systemReminder : null,
+      ])
+    })
     db.run('UPDATE sessions SET updated_at = ? WHERE id = ?', [Date.now(), sessionId])
     db.run('RELEASE SAVEPOINT save_message')
   } catch (error) {
