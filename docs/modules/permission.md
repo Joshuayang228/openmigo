@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-19 复核（八）：`sandbox/file-path-guard.ts` 新增 `resolveToolWorkspaceRoot` 并在 `file_write`/`file_edit`/`file_delete`/`apply_patch` 统一接入，当 `ctx` 显式携带 `workspaceRoot: undefined`（未选择项目）时不再把 `runtime.ts` 回退的 `workdir`（`process.cwd()` 安装目录）误认成合法工作区，并明确提示先选择项目目录；`file_write` 在无工作区时同步拦截相对路径写入。
+
 2026-12-18 复核（七）：`sandbox/os-sandbox.ts` 新增 `getOsSandboxCapability()` 并经 `settings:get-runtime-summary` + `useOsSandboxCapability` 透出至 `ChatApprovalControl` 底部，诚实展示「系统级沙箱（macOS Seatbelt / Linux Bubblewrap）」与「应用层护栏（无 OS 沙箱）」真实状态；`electron/main/index.ts` 与 `HtmlAnnotatePreview.tsx` 将 HTML 预览协议及 `srcDoc` 降级双路径默认 CSP 收紧为纯离线安全预览；`agent/loop.ts` 在 Turn/Step 账本任一失败时均阻断写入工具并确保 `tool_end` 与 `needs_recovery` 一致性。
 
 2026-12-17 复核（六）：`project:openExternal` 拦截可执行/脚本/快捷方式后缀改用 `shell.showItemInFolder`；`<webview>` 补齐 `will-redirect` 的 `http(s)` 协议白名单；`external-controller.ts` 强制 Bearer Token + loopback Host + 禁 Origin；`debug:eval-unified-run` 移除渲染层 `confirmCost` 绕过并禁止渲染层传入 `baseUrl`。

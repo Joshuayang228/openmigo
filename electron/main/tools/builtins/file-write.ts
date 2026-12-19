@@ -2,7 +2,7 @@ import { buildTool } from '../builder'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
-import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
+import { checkFileWriteSandbox, resolveToolFilePath, resolveToolWorkspaceRoot } from '../../sandbox/file-path-guard'
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { toolError, toolOk } from '../result'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
@@ -52,7 +52,10 @@ export const fileWriteTool = buildTool({
     const append = String(args.append || 'false').toLowerCase() === 'true'
 
     const mode = await resolveToolSandboxMode(ctx)
-    const wsRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
+    const wsRoot = resolveToolWorkspaceRoot(ctx, getWorkspaceRoot())
+    if (!wsRoot && !path.isAbsolute(filePath.trim())) {
+      return toolError('错误：尚未打开项目，无法写入相对路径（为避免误写入应用安装目录已拦截）。请先选择项目目录，或提供明确的绝对路径。', 'sandbox_blocked')
+    }
     const resolved = resolveToolFilePath(filePath, wsRoot)
     const blocked = checkFileWriteSandbox(resolved, mode, wsRoot, { action: '写入' })
     ctx?.assetUsageReporter?.({

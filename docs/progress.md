@@ -1,5 +1,7 @@
 # 项目进度
 
+- **2026-12-19（三）** 修复 Windows 实测反馈的 4 项问题（含 11 项回归单测）：① 打包态/命中 `.asar` 时 `unified-eval-service.ts#resolveUnifiedReportsDir` 改落 `userData/eval-reports/unified` 消除 `ENOTDIR`，`UnifiedEvalWorkbench` 在运行失败时清理未落盘的临时「通过」覆盖确保状态一致；② `resolve-tools-for-message.ts#isToolResultErrorContent` 识别「用户拒绝」「`[SANDBOX BLOCKED]`」「`[用户已取消`」「错误：」等结果，`ToolCallbackList` 按状态区分动词（拒绝写入显示「已拒绝修改」+「已拒绝」，不再误报「修改了」或生成产物卡）；③ `file-path-guard.ts#resolveToolWorkspaceRoot` 严格区分显式 `workspaceRoot: undefined` 与回退 `workdir`，接入 `file_write`/`file_edit`/`file_delete`/`apply_patch` 防止未选项目时静默写入安装目录 `process.cwd()` 并提示先选项目；④ 新增 `buildStreamingProcessStatusText` 在大体积参数流式生成与思考阶段透出实时阶段与已生成体积，减少多轮任务长时间停留在静态「正在处理中（已完成 1 步）…」。
+
 - **2026-12-19（二）** 修复自动更新检测链路（`release.yml` 补齐 `latest.yml` 与合并后的 `latest-mac.yml` 上传，`updater:check` 改用 semver 比较且失败返回明确错误而非误报「已是最新版本」），新增根部 `AppUpdateModalHost` 在启动检测到新版本时弹出模态更新提醒（支持纯文本更新摘要、下载进度与一键重启安装），为 `ActionButton` 补齐默认 `gap-1.5` 解决带图标按钮紧贴问题，并在「关于 OpenMigo」中以独立行直接展示真实数据存储路径替代泛称「本机存储」。
 
 - **2026-12-19** 恢复核销、插话写入和配图统计修正，发布流程加入 UI 收集检查。会话分页 IPC 和按会话清理已接入，正式 Chat 分页等待 Playground 验收确认。

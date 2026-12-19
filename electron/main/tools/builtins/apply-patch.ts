@@ -1,7 +1,7 @@
 import { buildTool } from '../builder'
 import { promises as fs } from 'node:fs'
 import { createLogger, hashForLog } from '../../utils/logger'
-import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
+import { checkFileWriteSandbox, resolveToolFilePath, resolveToolWorkspaceRoot } from '../../sandbox/file-path-guard'
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
@@ -154,7 +154,7 @@ export const applyPatchTool = buildTool({
     if (!filePath) return '错误：无法确定目标文件。请提供 path 参数，或在补丁中包含 +++ 行。'
     if (hunks.length === 0) return '错误：补丁中没有找到有效区块。'
 
-    const wsRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
+    const wsRoot = resolveToolWorkspaceRoot(ctx, getWorkspaceRoot())
     const resolved = resolveToolFilePath(filePath, wsRoot)
 
     const mode = await resolveToolSandboxMode(ctx)

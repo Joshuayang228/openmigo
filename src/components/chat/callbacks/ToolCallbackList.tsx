@@ -34,47 +34,126 @@ interface ToolDisplayMeta {
   icon: ReactNode
 }
 
-function getToolDisplayMeta(name: string): ToolDisplayMeta {
+function isRejectedResult(result?: string): boolean {
+  return Boolean(result?.trim().startsWith('用户拒绝'))
+}
+
+function isCancelledResult(result?: string): boolean {
+  const trimmed = result?.trim() ?? ''
+  return trimmed.startsWith('[用户已取消') || trimmed.startsWith('写入文件已取消')
+}
+
+/**
+ * 按工具类型与当前状态生成准确动词，防止被用户拒绝或沙箱阻断的写入工具误报「修改了」。
+ */
+export function getToolDisplayLabel(
+  name: string,
+  status: ToolCallbackItem['status'] = 'done',
+  result?: string,
+): string {
+  const rejected = status === 'error' && isRejectedResult(result)
+  const cancelled = status === 'error' && isCancelledResult(result)
+  const isActive = status === 'pending' || status === 'running'
+  const isError = status === 'error'
+
   switch (name) {
     case 'file_read':
-      return { label: '读取了', icon: <FileText size={12} /> }
+      if (isActive) return '正在读取'
+      if (isError) return rejected ? '已拒绝读取' : '未能读取'
+      return '读取了'
     case 'file_write':
     case 'file_edit':
-      return { label: '修改了', icon: <FileText size={12} /> }
+    case 'apply_patch':
+      if (isActive) return status === 'pending' ? '准备修改' : '正在修改'
+      if (isError) return rejected ? '已拒绝修改' : cancelled ? '已取消修改' : '未能修改'
+      return '修改了'
+    case 'file_delete':
+      if (isActive) return status === 'pending' ? '准备删除' : '正在删除'
+      if (isError) return rejected ? '已拒绝删除' : cancelled ? '已取消删除' : '未能删除'
+      return '删除了'
     case 'file_search':
     case 'grep_search':
     case 'list_dir':
-      return { label: '检索了', icon: <FileSearch size={12} /> }
+      return isActive ? '正在检索' : isError ? '未能检索' : '检索了'
     case 'shell_exec':
-      return { label: '执行了', icon: <Terminal size={12} /> }
+      if (isActive) return status === 'pending' ? '准备执行' : '正在执行'
+      if (isError) return rejected ? '已拒绝执行' : cancelled ? '已取消执行' : '未能执行'
+      return '执行了'
     case 'web_search':
     case 'web_fetch':
-      return { label: '检索网页', icon: <Globe size={12} /> }
+      return isActive ? '正在检索网页' : isError ? '未能检索网页' : '检索网页'
     case 'image_generate':
-      return { label: '生成了图片', icon: <ImageIcon size={12} /> }
+      return isActive ? '正在生成图片' : isError ? '未能生成图片' : '生成了图片'
     case 'companion_take_photo':
-      return { label: '拍了一张照片', icon: <Camera size={12} /> }
+      return isActive ? '正在拍照' : isError ? '未能拍照' : '拍了一张照片'
     case 'companion_post_moment':
-      return { label: '发布了朋友圈', icon: <Newspaper size={12} /> }
+      return isActive ? '正在发布朋友圈' : isError ? '未能发布朋友圈' : '发布了朋友圈'
     case 'companion_comment_moment':
-      return { label: '评论了朋友圈', icon: <Newspaper size={12} /> }
+      return isActive ? '正在评论朋友圈' : isError ? '未能评论朋友圈' : '评论了朋友圈'
     case 'companion_read_world':
-      return { label: '查看了生活世界', icon: <Sparkles size={12} /> }
+      return isActive ? '正在查看生活世界' : isError ? '未能查看生活世界' : '查看了生活世界'
     case 'companion_create_asset':
     case 'companion_add_reading_note':
-      return { label: '记录了生活资料', icon: <BookOpen size={12} /> }
+      return isActive ? '正在记录生活资料' : isError ? '未能记录生活资料' : '记录了生活资料'
     case 'companion_change_wardrobe':
-      return { label: '更换了穿搭', icon: <Shirt size={12} /> }
+      return isActive ? '正在更换穿搭' : isError ? '未能更换穿搭' : '更换了穿搭'
     case 'companion_receive_gift':
-      return { label: '收下了礼物', icon: <Gift size={12} /> }
+      return isActive ? '正在收下礼物' : isError ? '未能收下礼物' : '收下了礼物'
     case 'remember':
-      return { label: '记下了记忆', icon: <Sparkles size={12} /> }
+      return isActive ? '正在记下记忆' : isError ? '未能记下记忆' : '记下了记忆'
     case 'recall':
-      return { label: '回忆了记忆', icon: <Sparkles size={12} /> }
+      return isActive ? '正在回忆记忆' : isError ? '未能回忆记忆' : '回忆了记忆'
     case 'forget':
-      return { label: '遗忘了记忆', icon: <Sparkles size={12} /> }
+      return isActive ? '正在遗忘记忆' : isError ? '未能遗忘记忆' : '遗忘了记忆'
     default:
-      return { label: name || '调用工具', icon: <Wrench size={12} /> }
+      if (isError && rejected) return `已拒绝 ${name || '工具调用'}`
+      return name || '调用工具'
+  }
+}
+
+function getToolDisplayMeta(
+  name: string,
+  status: ToolCallbackItem['status'] = 'done',
+  result?: string,
+): ToolDisplayMeta {
+  const label = getToolDisplayLabel(name, status, result)
+  switch (name) {
+    case 'file_read':
+    case 'file_write':
+    case 'file_edit':
+    case 'apply_patch':
+    case 'file_delete':
+      return { label, icon: <FileText size={12} /> }
+    case 'file_search':
+    case 'grep_search':
+    case 'list_dir':
+      return { label, icon: <FileSearch size={12} /> }
+    case 'shell_exec':
+      return { label, icon: <Terminal size={12} /> }
+    case 'web_search':
+    case 'web_fetch':
+      return { label, icon: <Globe size={12} /> }
+    case 'image_generate':
+      return { label, icon: <ImageIcon size={12} /> }
+    case 'companion_take_photo':
+      return { label, icon: <Camera size={12} /> }
+    case 'companion_post_moment':
+    case 'companion_comment_moment':
+      return { label, icon: <Newspaper size={12} /> }
+    case 'companion_read_world':
+    case 'remember':
+    case 'recall':
+    case 'forget':
+      return { label, icon: <Sparkles size={12} /> }
+    case 'companion_create_asset':
+    case 'companion_add_reading_note':
+      return { label, icon: <BookOpen size={12} /> }
+    case 'companion_change_wardrobe':
+      return { label, icon: <Shirt size={12} /> }
+    case 'companion_receive_gift':
+      return { label, icon: <Gift size={12} /> }
+    default:
+      return { label, icon: <Wrench size={12} /> }
   }
 }
 
@@ -149,7 +228,7 @@ export function ToolCallbackList({
       {tools.map((tool) => {
         const phase = toolItemPhase(tool.status)
         const collapsed = tool.collapsed !== false
-        const meta = getToolDisplayMeta(tool.name)
+        const meta = getToolDisplayMeta(tool.name, tool.status, tool.result)
         const argSummary = summarizeToolArgs(tool.args)
         const isActive = tool.status === 'pending' || tool.status === 'running'
         const isError = tool.status === 'error'
@@ -211,7 +290,7 @@ export function ToolCallbackList({
                 )}
                 {isError && (
                   <span className="ml-auto shrink-0 text-[11px]" style={{ color: 'var(--danger)' }}>
-                    未通过
+                    {isRejectedResult(tool.result) ? '已拒绝' : isCancelledResult(tool.result) ? '已取消' : '未通过'}
                   </span>
                 )}
                 <span

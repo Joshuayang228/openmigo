@@ -4,6 +4,8 @@
 >
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
+> 2026-12-19 复核（十七）：`debug/unified-eval-service.ts#resolveUnifiedReportsDir` 在打包态切至 `userData/eval-reports/unified` 消除 `app.asar` `ENOTDIR`；`file-path-guard.ts#resolveToolWorkspaceRoot` 收口显式 `workspaceRoot` 语义并接入 4 个文件写入工具防止未选项目时回退写入 `process.cwd()`；前端工具回调补齐拒绝/阻断状态还原、分态动词及流式进度展示，分层依赖方向不变。
+>
 > 2026-12-19 复核（十六）：`.github/workflows/release.yml` 补齐 `latest.yml` 与合并后的 `latest-mac.yml` 自动更新清单上传，`electron/main/index.ts#updater:check` 改用语义版本比较且错误透传友好文案，`settings:get-runtime-summary` 透出 `dataDir` 供关于页直接展示真实存储路径，`ActionButton.tsx` 补齐默认 `gap-1.5`，分层依赖方向不变。
 >
 > 2026-12-18 复核（十五）：`.github/workflows/release.yml` 强制接入 `quality-gate` 前置门禁；`database.ts` 移除旧 `my-agent` 跨目录复制并在 Schema 升级前备份/建表异常时关闭连接并阻断升级；`agent-turn-ledger.ts` 补齐 `needs_recovery + executing` 恢复摘要一致与显式核销；`native-sqlite-adapter.ts` 切换至 `node:sqlite` 原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`；`settings:get-runtime-summary` 透出 `osSandbox` 实际隔离等级至前端 `useOsSandboxCapability` / `ChatApprovalControl`；HTML 预览协议与 `srcDoc` 降级双路径默认 CSP 统一收紧为纯离线安全预览，分层依赖方向不变。

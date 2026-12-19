@@ -13,6 +13,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { app } from 'electron'
 import type {
   EvalCostEstimate,
   EvalRunRequest,
@@ -69,8 +70,45 @@ export function cancelUnifiedEvalForDebug(): { ok: boolean; error?: string } {
   return { ok: true }
 }
 
-function resolveUnifiedReportsDir(): string {
-  return path.join(process.env.APP_ROOT || process.cwd(), 'eval-reports', 'unified')
+/**
+ * 解析 Debug 质量验收报告的可写落盘目录。
+ *
+ * 背景：打包版 Electron 中 `process.env.APP_ROOT` 指向只读的 `resources/app.asar` 归档文件，
+ *       直接在其下 `mkdirSync('eval-reports/unified')` 会抛出 `ENOTDIR: not a directory`，
+ *       导致单题评测本体成功推送了「通过」但最终落盘失败、页面同时显示「通过」与报错。
+ * 设计意图：开发态继续写入工作区 `<APP_ROOT>/eval-reports/unified` 便于与 CLI 共用报告；
+ *           打包态或 `APP_ROOT` 命中 `.asar` 时自动改落到 Electron `userData/eval-reports/unified`。
+ * 关键约束：保留可选参数供单测无副作用注入；在非 Electron / 未初始化环境下安全回退 `process.cwd()`。
+ */
+export function resolveUnifiedReportsDir(options?: {
+  appRoot?: string
+  isPackaged?: boolean
+  userDataDir?: string
+}): string {
+  const rawAppRoot = options?.appRoot ?? process.env.APP_ROOT ?? ''
+  const isAsarRoot = /\.asar([\\/]|$)/i.test(rawAppRoot)
+  let packaged = options?.isPackaged ?? false
+  if (options?.isPackaged === undefined) {
+    try {
+      packaged = Boolean(app?.isPackaged)
+    } catch {
+      packaged = false
+    }
+  }
+  if (packaged || isAsarRoot) {
+    let userDataDir = options?.userDataDir
+    if (!userDataDir) {
+      try {
+        userDataDir = app?.getPath('userData')
+      } catch {
+        userDataDir = undefined
+      }
+    }
+    if (userDataDir && userDataDir.trim()) {
+      return path.join(userDataDir, 'eval-reports', 'unified')
+    }
+  }
+  return path.join(rawAppRoot || process.cwd(), 'eval-reports', 'unified')
 }
 
 function resolveJudgeConfigPath(): string {

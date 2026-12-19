@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-19 复核（二）：`debug/unified-eval-service.ts#resolveUnifiedReportsDir` 在打包态或 `.asar` 路径下切至 `userData/eval-reports/unified` 避免 `ENOTDIR`；`tools/builtins/{file-write,file-edit,file-delete,apply-patch}.ts` 改用 `resolveToolWorkspaceRoot` 防止未选项目时落盘至安装目录；前端 `callbacks/resolve-tools-for-message.ts` 与 `ToolCallbackList.tsx` 修复拒绝/阻断工具状态还原与动词展示并补充流式进度文案，运行时分层与 IPC 边界不变。
+
 2026-12-19 复核：`electron/main/index.ts` 修复 `updater:check` 吞错伪装「已是最新版」问题并改用语义版本比较，`.github/workflows/release.yml` 补齐 `latest.yml` 与合并后的 `latest-mac.yml` 更新清单上传，`ipc/settings.ts#settings:get-runtime-summary` 补充返回脱敏家目录前缀的 `dataDir` 供关于页直接展示真实数据位置，运行时分层与 IPC 边界不变。
 
 2026-12-18 复核（十五）：`agent-turn-ledger.ts` 将 `Turn=needs_recovery` 下残留的 `executing` 步骤按只读/写入纳入恢复摘要并导出 `shouldAcknowledgeRecoveryOnCompletion`；`runtime.ts` 移除基于工具名的启发式核销，含未决写入副作用的恢复记录仅在用户明确确认/放弃恢复且回复落盘后核销；`loop.ts` 在 Turn/Step 前置账本失败时以 `sandbox_blocked` 阻断写入工具并成对派发 `tool_end`，步级结果落账失败时保留 Turn 为 `needs_recovery`；`ipc/terminal.ts` 修复 `error` 后 `close` 重复发送 `terminal:exit`；`provider-asset-registry.ts` 补齐 Gemini `x-goog-api-key` 认证识别；`native-sqlite-adapter.ts` 改用原生 `iterate()` 流式游标、`session-store.ts` 新增 `getSessionMessagesPage`。

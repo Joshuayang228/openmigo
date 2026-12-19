@@ -89,8 +89,7 @@ import {
   resolveToolsForAssistant,
   extractWrittenFileArtifacts,
   resolveWorkspaceFilePath,
-  groupVisibleMessages,
-  buildProcessSummaryText,
+  groupVisibleMessages, buildProcessSummaryText, buildStreamingProcessStatusText,
   type ReasoningCallbackState,
   type ToolCallbackItem,
 } from './components/chat/callbacks'
@@ -381,7 +380,7 @@ function App() {
         if (!cancelled && showLoader) setChatDebugLoading(false)
       })
     }
-    fetchDebugSession(true)
+    fetchDebugSession(chatDebugCalls.length === 0 && chatDebugLiveSpans.length === 0)
     // 主回复结束后异步后台任务（对话共鸣/画像）通常晚 1~3 秒收尾，存在 pending 调用时轻轮询刷新直至全部结束。
     const timer = window.setInterval(() => {
       if (cancelled) return
@@ -2410,7 +2409,7 @@ function App() {
                             >
                               <span style={{ color: 'var(--text-secondary)' }}>
                                 {isRunStreaming
-                                  ? `正在处理中（已完成 ${allIntermediateTools.length || intermediateSteps.length} 步）…`
+                                  ? buildStreamingProcessStatusText({ completedSteps: allIntermediateTools.length || intermediateSteps.length, activeTools, reasoningActive: reasoning.phase === 'active' })
                                   : buildProcessSummaryText(
                                       allIntermediateTools.map((t) => t.name),
                                       intermediateSteps.length,

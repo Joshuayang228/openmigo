@@ -1,7 +1,7 @@
 import { buildTool } from '../builder'
 import { promises as fs } from 'node:fs'
 import { createLogger, hashForLog } from '../../utils/logger'
-import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
+import { checkFileWriteSandbox, resolveToolFilePath, resolveToolWorkspaceRoot } from '../../sandbox/file-path-guard'
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
@@ -67,7 +67,7 @@ export const fileEditTool = buildTool({
     const insertAfter = args.insert_after ?? false
 
     const mode = await resolveToolSandboxMode(ctx)
-    const wsRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
+    const wsRoot = resolveToolWorkspaceRoot(ctx, getWorkspaceRoot())
     const resolved = resolveToolFilePath(filePath, wsRoot)
     const blocked = checkFileWriteSandbox(resolved, mode, wsRoot, { action: '编辑' })
     ctx?.assetUsageReporter?.({

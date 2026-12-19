@@ -2,6 +2,8 @@
 
 ### 2026-12-19
 
+修复 Windows 手动测试反馈的 4 项问题：打包态质量验收报告目录自动切至 `userData/eval-reports/unified` 避免写入 `app.asar` 触发 `ENOTDIR` 且失败时清理未落盘临时「通过」覆盖；工具历史还原与回调列表完整识别用户拒绝/沙箱阻断/取消状态，拒绝写入改显示「已拒绝修改 / 已拒绝」且不再误报「修改了」或生成文件产物卡；未选择项目时 `file_write`/`file_edit`/`file_delete`/`apply_patch` 严格按显式 `workspaceRoot` 拦截不再静默写入应用安装目录；多轮流式过程头部新增实时阶段与参数生成体积反馈替代静态「正在处理中（已完成 1 步）…」。
+
 修复自动更新检查误报「已是最新版本」问题（发布工作流补齐 `latest.yml` / 合并后的 `latest-mac.yml` 产物上传，主进程 `updater:check` 改用语义版本比较并在请求失败时返回友好错误提示）；新增启动发现新版本模态弹窗提醒（`AppUpdateModalHost`，支持更新摘要、下载进度、后台下载与一键重启安装）；为 Foundation `ActionButton` 补充默认 `gap-1.5` 修复图标与文字紧贴问题；「关于 OpenMigo」数据位置改为独立行直接展示真实目录路径（如 `~\AppData\Roaming\openmigo`）。
 
 修正误解恢复指令、插话历史顺序与自动配图重复计数。删除会话时同步清理其运行账本。Playground 可体验长会话翻页和失败重试。

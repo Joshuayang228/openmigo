@@ -22,6 +22,37 @@ function parseArgs(raw: string | undefined): Record<string, unknown> {
 }
 
 /**
+ * 判断持久化 `role: 'tool'` 消息正文是否代表失败、拒绝、沙箱阻断或取消。
+ *
+ * 背景：原先只检查 `⚠️` 与 `Error` 前缀，导致用户点击「拒绝」后写入的 `用户拒绝执行…`、
+ *       `[SANDBOX BLOCKED]`、`[用户已取消…]`、`错误：…` 等中文/结构化结果在历史还原时被误判为 `status: 'done'`，
+ *       进而让 `ToolCallbackList` 误显示「修改了」甚至生成可预览产物卡片。
+ * 设计意图：集中维护工具错误/拒绝/阻断前缀判定，前后端文案契约收口在一处纯函数。
+ * 关键约束：仅匹配明确失败/拒绝/取消/阻断前缀，不能把正常输出中偶然出现的词误标为错误。
+ */
+export function isToolResultErrorContent(content: string): boolean {
+  const trimmed = content.trim()
+  if (!trimmed) return false
+  return (
+    trimmed.startsWith('⚠️')
+    || trimmed.startsWith('Error')
+    || trimmed.startsWith('用户拒绝')
+    || trimmed.startsWith('[SANDBOX BLOCKED]')
+    || trimmed.startsWith('[用户已取消')
+    || trimmed.startsWith('安全阻断')
+    || trimmed.startsWith('错误：')
+    || trimmed.startsWith('错误:')
+    || trimmed.startsWith('写入文件失败')
+    || trimmed.startsWith('写入文件已取消')
+    || trimmed.startsWith('读取文件失败')
+    || trimmed.startsWith('读取编辑目标失败')
+    || trimmed.startsWith('删除失败')
+    || trimmed.startsWith('补丁应用失败')
+    || trimmed.startsWith('写入补丁目标失败')
+  )
+}
+
+/**
  * 收集 assistant 之后、下一轮 user/新 assistant 之前的 tool 结果。
  */
 export function collectToolResultsAfter(
@@ -37,7 +68,7 @@ export function collectToolResultsAfter(
     if (m.role === 'user') break
     if (m.role === 'assistant') break
     if (m.role === 'tool' && m.toolCallId) {
-      const isError = m.content.startsWith('⚠️') || m.content.startsWith('Error')
+      const isError = isToolResultErrorContent(m.content)
       map.set(m.toolCallId, { content: m.content, isError, ...(m.generatedImages?.length ? { generatedImages: m.generatedImages } : {}) })
     }
   }
@@ -209,6 +240,40 @@ function resolveToolSummaryLabel(name: string): string {
   if (name.startsWith('git_')) return '查看 Git 状态'
   if (name.startsWith('mcp__')) return '调用外部 MCP 工具'
   return name
+}
+
+/**
+ * 生成多轮过程进行中的实时状态文案，避免大体积参数流式生成（如动态 SVG / 长文件写入）或思考期间
+ * 折叠头部长时间停在静态「正在处理中（已完成 1 步）…」。
+ */
+export function buildStreamingProcessStatusText(input: {
+  completedSteps: number
+  activeTools: readonly ToolCallbackItem[]
+  reasoningActive?: boolean
+}): string {
+  const { completedSteps, activeTools, reasoningActive = false } = input
+  const stepSuffix = completedSteps > 0 ? `已完成 ${completedSteps} 步` : ''
+  const pendingTool = [...activeTools].reverse().find((tool) => tool.status === 'pending')
+  if (pendingTool) {
+    const label = resolveToolSummaryLabel(pendingTool.name)
+    const chars = pendingTool.streamingArgs?.length ?? 0
+    const sizeText = chars >= 1024
+      ? `已生成 ${(chars / 1024).toFixed(1)} KB`
+      : chars >= 200
+        ? `已生成 ${chars} 字`
+        : ''
+    const detail = [stepSuffix, sizeText].filter(Boolean).join(' · ')
+    return detail ? `正在准备${label}（${detail}）…` : `正在准备${label}…`
+  }
+  const runningTool = [...activeTools].reverse().find((tool) => tool.status === 'running')
+  if (runningTool) {
+    const label = resolveToolSummaryLabel(runningTool.name)
+    return stepSuffix ? `正在${label}（${stepSuffix}）…` : `正在${label}…`
+  }
+  if (reasoningActive) {
+    return stepSuffix ? `正在思考下一步（${stepSuffix}）…` : '正在思考…'
+  }
+  return `正在处理中（已完成 ${completedSteps} 步）…`
 }
 
 /** 生成多轮过程折叠摘要文案（如：已完成 4 步处理 · 读取文件、发布朋友圈…） */

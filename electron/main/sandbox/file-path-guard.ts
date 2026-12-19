@@ -8,6 +8,27 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { buildPolicy, type SandboxMode } from './policy'
 
+/**
+ * 解析文件类工具应使用的显式工作区边界。
+ *
+ * 背景：`runtime.ts` 在用户未打开项目时会把 `ctx.workdir` 回退为 `process.cwd()`（Windows 安装版中即
+ *       `D:\openmigo` 安装目录），但同时显式传入 `ctx.workspaceRoot: undefined`。如果文件写入工具
+ *       优先读 `ctx.workdir`，就会把安装目录当成合法工作区，导致未选项目时文件写进 `D:\openmigo`、
+ *       右侧预览却提示「未选择项目」或「文件不在当前项目内」。
+ * 设计意图：当调用方显式携带 `workspaceRoot` 字段时严格信任该字段（undefined 表示未选项目）；
+ *           仅当未声明 `workspaceRoot` 字段（如单测或无头 Eval 直接传 `{ workdir }`）时才兼容回退 `workdir`。
+ * 关键约束：未选项目场景下不得把 `process.cwd()` 冒充为已打开的工作区。
+ */
+export function resolveToolWorkspaceRoot(
+  ctx?: { workspaceRoot?: string; workdir?: string },
+  fallbackWorkspaceRoot?: string,
+): string | undefined {
+  if (ctx && 'workspaceRoot' in ctx) {
+    return ctx.workspaceRoot?.trim() || undefined
+  }
+  return ctx?.workdir?.trim() || fallbackWorkspaceRoot?.trim() || undefined
+}
+
 export function resolveToolFilePath(filePath: string, workspaceRoot?: string): string {
   const trimmed = filePath.trim()
   if (path.isAbsolute(trimmed)) return path.resolve(trimmed)
@@ -136,7 +157,10 @@ export function checkFileWriteSandbox(
 
   // 对目标和最近存在的祖先都做 realpath，防止工作区内 symlink 把写入、编辑或删除
   // 转发到工作区外。目标不存在时 boundaryPath 仍代表真实父目录下的候选位置。
-  if (!wsRoot || !boundaryPath) {
+  if (!wsRoot) {
+    return `[SANDBOX BLOCKED] 尚未打开项目，不能${action}文件。请先在对话页顶部选择一个项目目录；只有“完全访问”模式才允许跨项目${action}。`
+  }
+  if (!boundaryPath) {
     return `[SANDBOX BLOCKED] 无法确认${action}目标的真实路径，已拒绝操作。`
   }
   const realRoot = resolveRealPath ? resolveToolReadPath(wsRoot) : path.resolve(wsRoot)

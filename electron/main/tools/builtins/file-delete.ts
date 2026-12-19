@@ -13,7 +13,7 @@ import { shell } from 'electron'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { createLogger, hashForLog } from '../../utils/logger'
-import { checkFileWriteSandbox, resolveToolFilePath } from '../../sandbox/file-path-guard'
+import { checkFileWriteSandbox, resolveToolFilePath, resolveToolWorkspaceRoot } from '../../sandbox/file-path-guard'
 import { resolveToolSandboxMode } from '../../sandbox/effective-sandbox'
 import { getWorkspaceRoot } from '../../workspace/workspace-root'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from '../../sandbox/asset-keys'
@@ -106,7 +106,7 @@ export const fileDeleteTool = buildTool({
     const targetPath = args.path
 
     const mode = await resolveToolSandboxMode(ctx)
-    const workspaceRoot = ctx?.workdir?.trim() || getWorkspaceRoot()
+    const workspaceRoot = resolveToolWorkspaceRoot(ctx, getWorkspaceRoot())
     const absolutePath = resolveToolFilePath(targetPath, workspaceRoot)
     if (isBypassImmuneDeleteTarget(absolutePath, workspaceRoot)) {
       log.warn('Bypass-immune delete target blocked', { pathHash: hashForLog(absolutePath) })

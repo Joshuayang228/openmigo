@@ -542,6 +542,22 @@ export function UnifiedEvalWorkbench({
         },
       })
       if (!res.ok) {
+        // 背景：实时进度事件 `case_done` 可能在报告落盘或收尾失败前已向左侧题单写入临时「通过」覆盖（reportFile === ''）；
+        // 清理本次未落盘的临时覆盖，避免界面同时呈现「通过」与失败报错导致状态矛盾。
+        setSingleCaseOverrides((prev) => {
+          const targetSet = isSingle && caseIds ? new Set(caseIds) : null
+          let changed = false
+          const next: typeof prev = {}
+          for (const [id, entry] of Object.entries(prev)) {
+            const isTransientCurrentRun = entry.reportFile === '' && (!targetSet || targetSet.has(id))
+            if (isTransientCurrentRun) {
+              changed = true
+              continue
+            }
+            next[id] = entry
+          }
+          return changed ? next : prev
+        })
         setStatusMessage(res.error)
         return
       }
