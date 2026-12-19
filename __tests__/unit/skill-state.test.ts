@@ -113,6 +113,13 @@ describe('Skill 启停真实持久化与 IPC', () => {
     expect(tools.has('skill_invoke_test_helper')).toBe(true)
   })
 
+  it('损坏的 JSON 状态返回用户可理解的错误', async () => {
+    await saveDisabledSkills(new Set(['test-helper']))
+    const db = await database.getDatabase()
+    db.run('UPDATE settings SET value = ? WHERE key = ?', ['{broken', 'skillDisabledNames'])
+    await expect(loadDisabledSkills()).rejects.toThrow('状态无效')
+  })
+
   it('IPC 拒绝伪造名称和布尔值；内置正文真实可读且不可改删', async () => {
     const call = (name: string, ...args: unknown[]) => fixture.handlers.get(name)!(trustedIpcEvent(), ...args)
     expect(await call('skills:set-enabled', 'test-helper', 'false')).toMatchObject({ success: false })

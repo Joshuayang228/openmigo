@@ -62,12 +62,12 @@ export function HumanReviewSection({
   const [draft, setDraft] = useState<ReviewDraft>({ reportFileName, scenarioId, trialId, notes: '' })
   const [saving, setSaving] = useState(false)
 
-  const reviewSignature = JSON.stringify(review)
   useEffect(() => {
-    const saved = reviewSignature ? (JSON.parse(reviewSignature) as PersonaEvalHumanReview) : undefined
+    // review 已由主进程聚合器校验为结构化对象。这里只用指纹触发同步，避免无意义的序列化再解析。
+    const saved = review
     setDraft({ reportFileName, scenarioId, trialId, notes: '', ...saved })
     setOpen(Boolean(saved?.notes))
-  }, [reportFileName, scenarioId, trialId, reviewSignature])
+  }, [reportFileName, scenarioId, trialId, review])
 
   const setField = (key: keyof ReviewDraft, value: unknown) => setDraft((previous) => ({ ...previous, [key]: value }))
 

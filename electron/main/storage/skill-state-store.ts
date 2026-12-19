@@ -13,7 +13,12 @@ export async function loadDisabledSkills(): Promise<Set<string>> {
   const db = await getDatabase()
   const value = db.exec('SELECT value FROM settings WHERE key = ?', [KEY])[0]?.values[0]?.[0]
   if (value === undefined) return new Set()
-  const parsed: unknown = JSON.parse(String(value))
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(String(value))
+  } catch {
+    throw new Error('Skill 启停状态无效，请检查本机数据。')
+  }
   if (!Array.isArray(parsed) || parsed.length > 10000 || parsed.some((name) => typeof name !== 'string' || name.length > 64)) {
     throw new Error('Skill 启停状态无效，请检查本机数据。')
   }
