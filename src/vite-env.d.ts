@@ -144,7 +144,7 @@ declare global {
         onTriggered: (cb: (info: { taskId: string; name: string; prompt: string }) => void) => () => void
       }
       updater: {
-        check: () => Promise<{ available: boolean; version?: string }>
+        check: () => Promise<{ available: boolean; version?: string; error?: string }>
         download: () => Promise<void>
         install: () => Promise<void>
         onAvailable: (cb: (info: { version: string; releaseNotes?: string }) => void) => () => void

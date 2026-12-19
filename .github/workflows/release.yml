@@ -82,7 +82,7 @@ jobs:
         run: npx vite build
 
       - name: Package Windows installer (x64)
-        run: npx electron-builder --win --x64 --publish never
+        run: npx electron-builder --win --x64 --publish never -c.generateUpdatesFilesForAllChannels=true
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -91,6 +91,7 @@ jobs:
           path: |
             release/**/*.exe
             release/**/*.blockmap
+            release/**/latest.yml
           if-no-files-found: error
 
   build-mac-arm64:
@@ -116,7 +117,13 @@ jobs:
         run: npx vite build
 
       - name: Package macOS Apple Silicon installers (arm64)
-        run: npx electron-builder --mac --arm64 --publish never
+        run: npx electron-builder --mac --arm64 --publish never -c.generateUpdatesFilesForAllChannels=true
+
+      - name: Stage macOS arm64 update metadata
+        run: |
+          if [ -f release/latest-mac.yml ]; then
+            cp release/latest-mac.yml release/latest-mac-arm64.yml
+          fi
 
       - name: Upload macOS arm64 artifacts
         uses: actions/upload-artifact@v4
@@ -125,6 +132,8 @@ jobs:
           path: |
             release/**/*.dmg
             release/**/*.zip
+            release/**/*.blockmap
+            release/**/latest-mac-arm64.yml
           if-no-files-found: error
 
   build-mac-x64:
@@ -150,7 +159,13 @@ jobs:
         run: npx vite build
 
       - name: Package macOS Intel installers (x64)
-        run: npx electron-builder --mac --x64 --publish never
+        run: npx electron-builder --mac --x64 --publish never -c.generateUpdatesFilesForAllChannels=true
+
+      - name: Stage macOS x64 update metadata
+        run: |
+          if [ -f release/latest-mac.yml ]; then
+            cp release/latest-mac.yml release/latest-mac-x64.yml
+          fi
 
       - name: Upload macOS x64 artifacts
         uses: actions/upload-artifact@v4
@@ -159,6 +174,8 @@ jobs:
           path: |
             release/**/*.dmg
             release/**/*.zip
+            release/**/*.blockmap
+            release/**/latest-mac-x64.yml
           if-no-files-found: error
 
   publish-release:
@@ -174,6 +191,49 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: Merge macOS update manifests into latest-mac.yml
+        run: |
+          python3 - <<'PY'
+          import glob, os, re
+
+          parts = sorted(glob.glob("artifacts/**/latest-mac-*.yml", recursive=True))
+          if not parts:
+            print("No latest-mac-*.yml fragments found; skipping merge.")
+            raise SystemExit(0)
+
+          def extract_files_block(text):
+            lines = text.splitlines()
+            start = next((i for i, l in enumerate(lines) if l.strip() == "files:"), -1)
+            if start < 0:
+              return []
+            end = start + 1
+            while end < len(lines) and (lines[end].startswith("  ") or lines[end].strip() == ""):
+              end += 1
+            return lines[start + 1 : end]
+
+          base = open(parts[0], encoding="utf-8").read()
+          merged_entries = extract_files_block(base)
+          for p in parts[1:]:
+            merged_entries.extend(extract_files_block(open(p, encoding="utf-8").read()))
+
+          base_lines = base.splitlines()
+          start = next((i for i, l in enumerate(base_lines) if l.strip() == "files:"), -1)
+          if start >= 0:
+            end = start + 1
+            while end < len(base_lines) and (base_lines[end].startswith("  ") or base_lines[end].strip() == ""):
+              end += 1
+            out_lines = base_lines[: start + 1] + merged_entries + base_lines[end:]
+            out_text = "\n".join(out_lines) + "\n"
+          else:
+            out_text = base
+
+          target = os.path.join("artifacts", "latest-mac.yml")
+          open(target, "w", encoding="utf-8").write(out_text)
+          for p in parts:
+            os.remove(p)
+          print(f"Merged {len(parts)} macOS update manifests into {target}")
+          PY
 
       - name: Extract release notes from CHANGELOG.md
         id: notes

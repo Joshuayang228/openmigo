@@ -39,6 +39,8 @@
 
 ### Playground、Skill 与国际化
 
+- [ ] **WISH-055 · Foundation 下拉与弹窗联动** — 隔离挂载 ModalShell 内的 SelectField，鼠标展开后一次 Esc 同时收起下拉并触发父级关闭，禁用 optgroup 的子项仍可点。先用 Playground 候选验证首次 Esc 只收起下拉、再次才关弹窗，禁用组不可选且保留原生键盘导航。实际组合见 UnifiedEvalWorkbench 的裁判标准弹窗。；来源：代码审查
+
 - [ ] **WISH-012 · Playground Prompt Lab 加厚** — 从 Debug 选择资产、模拟上下文、A/B 对比和模型 / 参数切换；用户已明确暂缓。；来源：用户讨论 / M32
 - [ ] **WISH-013 · 伙伴结构化资产 Playground 草稿** — 支持从 Debug 显式载入 profile / 默认世界为隔离草稿、Diff 和人工回流；不得直接写生产 Role Pack。；来源：资产注册管理方法论
 - [ ] **WISH-014 · Skill Diff 审阅与导入导出** — 补版本 diff、导入导出和迁移策略。；来源：Skill 管理施工合同

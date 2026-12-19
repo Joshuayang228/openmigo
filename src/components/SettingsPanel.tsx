@@ -946,8 +946,8 @@ export function SettingsPanel({
     try {
       const res = await window.electronAPI.updater.check()
       if (res && typeof res === 'object' && 'error' in res && res.error) {
-        setAboutUpdateState({ phase: 'error', message: '检查更新失败，请检查网络后重试。' })
-      } else if (res && typeof res === 'object' && 'version' in res && res.version && res.version !== runtimeSummary.appVersion) {
+        setAboutUpdateState({ phase: 'error', message: typeof res.error === 'string' ? res.error : '检查更新失败，请检查网络后重试。' })
+      } else if (res && typeof res === 'object' && res.available && 'version' in res && res.version && res.version !== runtimeSummary.appVersion) {
         setAboutUpdateState({ phase: 'available', version: String(res.version) })
       } else {
         setAboutUpdateState({ phase: 'up-to-date' })

@@ -336,12 +336,26 @@ function setupAutoUpdater() {
     log.warn('Auto-update error', { error: err.message })
   })
 
+function compareSemver(a: string, b: string): number {
+  const parse = (v: string) => v.replace(/^v/i, '').split('-')[0].split('.').map((n) => Number.parseInt(n, 10) || 0)
+  const pa = parse(a)
+  const pb = parse(b)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
   registerSecureIpcHandler('updater:check', async () => {
     try {
       const result = await autoUpdater.checkForUpdates()
-      return { available: !!result?.updateInfo, version: result?.updateInfo?.version }
-    } catch {
-      return { available: false }
+      const remoteVersion = result?.updateInfo?.version
+      const available = Boolean(remoteVersion && compareSemver(remoteVersion, app.getVersion()) > 0)
+      return { available, version: remoteVersion }
+    } catch (err) {
+      log.warn('Auto-update check failed', { errorType: err instanceof Error ? err.name : 'unknown' })
+      return { available: false, error: '检查更新失败，请检查网络连接或稍后重试。' }
     }
   })
 

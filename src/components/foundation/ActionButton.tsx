@@ -36,7 +36,7 @@ export const ActionButton = forwardRef<HTMLButtonElement, ActionButtonProps>(fun
       ? 'bg-transparent hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)] focus-visible:bg-[var(--hover-overlay)]'
       : ''
   return <button {...props} ref={ref} type={props.type ?? 'button'}
-    className={`foundation-action-button inline-flex shrink-0 cursor-pointer items-center justify-center rounded border text-[11px] transition ${interactiveHover} disabled:cursor-not-allowed disabled:opacity-45 ${size === 'md' ? 'min-h-8' : 'min-h-7'} ${padding === 'none' ? 'p-0' : size === 'md' ? 'px-3' : 'px-2.5'} ${className}`}
+    className={`foundation-action-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded border text-[11px] transition ${interactiveHover} disabled:cursor-not-allowed disabled:opacity-45 ${size === 'md' ? 'min-h-8' : 'min-h-7'} ${padding === 'none' ? 'p-0' : size === 'md' ? 'px-3' : 'px-2.5'} ${className}`}
     style={{ ...colors, ...style }}>
     {children}
   </button>
