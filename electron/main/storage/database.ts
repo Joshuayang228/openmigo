@@ -11,7 +11,7 @@
  *
  * 约束：
  * - withDatabaseTransaction 通过 AsyncLocalStorage 识别嵌套事务并串行排队独立异步事务
- * - persist() 保留为向后兼容空操作（原生 SQLite 提交即落盘），closeDatabase() 执行 wal_checkpoint(TRUNCATE)
+ * - 原生 SQLite 提交即落盘，closeDatabase() 执行 wal_checkpoint(TRUNCATE)
  *
  * 调用方：session-store / memory-store / settings-store / task-queue / approval-store / companion
  */
@@ -30,7 +30,6 @@ const log = createLogger('Database')
 type SqlJsDatabase = import('sql.js').Database
 let db: NativeSqliteDatabase | null = null
 let dbPath = ''
-let committedPersistenceFailure: Error | null = null
 
 /** 当前 schema 版本；每次破坏性/加列迁移 +1 */
 export const SCHEMA_VERSION = 30
@@ -152,11 +151,9 @@ async function maybeCreatePreMigrationBackup(opened: NativeSqliteDatabase, userD
 }
 
 export async function getDatabase(): Promise<SqlJsDatabase> {
-  if (committedPersistenceFailure) throw committedPersistenceFailure
   while (transactionDepth > 0 && !transactionContext.getStore()?.active) {
     await transactionTail
   }
-  if (committedPersistenceFailure) throw committedPersistenceFailure
   if (db) return db
   if (dbInitPromise) return dbInitPromise
 
@@ -879,39 +876,6 @@ function tableExists(database: SqlJsDatabase, table: string): boolean {
   }
 }
 
-/**
- * 原子写盘（G9）。
- *
- * 背景：直写 db 文件时若进程崩溃，可能留下半截文件，下次启动 sql.js 打不开。
- * 意图：先写同目录临时文件，再通过 rename 替换目标；替换失败时报错，不退回复制覆盖旧库。
- * 约束：仍非跨进程安全，也不保证断电耐久性；失败不得触碰旧快照，临时文件清理失败不能掩盖原错误。
- */
-export function atomicWriteFileSync(filePath: string, data: Uint8Array): void {
-  const dir = path.dirname(filePath)
-  const tmpPath = `${filePath}.${process.pid}.tmp`
-  try {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(tmpPath, Buffer.from(data))
-    fs.renameSync(tmpPath, filePath)
-  } catch {
-    try {
-      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath)
-    } catch {
-      log.warn('Database temporary file cleanup failed')
-    }
-    throw new Error('数据库保存失败，请检查磁盘空间或文件占用后重试')
-  }
-}
-
-/**
- * 向后兼容的持久化钩子。
- * 原生 SQLite（WAL + synchronous=FULL）每次语句/事务提交即增量写入 WAL 并持久落盘，
- * 不再执行整库 export() 全量写盘；保留空导出以兼容现有业务调用点。
- */
-export function persist(): void {
-  if (committedPersistenceFailure) throw committedPersistenceFailure
-}
-
 export function closeDatabase(): void {
   if (db) {
     try {
@@ -939,5 +903,4 @@ export function _resetDatabaseForTests(): void {
   dbPath = ''
   transactionDepth = 0
   transactionTail = Promise.resolve()
-  committedPersistenceFailure = null
 }

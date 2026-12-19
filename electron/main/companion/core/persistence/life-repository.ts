@@ -3,12 +3,12 @@
  *
  * 背景：日程、生活事件、关系与用户互动按 role_id 隔离存储。
  * 意图：Core 拥有同库领域事实与查询投影，应用用例通过 Unit of Work 协调提交。
- * 约束：不 import agent/；写后 persist。
+ * 约束：不 import agent/；写入遵循调用方的事务边界。
  */
 
 import { ensureLifeSchema as ensureTables } from './life-schema'
 import { randomUUID } from 'node:crypto'
-import { getDatabase, persist } from '../../../storage/database'
+import { getDatabase } from '../../../storage/database'
 import type {
   CompanionEvent,
   CompanionEventStatus,
@@ -65,7 +65,6 @@ export async function recordEventExecution(input: Omit<CompanionEventExecution, 
   const db = await getDatabase()
   const row = { ...input, id: randomUUID() }
   db.run('INSERT INTO companion_event_executions (id, role_id, event_id, attempted_at, action, reason, moment_id) VALUES (?, ?, ?, ?, ?, ?, ?)', [row.id, row.roleId, row.eventId, row.attemptedAt, row.action, row.reason, row.momentId])
-  persist()
   return row
 }
 
@@ -107,7 +106,6 @@ export async function recordRelationshipEvent(input: {
     VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(role_id, subject_id) DO UPDATE SET phase=excluded.phase, signal=excluded.signal, note=excluded.note, updated_at=excluded.updated_at`,
     [input.roleId, subjectId, phase, signal, note, updatedAt])
-  persist()
   return { roleId: input.roleId, subjectId, phase, signal, note, updatedAt }
 }
 
@@ -134,7 +132,6 @@ export async function recordEmotionEvent(input: Omit<CompanionEmotionEvent, 'id'
   }
   const row: CompanionEmotionEvent = { ...input, id: randomUUID(), createdAt: input.createdAt ?? Date.now() }
   db.run('INSERT INTO companion_emotion_events (id, role_id, event_id, label, intensity, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [row.id, row.roleId, row.eventId, row.label, Math.max(0, Math.min(100, row.intensity)), row.note, row.createdAt])
-  persist()
   return row
 }
 
@@ -161,7 +158,6 @@ export async function claimFirstContact(roleId: string): Promise<boolean> {
   check.free()
   if (alreadyShown) return false
   db.run('INSERT INTO companion_first_contact (role_id, shown_at) VALUES (?, ?)', [roleId, Date.now()])
-  persist()
   return true
 }
 
@@ -218,7 +214,6 @@ export async function insertDayScript(
      VALUES (?, ?, ?, ?, ?)`,
     [id, roleId, date, JSON.stringify(payload), createdAt],
   )
-  persist()
   return { id, roleId, date, payload, createdAt }
 }
 
@@ -296,7 +291,6 @@ export async function insertEvent(input: {
       input.dayScriptId,
     ],
   )
-  persist()
   return {
     id,
     roleId: input.roleId,
@@ -325,7 +319,6 @@ export async function publishDueEvents(roleId: string, now: number): Promise<num
   for (const id of ids) {
     db.run(`UPDATE companion_events SET status = 'published' WHERE id = ?`, [id])
   }
-  if (ids.length) persist()
   return ids.length
 }
 
@@ -347,7 +340,6 @@ export async function markEventPublished(eventId: string): Promise<void> {
   await ensureTables()
   const db = await getDatabase()
   db.run(`UPDATE companion_events SET status = 'published' WHERE id = ?`, [eventId])
-  persist()
 }
 
 /** 更新指定事件的 payload_json */
@@ -355,7 +347,6 @@ export async function updateEventPayload(eventId: string, payload: Record<string
   await ensureTables()
   const db = await getDatabase()
   db.run(`UPDATE companion_events SET payload_json = ? WHERE id = ?`, [JSON.stringify(payload), eventId])
-  persist()
 }
 
 export async function getEventById(eventId: string): Promise<CompanionEvent | null> {
@@ -414,7 +405,6 @@ export async function deleteEvent(roleId: string, eventId: string): Promise<bool
     db.run('RELEASE SAVEPOINT delete_life_event')
     throw error
   }
-  persist()
   return true
 }
 
@@ -512,7 +502,6 @@ export async function replaceEventLinks(
     db.run('RELEASE SAVEPOINT replace_event_links')
     throw error
   }
-  persist()
   return listEventLinks(roleId, eventId)
 }
 
@@ -565,7 +554,6 @@ export async function insertMoment(input: {
       JSON.stringify(input.meta ?? {}),
     ],
   )
-  persist()
   return {
     id,
     roleId: input.roleId,
@@ -773,7 +761,6 @@ export async function insertMomentUserInteraction(input: {
       createdAt,
     ],
   )
-  persist()
   return {
     id,
     momentId: input.momentId,
@@ -803,6 +790,5 @@ export async function deleteMomentUserInteraction(
   existing.free()
   if (!found) return false
   db.run('DELETE FROM companion_moment_user_interactions WHERE id = ? AND role_id = ?', [id, roleId])
-  persist()
   return true
 }

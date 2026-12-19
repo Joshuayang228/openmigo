@@ -9,7 +9,7 @@ let initializedLifeDbs = new WeakSet<object>()
  * travel-progression / autonomous-dressing / mutable-store / reflection-log 等）各自在业务文件内重复执行
  * CREATE TABLE / ALTER TABLE，破坏了“Core 统一拥有持久化 Schema”的分层边界，也造成每次读写的高频 DDL 开销。
  * 设计意图：将全部生活与成长领域表收敛到本模块一次性初始化，并以 WeakSet<Database> + sqlite_master 哨兵守卫去重。
- * 关键约束：仅负责表与索引创建，绝不夹带业务数据播种或 persist()；所有列与约束必须与既有各表完全兼容。
+ * 关键约束：仅负责表与索引创建，绝不夹带业务数据播种；所有列与约束必须与既有各表完全兼容。
  */
 export async function ensureLifeSchema(): Promise<void> {
   const db = await getDatabase()

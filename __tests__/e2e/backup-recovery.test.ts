@@ -8,7 +8,7 @@ import { test, expect, type ElectronApplication } from '@playwright/test'
 import { _electron as electron } from 'playwright'
 
 for (const phase of ['before', 'after'] as const) {
-  test(`正式备份在数据库替换 ${phase} 强制退出后恢复一致状态`, async ({}, testInfo) => {
+  test(`正式备份在数据库提交 ${phase} 强制退出后恢复一致状态`, async ({}, testInfo) => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'my-agent-backup-crash-'))
     const backupPath = path.join(root, 'backup.json')
     const bytes = await sharp({ create: { width: 4, height: 3, channels: 3, background: '#31876d' } }).png().toBuffer()
@@ -33,19 +33,25 @@ for (const phase of ['before', 'after'] as const) {
       app = await launch()
       app.on('close', () => { closed = true })
       let page = await app.firstWindow()
-      await expect(page.getByTestId('settings-panel')).toBeVisible()
+      await page.getByTestId('cold-start-onboarding-modal').getByRole('button', { name: /先逛逛人物世界/ }).click()
+      await page.getByTestId('rail-nav-settings').click()
       await page.getByTestId('settings-nav-data').click()
       await app.evaluate(async ({ dialog }, config) => {
         const fs = process.getBuiltinModule('fs')
-        const rename = fs.renameSync
+        // WAL 写入不再替换主文件。只在本次导入释放保存点后拦截同一连接的提交，
+        // 避免后台诊断写入提前触发强退，提交后用例必须先执行真实 COMMIT。
+        const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite')
+        const exec = DatabaseSync.prototype.exec
+        let importing: InstanceType<typeof DatabaseSync> | undefined
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [config.backupPath] })
-        fs.renameSync = (source, target) => {
-          if (String(target).endsWith('my-agent.db') && fs.readdirSync(config.root).some(name => name.startsWith('restored-images-'))) {
-            if (config.phase === 'after') rename(source, target)
+        DatabaseSync.prototype.exec = function (sql) {
+          if (sql === 'RELEASE SAVEPOINT import_backup_payload') importing = this
+          if (this === importing && sql === 'COMMIT') {
+            if (config.phase === 'after') exec.call(this, sql)
             fs.writeFileSync(config.root + '/forced-exit.json', JSON.stringify({ phase: config.phase, signal: 'SIGKILL' }))
             process.kill(process.pid, 'SIGKILL')
           }
-          return rename(source, target)
+          return exec.call(this, sql)
         }
       }, { root, backupPath, phase })
       await page.getByTestId('section-data').getByTestId('import').click().catch(error => {
@@ -60,7 +66,7 @@ for (const phase of ['before', 'after'] as const) {
       closed = false
       app.on('close', () => { closed = true })
       page = await app.firstWindow()
-      await expect(page.getByTestId('settings-panel')).toBeVisible()
+      await expect(page.getByTestId('navigation-rail')).toBeAttached()
       const restored = await page.evaluate(async () => ({
         session: await window.electronAPI.session.get('crash-import'),
         memories: await window.electronAPI.memory.list(), settings: await window.electronAPI.settings.get(),
@@ -78,8 +84,15 @@ for (const phase of ['before', 'after'] as const) {
       }
       await testInfo.attach('crash-recovery', { contentType: 'application/json', body: JSON.stringify({ phase, signal: 'SIGKILL', restoredSession: Boolean(restored.session) }) })
     } finally {
-      if (app && !closed) await app.close()
-      await rm(root, { recursive: true, force: true })
+      if (app && !closed) {
+        const child = app.process()
+        if (child.exitCode === null && child.signalCode === null) {
+          const exited = new Promise<void>(resolve => child.once('exit', () => resolve()))
+          await app.evaluate(({ app }) => app.exit(0)).catch(() => { child.kill() })
+          await exited
+        }
+      }
+      await rm(root, { recursive: true, force: true, maxRetries: 6 })
     }
   })
 }

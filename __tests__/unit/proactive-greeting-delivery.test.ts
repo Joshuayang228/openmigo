@@ -29,7 +29,7 @@ beforeEach(async () => {
   vi.useFakeTimers(); vi.setSystemTime(NOW)
   db = new (await initSqlJs()).Database()
   createProactiveEvidenceSchema(db)
-  startProactiveEvidence(db, vi.fn())
+  startProactiveEvidence(db)
   preferences.clear()
   for (const [key, value] of Object.entries({ companionProactiveGreetingEnabled: 'true', companionMomentTipsMuted: 'false', [MOMENT_TIPS_QUIET_START_KEY]: '0', [MOMENT_TIPS_QUIET_END_KEY]: '0', activeRoleId: 'role-a' })) preferences.set(key, value)
   latest.publishedAt = NOW - 1000

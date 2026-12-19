@@ -300,7 +300,7 @@ export function HistoryEvidenceReading({ result, state, selectedId, onSelect, on
         <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[12.5px]">
           <dt style={{ color: 'var(--text-muted)' }}>开始记录</dt><dd className="tabular-nums">{result.coverage.recordingSince === null ? '未知' : dateLabel(result.coverage.recordingSince)}</dd>
           <dt style={{ color: 'var(--text-muted)' }}>已裁剪</dt><dd className="tabular-nums">{result.coverage.pruned}</dd>
-          <dt style={{ color: 'var(--text-muted)' }}>待保存</dt><dd className="tabular-nums">{result.coverage.pending}{result.coverage.diskPending ? ' · 磁盘保存待重试' : ''}</dd>
+          <dt style={{ color: 'var(--text-muted)' }}>待保存</dt><dd className="tabular-nums">{result.coverage.pending}</dd>
         </dl>
         <pre className="mt-2.5 max-h-64 overflow-auto rounded-lg border p-3" style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}>{JSON.stringify(result.coverage, null, 2)}</pre>
       </details>

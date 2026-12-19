@@ -4,7 +4,7 @@
  * 采用分层工程实现。
  */
 
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 
 export interface ReflectionRun {
@@ -66,5 +66,4 @@ export async function recordReflectionRun(
        updated_at = excluded.updated_at`,
     [roleId, run.at, JSON.stringify(runs), now],
   )
-  persist()
 }

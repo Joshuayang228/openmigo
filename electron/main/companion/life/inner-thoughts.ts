@@ -16,7 +16,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { loadAuxLLMConfig } from '../../llm/aux-config'
@@ -127,7 +127,6 @@ export async function ensureInnerThoughtTable(targetRoleId?: string): Promise<vo
         ],
       )
     }
-    persist()
     log.info('Seeded starter inner thoughts', { roleId: targetRoleId, count: starters.length })
   }
 }
@@ -160,7 +159,6 @@ export async function toggleInnerThoughtFavorite(id: string): Promise<boolean> {
      WHERE id = ?`,
     [id],
   )
-  persist()
 
   const stmt = db.prepare('SELECT is_favorite FROM companion_inner_thoughts WHERE id = ?')
   stmt.bind([id])
@@ -182,7 +180,6 @@ export async function deleteInnerThought(id: string, expectedRoleId?: string): P
     db.run('DELETE FROM companion_inner_thoughts WHERE id = ?', [id])
   }
   const deleted = db.getRowsModified() > 0
-  if (deleted) persist()
   return deleted
 }
 
@@ -325,7 +322,6 @@ export async function triggerInnerThought(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, roleId, title, content, mood, weather, location, activity, 0, now, 'agent', id, null],
   )
-  persist()
 
     },
     roleId,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { getDatabase, persist } from './database'
+import { getDatabase } from './database'
 import { createLogger } from '../utils/logger'
 import { getSetting } from './settings-store'
 import { llmDebugStore } from './llm-debug-store'
@@ -109,7 +109,6 @@ export async function createSession(
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [id, title, now, now, resolvedRoleId, sessionKind, parentSessionId],
   )
-  persist()
 
   log.info('Session created', { id, roleId: resolvedRoleId, sessionKind, parentSessionId })
   return { id, messages: [], createdAt: now, roleId: resolvedRoleId, sessionKind, parentSessionId: parentSessionId || undefined }
@@ -242,7 +241,7 @@ export async function listSessions(): Promise<SessionSummary[]> {
  *
  * 背景：旧版点击「+ 新对话」会立即落盘空记录，升级后需把存量空「新对话」一并清出数据库。
  * 设计意图：仅删除创建时间早于 `now - minAgeMs` 且无任何消息的非 workspace 会话，避免误删正在首条消息写盘过程中的会话。
- * 关键约束：使用 SAVEPOINT 保证原子性，仅在确有删除时才 persist()，避免无谓写盘。
+ * 关键约束：使用 SAVEPOINT 保证原子性，删除前再次核对消息状态。
  */
 export async function pruneEmptyDraftSessions(minAgeMs = 60_000): Promise<number> {
   const db = await getDatabase()
@@ -272,7 +271,6 @@ export async function pruneEmptyDraftSessions(minAgeMs = 60_000): Promise<number
     db.run('RELEASE SAVEPOINT prune_empty_sessions')
     throw error
   }
-  persist()
   log.info('Pruned empty draft sessions', { count: toDelete })
   return toDelete
 }
@@ -379,7 +377,6 @@ export async function deleteSession(sessionId: string): Promise<void> {
     db.run('RELEASE SAVEPOINT delete_session')
     throw error
   }
-  persist()
   await llmDebugStore.clear(sessionId)
   log.info('Session deleted', { id: sessionId })
 }
@@ -388,7 +385,6 @@ export async function updateSessionTitle(sessionId: string, title: string): Prom
   const db = await getDatabase()
   db.run('UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?',
     [title, Date.now(), sessionId])
-  persist()
 }
 
 export async function getSessionTitle(sessionId: string): Promise<string | null> {
@@ -444,7 +440,6 @@ export async function appendSessionMessages(sessionId: string, messages: readonl
     db.run('RELEASE SAVEPOINT save_message')
     throw error
   }
-  persist()
 }
 
 export async function updateMessageSystemReminder(messageId: string, systemReminder: string): Promise<void> {
@@ -452,7 +447,6 @@ export async function updateMessageSystemReminder(messageId: string, systemRemin
   const db = await getDatabase()
   await ensureSessionColumns()
   db.run('UPDATE messages SET system_reminder = ? WHERE id = ?', [systemReminder, messageId])
-  persist()
 }
 
 export async function saveMessageIfAbsent(sessionId: string, message: ChatMessage): Promise<void> {
@@ -499,7 +493,6 @@ export async function replaceSessionMessages(sessionId: string, messages: ChatMe
     db.run('RELEASE SAVEPOINT replace_session_messages')
     throw error
   }
-  persist()
 }
 
 /** 读取会话最近一轮的动态上下文 Delta 快照 JSON（用于重启 App 后免全量重发）。 */
@@ -527,7 +520,6 @@ export async function updateSessionTurnContextSnapshot(
   const db = await getDatabase()
   await ensureSessionColumns()
   db.run('UPDATE sessions SET turn_context_snapshot = ? WHERE id = ?', [snapshotJson, sessionId])
-  persist()
 }
 
 export interface PersistedCompactBoundary {
@@ -577,7 +569,6 @@ export async function setSessionCompactBoundary(sessionId: string, boundary: Per
   const db = await getDatabase()
   await ensureSessionColumns()
   db.run('UPDATE sessions SET compact_boundary = ? WHERE id = ?', [boundary ? JSON.stringify(boundary) : null, sessionId])
-  persist()
 }
 
 export async function forkSession(sourceSessionId: string, upToMessageId: string): Promise<ChatSession> {
@@ -616,7 +607,6 @@ export async function forkSession(sourceSessionId: string, upToMessageId: string
   targetStmt.free()
 
   if (maxOrder < 0) {
-    persist()
     return { id: newId, messages: [], createdAt: now, roleId, sessionKind }
   }
 
@@ -656,7 +646,6 @@ export async function forkSession(sourceSessionId: string, upToMessageId: string
     order++
   }
   msgStmt.free()
-  persist()
 
   log.info('Session forked', { sourceId: sourceSessionId, newId, messageCount: messages.length, roleId })
   return { id: newId, messages, createdAt: now, roleId, sessionKind }
@@ -751,7 +740,6 @@ export async function ensureMainSessionForRole(roleId: string): Promise<ChatSess
 export async function deleteMessage(messageId: string): Promise<void> {
   const db = await getDatabase()
   db.run('DELETE FROM messages WHERE id = ?', [messageId])
-  persist()
   log.info('Message deleted', { messageId })
 }
 
@@ -761,7 +749,6 @@ export async function addTokenUsage(sessionId: string, promptTokens: number, com
     'UPDATE sessions SET total_prompt_tokens = total_prompt_tokens + ?, total_completion_tokens = total_completion_tokens + ? WHERE id = ?',
     [promptTokens, completionTokens, sessionId],
   )
-  persist()
 }
 
 export async function getTokenUsage(sessionId: string): Promise<{ promptTokens: number; completionTokens: number }> {
@@ -783,7 +770,6 @@ export async function getTokenUsage(sessionId: string): Promise<{ promptTokens: 
 export async function updateMessageContent(messageId: string, content: string): Promise<void> {
   const db = await getDatabase()
   db.run('UPDATE messages SET content = ? WHERE id = ?', [content, messageId])
-  persist()
 }
 
 export async function autoTitle(sessionId: string): Promise<void> {

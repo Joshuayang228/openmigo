@@ -19,13 +19,13 @@ vi.mock('electron', () => ({
     decryptString,
   },
 }))
-vi.mock('../../electron/main/storage/database', () => ({ getDatabase: vi.fn(), getInitializedDatabase: vi.fn(), persist: vi.fn() }))
+vi.mock('../../electron/main/storage/database', () => ({ getDatabase: vi.fn(), getInitializedDatabase: vi.fn() }))
 vi.mock('../../electron/main/utils/logger', () => ({
   createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }))
 
 import { __test, decodeStoredSetting, getAllSettingsReadOnly } from '../../electron/main/storage/settings-store'
-import { getInitializedDatabase, getDatabase, persist } from '../../electron/main/storage/database'
+import { getInitializedDatabase, getDatabase } from '../../electron/main/storage/database'
 
 describe('settings-store 敏感设置迁移', () => {
   it('诊断读取解码旧值但不建表、不迁移、不加密写盘，坏新包络仍关闭', async () => {
@@ -44,7 +44,6 @@ describe('settings-store 敏感设置迁移', () => {
     expect(db.export()).toEqual(before)
     expect(encryptString).not.toHaveBeenCalled()
     expect(getDatabase).not.toHaveBeenCalled()
-    expect(persist).not.toHaveBeenCalled()
     db.run('UPDATE settings SET value = ? WHERE key = ?', [JSON.stringify([{ id: 'fixture', name: '测试连接', enabled: true, baseUrl: 'https://fixture.invalid', model: 'fixture-model', apiKey: 'fixture-only' }]), 'modelConnections'])
     db.run('INSERT INTO settings VALUES (?, ?)', ['modelRoutes', JSON.stringify([{ id: 'fixture-route', purpose: 'primary', connectionId: 'fixture', model: 'fixture-model', enabled: true }])])
     const routedBefore = db.export()
@@ -54,7 +53,6 @@ describe('settings-store 敏感设置迁移', () => {
     expect(db.export()).toEqual(routedBefore)
     expect(encryptString).not.toHaveBeenCalled()
     expect(getDatabase).not.toHaveBeenCalled()
-    expect(persist).not.toHaveBeenCalled()
     db.close(); vi.mocked(getInitializedDatabase).mockReturnValue(null)
   })
   beforeEach(() => {

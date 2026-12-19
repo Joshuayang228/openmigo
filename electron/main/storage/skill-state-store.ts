@@ -1,4 +1,4 @@
-import { getDatabase, persist } from './database'
+import { getDatabase } from './database'
 import { ensureTable } from './settings-store'
 
 const KEY = 'skillDisabledNames'
@@ -21,20 +21,11 @@ export async function loadDisabledSkills(): Promise<Set<string>> {
 }
 
 /**
- * 背景：磁盘写入失败时内存数据库不能留下“已停用”的假状态。
- * 设计意图：同一同步段更新并持久化，失败恢复旧值，调用方仅在成功后发布运行态。
- * 关键约束：参数由 Skill registry 串行提交；SQL 参数化且恢复不跨 await。
+ * Skill 注册表串行提交启停状态。单条 SQLite 写入失败会自动回滚，
+ * 因此只在 SQL 成功返回后由调用方发布运行态，避免反写覆盖原值。
  */
 export async function saveDisabledSkills(names: ReadonlySet<string>): Promise<void> {
   await ensureTable()
   const db = await getDatabase()
-  const previous = db.exec('SELECT value FROM settings WHERE key = ?', [KEY])[0]?.values[0]?.[0]
-  try {
-    db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [KEY, JSON.stringify([...names])])
-    persist()
-  } catch (error) {
-    if (previous === undefined) db.run('DELETE FROM settings WHERE key = ?', [KEY])
-    else db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [KEY, previous])
-    throw error
-  }
+  db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [KEY, JSON.stringify([...names])])
 }

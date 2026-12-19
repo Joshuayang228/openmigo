@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Database } from 'sql.js'
-import { getDatabase, persist, withDatabaseTransaction } from '../../../storage/database'
+import { getDatabase, withDatabaseTransaction } from '../../../storage/database'
 import { ensureCompanionCoreSchema } from '../schema'
 import type { CompanionExecutionRun, CompanionExecutionStatus } from '../types'
 
@@ -169,5 +169,4 @@ export async function linkCompanionExecutionEvent(input: { executionId: string; 
   await ensureCompanionCoreSchema()
   const db = await getDatabase()
   db.run('UPDATE companion_execution_runs SET event_id = ? WHERE id = ?', [input.eventId, input.executionId])
-  persist()
 }

@@ -5,7 +5,7 @@
  * 生活心愿、航程推进、自主穿搭及自动朋友圈配图分别保存在独立表中，旧备份仅导出会话、记忆、资产和动态。
  * 设计意图：以独立模块统一负责 Companion 扩展表的数据采集、外部导入预检、事务内幂等合并和回滚补偿，
  * 既保持旧版 v1 备份文件（无 companionSnapshot 字段）100% 向前兼容，又消除换机恢复后的人格与生活记忆断层。
- * 关键约束：所有导入均走参数化 SQL 与现有 ID 幂等跳过（不覆盖当前已有记录）；失败时必须随外层事务或 undo 整笔撤销。
+ * 关键约束：所有导入均走参数化 SQL 与现有 ID 幂等跳过（不覆盖当前已有记录）；失败时必须随外层事务整笔撤销。
  */
 import type { Database } from 'sql.js'
 import type { GeneratedImageReference } from '../../../src/shared/types'
@@ -838,7 +838,6 @@ function ensureCompanionBackupTables(db: Database): void {
 export function importCompanionBackupSnapshot(
   db: Database,
   snapshot: CompanionBackupSnapshot | undefined,
-  undo: Array<() => void>,
   imageReferences?: ReadonlyMap<string, GeneratedImageReference>,
 ): void {
   if (!snapshot) return
@@ -857,27 +856,23 @@ export function importCompanionBackupSnapshot(
   for (const row of snapshot.mutables ?? []) {
     if (exists('SELECT 1 FROM companion_mutable WHERE role_id = ?', [row.roleId])) continue
     db.run('INSERT INTO companion_mutable (role_id, body, version, updated_at) VALUES (?, ?, ?, ?)', [row.roleId, row.body, row.version, row.updatedAt])
-    undo.push(() => { db.run('DELETE FROM companion_mutable WHERE role_id = ?', [row.roleId]) })
   }
 
   for (const row of snapshot.mutableVersions ?? []) {
     if (exists('SELECT 1 FROM companion_mutable_versions WHERE id = ? OR (role_id = ? AND version = ?)', [row.id, row.roleId, row.version])) continue
     db.run('INSERT INTO companion_mutable_versions (id, role_id, version, body, created_at, summary) VALUES (?, ?, ?, ?, ?, ?)',
       [row.id, row.roleId, row.version, row.body, row.createdAt, row.summary])
-    undo.push(() => { db.run('DELETE FROM companion_mutable_versions WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.reflectionStates ?? []) {
     if (exists('SELECT 1 FROM companion_reflection_state WHERE role_id = ?', [row.roleId])) continue
     db.run('INSERT INTO companion_reflection_state (role_id, last_run_at, runs_json, updated_at) VALUES (?, ?, ?, ?)',
       [row.roleId, row.lastRunAt, row.runsJson, row.updatedAt])
-    undo.push(() => { db.run('DELETE FROM companion_reflection_state WHERE role_id = ?', [row.roleId]) })
   }
 
   for (const row of snapshot.firstContacts ?? []) {
     if (exists('SELECT 1 FROM companion_first_contact WHERE role_id = ?', [row.roleId])) continue
     db.run('INSERT INTO companion_first_contact (role_id, shown_at) VALUES (?, ?)', [row.roleId, row.shownAt])
-    undo.push(() => { db.run('DELETE FROM companion_first_contact WHERE role_id = ?', [row.roleId]) })
   }
 
   for (const row of snapshot.runtimeStates ?? []) {
@@ -888,14 +883,12 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.roleId, row.universeId, row.mood, row.energy, row.socialNeed, row.hunger, row.sleepiness, row.home, row.timezone, row.currentActivity, row.currentLocation, row.locationDetail, row.statusTagsJson, row.situation, row.pausedAt, row.catchupSummary, row.lastTickAt, row.version, row.updatedAt, row.lastEventId],
     )
-    undo.push(() => { db.run('DELETE FROM companion_runtime_state WHERE role_id = ?', [row.roleId]) })
   }
 
   for (const row of snapshot.relationshipStates ?? []) {
     if (exists('SELECT 1 FROM companion_relationship_state WHERE role_id = ? AND subject_id = ?', [row.roleId, row.subjectId])) continue
     db.run('INSERT INTO companion_relationship_state (role_id, subject_id, phase, signal, note, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       [row.roleId, row.subjectId, row.phase, row.signal, row.note, row.updatedAt])
-    undo.push(() => { db.run('DELETE FROM companion_relationship_state WHERE role_id = ? AND subject_id = ?', [row.roleId, row.subjectId]) })
   }
 
   for (const row of snapshot.relationshipEvents ?? []) {
@@ -903,14 +896,12 @@ export function importCompanionBackupSnapshot(
     if (row.sourceEventId && exists('SELECT 1 FROM companion_relationship_events WHERE role_id = ? AND source_event_id = ?', [row.roleId, row.sourceEventId])) continue
     db.run('INSERT INTO companion_relationship_events (id, role_id, subject_id, phase, delta, note, source_event_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [row.id, row.roleId, row.subjectId, row.phase, row.delta, row.note, row.sourceEventId, row.createdAt])
-    undo.push(() => { db.run('DELETE FROM companion_relationship_events WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.emotionEvents ?? []) {
     if (exists('SELECT 1 FROM companion_emotion_events WHERE id = ?', [row.id])) continue
     db.run('INSERT INTO companion_emotion_events (id, role_id, event_id, label, intensity, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [row.id, row.roleId, row.eventId, row.label, row.intensity, row.note, row.createdAt])
-    undo.push(() => { db.run('DELETE FROM companion_emotion_events WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.innerThoughts ?? []) {
@@ -921,7 +912,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.title, row.content, row.mood, row.weather, row.location, row.activity, row.isFavorite, row.createdAt, row.thoughtType, row.epiphany, row.sourceType, row.sourceId, row.traceId],
     )
-    undo.push(() => { db.run('DELETE FROM companion_inner_thoughts WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.keepsakes ?? []) {
@@ -932,7 +922,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.name, row.description, row.lore, row.giftMessage, row.giftReason, row.iconName, row.imageUrl, row.acquiredAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_keepsakes WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.receivedGifts ?? []) {
@@ -943,7 +932,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.giftKey, row.giftName, row.category, row.giverName ?? null, row.userNote, row.companionReaction, row.vitalsBuffJson, row.imageUrl ?? null, row.createdAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_received_gifts WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.vulnerabilities ?? []) {
@@ -954,7 +942,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.title, row.moodState, row.triggerContext, row.vulnerabilityText, row.comfortPromptHint, row.status, row.comfortText, row.companionReaction, row.createdAt, row.comfortedAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_vulnerability_moments WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.lifeResonances ?? []) {
@@ -965,7 +952,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.sessionId, row.kind, row.title, row.targetName, row.userQuote, row.reason, row.cultureType, row.status, row.createdAt, row.absorbedAt, row.completedAt, row.feedbackText, row.feedbackDeliveredAt, row.assetId],
     )
-    undo.push(() => { db.run('DELETE FROM companion_life_resonances WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.travelProgressions ?? []) {
@@ -976,7 +962,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.tripId, row.stopId, row.stopName, row.stopDate, row.story, row.triggerReason, row.createdAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_travel_progressions WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.autonomousDressings ?? []) {
@@ -987,7 +972,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.assetId, row.outfitName, row.triggerReason, row.outfitVersion, row.createdAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_autonomous_dressings WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.coDecisions ?? []) {
@@ -998,7 +982,6 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [row.id, row.roleId, row.title, row.dilemma, row.optionsJson, row.status, row.selectedOptionId, row.selectedOptionLabel, row.companionReaction, row.createdAt, row.resolvedAt, row.absorbedInScript],
     )
-    undo.push(() => { db.run('DELETE FROM companion_co_decisions WHERE id = ?', [row.id]) })
   }
 
   for (const row of snapshot.momentMedia ?? []) {
@@ -1015,6 +998,5 @@ export function importCompanionBackupSnapshot(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [restored.id, row.roleId, row.eventId, row.momentId, restored.path, restored.mimeType, restored.width, restored.height, restored.byteLength, row.createdAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_moment_media WHERE role_id = ? AND moment_id = ? AND id = ?', [row.roleId, row.momentId, restored.id]) })
   }
 }

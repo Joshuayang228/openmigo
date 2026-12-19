@@ -26,7 +26,7 @@ export function validateProactiveEvidenceQuery(input: unknown) { return querySch
  * 约束：构造和查询不建表；存储只接受固定状态 / 原因与来源 ID，不保存 toast / token。
  */
 export class ProactiveEvidenceStore {
-  constructor(private db: Database, readonly processRunId: string, private persist: () => void) { id.parse(processRunId) }
+  constructor(private db: Database, readonly processRunId: string) { id.parse(processRunId) }
 
   hasReservation(roleId: string, localDay: string): boolean {
     id.parse(roleId); z.iso.date().parse(localDay)
@@ -41,7 +41,6 @@ export class ProactiveEvidenceStore {
       VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,checks=MIN(checks+1,9007199254740991)`,
     [key, roleId, localDay, this.processRunId, 'skipped', reason, now, now, momentId ?? null])
     this.prune(now)
-    this.persist()
   }
 
   /** 背景：并发 tick 可能都读到未发送，单纯先查再 await 会重复打扰。
@@ -66,7 +65,6 @@ export class ProactiveEvidenceStore {
         VALUES (?,?,?,?,?,?,?,?,?,?)`, [attemptId, roleId, localDay, this.processRunId, 'reserved', 'ok', now, now, momentId, recipientCount])
       this.prune(now)
       this.db.run('RELEASE SAVEPOINT proactive_greeting_reserve'); began = false
-      this.persist()
       return attemptId
     } catch (error) {
       if (began) {
@@ -75,7 +73,6 @@ export class ProactiveEvidenceStore {
           this.db.run('RELEASE SAVEPOINT proactive_greeting_reserve')
         } catch { /* ignore */ }
       }
-      else this.db.run("UPDATE companion_greeting_evidence SET status='failed',reason='reservation-save-failed' WHERE id=? AND status='reserved'", [attemptId])
       throw error
     }
   }
@@ -94,14 +91,12 @@ export class ProactiveEvidenceStore {
       WHERE id=? AND process_run_id=? AND status IN ('reserved','dispatched') AND updated_at <= ?`,
     [status, reason, now, ...(sent === undefined ? [] : [sent, failed!]), attemptId, this.processRunId, now])
     if (!this.db.getRowsModified()) return false
-    this.persist()
     return true
   }
 
   recover(now: number): void {
     this.db.run("UPDATE companion_greeting_evidence SET status='unconfirmed',reason='process-restarted' WHERE status IN ('reserved','dispatched') AND process_run_id != ?", [this.processRunId])
     this.prune(now)
-    this.persist()
   }
 
   private prune(now: number): void {

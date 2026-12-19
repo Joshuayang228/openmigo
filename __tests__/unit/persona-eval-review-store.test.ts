@@ -7,7 +7,6 @@ let db: import('sql.js').Database
 
 vi.mock('../../electron/main/storage/database', () => ({
   withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: async () => db,
-  persist: vi.fn(),
 }))
 
 const { _reviewValidation, deletePersonaEvalHumanReview, listPersonaEvalHumanReviews, upsertPersonaEvalHumanReview } =

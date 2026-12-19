@@ -18,7 +18,7 @@ import { commitLifeAction } from '../application/commit-life-action'
  */
 
 import { randomUUID } from 'node:crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { toLocalDateString } from './dates'
@@ -364,7 +364,6 @@ export async function checkAndPerformContextualDressing(
           dressingRecord.createdAt,
         ],
       )
-      persist()
 
       log.info('Contextual dressing applied successfully', {
         roleId,

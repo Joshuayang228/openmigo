@@ -19,7 +19,7 @@ import { commitLifeAction } from '../application/commit-life-action'
  */
 
 import { randomUUID } from 'node:crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { toLocalDateString } from './dates'
@@ -349,7 +349,6 @@ export async function checkAndProgressTravelJourney(
         )
       }
 
-      persist()
 
       log.info('Travel progression applied successfully', {
         roleId,
@@ -467,7 +466,6 @@ export async function triggerTravelProgression(
         record.createdAt,
       ],
     )
-    persist()
 
     const eventPayload: CompanionTravelProgressedEvent = {
       roleId,

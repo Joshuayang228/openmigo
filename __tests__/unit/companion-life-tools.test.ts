@@ -13,7 +13,7 @@ import { chatComplete } from '../../electron/main/llm'
 
 const SQL = await initSqlJs()
 let db: InstanceType<typeof SQL.Database>
-vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: vi.fn(async () => db), persist: vi.fn() }))
+vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: vi.fn(async () => db) }))
 vi.mock('../../electron/main/storage/session-store', () => ({ getSession: vi.fn(async () => ({ messages: [] })) }))
 vi.mock('../../electron/main/llm/aux-config', () => ({ loadAuxLLMConfig: vi.fn(async () => ({ provider: 'openai', apiKey: 'test', baseUrl: 'http://127.0.0.1', model: 'vision-test' })) }))
 vi.mock('../../electron/main/llm/index', () => ({ chatComplete: vi.fn(async () => JSON.stringify({ observation: '图片中可直接读到“重新核对航线”。', inference: '人物因此开始重新思考下一段路线。', uncertainties: ['无法确认拍摄页码'] })) }))

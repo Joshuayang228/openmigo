@@ -17,8 +17,6 @@ export const MIN_USER_MESSAGES = 5
 
 /** settings 键：JSON Record<roleId, ms> */
 export const GROWTH_STARTED_BY_ROLE_KEY = 'companionGrowthStartedAtByRole' as const
-/** 旧全局时钟（仅迁移用） */
-const LEGACY_GROWTH_KEY = 'companionGrowthStartedAt' as const
 
 export type ReflectDenyReason =
   | 'cold-start-72h'
@@ -53,18 +51,7 @@ function parseGrowthMap(raw: string): Record<string, number> {
 
 async function loadGrowthMap(): Promise<Record<string, number>> {
   const raw = await settings.getSetting(GROWTH_STARTED_BY_ROLE_KEY)
-  let map = parseGrowthMap(raw)
-
-  // 一次性迁移：旧全局时钟只落到当前活跃主角，其他角色首次对话再各自打点
-  if (Object.keys(map).length === 0) {
-    const legacy = Number(await settings.getSetting(LEGACY_GROWTH_KEY))
-    if (Number.isFinite(legacy) && legacy > 0) {
-      const active = (await settings.getSetting('activeRoleId')) || 'luffy'
-      map = { [active]: legacy }
-      await settings.setSetting(GROWTH_STARTED_BY_ROLE_KEY, JSON.stringify(map))
-    }
-  }
-  return map
+  return parseGrowthMap(raw)
 }
 
 async function saveGrowthMap(map: Record<string, number>): Promise<void> {

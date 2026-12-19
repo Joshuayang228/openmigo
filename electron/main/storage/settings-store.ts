@@ -1,5 +1,5 @@
 import { safeStorage } from 'electron'
-import { getDatabase, getInitializedDatabase, persist } from './database'
+import { getDatabase, getInitializedDatabase } from './database'
 import { assertEncryptionPersisted, ensureEncryptionPersisted } from './encryption-persistence'
 import { createLogger } from '../utils/logger'
 import { invalidateCompanionLifecycle } from '../utils/companion-lifecycle'
@@ -120,8 +120,6 @@ export interface AppSettings {
   mcpServers: string
   /** JSON string — Record<serverId, PersistedMcpOAuthRecord>（仅主进程 safeStorage 读写，Renderer 不可见） */
   mcpOAuthTokens: string
-  /** @deprecated 写入边界改由 executionMode → resolveEffectiveSandbox；保留键以免旧库报错 */
-  sandboxMode: string
   /** 对话页审批模式：auto | confirm-all | plan-first | full-access（并推导有效沙箱） */
   executionMode: string
   /**
@@ -141,10 +139,6 @@ export interface AppSettings {
   recentProjects: string
   /** 自定义权限规则 JSON（PermissionRule[]），启动时 loadRules */
   permissionRules: string
-  /**
-   * @deprecated 旧全局成长时钟；仅作迁移源。新逻辑用 companionGrowthStartedAtByRole
-   */
-  companionGrowthStartedAt: string
   /** 成长核冷启动时钟（按 role 分桶）：JSON Record<roleId, ms>；空对象=尚未开始 */
   companionGrowthStartedAtByRole: string
   /** 关系里程碑（按 role）：JSON Record<roleId, MilestoneKind[]>（M30-G1） */
@@ -247,7 +241,6 @@ function getDefaults(): AppSettings {
     universeId: 'default',
     mcpServers: '[]',
     mcpOAuthTokens: '{}',
-    sandboxMode: 'workspace-write',
     executionMode: 'auto',
     userExpertiseLevel: 'auto',
     auxModel: '',
@@ -256,7 +249,6 @@ function getDefaults(): AppSettings {
     currentProject: '',
     recentProjects: '[]',
     permissionRules: '[]',
-    companionGrowthStartedAt: '',
     companionGrowthStartedAtByRole: '{}',
     companionMilestonesByRole: '{}',
     memoryDreamLastConsolidatedAt: '',
@@ -328,7 +320,6 @@ export async function getSetting<K extends keyof AppSettings>(key: K): Promise<A
       val = decoded.value
       if (decoded.migratedValue) {
         db.run('UPDATE settings SET value = ? WHERE key = ?', [decoded.migratedValue, key])
-        persist()
       }
     }
     const defaults = getDefaults()
@@ -352,21 +343,10 @@ export async function setSetting<K extends keyof AppSettings>(
   const prepared = prepareSettingWrite(key, value)
   await ensureTable()
   const db = await getDatabase()
-  // 模型单键入口也会被配置工厂读取；持久化失败必须恢复内存，不能通知后端使用失败配置。
-  const modelKey = key === 'modelConnections' || key === 'modelRoutes'
-  const previous = modelKey ? db.exec('SELECT value FROM settings WHERE key = ?', [key])[0]?.values[0]?.[0] : undefined
   try {
     writePreparedSetting(db, prepared)
-    persist()
   } catch (error) {
-    if (!modelKey) throw error
-    try {
-      if (previous === undefined) db.run('DELETE FROM settings WHERE key = ?', [key])
-      else db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, previous])
-    } catch {
-      log.error('Model setting rollback failed')
-      throw new Error('模型配置恢复失败，请重启应用后重试')
-    }
+    if (key !== 'modelConnections' && key !== 'modelRoutes') throw error
     throw new Error('模型配置保存失败，原配置已保留，请重试')
   }
   publishModelConfigurationCommitted([key])
@@ -403,8 +383,8 @@ export function writePreparedSetting(db: Database, { key, stored }: ReturnType<t
 
 /**
  * 背景：模型连接与用途路由分开写盘会在失败时留下半套配置。
- * 设计意图：沿用 Skill 状态的同步写入及失败补偿，仅处理这两个设置键。
- * 关键约束：密文先准备；读旧值、两次 SQL、persist 与恢复之间不得 await；sql.js export 不能置于未提交事务内。
+ * 设计意图：使用同步 SAVEPOINT 保证两键原子写入，允许嵌套事务。
+ * 关键约束：密文先准备，释放保存点前不 await、不发布配置变更。
  */
 export async function saveModelConfiguration(input: ModelConfigurationInput): Promise<void> {
   if ([input.connections, input.routes].some((value) => typeof value !== 'string' || value.length > MAX_SETTING_VALUE_LENGTH)) {
@@ -415,21 +395,16 @@ export async function saveModelConfiguration(input: ModelConfigurationInput): Pr
   await ensureTable()
   const db = await getDatabase()
   const keys = ['modelConnections', 'modelRoutes'] as const
-  const previous = keys.map((key) => db.exec('SELECT value FROM settings WHERE key = ?', [key])[0]?.values[0]?.[0])
-  const write = (key: string, value: string | number | Uint8Array | null) => db.run(
-    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value],
-  )
-  let written = 0
+  db.run('SAVEPOINT model_configuration')
   try {
-    keys.forEach((key, index) => { write(key, values[index]); written++ })
-    persist()
+    keys.forEach((key, index) => db.run(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, values[index]],
+    ))
+    db.run('RELEASE SAVEPOINT model_configuration')
   } catch {
     try {
-      for (let index = written - 1; index >= 0; index--) {
-        const value = previous[index]
-        if (value === undefined) db.run('DELETE FROM settings WHERE key = ?', [keys[index]])
-        else write(keys[index], value)
-      }
+      db.run('ROLLBACK TO SAVEPOINT model_configuration')
+      db.run('RELEASE SAVEPOINT model_configuration')
     } catch {
       log.error('Model configuration rollback failed')
       throw new Error('模型配置恢复失败，请重启应用后重试')
@@ -463,12 +438,11 @@ export async function getAllSettings(): Promise<AppSettings> {
   for (const migration of migrations) {
     db.run('UPDATE settings SET value = ? WHERE key = ?', [migration.value, migration.key])
   }
-  if (migrations.length > 0) persist()
   return result
 }
 
 /** 背景：设置的普通读取可迁移旧密文，Debug 浏览不应触发这类写入。
- * 意图：仅从已打开实例读取并解码，不调用初始化、加密迁移或 persist。
+ * 意图：仅从已打开实例读取并解码，不调用初始化或加密迁移。
  * 关键约束：新包络解密失败仍关闭凭据；返回值仅供主进程诊断，不可直接传给 Renderer。
  */
 export function getAllSettingsReadOnly(): AppSettings {

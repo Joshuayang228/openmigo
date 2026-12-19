@@ -7,7 +7,7 @@
  */
 
 import path from 'node:path'
-import { getDatabase, persist } from './database'
+import { getDatabase } from './database'
 import type {
   HumanReviewIssueLevel,
   HumanReviewRating,
@@ -171,7 +171,6 @@ export async function upsertPersonaEvalHumanReview(input: ReviewInput): Promise<
       updatedAt,
     ],
   )
-  persist()
   return { ...review, updatedAt }
 }
 
@@ -187,7 +186,6 @@ export async function deletePersonaEvalHumanReview(input: Pick<PersonaEvalHumanR
      WHERE report_file_name = ? AND scenario_id = ? AND trial_id = ?`,
     [reportFileName, scenarioId, trialId],
   )
-  persist()
   return true
 }
 

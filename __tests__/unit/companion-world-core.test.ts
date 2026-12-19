@@ -10,7 +10,6 @@ let memDb: InstanceType<typeof SQL.Database>
 vi.mock('../../electron/main/storage/database', () => ({
   getDatabase: vi.fn(async () => memDb),
   getInitializedDatabase: () => memDb,
-  persist: vi.fn(),
   withDatabaseTransaction: vi.fn(async (work: (db: typeof memDb) => Promise<unknown>) => runLocalTransaction(memDb, work)),
 }))
 

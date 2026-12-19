@@ -14,7 +14,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { getDatabase, persist, withDatabaseTransaction } from '../../storage/database'
+import { getDatabase, withDatabaseTransaction } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { loadAuxLLMConfig } from '../../llm/aux-config'
@@ -167,7 +167,6 @@ export async function ensureKeepsakeTable(targetRoleId?: string): Promise<void> 
         now,
       ],
     )
-    persist()
     let roleDisplayName = targetRoleId
     try {
       roleDisplayName = loadRolePack(targetRoleId)?.name || targetRoleId

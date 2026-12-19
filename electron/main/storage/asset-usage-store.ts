@@ -15,7 +15,7 @@ import type {
 } from '../../../src/shared/types'
 import type { AssetUsageSink } from '../utils/asset-usage'
 import { createLogger, sanitizeLogData } from '../utils/logger'
-import { getDatabase, persist } from './database'
+import { getDatabase } from './database'
 
 const log = createLogger('AssetUsageStore')
 const MAX_ROWS = 20_000
@@ -123,7 +123,6 @@ class AssetUsageStore implements AssetUsageSink {
         ])
       }
       this.prune(db)
-      persist()
     })
   }
 
@@ -196,7 +195,6 @@ class AssetUsageStore implements AssetUsageSink {
       const normalized = sessionId?.trim()
       if (normalized) db.run('DELETE FROM agent_asset_usage WHERE session_id = ?', [normalized])
       else db.run('DELETE FROM agent_asset_usage')
-      persist()
     })
   }
 

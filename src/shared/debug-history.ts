@@ -67,7 +67,6 @@ export interface DiagnosticHistoryResult {
     pruned: number
     writeFailures: number
     invalidStored: number
-    diskPending: boolean
   }
   boundary: string
 }

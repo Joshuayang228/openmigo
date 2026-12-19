@@ -45,7 +45,6 @@ vi.mock('../../electron/main/storage/database', () => {
   }
   return {
     getDatabase: vi.fn(async () => mockDb),
-    persist: vi.fn(),
     _rows: rows,
     _mockDb: mockDb,
   }

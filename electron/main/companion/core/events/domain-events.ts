@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { getDatabase, persist } from '../../../storage/database'
+import { getDatabase } from '../../../storage/database'
 import { ensureCompanionCoreSchema } from '../schema'
 import type { CompanionDomainEvent } from '../types'
 import { contentIntegrityError } from '../../../../../src/shared/content-integrity'
@@ -34,7 +34,6 @@ export async function appendCompanionDomainEvent(input: Omit<CompanionDomainEven
   if (command) {
     db.run('UPDATE companion_execution_runs SET event_id = COALESCE(event_id, ?) WHERE id = ? AND command_id = ?', [event.id, command.executionId, command.commandId])
   }
-  persist()
   return event
 }
 

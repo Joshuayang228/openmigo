@@ -86,8 +86,10 @@ describe('Skill 启停真实持久化与 IPC', () => {
   })
 
   it('磁盘写入失败不改变内存、数据库或工具状态，可重试', async () => {
-    vi.spyOn(database, 'persist').mockImplementationOnce(() => { throw new Error('disk failed') })
+    const db = await database.getDatabase()
+    db.run("CREATE TEMP TRIGGER reject_skill BEFORE INSERT ON settings WHEN NEW.key='skillDisabledNames' BEGIN SELECT RAISE(ABORT,'disk failed'); END")
     await expect(setSkillEnabled(tools, 'test-helper', false)).rejects.toThrow('disk failed')
+    db.run('DROP TRIGGER reject_skill')
     expect(isSkillEnabled('test-helper')).toBe(true)
     expect(tools.has('skill_invoke_test_helper')).toBe(true)
     expect(await loadDisabledSkills()).toEqual(new Set())

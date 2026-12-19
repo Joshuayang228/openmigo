@@ -21,7 +21,7 @@ import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test
 import { chatComplete } from '../../llm/index'
 import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { compileSpontaneousImpulseRequest } from '../../prompts/registered-request'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import * as settings from '../../storage/settings-store'
 import { deleteMessage, ensureMainSessionForRole } from '../../storage/session-store'
@@ -234,7 +234,6 @@ async function runSpontaneousImpulse(
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [recordId, roleId, session.id, messageId, generatedText, topicKind, generatedHint, now],
       )
-      persist()
     } catch (err) {
       await deleteMessage(messageId).catch((cleanupError) => {
         log.warn('Failed to roll back spontaneous impulse message', { roleId, messageId, error: String(cleanupError) })

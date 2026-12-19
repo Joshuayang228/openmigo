@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 
@@ -28,7 +28,6 @@ export async function recordMomentMediaAttempt(input: Omit<MomentMediaAttempt, '
   const row = { ...input, id: randomUUID() }
   const db = await getDatabase()
   db.run('INSERT INTO companion_moment_media_attempts (id, role_id, event_id, moment_id, status, reason, image_id, attempted_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [row.id, row.roleId, row.eventId, row.momentId, row.status, row.reason, row.imageId, row.attemptedAt, row.completedAt])
-  persist()
   return row
 }
 
@@ -48,7 +47,6 @@ export async function storeMomentMedia(input: Omit<StoredMomentMedia, 'id' | 'pa
   }
   const createdAt = Date.now()
   db.run('INSERT OR IGNORE INTO companion_moment_media (id, role_id, event_id, moment_id, path, mime_type, width, height, byte_length, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, input.roleId, input.eventId, input.momentId, target, input.mimeType, input.width, input.height, input.bytes.length, createdAt])
-  persist()
   return { id, roleId: input.roleId, eventId: input.eventId, momentId: input.momentId, path: target, mimeType: 'image/png', width: input.width, height: input.height, byteLength: input.bytes.length, createdAt }
 }
 

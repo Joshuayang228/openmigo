@@ -99,7 +99,7 @@ export function filterToolsForTurn(
 ): ToolDefinition[] {
   const explicitAllowed = new Set(ctx.skillAllowedTools ?? [])
   const mcpToolCount = tools.reduce((count, tool) => (
-    tool.name.startsWith('mcp__') || tool.name.startsWith('mcp:') ? count + 1 : count
+    tool.name.startsWith('mcp__') ? count + 1 : count
   ), 0)
   const useLazyMcp = mcpToolCount > MCP_LAZY_TOOL_THRESHOLD
   return tools.filter((tool) => {
@@ -109,7 +109,7 @@ export function filterToolsForTurn(
     if (!ctx.allowCharacterAuthoring && tool.name === 'companion_character_draft') return false
     if (!ctx.allowAppIconChange && tool.name === 'companion_set_app_icon') return false
     if (tool.name === 'mcp_search_tools') return useLazyMcp
-    if (useLazyMcp && (tool.name.startsWith('mcp__') || tool.name.startsWith('mcp:'))) {
+    if (useLazyMcp && tool.name.startsWith('mcp__')) {
       return Boolean(ctx.unlockedMcpTools?.has(tool.name))
     }
     return true

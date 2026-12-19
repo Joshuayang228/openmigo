@@ -9,7 +9,7 @@ import initSqlJs from 'sql.js'
 import sharp from 'sharp'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ handlers: new Map<string, Function>(), save: vi.fn(), open: vi.fn(), persist: vi.fn() }))
+const state = vi.hoisted(() => ({ handlers: new Map<string, Function>(), save: vi.fn(), open: vi.fn() }))
 vi.mock('electron', () => ({
   app: { getPath: () => root }, ipcMain: { handle: (name: string, handler: Function) => state.handlers.set(name, handler) },
   dialog: { showSaveDialog: state.save, showOpenDialog: state.open },
@@ -20,19 +20,8 @@ vi.mock('../../electron/main/storage/llm-debug-store', () => ({ llmDebugStore: {
 vi.mock('../../electron/main/storage/settings-store', () => ({ getSetting: async () => 'role', getAllSettings: async () => ({}), setSetting: vi.fn(), publishModelConfigurationCommitted: vi.fn(), publishCompanionSelectionCommitted: vi.fn() }))
 vi.mock('../../electron/main/storage/memory-store', () => ({ listMemories: async () => [], addMemory: vi.fn(), assertMemoryContentAllowed: vi.fn() }))
 vi.mock('../../electron/main/storage/database', () => ({
-  withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => {
-    const before = db.export()
-    const result = await runLocalTransaction(db, work)
-    try {
-      state.persist()
-    } catch (err) {
-      db.close()
-      db = new SQL.Database(before)
-      throw err
-    }
-    return result
-  },
-  getDatabase: async () => db, persist: state.persist,
+  withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work),
+  getDatabase: async () => db,
 }))
 
 import { collectExportSessions, isValidExportData, registerDataExportIPC, type ExportData } from '../../electron/main/ipc/data-export'
@@ -255,14 +244,13 @@ it('扩容后的生活记录备份仍在业务写入前拒绝单资产超限和�
   expect(isValidExportData(data)).toBe(false)
   fs.writeFileSync(backup, JSON.stringify(data))
   await deleteSession(session.id)
-  state.persist.mockClear()
+  const before = db.exec('SELECT total_changes()')
   expect(await invoke('import')).toMatchObject({ success: false, error: '备份文件格式无效或包含超限数据' })
   expect(await getSession(session.id)).toBeNull()
-  expect(state.persist).not.toHaveBeenCalled()
   expect(restoredDirectories()).toEqual([])
   fs.writeFileSync(backup, ' '.repeat(25 * 1024 * 1024 + 1))
   expect(await invoke('import')).toMatchObject({ success: false, error: '备份文件过大，无法导入' })
-  expect(state.persist).not.toHaveBeenCalled()
+  expect(db.exec('SELECT total_changes()')).toEqual(before)
   expect(restoredDirectories()).toEqual([])
 })
 
@@ -337,14 +325,15 @@ it('新会话与已有消息 ID 冲突时不静默丢消息，也不留下未引
   expect(restoredDirectories()).toEqual([])
 })
 
-it('最终数据库快照失败时撤销新会话与媒体，重试仍能恢复', async () => {
+it('外层事务提交失败时撤销新会话与媒体，重试仍能恢复', async () => {
   const { session } = await fixture()
   expect(await invoke('export')).toMatchObject({ success: true })
   await deleteSession(session.id)
-  state.persist.mockImplementationOnce(() => { throw new Error('fixture persist failure') })
+  db.run("PRAGMA foreign_keys=ON; CREATE TABLE commit_probe(id TEXT REFERENCES sessions(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER reject_commit AFTER INSERT ON sessions BEGIN INSERT INTO commit_probe VALUES ('missing'); END")
   expect(await invoke('import')).toMatchObject({ success: false })
   expect(await getSession(session.id)).toBeNull()
   expect(restoredDirectories()).toEqual([])
+  db.run('DROP TRIGGER reject_commit')
   expect(await invoke('import')).toMatchObject({ success: true })
   expect(await getSession(session.id)).not.toBeNull()
 })

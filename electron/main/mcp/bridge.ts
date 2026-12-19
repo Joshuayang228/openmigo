@@ -61,21 +61,15 @@ export function mcpToolFullName(serverId: string, toolName: string): string {
 }
 
 export function isMcpTool(name: string): boolean {
-  return name.startsWith(`${MCP_TOOL_PREFIX}__`) || name.startsWith(`${MCP_TOOL_PREFIX}:`)
+  return name.startsWith(`${MCP_TOOL_PREFIX}__`)
 }
 
 export function parseMcpToolName(fullName: string): { serverId: string; toolName: string } | null {
-  // 新格式 mcp__server__tool（tool 段可含额外 __）
-  if (fullName.startsWith(`${MCP_TOOL_PREFIX}__`)) {
-    const rest = fullName.slice(MCP_TOOL_PREFIX.length + 2)
-    const sep = rest.indexOf('__')
-    if (sep <= 0) return null
-    return { serverId: rest.slice(0, sep), toolName: rest.slice(sep + 2) }
-  }
-  // 兼容旧冒号格式
-  const parts = fullName.split(':')
-  if (parts.length < 3 || parts[0] !== MCP_TOOL_PREFIX) return null
-  return { serverId: parts[1], toolName: parts.slice(2).join(':') }
+  if (!isMcpTool(fullName)) return null
+  const rest = fullName.slice(MCP_TOOL_PREFIX.length + 2)
+  const sep = rest.indexOf('__')
+  if (sep <= 0 || sep + 2 === rest.length) return null
+  return { serverId: rest.slice(0, sep), toolName: rest.slice(sep + 2) }
 }
 
 /**
@@ -89,7 +83,7 @@ export function parseMcpToolName(fullName: string): { serverId: string; toolName
  * - isDestructive: true — auto / plan-first 走 confirmTool
  * - isConcurrencySafe: false — 未知副作用不并行（对齐 buildTool fail-closed）
  *
- * 放行路径：用户可在 permissionRules 里对 `mcp:serverId:*` 配 allow；或改执行模式。
+ * 放行路径：用户可在 permissionRules 里对 `mcp__serverId__*` 配 allow；或改执行模式。
  */
 export const DEFAULT_MCP_TOOL_METADATA = {
   isReadOnly: false,
@@ -212,13 +206,8 @@ export function removeMcpToolsFromRegistry(
   }
 
   const normId = normalizeMcpNameSegment(serverId)
-  const prefixes = [
-    `${MCP_TOOL_PREFIX}__${normId}__`,
-    `${MCP_TOOL_PREFIX}:${serverId}:`, // 兼容旧名
-  ]
-  const toRemove = registry.getAll().filter(t =>
-    prefixes.some(p => t.name.startsWith(p)),
-  )
+  const prefix = `${MCP_TOOL_PREFIX}__${normId}__`
+  const toRemove = registry.getAll().filter(t => t.name.startsWith(prefix))
   for (const tool of toRemove) {
     registry.unregister(tool.name)
   }

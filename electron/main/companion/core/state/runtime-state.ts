@@ -1,4 +1,4 @@
-import { getDatabase, persist } from '../../../storage/database'
+import { getDatabase } from '../../../storage/database'
 import { defaultWorldState } from '../../life/world-codec'
 import { ensureCompanionCoreSchema } from '../schema'
 import type { CompanionRuntimeState } from '../types'
@@ -125,7 +125,6 @@ export async function replaceCompanionRuntimeState(state: CompanionRuntimeState)
       updated_at = excluded.updated_at,
       last_event_id = excluded.last_event_id
   `, [next.roleId, next.universeId, next.mood, next.energy, next.socialNeed, next.hunger, next.sleepiness, next.home, next.timezone, next.currentActivity, next.currentLocation, next.locationDetail, JSON.stringify(next.statusTags), next.situation, next.pausedAt, next.catchupSummary, next.lastTickAt, next.version, next.updatedAt, next.lastEventId])
-  persist()
   return next
 }
 

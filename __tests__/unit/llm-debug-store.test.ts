@@ -21,7 +21,6 @@ vi.mock('electron', () => ({
 
 vi.mock('../../electron/main/storage/database', () => ({
   withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: async () => db,
-  persist: vi.fn(),
 }))
 
 vi.mock('../../electron/main/utils/logger', () => ({

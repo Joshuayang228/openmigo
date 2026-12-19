@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { getDatabase, persist, withDatabaseTransaction } from '../../storage/database'
+import { getDatabase, withDatabaseTransaction } from '../../storage/database'
 import { getSetting } from '../../storage/settings-store'
 import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
 import { toLocalDateString } from '../life/dates'
@@ -37,7 +37,6 @@ async function reserveProactiveBudget(input: { id: string; roleId: string; now: 
   const latest = Number(db.exec('SELECT MAX(attempted_at) FROM companion_proactive_budget WHERE role_id = ?', [roleId])[0]?.values[0][0] ?? 0)
   if ((maxPerDay > 0 && count >= maxPerDay) || (latest > 0 && now - latest < MOMENT_TIP_MIN_INTERVAL_MS)) return false
   db.run('INSERT INTO companion_proactive_budget VALUES (?, ?, ?, ?, ?)', [id, roleId, day, now, status])
-  persist()
   return true
 }
 

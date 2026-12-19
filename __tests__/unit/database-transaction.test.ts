@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({ directory: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => fixture.directory } }))
-const { getDatabase, withDatabaseTransaction, persist, _resetDatabaseForTests } = await import('../../electron/main/storage/database')
+const { getDatabase, withDatabaseTransaction, _resetDatabaseForTests } = await import('../../electron/main/storage/database')
 const { openNativeSqliteDatabase } = await import('../../electron/main/storage/native-sqlite-adapter')
 const { getCompanionRuntimeReadModel } = await import('../../electron/main/companion/core/read-models/runtime-read-model')
 
@@ -13,7 +13,6 @@ beforeEach(async () => {
   fixture.directory = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-transaction-'))
   const db = await getDatabase()
   db.run('CREATE TABLE transaction_probe (id TEXT PRIMARY KEY)')
-  persist()
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -42,7 +41,6 @@ it('事务执行中途失败自动回滚，后续重试与重启重开均不残�
 it('事务成功返回前已通过 WAL 持久落盘，独立原生 SQLite 连接立即可见提交事实', async () => {
   await withDatabaseTransaction(async db => {
     db.run('INSERT INTO transaction_probe VALUES (?)', ['committed'])
-    persist()
   })
   const reopened = openNativeSqliteDatabase(path.join(fixture.directory, 'my-agent.db'), { readOnly: true })
   try {

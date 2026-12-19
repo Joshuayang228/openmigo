@@ -14,21 +14,19 @@ const NOW = 1_800_000_000_000
 let db: Database
 let store: DiagnosticHistoryStore
 let clock: number
-const persist = vi.fn()
 const stores: DiagnosticHistoryStore[] = []
 
 function record(spanId: string, patch: Partial<DiagnosticHistoryRecord> = {}): DiagnosticHistoryRecord {
   return { id: `run-a:span:${spanId}`, processRunId: 'run-a', kind: 'span', occurredAt: NOW - 1000, updatedAt: NOW - 1000, status: 'running', phase: 'started', spanType: 'tool', caller: 'tool', spanId, sessionId: 'session-a', roleId: 'role-a', omittedFields: 0, ...patch }
 }
 function open(run = 'run-a') {
-  const next = new DiagnosticHistoryStore(db, run, persist, () => clock)
+  const next = new DiagnosticHistoryStore(db, run, () => clock)
   stores.push(next)
   return next
 }
 beforeEach(async () => {
   vi.useFakeTimers()
   clock = NOW
-  persist.mockReset()
   db = new (await initSqlJs()).Database()
   createDiagnosticHistorySchema(db)
   store = open()
@@ -49,7 +47,7 @@ describe('诊断历史：真实 SQL 与生命周期', () => {
     const before = db.export()
     queryDiagnosticHistory()
     expect(db.export()).toEqual(before)
-    startDiagnosticHistory(db, persist)
+    startDiagnosticHistory(db)
     expect(queryDiagnosticHistory().state).toBe('ready')
   })
 
@@ -81,7 +79,6 @@ describe('诊断历史：真实 SQL 与生命周期', () => {
     expect(store.query().records).toEqual([])
     expect(db.export()).toEqual(before)
     expect(store.query().coverage.pending).toBe(1)
-    expect(persist).not.toHaveBeenCalled()
     store.flush()
     store.record(record('span-a', { status: 'error', phase: 'ended', updatedAt: NOW, durationMs: 1000 }))
     store.flush()
@@ -161,11 +158,13 @@ describe('诊断历史：真实 SQL 与生命周期', () => {
   it('队列有界、写盘失败可见且后续 flush 能重试，关闭清理定时器', () => {
     for (let i = 0; i < LIMITS.maxQueued + 4; i++) store.record(record(`item-${i}`))
     expect(store.query().coverage).toMatchObject({ pending: LIMITS.maxQueued, dropped: 4 })
-    persist.mockImplementationOnce(() => { throw new Error('disk full') })
+    db.run("CREATE TRIGGER reject_history BEFORE INSERT ON diagnostic_history BEGIN SELECT RAISE(ABORT, 'write failed'); END")
     expect(store.flush()).toBe(false)
-    expect(store.query().coverage).toMatchObject({ pending: 0, diskPending: true, writeFailures: 1 })
+    expect(store.query().coverage).toMatchObject({ pending: LIMITS.maxQueued, writeFailures: 1 })
+    db.run('DROP TRIGGER reject_history')
     expect(store.flush()).toBe(true)
-    expect(store.query().coverage.diskPending).toBe(false)
+    expect(store.query().coverage.pending).toBe(0)
+    expect(db.exec('SELECT count(*) FROM diagnostic_history')[0].values).toEqual([[LIMITS.maxQueued]])
     store.close()
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -175,9 +174,11 @@ describe('诊断历史：真实 SQL 与生命周期', () => {
     db.run("INSERT INTO diagnostic_history_meta VALUES ('external-owner',1)")
     store.record(record('busy'))
     expect(store.flush()).toBe(false)
+    expect(store.query().coverage.pending).toBe(1)
+    expect(store.flush()).toBe(false)
     db.run('COMMIT')
     expect(db.exec("SELECT value FROM diagnostic_history_meta WHERE key='external-owner'")[0].values).toEqual([[1]])
-    expect(store.query().coverage).toMatchObject({ pending: 0, dropped: 1, writeFailures: 1 })
+    expect(store.query().coverage).toMatchObject({ pending: 0, dropped: 1, writeFailures: 2 })
   })
 
   it('超过保留天数不再查询，正式写入清理旧记录', () => {

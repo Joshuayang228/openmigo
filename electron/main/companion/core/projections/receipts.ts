@@ -1,4 +1,4 @@
-import { getDatabase, persist } from '../../../storage/database'
+import { getDatabase } from '../../../storage/database'
 import { ensureCompanionCoreSchema } from '../schema'
 
 /**
@@ -18,6 +18,5 @@ export async function recordCompanionProjection(input: {
   const existing = db.exec('SELECT 1 FROM companion_projection_receipts WHERE projection_name = ? AND event_id = ?', [input.projectionName, input.eventId])[0]?.values[0]
   if (existing) return false
   db.run('INSERT INTO companion_projection_receipts (projection_name, event_id, applied_at) VALUES (?, ?, ?)', [input.projectionName, input.eventId, input.appliedAt ?? Date.now()])
-  persist()
   return true
 }

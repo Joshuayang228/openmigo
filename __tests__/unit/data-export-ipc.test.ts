@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
   handlers: new Map<string, Function>(), save: vi.fn(), open: vi.fn(), write: vi.fn(), read: vi.fn(), stat: vi.fn(),
-  prepare: vi.fn(), run: vi.fn(), persist: vi.fn(), database: vi.fn(), memoryAdd: vi.fn(), focused: {},
+  prepare: vi.fn(), run: vi.fn(), database: vi.fn(), memoryAdd: vi.fn(), focused: {},
 }))
 vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, handler: Function) => state.handlers.set(name, handler) },
@@ -18,7 +18,7 @@ vi.mock('../../electron/main/storage/memory-store', async (importOriginal) => {
   return { listMemories: async () => [], addMemory: state.memoryAdd, assertMemoryContentAllowed: actual.assertMemoryContentAllowed }
 })
 vi.mock('../../electron/main/storage/settings-store', () => ({ getAllSettings: async () => ({}), getSetting: async () => '', setSetting: vi.fn(), publishModelConfigurationCommitted: vi.fn(), publishCompanionSelectionCommitted: vi.fn() }))
-vi.mock('../../electron/main/storage/database', () => ({ getDatabase: state.database, persist: state.persist }))
+vi.mock('../../electron/main/storage/database', () => ({ getDatabase: state.database }))
 vi.mock('../../electron/main/utils/logger', () => ({ createLogger: () => ({ info: vi.fn(), error: vi.fn() }), hashForLog: () => 'hash' }))
 
 import { registerDataExportIPC } from '../../electron/main/ipc/data-export'
@@ -86,7 +86,6 @@ describe('backup IPC lifecycle', () => {
     release(JSON.stringify(emptyBackup))
     expect(await pending).toEqual({ success: false, error: 'cancelled' })
     expect(state.run).not.toHaveBeenCalled()
-    expect(state.persist).not.toHaveBeenCalled()
   })
 
   it('keeps commit exclusive after owner exit and releases after file write failure', async () => {
@@ -127,7 +126,6 @@ describe('backup IPC lifecycle', () => {
     expect(state.database).not.toHaveBeenCalled()
     expect(state.run).not.toHaveBeenCalled()
     expect(state.memoryAdd).not.toHaveBeenCalled()
-    expect(state.persist).not.toHaveBeenCalled()
     expect(await invoke('export')).toEqual({ success: false, error: 'cancelled' })
   })
 })

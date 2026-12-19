@@ -10,7 +10,7 @@
  * 从 SQLite 预热内存缓存。
  */
 
-import { getDatabase, persist } from '../storage/database'
+import { getDatabase } from '../storage/database'
 import { createLogger, hashForLog } from '../utils/logger'
 
 const log = createLogger('ApprovalStore')
@@ -75,7 +75,6 @@ async function persistApprovalToDisk(record: ApprovalRecord): Promise<void> {
        ON CONFLICT(command_pattern) DO UPDATE SET approved = excluded.approved, created_at = excluded.created_at`,
       [record.commandPattern, record.approved ? 1 : 0, record.createdAt],
     )
-    persist()
   } catch (err) {
     log.warn('Failed to persist approval to disk', { commandHash: hashForLog(record.commandPattern), commandLength: record.commandPattern.length, error: String(err) })
   }

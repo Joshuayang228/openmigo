@@ -27,6 +27,8 @@
 
 ## 已完成施工快照（冻结）
 
+[原生 SQLite 提交边界清理](./native-sqlite-commit-boundary.md)
+
 人物世界活人感节奏对齐、离线降频与跨 Tab 因果联动：[companion-world-living-cadence-v2.md](./companion-world-living-cadence-v2.md)，已完成 5 批次收口：Batch 1 单一事实源口径对齐（朋友圈 1 条/天、12h 冷却、48h 自动配图冷却）、Batch 2 72h 离线静默降频与自然时间抖动、Batch 3 `world-evolution.ts` 足迹/文化角/家居/衣柜低频唤醒与 30% 配角主动发起、Batch 4 每日 1 张自动生图预算跨 Tab 共享、Batch 5 旧物连续性回调 + 18% 犯懒/小插曲毛边 + 48h 一次性克制延迟惦记，已通过 14 天仿真测试并冻结。
 
 用户自定义人物全量共创与冷启体验：[custom-character-creation-v1.md](./custom-character-creation-v1.md)，已完成《人物设计方法论》沉淀、修复用户态 `life-presets.json` 读取、升级 `draft-store.ts` 完整编译 L1/L2 资产与配角、重写 3 轮导演式 `character-system-builder` Skill、角色包 `.zip` 导出导入、首页 2 步浅色冷启弹窗、DeepSeek 搜索接入、按场景工具过滤、原生 `office_doc` / `reminder_manage` 工具、9 个内置 Skill 及全局活人感去 AI 味底线，随 `v0.1.2` 冻结。

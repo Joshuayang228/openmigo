@@ -10,7 +10,7 @@ import { builtinTools } from './tools/builtins/index'
 import { createLogger, hashForLog } from './utils/logger'
 import { mark, setLLMTraceSink } from './utils/tracer'
 import { setAssetUsageResolver, setAssetUsageSink } from './utils/asset-usage'
-import { closeDatabase, getDatabase, persist } from './storage/database'
+import { closeDatabase, getDatabase } from './storage/database'
 import { pruneEmptyDraftSessions } from './storage/session-store'
 import { startDiagnosticHistory, stopDiagnosticHistory } from './debug/diagnostic-history-service'
 import { startProactiveEvidence, stopProactiveEvidence, registerProactiveGreetingWindow } from './companion/adapters/proactive-evidence'
@@ -419,7 +419,7 @@ app.whenReady().then(async () => {
     })
   })
   const database = await getDatabase()
-  startDiagnosticHistory(database, persist)
+  startDiagnosticHistory(database)
   if (isExternalEvalHeadlessMode) {
     initSkillSystem(toolRegistry).then(() => {
       syncAgentHostSkills(getLoadedSkills())
@@ -437,7 +437,7 @@ app.whenReady().then(async () => {
   }
   startExternalEvalController()
   registerHostPresenceIdleReader(() => powerMonitor.getSystemIdleTime())
-  startProactiveEvidence(database, persist)
+  startProactiveEvidence(database)
   try { recoverPendingBackupMedia(database, app.getPath('userData')) }
   catch { log.warn('Backup media startup reconciliation deferred') }
   try { await pruneEmptyDraftSessions() }

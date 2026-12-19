@@ -9,7 +9,7 @@ import {
   readRegisteredSystemText,
   rehydratePersistedContextMessage,
 } from '../../electron/main/prompts/registered-request'
-import { collectExportSessions, importSessionsIntoDatabase } from '../../electron/main/ipc/data-export'
+import { collectExportSessions, importBackupPayload, importSessionsIntoDatabase } from '../../electron/main/ipc/data-export'
 
 function createSessionsSchema(db: Database): void {
   db.run('PRAGMA foreign_keys = ON')
@@ -201,6 +201,19 @@ describe('Real SQLite Round-Trip & Compact Persistence Invariants', () => {
 
           // 真实导出 → 导入全新空库
           const exported = await collectExportSessions(srcDb, async (sid) => loadSessionFromDb(srcDb, sid))
+          // 导入只释放自己的保存点。随机载荷必须仍受外层事务控制，
+          // 否则提交失败后重试会看见半份会话，或在提交前就发布通知。
+          dstDb.run('SAVEPOINT outer_restore')
+          const deferred: Array<() => void> = []
+          const stats = importBackupPayload(dstDb, {
+            sessions: exported, livingAssets: [], livingAssetSeeds: [], deferAfterCommit: deferred,
+          })
+          expect(stats.sessions).toBe(insertedIds.length)
+          expect(deferred).toHaveLength(1)
+          dstDb.run('ROLLBACK TO SAVEPOINT outer_restore')
+          dstDb.run('RELEASE SAVEPOINT outer_restore')
+          expect(dstDb.exec('SELECT id FROM sessions')).toEqual([])
+          expect(dstDb.exec('SELECT id FROM messages')).toEqual([])
           const importedCount = importSessionsIntoDatabase(dstDb, exported)
           expect(importedCount).toBe(insertedIds.length)
 

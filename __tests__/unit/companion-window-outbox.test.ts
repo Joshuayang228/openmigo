@@ -12,7 +12,6 @@ vi.mock('electron', () => ({
 vi.mock('../../electron/main/storage/database', () => ({
   withDatabaseTransaction: async (work: (db: typeof memDb) => Promise<unknown>) => runLocalTransaction(memDb, work),
   getDatabase: vi.fn(async () => memDb),
-  persist: vi.fn(),
 }))
 
 const { enqueueCompanionOutbox, dispatchCompanionOutbox } = await import('../../electron/main/companion/core/outbox/outbox')

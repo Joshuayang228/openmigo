@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import initSqlJs from 'sql.js'
+import { openNativeSqliteDatabase } from '../../electron/main/storage/native-sqlite-adapter'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
@@ -32,8 +32,7 @@ async function createSampleDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'my-agent-storage-maint-'))
   tempDirs.push(dir)
   const dbPath = path.join(dir, 'my-agent.db')
-  const SQL = await initSqlJs()
-  const db = new SQL.Database()
+  const db = openNativeSqliteDatabase(dbPath)
 
   db.run(`
     CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL);
@@ -108,12 +107,9 @@ async function createSampleDb() {
     [JSON.stringify({ detail: bigText.slice(0, 1000) })],
   )
 
-  const persistFn = () => {
-    fs.writeFileSync(dbPath, db.export())
-  }
-  persistFn()
+  db.run('PRAGMA wal_checkpoint(TRUNCATE)')
 
-  return { db, dbPath, persistFn }
+  return { db, dbPath }
 }
 
 describe('storage-maintenance', () => {
@@ -125,7 +121,7 @@ describe('storage-maintenance', () => {
   })
 
   it('只读统计诊断与缓存体积，只清理勾选项并完整保留会话消息', async () => {
-    const { db, dbPath, persistFn } = await createSampleDb()
+    const { db, dbPath } = await createSampleDb()
     try {
       const before = await getStorageOverview({ db, dbPath })
       expect(before.databaseBytes).toBeGreaterThan(0)
@@ -138,7 +134,6 @@ describe('storage-maintenance', () => {
       const noopResult = await clearStorageCache(['invalid_table'], {
         db,
         dbPath,
-        persistFn,
         skipStoreHooks: true,
       })
       expect(noopResult.ok).toBe(true)
@@ -148,7 +143,6 @@ describe('storage-maintenance', () => {
       const partial = await clearStorageCache(['llm_debug_logs', 'diagnostic_history'], {
         db,
         dbPath,
-        persistFn,
         skipStoreHooks: true,
       })
       expect(partial.ok).toBe(true)
@@ -180,7 +174,6 @@ describe('storage-maintenance', () => {
       const clearAssets = await clearStorageCache(['asset_usage'], {
         db,
         dbPath,
-        persistFn,
         skipStoreHooks: true,
       })
       expect(clearAssets.ok).toBe(true)

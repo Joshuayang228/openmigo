@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { createLogger } from '../../utils/logger'
 import type { CompanionAsset, GrantAssetSpec } from '../types'
 import type { GeneratedImageReference } from '../../../../src/shared/types'
@@ -141,7 +141,6 @@ export async function addAsset(input: {
       input.sourceEventId ?? null,
     ],
   )
-  persist()
   log.info('Asset added', { roleId: input.roleId, kind: input.kind, name: input.name, id })
   return {
     id,
@@ -284,7 +283,6 @@ export async function createAsset(input: {
   const asset: CompanionAsset = { id: randomUUID(), roleId: input.roleId, kind, name: name.value, payload: payload.payload, acquiredAt: Date.now(), sourceEventId: null }
   db.run('INSERT INTO companion_assets (id, role_id, kind, name, payload_json, acquired_at, source_event_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [asset.id, asset.roleId, asset.kind, asset.name, JSON.stringify(asset.payload), asset.acquiredAt, null])
-  persist()
   log.info('Asset added', { roleId: asset.roleId, kind, id: asset.id })
   return { ok: true, asset }
 }
@@ -334,7 +332,6 @@ export async function changeWardrobe(input: CompanionWardrobeChangeInput): Promi
   const asset: CompanionAsset = { id: current?.id ?? randomUUID(), roleId: input.roleId, kind: ASSET_KIND_WARDROBE, name: '当前穿搭', payload, acquiredAt: current?.acquiredAt ?? Date.now(), sourceEventId: null }
   if (current) db.run('UPDATE companion_assets SET name = ?, payload_json = ? WHERE id = ? AND role_id = ?', [asset.name, JSON.stringify(payload), asset.id, input.roleId])
   else db.run('INSERT INTO companion_assets (id, role_id, kind, name, payload_json, acquired_at, source_event_id) VALUES (?, ?, ?, ?, ?, ?, ?)', [asset.id, asset.roleId, asset.kind, asset.name, JSON.stringify(payload), asset.acquiredAt, null])
-  persist()
   log.info('Wardrobe changed', { roleId: input.roleId, assetId: target.id, outfitVersion: nextVersion })
   return { ok: true, asset }
 }
@@ -363,7 +360,6 @@ export async function attachWorldAssetImage(assetId: string, image: GeneratedIma
       payload.imageOutfitVersion = opts.expectedOutfitVersion
     }
     db.run('UPDATE companion_assets SET payload_json = ? WHERE id = ? AND role_id = ?', [JSON.stringify(payload), assetId, opts.expectedRoleId])
-    persist()
     return { ok: true, asset: { ...asset, payload } }
   })
 }
@@ -589,12 +585,10 @@ export async function ensureStarterWardrobe(roleId: string): Promise<{ created: 
   if (wardrobeStarters.length === 0 && !starterOutfit) return result
 
   const db = await getDatabase()
-  let backfilled = false
   for (const item of wardrobeStarters) {
     const id = `${ASSET_KIND_WARDROBE}:${roleId}:${item.key}`
-    if (backfillRowStarterImage(db, roleId, id, item.payload.visualPath)) backfilled = true
+    backfillRowStarterImage(db, roleId, id, item.payload.visualPath)
   }
-  if (backfilled) persist()
 
   if (!starterOutfit) return result
 
@@ -632,7 +626,6 @@ export async function ensureStarterWardrobe(roleId: string): Promise<{ created: 
     }
     if (hasAllGarments) {
       db.run('INSERT OR IGNORE INTO companion_asset_seeds (role_id, kind) VALUES (?, ?)', [roleId, seedKind])
-      persist()
     }
   }
 
@@ -666,7 +659,6 @@ export async function ensureStarterWardrobe(roleId: string): Promise<{ created: 
               db.run('UPDATE companion_assets SET payload_json = ? WHERE id = ? AND role_id = ?', [JSON.stringify(nextWearPayload), wearState.id, roleId])
             }
           }
-          persist()
         }
       }
     }
@@ -778,14 +770,11 @@ export async function ensureStarterCulture(roleId: string): Promise<{ created: n
       created += 1
     }
     db.run('INSERT OR IGNORE INTO companion_asset_seeds (role_id, kind) VALUES (?, ?)', [roleId, seedKind])
-    persist()
   }
-  let backfilled = false
   for (const item of starter) {
     const id = `${ASSET_KIND_CULTURE}:${roleId}:${item.key}`
-    if (backfillRowStarterImage(db, roleId, id, item.payload.visualPath)) backfilled = true
+    backfillRowStarterImage(db, roleId, id, item.payload.visualPath)
   }
-  if (backfilled) persist()
   return { created }
 }
 
@@ -859,7 +848,6 @@ async function ensureWorldDetailStarter(roleId: string, kind: typeof ASSET_KIND_
     db.run('RELEASE SAVEPOINT ensure_world_detail_starter')
     throw error
   }
-  persist()
   return { created }
 }
 
@@ -883,14 +871,10 @@ export async function ensureWorldDefaultPossessions(roleId: string): Promise<{ c
   const db = await getDatabase()
   const existing = await listAssets(roleId)
   if (existing.some((asset) => asset.id.startsWith(`world:${roleId}:`) && asset.payload.seededFrom === 'world.default')) {
-    let backfilled = false
     for (const item of defaults.possessions) {
       const id = `world:${roleId}:${item.id}`
-      if (backfillRowStarterImage(db, roleId, id, item.visualPath, item.spaceId ? { spaceId: item.spaceId } : undefined)) {
-        backfilled = true
-      }
+      backfillRowStarterImage(db, roleId, id, item.visualPath, item.spaceId ? { spaceId: item.spaceId } : undefined)
     }
-    if (backfilled) persist()
     return { created: 0 }
   }
   let created = 0
@@ -945,7 +929,6 @@ export async function ensureStarterMoments(roleId: string): Promise<{ created: n
   const existingMoments = db.exec('SELECT 1 FROM companion_moments WHERE role_id = ? LIMIT 1', [roleId])
   if (existingMoments.length) {
     db.run('INSERT OR IGNORE INTO companion_asset_seeds (role_id, kind) VALUES (?, ?)', [roleId, seedKind])
-    persist()
     return { created: 0 }
   }
 
@@ -1035,7 +1018,6 @@ export async function ensureStarterMoments(roleId: string): Promise<{ created: n
       })
     }
   }
-  persist()
   return { created }
 }
 
@@ -1352,7 +1334,6 @@ export async function updateAsset(
     `UPDATE companion_assets SET name = ?, payload_json = ? WHERE id = ?`,
     [name.value, JSON.stringify(payload), assetId],
   )
-  persist()
   const asset: CompanionAsset = { ...existing, name: name.value, payload }
   log.info('Asset updated', { assetId, roleId: existing.roleId, name: name.value })
   return { ok: true, asset }
@@ -1374,7 +1355,6 @@ export async function deleteAsset(
   }
   const db = await getDatabase()
   db.run(`DELETE FROM companion_assets WHERE id = ?`, [assetId])
-  persist()
   log.info('Asset deleted', { assetId, roleId: existing.roleId })
   return { ok: true }
 }
@@ -1456,7 +1436,6 @@ export async function advanceActiveBookIfDue(
       'UPDATE companion_assets SET payload_json = ? WHERE id = ? AND role_id = ?',
       [JSON.stringify(nextPayload), activeBook.id, roleId],
     )
-    persist()
   })
 
   log.info('Book reading progress advanced', {

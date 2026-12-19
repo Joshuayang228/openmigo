@@ -2,7 +2,7 @@ import { runLocalTransaction } from '../helpers/local-transaction'
 import initSqlJs from 'sql.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { getPath: () => '' }, ipcMain: { handle: vi.fn() }, dialog: {}, safeStorage: { isEncryptionAvailable: () => false } }))
-vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: async () => db, persist: vi.fn() }))
+vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work), getDatabase: async () => db }))
 import * as store from '../../electron/main/companion/core/persistence/life-repository'
 import { addMomentCommentForRole, toggleMomentLikeForRole } from '../../electron/main/companion/life/moments'
 import { collectMomentBackup, isValidMomentBackup } from '../../electron/main/storage/moment-backup'
@@ -35,9 +35,7 @@ it('真实赞评连同来源事件和动态往返，重开仍可见，重复导�
   const data = payload()
   expect(isValidExportData({ version: 1, exportedAt: 1, memories: [], settings: {}, ...data })).toBe(true)
   clear()
-  const persist = vi.fn()
-  importBackupPayload(db, { ...data, persist })
-  expect(persist).toHaveBeenCalledTimes(1)
+  importBackupPayload(db, data)
   const snapshot = db.export(); db.close(); db = new SQL.Database(snapshot)
   expect(collectMomentBackup(db)).toEqual(data.momentHistory)
   expect(db.exec('SELECT status, day_script_id FROM companion_events')[0].values).toEqual([['published', null]])
@@ -68,11 +66,13 @@ it.each(['role', 'missing-event', 'missing-moment', 'actor', 'comment', 'like', 
   expect(isValidExportData({ version: 1, exportedAt: 1, memories: [], settings: {}, ...data })).toBe(false)
 })
 
-it.each(['sql', 'persist'])('历史导入 %s 失败不留下事件、动态、用户互动', kind => {
+it.each(['comment', 'like'])('历史导入 %s 失败不留下事件、动态、用户互动', kind => {
   const data = payload()
   clear()
-  if (kind === 'sql') db.run("CREATE TRIGGER fail_comment BEFORE INSERT ON companion_moment_user_interactions WHEN NEW.kind = 'comment' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
-  expect(() => importBackupPayload(db, { ...data, persist: () => { if (kind === 'persist') throw new Error('fixture') } })).toThrow()
+  db.run(kind === 'comment'
+    ? "CREATE TRIGGER fail_comment BEFORE INSERT ON companion_moment_user_interactions WHEN NEW.kind = 'comment' BEGIN SELECT RAISE(ABORT, 'fixture'); END"
+    : "CREATE TRIGGER fail_like BEFORE INSERT ON companion_moment_user_interactions WHEN NEW.kind = 'like' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+  expect(() => importBackupPayload(db, data)).toThrow()
   expect(count('companion_events')).toBe(0)
   expect(count('companion_moments')).toBe(0)
   expect(count('companion_moment_user_interactions')).toBe(0)

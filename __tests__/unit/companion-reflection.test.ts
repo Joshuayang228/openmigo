@@ -56,7 +56,6 @@ const settingsMap: Record<string, string> = {
 vi.mock('../../electron/main/storage/database', () => ({
   withDatabaseTransaction: async (work: (db: typeof memDb) => Promise<unknown>) => runLocalTransaction(memDb, work),
   getDatabase: vi.fn(async () => memDb),
-  persist: vi.fn(),
 }))
 
 vi.mock('../../electron/main/storage/settings-store', () => ({
@@ -68,12 +67,10 @@ vi.mock('../../electron/main/storage/settings-store', () => ({
   }),
   setSetting: vi.fn(async (key: string, value: string) => {
     if (key === 'companionGrowthStartedAtByRole') growthByRole = value
-    else if (key === 'companionGrowthStartedAt') growthLegacy = value
     else settingsMap[key] = value
   }),
   getAllSettings: vi.fn(async () => ({
     ...settingsMap,
-    companionGrowthStartedAt: growthLegacy,
     companionGrowthStartedAtByRole: growthByRole,
   })),
 }))
@@ -186,19 +183,19 @@ describe('companion reflection gate', () => {
     expect((await shouldReflectNow('zhou', { now })).reason).toBe('cold-start-72h')
   })
 
-  it('M22-G1：旧全局时钟迁移到活跃主角', async () => {
+  it('M22-G1：旧全局时钟不能提前结束任一角色的冷启动', async () => {
     const now = Date.now()
     const legacy = now - COLD_START_MS - 5000
     growthLegacy = String(legacy)
     settingsMap.activeRoleId = 'lin'
     growthByRole = '{}'
 
-    expect(await getGrowthStartedAt('lin')).toBe(legacy)
-    // 迁移后 map 已写入；zhou 仍无独立时钟
+    expect(await getGrowthStartedAt('lin')).toBe(0)
+    expect(growthByRole).toBe('{}')
     expect(await getGrowthStartedAt('zhou')).toBe(0)
     await ensureGrowthStartedAt('zhou', now)
     expect(await getGrowthStartedAt('zhou')).toBe(now)
-    expect(await getGrowthStartedAt('lin')).toBe(legacy)
+    expect(await getGrowthStartedAt('lin')).toBe(0)
   })
 })
 

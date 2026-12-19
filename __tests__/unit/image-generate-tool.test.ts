@@ -14,7 +14,7 @@ import { insertEvent, insertMoment, listEventLinks } from '../../electron/main/c
 
 const SQL = await initSqlJs()
 let assetDb: InstanceType<typeof SQL.Database>
-vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof assetDb) => Promise<unknown>) => runLocalTransaction(assetDb, work), getDatabase: vi.fn(async () => assetDb), persist: vi.fn() }))
+vi.mock('../../electron/main/storage/database', () => ({ withDatabaseTransaction: async (work: (db: typeof assetDb) => Promise<unknown>) => runLocalTransaction(assetDb, work), getDatabase: vi.fn(async () => assetDb) }))
 
 const state = vi.hoisted(() => ({ request: vi.fn(), config: vi.fn(), mode: 'workspace-write' }))
 vi.mock('../../electron/main/llm/image-generation', async original => ({ ...await original<typeof import('../../electron/main/llm/image-generation')>(), requestGeneratedImage: state.request }))

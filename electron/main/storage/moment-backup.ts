@@ -177,10 +177,10 @@ export function collectMomentBackup(db: Database): MomentBackup {
 
 /**
  * 背景：赞评离开原动态不可展示，单独恢复还可能误挂到另一角色的动态。
- * 意图：同步恢复 published 事件、原截面和用户互动，交给外层整份事务及落盘补偿。
- * 约束：不调用投影 / 奖励 / 调度器，不覆盖已有行，冲突归属整笔失败；undo 只含本次新增行。
+ * 意图：同步恢复 published 事件、原截面和用户互动，交给外层整份事务。
+ * 约束：不调用投影 / 奖励 / 调度器，不覆盖已有行，冲突归属整笔失败。
  */
-export function importMomentBackup(db: Database, bundle: MomentBackup, undo: Array<() => void>, imageRemap?: {
+export function importMomentBackup(db: Database, bundle: MomentBackup, imageRemap?: {
   restored: ReadonlyMap<string, string>
   normalized: ReadonlyMap<string, string>
 }): void {
@@ -201,7 +201,6 @@ export function importMomentBackup(db: Database, bundle: MomentBackup, undo: Arr
     }
     db.run('INSERT INTO companion_events (id, role_id, scheduled_at, status, type, payload_json, day_script_id) VALUES (?, ?, ?, ?, ?, ?, NULL)',
       [event.id, event.roleId, event.scheduledAt, 'published', event.type, JSON.stringify(remapPayload(event.payload))])
-    undo.push(() => { db.run('DELETE FROM companion_events WHERE id = ?', [event.id]) })
   }
   const newImageRelations = new Map<string, Record<string, unknown>>()
   const orderedLinks = [...(bundle.links ?? [])].sort((a, b) => {
@@ -249,7 +248,6 @@ export function importMomentBackup(db: Database, bundle: MomentBackup, undo: Arr
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [link.id, link.eventId, link.roleId, link.targetType, link.targetId, link.relation, JSON.stringify(link.metadata), link.createdAt])
     if (link.targetType === 'image') newImageRelations.set(relationKey, link.metadata)
-    undo.push(() => { db.run('DELETE FROM companion_event_links WHERE id = ?', [link.id]) })
   }
   for (const moment of bundle.moments) {
     const matches = rows(db, 'SELECT id, role_id, event_id FROM companion_moments WHERE id = ? OR event_id = ?', [moment.id, moment.eventId])
@@ -261,7 +259,6 @@ export function importMomentBackup(db: Database, bundle: MomentBackup, undo: Arr
     }
     db.run('INSERT INTO companion_moments (id, role_id, event_id, published_at, text, meta_json) VALUES (?, ?, ?, ?, ?, ?)',
       [moment.id, moment.roleId, moment.eventId, moment.publishedAt, moment.text, JSON.stringify(remapPayload(moment.meta))])
-    undo.push(() => { db.run('DELETE FROM companion_moments WHERE id = ?', [moment.id]) })
   }
   for (const item of bundle.interactions) {
     const existing = rows(db, 'SELECT moment_id, role_id, kind, actor_id FROM companion_moment_user_interactions WHERE id = ?', [item.id])[0]
@@ -274,6 +271,5 @@ export function importMomentBackup(db: Database, bundle: MomentBackup, undo: Arr
       'INSERT INTO companion_moment_user_interactions (id, moment_id, role_id, kind, actor_id, actor_type, actor_name, parent_interaction_id, reply_to_actor_name, text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [item.id, item.momentId, item.roleId, item.kind, item.actorId, item.actorType ?? 'user', item.actorName ?? null, item.parentInteractionId ?? null, item.replyToActorName ?? null, item.text, item.createdAt],
     )
-    undo.push(() => { db.run('DELETE FROM companion_moment_user_interactions WHERE id = ?', [item.id]) })
   }
 }

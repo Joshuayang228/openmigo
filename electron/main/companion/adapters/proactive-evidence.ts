@@ -16,10 +16,10 @@ const pending = new Map<string, { tokens: Map<number, string>; timer: ReturnType
 let store: ProactiveEvidenceStore | undefined
 const receiptSchema = z.object({ attemptId: z.string().uuid().or(z.string().regex(/^greeting-[0-9a-f-]{36}$/)), receiptToken: z.uuid() }).strict()
 
-export function startProactiveEvidence(db: Database, persist: () => void): void {
+export function startProactiveEvidence(db: Database): void {
   if (store) return
   try {
-    const next = new ProactiveEvidenceStore(db, DIAGNOSTIC_PROCESS_RUN_ID, persist)
+    const next = new ProactiveEvidenceStore(db, DIAGNOSTIC_PROCESS_RUN_ID)
     next.recover(Date.now())
     store = next
   } catch { log.warn('Proactive evidence startup unavailable') }

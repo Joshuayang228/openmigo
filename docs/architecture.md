@@ -172,7 +172,7 @@ Agent Host 为对话和诊断装配完整 Manifest，承载模型用途、权限
 
 Companion Core 是运行态与生活持久化的所有者，旧 life store、legacy 转发层和 world_json 状态镜像已移除。同库查询投影与领域事实、事件、Outbox 在本地事务内同步提交，外部投递在提交后消费 Outbox。当前采用状态快照与事件历史的模块化单体设计。
 
-数据库事务以 AsyncLocalStorage 区分嵌套调用和独立请求，独立请求排队，COMMIT 后解除持久化抑制再写盘。提交后 export / 写临时文件 / 替换失败时关闭并隔离当前实例，后续访问拒绝，应用重启从最后成功快照恢复，避免失败事实被下一次保存夹带。命令 retryable 重试重新领取 commandId 并增加 attempt，迟到生命周期结算受所有权约束。
+数据库事务以 AsyncLocalStorage 区分嵌套调用和独立请求，独立请求排队，原生 SQLite 在 COMMIT 时写入 WAL，失败由事务回滚。命令 retryable 重试重新领取 commandId 并增加 attempt，迟到生命周期结算受所有权约束。
 
 Session Title Application Service 承担模型标题生成，storage 只提供标题读写。工作区根目录归属 workspace，模型窗口策略归属 llm。委派工具通过 Runtime 注入的 SubAgentExecutor 端口调用子任务。`architecture-boundaries.test.ts` 自动检查禁止反向依赖和废弃状态存储回流。
 
@@ -213,7 +213,7 @@ Workspace 的项目路径、最近主对话和当前焦点内容现在由 `works
 
 人物世界核心写入现在通过 `withCompanionUnitOfWork` 复用数据库事务协调器，建表在事务外完成，领域事件、业务事实与 Outbox 写入在同一事务内提交。Outbox 采用 `claimed_at` / `lease_until` 租约，过期 processing 会被下一轮恢复，失败使用 `next_attempt_at` 退避重试，并严格受 `max_attempts` 上限约束；达到上限的过期租约会落为终态失败，投递语义为至少一次，消费端必须幂等。
 
-对话完成后的伙伴生活结算由 `conversation-application-service.ts` 负责，Agent Runtime 只保留会话生命周期和 Loop 编排。Chat、Session 与 Companion 的特权 IPC 入口统一经过主框架来源校验，图片读取入口继续保留异步期间的导航复核。sql.js 当前通过 `npm run bench:database` 建立插入与全量导出基线。
+对话完成后的伙伴生活结算由 `conversation-application-service.ts` 负责，Agent Runtime 只保留会话生命周期和 Loop 编排。Chat、Session 与 Companion 的特权 IPC 入口统一经过主框架来源校验，图片读取入口继续保留异步期间的导航复核。
 后台 Task Queue 的恢复入口按任务类型重建执行函数；无法重建的记录直接进入失败终态并发送一次幂等通知，避免恢复状态长期悬挂。
 
 ## 人物世界核心层（2026-11-12）
@@ -445,7 +445,7 @@ ModelConnectionCard 是正式模型页与候选共用的纯受控 Experience，�
 
 正式模型设置通过专用 `settings:save-model-configuration` 一次提交连接与用途路由。主进程限制 JSON 长度、数组数量及字段枚举，串行合并同身份密钥后调用 settings-store 双键保存；密文准备完成后在无 await 的同步段更新并一次落盘，失败恢复已写键的原始值。通用 settings:set 的模型键与专用入口共用写队列，但仍是单键接口，不对外承诺整组语义。未实现多窗口旧快照版本冲突检测。
 
-SQLite 快照通过同目录临时文件写入后 rename 替换；替换失败禁止退回 copy 覆盖旧库，失败保留原文件并向调用方抛出友好错误。这只是单进程文件替换保障，不代表多字段业务事务或断电耐久性；sql.js 的 export 不得发生在尚未提交的业务事务内。
+结构化数据使用 node:sqlite，开启 WAL 和 synchronous=FULL。模型连接与用途路由在同一 SAVEPOINT 内同步写入。数据库在线备份通过 backupDatabaseToFile 创建，禁止复制正在写入的主库文件。
 
 MCP 启动恢复在主进程阶段读取已启用配置并建立真实连接，恢复失败记录受控错误且不阻塞主窗口；OAuth 配置重启后进入需登录状态，不自动打开浏览器。工具许可仍由配置、活动连接、Registry 注册和执行前调用共同约束。
 
@@ -486,7 +486,7 @@ ModelUsageArrangements 同样属于纯受控 Experience，组合 Foundation Sele
 | 外壳 | Electron（主进程 Node.js + 渲染进程 Chromium） |
 | 语言 | TypeScript 全栈，主进程与渲染进程共享类型定义 |
 | 前端 | React + TailwindCSS + Lucide Icons |
-| 存储 | SQLite（结构化，sql.js WASM）+ Vectra（向量检索）|
+| 存储 | SQLite（结构化，node:sqlite）+ Vectra（向量检索）|
 | LLM | 多 Provider（OpenAI 兼容 / Anthropic / Gemini，自动检测路由） |
 | 扩展 | MCP 协议（Model Context Protocol） |
 | 测试 | vitest（单元）+ Playwright（E2E） |
@@ -574,7 +574,7 @@ IPC 契约必须四处同步：
 
 Renderer 只能通过 preload 白名单访问主进程。敏感配置、文件边界、外部进程和高风险确认必须由主进程重新校验，不能信任 Renderer 传入的“已批准”状态。
 
-备份 IPC 的交互生命周期由 `ipc/backup-operation.ts` 管理：`data:export` 与 `data:import` 共用进程内互斥租约，绑定请求主框架及其 BrowserWindow，不依赖当前聚焦窗口。准备阶段监听窗口销毁、Renderer 退出与主文档导航，失效后迟到结果不得开始写入；进入 commit 后保持锁直至 handler finally 收尾。该锁只互斥备份请求；核心会话 / 生活资产 / 记忆 / 设置由同步 SQLite 事务和一次快照替换提交，派生向量不属于同一事务。
+备份 IPC 的交互生命周期由 `ipc/backup-operation.ts` 管理：`data:export` 与 `data:import` 共用进程内互斥租约，绑定请求主框架及其 BrowserWindow，不依赖当前聚焦窗口。准备阶段监听窗口销毁、Renderer 退出与主文档导航，失效后迟到结果不得开始写入；进入 commit 后保持锁直至 handler finally 收尾。该锁只互斥备份请求；核心会话 / 生活资产 / 记忆 / 设置由同一 SQLite 事务提交，派生向量不属于同一事务。
 
 备份正文的业务约束不在 IPC 复制：`isValidExportData` 在整份预检阶段调用 `memoryStore.assertMemoryContentAllowed`，与实际记忆写入共用长度与凭据拒绝规则。任何一条不合法都在首次业务写入前拒绝；预检不能替代后续合法数据写入的事务与失败恢复。
 

@@ -5,7 +5,7 @@ import { runLocalTransaction } from '../helpers/local-transaction'
 const SQL = await initSqlJs()
 let db: InstanceType<typeof SQL.Database>
 const settings = vi.hoisted(() => ({ max: '2', muted: 'false' }))
-vi.mock('../../electron/main/storage/database', () => ({ getDatabase: async () => db, persist: vi.fn(), withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work) }))
+vi.mock('../../electron/main/storage/database', () => ({ getDatabase: async () => db, withDatabaseTransaction: async (work: (db: typeof db) => Promise<unknown>) => runLocalTransaction(db, work) }))
 vi.mock('../../electron/main/storage/settings-store', () => ({ getSetting: async (key: string) => key === 'companionMomentTipsMaxPerDay' ? settings.max : key === 'companionMomentTipsMuted' ? settings.muted : key.includes('Quiet') ? '0' : '' }))
 const { enqueueAutomaticProactiveNotification, runAutomaticProactiveAction } = await import('../../electron/main/companion/application/proactive-budget')
 const now = new Date(2026, 10, 17, 12).getTime()

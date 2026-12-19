@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { createLogger } from '../../utils/logger'
@@ -145,7 +145,6 @@ export async function setMutable(
     throw error
   }
 
-  persist()
   log.info('Mutable updated', { roleId, version: nextVersion })
   return { ok: true, version: nextVersion }
 }

@@ -18,7 +18,7 @@ import { commitLifeAction } from '../application/commit-life-action'
  */
 
 import { randomUUID } from 'crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { loadAuxLLMConfig } from '../../llm/aux-config'
@@ -133,7 +133,6 @@ export async function ensureCoDecisionTable(targetRoleId?: string): Promise<void
       ],
     )
     log.info('Seeded starter co-decision', { roleId: targetRoleId })
-    persist()
   }
 }
 
@@ -295,7 +294,6 @@ export async function resolveCoDecision(
       [optionId, selectedOption.label, reactionText, now, decisionId],
     )
 
-    persist()
 
     if (db.getRowsModified() !== 1) return null
     const selectStmt = db.prepare('SELECT * FROM companion_co_decisions WHERE id = ?')
@@ -423,7 +421,6 @@ export async function createCoDecision(
       ],
     )
 
-    persist()
 
     const record: CompanionCoDecisionRecord = {
       id: newId,
@@ -493,7 +490,6 @@ export async function markCoDecisionAbsorbed(decisionId: string): Promise<void> 
      WHERE id = ?`,
     [decisionId],
   )
-  persist()
 }
 
 

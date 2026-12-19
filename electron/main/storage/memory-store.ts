@@ -1,4 +1,4 @@
-import { getDatabase, persist } from './database'
+import { getDatabase } from './database'
 import { randomUUID } from 'node:crypto'
 import { createLogger } from '../utils/logger'
 import type { MemoryCategory, MemoryEntry } from '../../../src/shared/types'
@@ -151,13 +151,6 @@ export async function addMemory(
   const db = await getDatabase()
   getExecutionSignal()?.throwIfAborted()
   const result = writeMemoryToDatabase(db, category, content, opts)
-  if (result.inserted) {
-    try { persist() }
-    catch (error) {
-      db.run('DELETE FROM memories WHERE id = ?', [result.entry.id])
-      throw error
-    }
-  }
   result.afterCommit()
   return result.entry
 }
@@ -165,7 +158,7 @@ export async function addMemory(
 /**
  * 背景：备份须把记忆和其他表一起提交，逐条调用异步 addMemory 会提前落盘及发出向量任务。
  * 意图：普通新增与备份共用去重和写入，调用方成功落盘后才调用 afterCommit。
- * 约束：本函数不 await、不 persist、不发布副作用；调用方负责事务和失败恢复。
+ * 约束：本函数不 await、不发布副作用；调用方负责事务和失败恢复。
  */
 export function writeMemoryToDatabase(db: Database, category: MemoryCategory, content: string, opts?: AddMemoryOpts) {
   assertMemoryContentAllowed(content)
@@ -311,14 +304,7 @@ export async function deleteMemory(id: string): Promise<void> {
   await ensureMemoryTable()
   const db = await getDatabase()
   getExecutionSignal()?.throwIfAborted()
-  const before = readMemoryFromDatabase(db, id)
   db.run('DELETE FROM memories WHERE id = ?', [id])
-  try { persist() }
-  catch (error) {
-    if (before) db.run('INSERT INTO memories (id, category, content, createdAt, updatedAt, role_id, provenance_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [before.id, before.category, before.content, before.createdAt, before.updatedAt, before.roleId || '', before.provenance ? JSON.stringify(before.provenance) : null])
-    throw error
-  }
   log.info('Memory deleted', { id })
   notifyMemoryCommitted()
 }
@@ -332,11 +318,6 @@ export async function updateMemory(id: string, content: string, provenance?: Con
   if (!before) return
   const now = Date.now()
   db.run('UPDATE memories SET content = ?, updatedAt = ?, provenance_json = ? WHERE id = ?', [content, now, provenance ? JSON.stringify(provenance) : before.provenance ? JSON.stringify(before.provenance) : null, id])
-  try { persist() }
-  catch (error) {
-    db.run('UPDATE memories SET content = ?, updatedAt = ?, provenance_json = ? WHERE id = ?', [before.content, before.updatedAt, before.provenance ? JSON.stringify(before.provenance) : null, id])
-    throw error
-  }
   log.info('Memory updated', { id })
 
   notifyMemoryCommitted()

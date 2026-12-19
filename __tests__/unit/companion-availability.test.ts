@@ -14,7 +14,6 @@ vi.mock('../../electron/main/storage/database', () => ({
   getDatabase: vi.fn(async () => {
     throw new Error('no db in availability unit')
   }),
-  persist: vi.fn(),
 }))
 
 vi.mock('../../electron/main/companion/core/persistence/life-repository', () => ({

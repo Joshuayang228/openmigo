@@ -27,7 +27,7 @@ describe('MCP Bridge', () => {
   it('命名空间 mcp__serverId__toolName（Provider 安全）', () => {
     expect(mcpToolFullName('notes', 'search')).toBe('mcp__notes__search')
     expect(isMcpTool('mcp__notes__search')).toBe(true)
-    expect(isMcpTool('mcp:notes:search')).toBe(true) // 旧格式仍识别
+    expect(isMcpTool('mcp:notes:search')).toBe(false)
     expect(isMcpTool('file_read')).toBe(false)
   })
 
@@ -36,15 +36,13 @@ describe('MCP Bridge', () => {
     expect(normalizeMcpNameSegment('a:b')).toBe('a_b')
   })
 
-  it('parseMcpToolName 解析新格式与旧冒号格式', () => {
+  it('parseMcpToolName 只接受双下划线命名空间', () => {
     expect(parseMcpToolName('mcp__notes__a__b')).toEqual({
       serverId: 'notes',
       toolName: 'a__b',
     })
-    expect(parseMcpToolName('mcp:notes:a:b')).toEqual({
-      serverId: 'notes',
-      toolName: 'a:b',
-    })
+    expect(parseMcpToolName('mcp:notes:a:b')).toBeNull()
+    expect(parseMcpToolName('mcp__notes__')).toBeNull()
     expect(parseMcpToolName('file_read')).toBeNull()
   })
 

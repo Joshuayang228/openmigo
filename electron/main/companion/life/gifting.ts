@@ -19,7 +19,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { getDatabase, persist, withDatabaseTransaction } from '../../storage/database'
+import { getDatabase, withDatabaseTransaction } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { createLogger } from '../../utils/logger'
 import { loadAuxLLMConfig, loadImageGenerationConfig } from '../../llm/aux-config'
@@ -651,7 +651,6 @@ export async function recordCastGift(input: {
         now,
       ],
     )
-    persist()
   })
 
   // 伙伴赠礼同样异步生成静物插画，落盘受控目录短引用，保证礼物柜必有配图。

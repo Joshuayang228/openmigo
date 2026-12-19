@@ -19,7 +19,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { createLogger } from '../../utils/logger'
 import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test'
@@ -263,7 +263,6 @@ export async function triggerNightlyReflection(
       null,
     ],
   )
-  persist()
 
     },
     roleId,

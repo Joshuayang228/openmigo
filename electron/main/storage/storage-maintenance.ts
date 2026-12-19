@@ -17,7 +17,7 @@ import type {
 } from '../../../src/shared/types'
 import { createLogger } from '../utils/logger'
 import { assetUsageStore } from './asset-usage-store'
-import { getDatabase, persist, withDatabaseTransaction } from './database'
+import { getDatabase, withDatabaseTransaction } from './database'
 import { clearActiveDiagnosticHistoryBuffer } from './diagnostic-history-store'
 import { llmDebugStore } from './llm-debug-store'
 
@@ -32,7 +32,6 @@ const VALID_CATEGORIES = new Set<StorageCleanupCategory>([
 export interface StorageMaintenanceContext {
   db?: SqlJsDatabase
   dbPath?: string
-  persistFn?: () => void
   skipStoreHooks?: boolean
 }
 
@@ -252,17 +251,11 @@ export async function clearStorageCache(
     }
 
     const activeDb = context?.db ?? (await getDatabase())
-    const persistSnapshot = context?.persistFn ?? persist
     try {
       activeDb.run('VACUUM')
       activeDb.run('PRAGMA wal_checkpoint(TRUNCATE)')
     } catch (error) {
       log.warn('Storage VACUUM skipped', { error: error instanceof Error ? error.message : String(error) })
-    }
-    try {
-      persistSnapshot()
-    } catch (error) {
-      log.warn('Storage persist failed after cleanup', { error: error instanceof Error ? error.message : String(error) })
     }
 
     const afterBytes = readFileBytes(dbPath) + readFileBytes(`${dbPath}-wal`) + readFileBytes(`${dbPath}-shm`)

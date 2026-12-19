@@ -30,7 +30,6 @@ vi.mock('../../electron/main/storage/database', async (importOriginal) => {
   return {
     ...actual,
     withDatabaseTransaction: async (work: (db: typeof memDb) => Promise<unknown>) => runLocalTransaction(memDb, work), getDatabase: vi.fn(async () => memDb),
-    persist: vi.fn(),
   }
 })
 

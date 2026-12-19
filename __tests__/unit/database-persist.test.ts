@@ -1,7 +1,7 @@
 /**
- * M16：database persist / schema migration 单元测试
+ * 原生 SQLite 提交与 schema 迁移单元测试
  *
- * 覆盖：原子写盘、幂等加列、schema_version 迁移。
+ * 覆盖：跨连接可见性、重开恢复、幂等加列、schema_version 迁移。
  * 不启动 Electron（不测 getDatabase 单例路径）。
  */
 
@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import initSqlJs from 'sql.js'
+import { openNativeSqliteDatabase } from '../../electron/main/storage/native-sqlite-adapter'
 
 vi.mock('electron', () => ({
   app: { getPath: () => os.tmpdir() },
@@ -24,13 +25,12 @@ vi.mock('../../electron/main/utils/logger', () => ({
 const {
   SCHEMA_VERSION,
   addColumnIfMissing,
-  atomicWriteFileSync,
   getSchemaVersion,
   hasColumn,
   runMigrations,
 } = await import('../../electron/main/storage/database')
 
-describe('atomicWriteFileSync', () => {
+describe('原生 SQLite 持久化', () => {
   let tmpDir: string
 
   beforeEach(() => {
@@ -42,61 +42,33 @@ describe('atomicWriteFileSync', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  it('写入新文件成功', () => {
-    const filePath = path.join(tmpDir, 'test.db')
-    atomicWriteFileSync(filePath, Buffer.from('hello'))
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('hello')
-  })
-
-  it('覆盖已存在文件，不留下半截内容', () => {
-    const filePath = path.join(tmpDir, 'test.db')
-    fs.writeFileSync(filePath, 'old-content-that-is-longer')
-    atomicWriteFileSync(filePath, Buffer.from('new'))
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('new')
-  })
-
-  it('写完后不残留 .tmp 文件', () => {
-    const filePath = path.join(tmpDir, 'test.db')
-    atomicWriteFileSync(filePath, Buffer.from('data'))
-    const leftovers = fs.readdirSync(tmpDir).filter((f) => f.endsWith('.tmp'))
-    expect(leftovers).toEqual([])
-  })
-
-  it('替换失败不得退回复制覆盖旧库，失败后可重试', () => {
-    const filePath = path.join(tmpDir, 'test.db')
-    fs.writeFileSync(filePath, 'old-snapshot')
-    const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('fixture-rename-failed') })
-    const copy = vi.spyOn(fs, 'copyFileSync')
-    expect(() => atomicWriteFileSync(filePath, Buffer.from('new-snapshot'))).toThrow('数据库保存失败')
-    expect(copy).not.toHaveBeenCalled()
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('old-snapshot')
-    expect(fs.readdirSync(tmpDir)).toEqual(['test.db'])
-    rename.mockRestore()
-    atomicWriteFileSync(filePath, Buffer.from('new-snapshot'))
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('new-snapshot')
-  })
-
-  it('临时文件只写入一部分时保留旧库并清理临时文件', () => {
-    const filePath = path.join(tmpDir, 'test.db')
-    fs.writeFileSync(filePath, 'old-snapshot')
-    const write = fs.writeFileSync
-    vi.spyOn(fs, 'writeFileSync').mockImplementationOnce((target) => {
-      write(target, 'partial')
-      throw new Error('fixture-disk-full')
+  for (const finish of ['COMMIT', 'ROLLBACK'] as const) {
+    it.each([
+      { change: 'INSERT INTO probe VALUES (2)', expected: [[1], [2]] },
+      { change: 'UPDATE probe SET value=2', expected: [[2]] },
+      { change: 'DELETE FROM probe', expected: [] },
+    ])(finish + ' 后独立读连接与重开结果一致 $change', ({ change, expected }) => {
+      const filePath = path.join(tmpDir, 'test.db')
+      const writer = openNativeSqliteDatabase(filePath)
+      const readRows = () => {
+        const reader = openNativeSqliteDatabase(filePath, { readOnly: true })
+        try {
+          return reader.exec('SELECT value FROM probe ORDER BY value')[0]?.values ?? []
+        } finally { reader.close() }
+      }
+      const finalRows = finish === 'COMMIT' ? expected : [[1]]
+      try {
+        writer.run('CREATE TABLE probe(value INTEGER PRIMARY KEY)')
+        writer.run('INSERT INTO probe VALUES (1)')
+        writer.run('BEGIN')
+        writer.run(change)
+        expect(readRows()).toEqual([[1]])
+        writer.run(finish)
+        expect(readRows()).toEqual(finalRows)
+      } finally { writer.close() }
+      expect(readRows()).toEqual(finalRows)
     })
-    expect(() => atomicWriteFileSync(filePath, Buffer.from('new-snapshot'))).toThrow('数据库保存失败')
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('old-snapshot')
-    expect(fs.readdirSync(tmpDir)).toEqual(['test.db'])
-  })
-
-  it('清理失败不能覆盖保存错误或触碰旧库', () => {
-    const filePath = path.join(tmpDir, 'test.db')
-    fs.writeFileSync(filePath, 'old-snapshot')
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('fixture-rename-failed') })
-    vi.spyOn(fs, 'unlinkSync').mockImplementationOnce(() => { throw new Error('fixture-cleanup-failed') })
-    expect(() => atomicWriteFileSync(filePath, Buffer.from('new-snapshot'))).toThrow('数据库保存失败')
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe('old-snapshot')
-  })
+  }
 })
 
 describe('schema migration', () => {

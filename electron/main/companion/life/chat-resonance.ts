@@ -21,7 +21,7 @@ import type {
 } from '../../../../src/shared/types'
 import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test'
 import { chatComplete } from '../../llm/index'
-import { getDatabase, persist } from '../../storage/database'
+import { getDatabase } from '../../storage/database'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { getSession } from '../../storage/session-store'
 import { createLogger } from '../../utils/logger'
@@ -117,7 +117,6 @@ export async function markResonancesAbsorbed(ids: string[]): Promise<void> {
       [now, id],
     )
   }
-  persist()
 }
 
 interface ParsedResonanceOutput {
@@ -431,7 +430,6 @@ export async function settleChatResonance(
             resonance.assetId,
           ],
       )
-      persist()
 
       const message = kind === 'culture_wish'
         ? `${pack.name} 把「${targetName}」加入了待体验文化清单！`
@@ -758,7 +756,6 @@ export async function markResonanceFeedbackDelivered(resonanceId: string, source
     `UPDATE companion_life_resonances SET feedback_delivered_at = ? WHERE id = ? AND feedback_delivered_at IS NULL${source ? ' AND role_id = ?' : ''}`,
     [source?.deliveredAt ?? Date.now(), resonanceId, ...(source ? [source.roleId] : [])],
   )
-  persist()
 }
 
 /**

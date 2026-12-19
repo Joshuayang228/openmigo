@@ -13,7 +13,7 @@ import { createLogger, hashForLog } from '../utils/logger'
 import * as sessionStore from '../storage/session-store'
 import * as memoryStore from '../storage/memory-store'
 import * as settingsStore from '../storage/settings-store'
-import { getDatabase, persist, withDatabaseTransaction } from '../storage/database'
+import { getDatabase, withDatabaseTransaction } from '../storage/database'
 import { clearStorageCache, getStorageOverview } from '../storage/storage-maintenance'
 import { BackupImageError, collectBackupImageMedia, isBackupImageReference, isValidBackupImageBundle, prepareBackupImages, restoreBackupImages, toBackupImageReference, type BackupImageMedia, type BackupImageReference, type ImageReferenceCollection } from '../storage/generated-image-backup'
 import type {
@@ -77,7 +77,7 @@ const SAFE_BACKUP_SETTING_KEYS = new Set<keyof settingsStore.AppSettings>([
   'llmBaseUrl', 'llmModel', 'llmTemperature', 'llmTopP', 'llmMaxTokens',
   'systemPrompt', 'activeRoleId', 'universeId', 'userExpertiseLevel', 'auxModel',
   'sessionTokenBudget', 'dailyTokenBudget',
-  'companionGrowthStartedAt', 'companionGrowthStartedAtByRole', 'companionMilestonesByRole',
+  'companionGrowthStartedAtByRole', 'companionMilestonesByRole',
   'companionMomentTipsMuted', 'companionMomentTipsLastAt', 'companionMomentTipsQuietStart',
   'companionMomentTipsQuietEnd', 'companionMomentTipsMaxPerDay', 'companionMomentTipsDayStats',
   'companionMomentCadence', 'companionMomentVisibility', 'companionMomentMaxPerDay',
@@ -596,7 +596,7 @@ export function importSessionsIntoDatabase(
  *
  * 背景：生活资产与播种标记必须一起恢复，半份写入会让删空后的家居 / 足迹被再次补种。
  * 设计意图：所有表使用同一同步事务，记忆和设置调用共享写入原语，成功落盘后才发出副作用。
- * 关键约束：禁止 await；COMMIT 后 persist 失败须同步补偿内存，不替换全局数据库对象。
+ * 关键约束：保存点内禁止 await，外层事务提交前不得发布通知或向量任务。
  */
 export function importBackupPayload(
   db: Database,
@@ -607,7 +607,6 @@ export function importBackupPayload(
     imageReferences?: ReadonlyMap<string, GeneratedImageReference>
     memories?: ExportData['memories']
     settings?: ReturnType<typeof settingsStore.prepareSettingWrite>[]
-    persist?: () => void
     deferAfterCommit?: Array<() => void>
     momentHistory?: MomentBackup
     companionSnapshot?: CompanionBackupSnapshot
@@ -616,77 +615,32 @@ export function importBackupPayload(
 ): DataImportStats {
   let importedSessions = 0
   let importedLiving = { assets: 0, seeds: 0 }
-  const undo: Array<() => void> = []
   const afterCommit: Array<() => void> = []
   let importedMemories = 0
-  let committed = false
-  const exists = (sql: string, values: string[]) => {
-    const statement = db.prepare(sql)
-    try { statement.bind(values); return statement.step() } finally { statement.free() }
-  }
   db.run('SAVEPOINT import_backup_payload')
   try {
-    for (const session of payload.sessions) {
-      if (!exists('SELECT id FROM sessions WHERE id = ?', [session.id])) {
-        undo.push(() => {
-          db.run('DELETE FROM messages WHERE session_id = ?', [session.id])
-          db.run('DELETE FROM sessions WHERE id = ?', [session.id])
-        })
-      }
-    }
     ensureLivingAssetTables(db)
-    for (const asset of payload.livingAssets) {
-      if (!exists('SELECT id FROM companion_assets WHERE id = ?', [asset.id])) undo.push(() => { db.run('DELETE FROM companion_assets WHERE id = ?', [asset.id]) })
-    }
-    for (const seed of payload.livingAssetSeeds) {
-      if (!exists('SELECT 1 FROM companion_asset_seeds WHERE role_id = ? AND kind = ?', [seed.roleId, seed.kind])) {
-        undo.push(() => { db.run('DELETE FROM companion_asset_seeds WHERE role_id = ? AND kind = ?', [seed.roleId, seed.kind]) })
-      }
-    }
     importedSessions = importSessionsIntoDatabase(db, payload.sessions, { transact: false, imageReferences: payload.imageReferences })
     importedLiving = importLivingAssetsIntoDatabase(db, payload.livingAssets, payload.livingAssetSeeds)
-    if (payload.momentHistory) importMomentBackup(db, payload.momentHistory, undo, {
+    if (payload.momentHistory) importMomentBackup(db, payload.momentHistory, {
       restored: new Map([...(payload.imageReferences ?? [])].map(([sourceId, image]) => [sourceId, image.id])),
       normalized: payload.normalizedImageIds ?? new Map(),
     })
-    if (payload.companionSnapshot) importCompanionBackupSnapshot(db, payload.companionSnapshot, undo, payload.imageReferences)
+    if (payload.companionSnapshot) importCompanionBackupSnapshot(db, payload.companionSnapshot, payload.imageReferences)
     for (const memory of payload.memories ?? []) {
       const result = memoryStore.writeMemoryToDatabase(db, memory.category as MemoryCategory, memory.content, { roleId: memory.roleId })
-      if (result.inserted) {
-        importedMemories++
-        undo.push(() => { db.run('DELETE FROM memories WHERE id = ?', [result.entry.id]) })
-      }
+      if (result.inserted) importedMemories++
       afterCommit.push(result.afterCommit)
     }
     for (const setting of payload.settings ?? []) {
-      const statement = db.prepare('SELECT value FROM settings WHERE key = ?')
-      let previous: string | undefined
-      try { statement.bind([setting.key]); if (statement.step()) previous = statement.getAsObject().value as string } finally { statement.free() }
-      undo.push(() => {
-        if (previous === undefined) db.run('DELETE FROM settings WHERE key = ?', [setting.key])
-        else db.run('UPDATE settings SET value = ? WHERE key = ?', [previous, setting.key])
-      })
       settingsStore.writePreparedSetting(db, setting)
     }
     db.run('RELEASE SAVEPOINT import_backup_payload')
-    committed = true
-    payload.persist?.()
   } catch (error) {
-    if (committed) {
-      db.run('SAVEPOINT revert_backup_payload')
-      try {
-        for (const revert of undo.reverse()) revert()
-        db.run('RELEASE SAVEPOINT revert_backup_payload')
-      } catch {
-        log.error('Backup in-memory compensation failed')
-        throw new Error('导入恢复失败，请重启应用后重试')
-      }
-    } else {
-      try {
-        db.run('ROLLBACK TO SAVEPOINT import_backup_payload')
-        db.run('RELEASE SAVEPOINT import_backup_payload')
-      } catch { log.error('Backup transaction rollback failed') }
-    }
+    try {
+      db.run('ROLLBACK TO SAVEPOINT import_backup_payload')
+      db.run('RELEASE SAVEPOINT import_backup_payload')
+    } catch { log.error('Backup transaction rollback failed') }
     throw error
   }
   const flushNotifications = () => {
@@ -870,7 +824,7 @@ export function registerDataExportIPC(): void {
       let importedCore: ReturnType<typeof importBackupPayload>
       const postCommitNotifications: Array<() => void> = []
       try {
-        // 放入 withDatabaseTransaction 串行事务边界，避免与后台定时任务事务并发导致 persist() 静默跳过或被外层回滚；
+        // 放入 withDatabaseTransaction 串行事务边界，避免误加入后台任务的事务；
         // 通知与向量任务推迟到事务真正落盘成功后再触发。
         importedCore = await withDatabaseTransaction(async (txDb) => importBackupPayload(txDb, {
           sessions: newSessions,
@@ -880,7 +834,6 @@ export function registerDataExportIPC(): void {
           normalizedImageIds: new Map(preparedImages.map(image => [image.sourceId, image.reference.id])),
           memories: pendingMemories,
           settings: pendingSettings,
-          persist: () => {},
           deferAfterCommit: postCommitNotifications,
           momentHistory: data.momentHistory,
           companionSnapshot: data.companionSnapshot,

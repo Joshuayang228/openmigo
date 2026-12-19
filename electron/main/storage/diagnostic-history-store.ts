@@ -39,7 +39,7 @@ export function clearActiveDiagnosticHistoryBuffer(): void {
 
 /** 背景：历史元数据需跨重启查询，不能每个 token 全库落盘或积累无限 Promise。
  * 意图：有界 Map 合并 Span 更新，定时小批写入；与数据库同进程、同步事务。
- * 约束：构造不建表；查询不 flush / persist；调用方负责正式迁移与退出 flush。
+ * 约束：构造不建表；查询不触发写入；调用方负责正式迁移与退出 flush。
  */
 export class DiagnosticHistoryStore {
   private queue = new Map<string, DiagnosticHistoryRecord>()
@@ -48,10 +48,10 @@ export class DiagnosticHistoryStore {
   private pruned = 0
   private writeFailures = 0
   private invalidStored = 0
-  private diskPending = false
+  private retryIds = new Set<string>()
   private recordingSince: number
 
-  constructor(private db: Database, readonly processRunId: string, private persist: () => void, private now = Date.now) {
+  constructor(private db: Database, readonly processRunId: string, private now = Date.now) {
     identity.parse(processRunId)
     const metadata = Object.fromEntries(rows(db, 'SELECT key,value FROM diagnostic_history_meta').map(row => [row.key, row.value]))
     const stored = metadata.recordingSince
@@ -72,7 +72,7 @@ export class DiagnosticHistoryStore {
     this.pruned = 0
     this.writeFailures = 0
     this.invalidStored = 0
-    this.diskPending = false
+    this.retryIds.clear()
   }
 
   /** 背景：重启前 running 不能被当成成功或用户取消。
@@ -105,9 +105,8 @@ export class DiagnosticHistoryStore {
     this.timer.unref?.()
   }
 
-  /** 背景：DB 写入与磁盘 export 可能分别失败，主任务不能因此失败。
-   * 意图：事务回滚失败批次，显式累计丢失；磁盘失败保留 dirty 供下一批或退出重试。
-   * 约束：不无限重试 / 重排终态；退出用默认上限排空全部有界队列。
+  /** 主库被其他事务占用时，诊断批次可能暂时无法提交。保留原队列中的最新记录，
+   * 每个 ID 只重试一次，避免持续写入故障阻塞后续记录。仅回滚自己启动的事务。
    */
   flush(limit: number = LIMITS.maxQueued): boolean {
     const batch = [...this.queue.values()].slice(0, limit)
@@ -131,19 +130,21 @@ export class DiagnosticHistoryStore {
       }
       this.db.run('COMMIT')
       this.pruned += pruned
-      for (const row of batch) this.queue.delete(row.id)
-      this.diskPending = true
+      for (const row of batch) {
+        this.queue.delete(row.id)
+        this.retryIds.delete(row.id)
+      }
+      return true
     } catch {
       if (began) { try { this.db.run('ROLLBACK') } catch { log.warn('Diagnostic history rollback unavailable') } }
-      for (const row of batch) this.queue.delete(row.id)
-      this.dropped += batch.length
+      for (const row of batch) {
+        if (this.retryIds.delete(row.id)) {
+          this.queue.delete(row.id)
+          this.dropped++
+        } else this.retryIds.add(row.id)
+      }
       this.writeFailures += 1
       log.warn('Diagnostic history batch unavailable', { count: batch.length })
-      return false
-    }
-    try { this.persist(); this.diskPending = false; return true } catch {
-      this.writeFailures += 1
-      log.warn('Diagnostic history disk save pending')
       return false
     }
   }
@@ -190,7 +191,7 @@ export class DiagnosticHistoryStore {
     return {
       state: 'ready', records, hasMore: raw.length > q.limit,
       ...(raw.length > q.limit && last ? { nextCursor: Buffer.from(JSON.stringify({ scope, at: last.occurred_at, id: last.id })).toString('base64url') } : {}),
-      generatedAt: this.now(), coverage: { recordingSince: this.recordingSince, retainedFrom: this.now() - LIMITS.retentionMs, processRunId: this.processRunId, pending: this.queue.size, dropped: this.dropped, pruned: this.pruned, writeFailures: this.writeFailures, invalidStored: this.invalidStored, diskPending: this.diskPending },
+      generatedAt: this.now(), coverage: { recordingSince: this.recordingSince, retainedFrom: this.now() - LIMITS.retentionMs, processRunId: this.processRunId, pending: this.queue.size, dropped: this.dropped, pruned: this.pruned, writeFailures: this.writeFailures, invalidStored: this.invalidStored },
       boundary: '仅记录启用后的已采样关键生命周期元数据；最近 7 天且最多 20000 条，不含模型正文、工具参数或完整实时文字流。中断表示旧进程未确认结束，不能据此判断实际取消。',
     }
   }
@@ -198,7 +199,7 @@ export class DiagnosticHistoryStore {
   close(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = undefined
-    this.flush()
+    if (!this.flush() && this.queue.size) this.flush()
     activeDiagnosticStores.delete(this)
   }
 }

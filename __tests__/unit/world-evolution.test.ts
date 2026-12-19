@@ -20,7 +20,6 @@ const settingMap: Record<string, string> = {}
 vi.mock('../../electron/main/storage/database', () => ({
   withDatabaseTransaction: async (work: (db: typeof memDb) => Promise<unknown>) => runLocalTransaction(memDb, work),
   getDatabase: vi.fn(async () => memDb),
-  persist: vi.fn(),
 }))
 
 vi.mock('../../electron/main/storage/settings-store', () => ({

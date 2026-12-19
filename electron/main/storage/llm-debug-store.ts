@@ -3,7 +3,7 @@
  *
  * 背景：普通 logger 适合运行诊断，TraceSpan 适合调用链摘要；两者都不应承载
  *       完整 Prompt / Response。桌面 Agent 实践 的 Debug 模式需要在进程重启后继续查询。
- * 意图：复用现有 my-agent.db、sql.js、persist 和 safeStorage，只新增专用表与查询
+ * 意图：复用现有 my-agent.db 原生 SQLite 连接和 safeStorage，只新增专用表与查询
  *       API；记录 ID 直接使用 tracer Span ID，避免第二套调用生命周期。
  * 约束：所有写入串行化；写盘失败只记录 warning，不阻断 LLM；renderer 只收到
  *       结构元数据、资产证据和正文长度，不持久化 Prompt、响应正文或隐藏推理。
@@ -11,7 +11,7 @@
 
 import { safeStorage } from 'electron'
 import { detectSensitiveKinds } from '../../../src/shared/sensitive-memory'
-import { getDatabase, persist } from './database'
+import { getDatabase } from './database'
 import { assetUsageStore } from './asset-usage-store'
 import { createLogger, sanitizeLogData } from '../utils/logger'
 import type {
@@ -517,7 +517,6 @@ class LLMDebugStore implements LLMTraceSink {
           protect(request.extra, '{}'),
         ],
       )
-      persist()
       await this.evictIfNeeded(db)
       this.setLivePayload(request.spanId, {
         sessionId: request.sessionId,
@@ -549,7 +548,6 @@ class LLMDebugStore implements LLMTraceSink {
           request.spanId,
         ],
       )
-      persist()
       const existingLive = this.livePayloads.get(request.spanId)
       this.setLivePayload(request.spanId, {
         sessionId: request.sessionId ?? existingLive?.sessionId,
@@ -609,7 +607,6 @@ class LLMDebugStore implements LLMTraceSink {
          WHERE id = ?`,
         updateParams,
       )
-      persist()
       const existingLive = this.livePayloads.get(spanId)
       const liveContent = response.content === undefined
         ? existingLive?.responseContent
@@ -788,7 +785,6 @@ class LLMDebugStore implements LLMTraceSink {
         [normalized, ...ids],
       )
     }
-    persist()
     if (!options?.preserveAssetUsage) {
       await assetUsageStore.clear(normalized)
     }
@@ -816,7 +812,6 @@ class LLMDebugStore implements LLMTraceSink {
            parent_span_id = excluded.parent_span_id`,
         [child, parent, role, parentSpanId ?? null, Date.now()],
       )
-      persist()
     })
   }
 
@@ -945,7 +940,6 @@ class LLMDebugStore implements LLMTraceSink {
        WHERE id IN (${victims.map(() => '?').join(', ')})`,
       victims,
     )
-    persist()
   }
 }
 

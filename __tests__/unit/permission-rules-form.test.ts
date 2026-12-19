@@ -63,7 +63,7 @@ describe('serializePermissionRules', () => {
       {
         id: 'mcp-loose',
         type: 'tool' as const,
-        pattern: 'mcp:demo:*',
+        pattern: 'mcp__demo__*',
         action: 'allow' as const,
         enabled: true,
       },
