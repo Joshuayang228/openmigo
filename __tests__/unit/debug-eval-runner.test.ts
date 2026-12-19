@@ -21,6 +21,45 @@ class FakeChild extends EventEmitter {
 }
 
 describe('debug eval runner', () => {
+  it('子进程报错后迟到的输出与关闭事件不能影响下一轮', () => {
+    const first = new FakeChild()
+    const second = new FakeChild()
+    const runner = new DebugEvalRunner('.', vi.fn(() => second).mockReturnValueOnce(first), vi.fn())
+    expect(runner.start('mock').ok).toBe(true)
+    first.emit('error', new Error('spawn failed'))
+    expect(runner.getStatus().state).toBe('failed')
+    expect(runner.start('mock').ok).toBe(true)
+    first.stdout.emit('data', 'late')
+    first.emit('close', 1)
+    expect(runner.getStatus()).toMatchObject({ state: 'running', output: '' })
+    second.emit('close', 0)
+    expect(runner.getStatus().state).toBe('succeeded')
+  })
+
+  it('报告目录读取失败仍只结算一次，允许重新运行', async () => {
+    vi.stubEnv('LLM_API_KEY', 'test-key')
+    const reports = await import('../../electron/main/debug/persona-eval-reports')
+    const read = vi.spyOn(reports, 'listPersonaEvalReports').mockRejectedValue(new Error('fixture-only'))
+    const child = new FakeChild()
+    const runner = new DebugEvalRunner('.', () => child, vi.fn())
+    const terminal: string[] = []
+    runner.subscribe(({ status }) => {
+      if (status.state !== 'running') terminal.push(status.state)
+    })
+    try {
+      expect(runner.start('persona-real').ok).toBe(true)
+      child.emit('close', 1)
+      child.emit('error', new Error('late error'))
+      await vi.waitFor(() => expect(terminal).toEqual(['failed']))
+      expect(read).toHaveBeenCalledTimes(1)
+      expect(runner.getStatus().output).toContain('读取 Eval 报告目录失败')
+      expect(runner.getStatus().output).not.toContain('fixture-only')
+      expect(runner.start('mock').ok).toBe(true)
+    } finally {
+      read.mockRestore()
+    }
+  })
+
   it('只提供三个白名单计划且不暴露 API Key', () => {
     const plans = buildDebugEvalRunPlans({
       LLM_API_KEY: 'sk-secret-value',

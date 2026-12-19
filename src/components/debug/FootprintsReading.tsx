@@ -19,7 +19,8 @@ export function FootprintsReading<T extends FootprintReadingItem>({ items, allIt
   const rows = useRef(new Map<string, HTMLButtonElement>())
   const detail = useRef<HTMLElement>(null)
   const selected = allItems.find(item => item.id === selectedId)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">
       {items.length > 0 && <div className="debug-travel-list" data-reading-layout="travel">{GROUPS.map(group => {

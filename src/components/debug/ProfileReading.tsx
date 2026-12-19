@@ -24,7 +24,8 @@ export function ProfileReading({ records, selectedId, onSelect, timezone, afterL
   const detail = useRef<HTMLElement>(null)
   const selected = records.find(record => record.id === selectedId)
   const other = records.filter(record => !PROFILE_SECTIONS.some(section => (section.categories as readonly string[]).includes(record.kind)))
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   const row = (record: DebugEvidenceRecord) => <div className="debug-profile-row" key={record.id} data-record-id={record.id}><ActionButton ref={node => { if (node) rows.current.set(record.id, node); else rows.current.delete(record.id) }} variant="plain" className="debug-profile-text" style={{ color: 'var(--text-primary)' }} aria-expanded={selectedId === record.id} onClick={() => onSelect(record.id)}>{record.body.length > 160 ? `${record.body.slice(0, 160)}…` : record.body || '已读记录未返回正文'}<ChevronRight size={13} /></ActionButton>{record.truncated && <p className="debug-profile-caption">此来源读取已截断，不保证正文完整。</p>}</div>
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">

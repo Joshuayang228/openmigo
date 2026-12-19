@@ -25,7 +25,8 @@ export function ResidenceReading<T extends ResidenceReadingItem>({ items, allIte
   const buttons = useRef(new Map<string, HTMLButtonElement>())
   const detail = useRef<HTMLElement>(null)
   const selected = allItems.find(item => item.id === selectedId)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'start' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'start' }) }, [selectedId, hasSelection])
   const row = (item: T) => {
     const parent = residenceParent(item, allItems)
     const wrongType = !parent && Boolean(item.parentId && allItems.some(target => target.id === item.parentId && target.ownerId === item.ownerId))

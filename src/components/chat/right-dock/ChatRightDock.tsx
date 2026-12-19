@@ -125,14 +125,15 @@ export function ChatRightDock({
     onDirtyCountChange?.(rawFilesState.dirtyPaths.length)
   }, [rawFilesState.dirtyPaths.length, onDirtyCountChange])
 
+  const { requestGuard, dirtyPaths } = rawFilesState
   useEffect(() => {
     if (!onRegisterUnsavedGuard) return
     const guard = (actionLabel: string, onProceed: () => void) => {
-      rawFilesState.requestGuard(rawFilesState.dirtyPaths, actionLabel, onProceed)
+      requestGuard(dirtyPaths, actionLabel, onProceed)
     }
     onRegisterUnsavedGuard(guard)
     return () => onRegisterUnsavedGuard(null)
-  }, [onRegisterUnsavedGuard, rawFilesState.requestGuard, rawFilesState.dirtyPaths])
+  }, [onRegisterUnsavedGuard, requestGuard, dirtyPaths])
 
   const filesState = useMemo(
     () => ({ ...rawFilesState, openFile: openFileFromDock }),
@@ -228,7 +229,7 @@ export function ChatRightDock({
           compactWhenInactive: true,
         }
       }),
-    [toolTabs, docTabItems.length],
+    [toolTabs],
   )
 
   const allTabItems = useMemo(() => [...docTabItems, ...toolTabItems], [docTabItems, toolTabItems])
@@ -262,8 +263,11 @@ export function ChatRightDock({
         setDrawerOpen(false)
         setMoreDocsOpen(false)
         setFilesHomeOpen(true)
-        setActiveTabId('files-home')
-        setContextSource('files')
+        // 最后一份文档关闭后保留文件入口，仅当前文档需要回退，避免抢走终端或审阅的选中状态。
+        if (activeTabId === 'file:' + path) {
+          setActiveTabId('files-home')
+          setContextSource('files')
+        }
       } else if (activeTabId === 'file:' + path && fallbackPath) {
         setActiveTabId('file:' + fallbackPath)
         setContextSource('files')

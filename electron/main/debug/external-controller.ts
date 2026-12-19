@@ -166,7 +166,7 @@ export function startExternalEvalController(): Server | null {
   if (process.env.MY_AGENT_EVAL_CONTROLLER !== '1') return null
   const port = Number(process.env.MY_AGENT_EVAL_PORT || 48761)
   const expectedToken = process.env.MY_AGENT_EVAL_TOKEN?.trim() || randomBytes(32).toString('hex')
-  const server = createServer(async (request, response) => {
+  const handleRequest = async (request: IncomingMessage, response: ServerResponse) => {
     if (request.method === 'GET' && request.url === '/health') {
       writeJson(response, 200, { ok: true, service: 'my-agent-external-eval' })
       return
@@ -215,6 +215,12 @@ export function startExternalEvalController(): Server | null {
     } catch (error) {
       writeJson(response, 500, { ok: false, error: error instanceof Error ? error.message : '评测运行失败' })
     }
+  }
+  const server = createServer((request, response) => {
+    void handleRequest(request, response).catch(() => {
+      if (response.headersSent || response.destroyed) response.destroy()
+      else writeJson(response, 500, { ok: false, error: '评测请求处理失败' })
+    })
   })
   server.listen(port, '127.0.0.1')
   return server

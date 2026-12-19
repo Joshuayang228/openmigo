@@ -49,7 +49,6 @@ function resolveLogDir(): string | null {
   logDirResolved = true
   try {
     // 动态 require 避免测试环境静态 import electron 崩溃
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { app } = require('electron') as typeof import('electron')
     const dir = join(app.getPath('logs'), 'my-agent')
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })

@@ -1118,7 +1118,6 @@ export interface AgentLoopOptions {
    * 传入时 loop 不调真实 LLM，而是走这个函数。
    * 前缀下划线提示：仅测试/eval 场景，勿在生产业务逻辑里使用。
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   _streamChatOverride?: (options: any) => AsyncGenerator<any, any>
 }
 

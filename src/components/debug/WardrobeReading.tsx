@@ -19,7 +19,8 @@ export function WardrobeReading<T extends WardrobeReadingItem>({ items, allItems
   const detail = useRef<HTMLElement>(null)
   const selected = allItems.find(item => item.id === selectedId)
   const states = allItems.filter(item => item.kind === 'wear-state')
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   return <>
     {allItems.length > 0 && states.length !== 1 && <p className="debug-wardrobe-state" role="status">{states.length > 1 ? '已读到多条穿搭状态，存在冲突；不推断哪条生效。' : '当前已读范围未包含穿搭状态，不能判断当前穿着。'}</p>}
     <div className="debug-master-detail" data-detail-open={Boolean(selected)}>

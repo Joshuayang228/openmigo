@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../shared/request-generation'
 import { useState, useEffect, useCallback, useRef, useImperativeHandle, type Ref } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { useToast } from './Toast'
@@ -369,7 +370,7 @@ export function SettingsPanel({
         })
       }
     })
-    return () => { mcpReadGeneration.current++; unsubscribe?.() }
+    return () => { invalidateRequests(mcpReadGeneration); unsubscribe?.() }
   }, [preview, refreshMcpStatus, applyMcpStatuses])
 
   const persistSettings = useCallback((): Promise<boolean> => {

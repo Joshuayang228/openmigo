@@ -253,10 +253,21 @@ export class DebugEvalRunner {
       return { ok: false, error: this.status.error || 'Eval 启动失败，请检查 Node/npm 环境。' }
     }
 
-    this.child.stdout.on('data', (chunk: Buffer | string) => this.consumeOutput(String(chunk)))
-    this.child.stderr.on('data', (chunk: Buffer | string) => this.consumeOutput(String(chunk)))
-    this.child.on('error', () => this.finish(-1, 'Eval 子进程运行失败。'))
-    this.child.on('close', (code) => { void this.finish(code ?? -1) })
+    // error 之后仍可能收到输出和 close。读取报告前先认领本轮终态，
+    // 后续事件不能重复发布，也不能修改下一轮的输出或状态。
+    const child = this.child
+    const consume = (chunk: Buffer | string) => {
+      if (this.child === child && this.status.runId === runId) this.consumeOutput(String(chunk))
+    }
+    const settle = (code: number, failed = false) => {
+      if (this.child !== child || this.status.runId !== runId) return
+      this.child = null
+      void this.finish(code, failed)
+    }
+    child.stdout.on('data', consume)
+    child.stderr.on('data', consume)
+    child.on('error', () => settle(-1, true))
+    child.on('close', (code) => settle(code ?? -1))
     this.emit()
     return { ok: true, status: this.getStatus() }
   }
@@ -328,15 +339,19 @@ export class DebugEvalRunner {
     }
   }
 
-  private async finish(exitCode: number, processError?: string): Promise<void> {
+  private async finish(exitCode: number, processError: boolean): Promise<void> {
     if (this.status.state !== 'running') return
     const cancelled = this.status.cancelRequested === true
     const nextState = cancelled ? 'cancelled' : exitCode === 0 ? 'succeeded' : 'failed'
     const reportDir = path.join(this.appRoot, 'eval-reports')
-    const latest = this.status.suite === 'persona-real'
-      ? (await listPersonaEvalReports(reportDir)).latest?.fileName
-      : undefined
-    this.child = null
+    let latest: string | undefined
+    if (this.status.suite === 'persona-real' && !processError) {
+      try {
+        latest = (await listPersonaEvalReports(reportDir)).latest?.fileName
+      } catch {
+        this.appendOutput('\n[读取 Eval 报告目录失败，请检查目录是否可用]\n')
+      }
+    }
     this.status = {
       ...this.status,
       state: nextState,

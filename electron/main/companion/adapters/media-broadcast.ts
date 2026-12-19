@@ -20,7 +20,6 @@ interface BroadcastableWindow {
 function getAllWindowsSafe(): BroadcastableWindow[] {
   try {
     // 延迟按需加载 electron，确保纯 Node 单测环境不会因 electron 不可用报错
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const electron = require('electron') as { BrowserWindow?: { getAllWindows?: () => BroadcastableWindow[] } }
     return electron?.BrowserWindow?.getAllWindows?.() ?? []
   } catch {

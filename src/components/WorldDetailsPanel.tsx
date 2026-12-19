@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../shared/request-generation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { ActionButton } from './foundation/ActionButton'
@@ -173,7 +174,7 @@ export function WorldDetailsPanel({
     }
   }, [isPreview, previewAssets, previewMoments, previewPresence, previewRoleName])
 
-  useEffect(() => { void load({ silent: Boolean(stateRef.current) }); return () => { requestId.current++ } }, [load])
+  useEffect(() => { void load({ silent: Boolean(stateRef.current) }); return () => { invalidateRequests(requestId) } }, [load])
 
   useEffect(() => {
     if (refreshToken === undefined || refreshToken === lastRefreshToken.current) return

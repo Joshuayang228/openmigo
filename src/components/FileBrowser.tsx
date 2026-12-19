@@ -6,6 +6,7 @@
  * 关键约束：依赖 project:readFile / openExternal；预览体积受主进程上限约束。
  */
 
+import { invalidateRequests } from '../shared/request-generation'
 import { useState, useEffect, useCallback, useRef, type ChangeEvent, type ReactNode } from 'react'
 import {
   ChevronRight,
@@ -130,10 +131,11 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
   const [internalPreview, setInternalPreview] = useState<FileBrowserPreviewState>(() => initialPreview(previewData))
   const isPreviewControlled = previewState !== undefined
   const preview = isPreviewControlled ? previewState : internalPreview
-  const setPreview = (next: FileBrowserPreviewState) => {
+  const handlesFileSelection = Boolean(onFileSelect)
+  const setPreview = useCallback((next: FileBrowserPreviewState) => {
     if (isPreviewControlled) onPreviewStateChange?.(next)
     else setInternalPreview(next)
-  }
+  }, [isPreviewControlled, onPreviewStateChange])
   const [loading, setLoading] = useState(false)
   const [treeError, setTreeError] = useState<string | null>(null)
   const readVersion = useRef(0)
@@ -161,7 +163,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
     setTreeError(null)
     if (previewData) {
       setTree(previewData.tree)
-      if (!onFileSelect) setPreview(initialPreview(previewData))
+      if (!handlesFileSelection) setPreview(initialPreview(previewData))
       setLoading(false)
       return
     }
@@ -175,7 +177,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
     } finally {
       if (version === treeVersion.current) setLoading(false)
     }
-  }, [mode, previewData, projectPath])
+  }, [mode, previewData, projectPath, handlesFileSelection, setPreview])
 
   const handleManualRefresh = useCallback(() => {
     setRefreshSpinning(true)
@@ -189,7 +191,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
 
   useEffect(() => {
     void loadTree()
-    return () => { treeVersion.current++; readVersion.current++ }
+    return () => { invalidateRequests(treeVersion, readVersion) }
   }, [loadTree])
 
   const handleFileClick = async (entry: FileEntry) => {

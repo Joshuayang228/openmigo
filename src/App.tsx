@@ -4,7 +4,7 @@ import { useSessionStore } from './stores/session-store'
 import { useCompanionStore } from './stores/companion-store'
 import { buildUserMessageContent, cancelMidTurnSteer, dispatchMidTurnSteer, executeChatTurn, prepareAttachmentFiles } from './services/chat-send-service'
 import { hydrateCompanionState, mountCompanionIpcBridge } from './services/companion-ipc-bridge'
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
+import { useState, useRef, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import type {
   ChatMessage,
@@ -334,6 +334,7 @@ function App() {
     if (!developerMode) setChatDebugOpen(false)
   }, [developerMode])
 
+  const needsDebugLoader = useEffectEvent(() => chatDebugCalls.length === 0 && chatDebugLiveSpans.length === 0)
   useEffect(() => {
     if (!chatDebugOpen || activeView !== 'chat' || !activeSessionId) {
       if (!activeSessionId) {
@@ -380,7 +381,7 @@ function App() {
         if (!cancelled && showLoader) setChatDebugLoading(false)
       })
     }
-    fetchDebugSession(chatDebugCalls.length === 0 && chatDebugLiveSpans.length === 0)
+    fetchDebugSession(needsDebugLoader())
     // 主回复结束后异步后台任务（对话共鸣/画像）通常晚 1~3 秒收尾，存在 pending 调用时轻轮询刷新直至全部结束。
     const timer = window.setInterval(() => {
       if (cancelled) return
@@ -992,7 +993,7 @@ function App() {
     setSessionPreviews((prev) =>
       prev[activeSessionId] === preview ? prev : { ...prev, [activeSessionId]: preview },
     )
-  }, [messages, activeSessionId, setSessionPreviews])
+  }, [messages, activeSessionId, isStreaming, setSessionPreviews])
 
   const handleExecutionModeChanged = useCallback((mode: string, reason: string) => {
     setApprovalMode(mode as ChatApprovalMode)

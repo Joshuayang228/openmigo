@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Table2, X } from 'lucide-react'
 import { ActionButton } from '../../../foundation/ActionButton'
 import { Badge } from '../../../foundation/Badge'
@@ -72,6 +72,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
   const activeSheet = localSheets[sheetIndex] ?? localSheets[0] ?? null
   activeSheetRef.current = activeSheet
 
+  const notifyReset = useEffectEvent(() => onDirtyChange?.(false))
   useEffect(() => {
     setLocalSheets(sheets)
     setSheetIndex(0)
@@ -80,7 +81,7 @@ export function SpreadsheetPreview({ filePath, sheets, mtimeMs, onOpenExternal, 
     setEditing(null)
     setEdits([])
     setSaveError(null)
-    onDirtyChange?.(false)
+    notifyReset()
   }, [filePath, sheets])
 
   const mtimeRef = useRef(mtimeMs)

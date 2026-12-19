@@ -85,8 +85,9 @@ export function HtmlAnnotatePreview({
   const canSave = !readOnly && typeof window !== 'undefined' && Boolean(window.electronAPI?.project.writeFile)
   const stageHtmlPreview = typeof window !== 'undefined' ? window.electronAPI?.browser?.stageHtmlPreview : undefined
 
-  const channelToken = useMemo(
-    () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pick-${Math.random().toString(36).slice(2)}`),
+  // 预览切换时重新分配通道，旧页面的迟到消息不能进入新页面。仅把随机标识传给页面。
+  const { channelToken } = useMemo(
+    () => ({ filePath, channelToken: (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pick-${Math.random().toString(36).slice(2)}`) }),
     [filePath],
   )
 

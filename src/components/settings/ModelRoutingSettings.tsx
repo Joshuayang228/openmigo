@@ -44,7 +44,9 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
   const { toast } = useToast()
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false; testRequests.current.clear(); fetchRequests.current.clear() }
+    const tests = testRequests.current
+    const fetches = fetchRequests.current
+    return () => { mounted.current = false; tests.clear(); fetches.clear() }
   }, [])
   // 背景：从聊天页「管理模型设置…」直达模型页时，本组件会在 settings.get() 异步返回前先以空快照挂载。
   // 设计意图：监听外部 connectionsRaw / routesRaw 变化同步到本地列表状态，避免直达模型页永久停留在空态。

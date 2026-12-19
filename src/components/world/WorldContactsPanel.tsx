@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../../shared/request-generation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { IconButton } from '../foundation/IconButton'
@@ -60,7 +61,7 @@ export function WorldContactsPanel({ roleId, refreshToken, onLoadingChange }: { 
       setState(null)
       void load()
     })
-    return () => { generation.current++; off?.() }
+    return () => { invalidateRequests(generation); off?.() }
   }, [load])
   useEffect(() => {
     if (refreshToken === undefined || refreshToken === lastRefreshToken.current) return

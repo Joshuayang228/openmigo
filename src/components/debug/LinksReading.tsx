@@ -19,7 +19,8 @@ export function LinksReading<T extends LinksReadingItem>({ items, allItems, sele
   const selected = allItems.find(item => item.id === selectedId)
   const groups = new Map<string, T[]>()
   for (const item of items) { const key = JSON.stringify([item.ownerId, item.eventId ? 'event' : 'unassigned', item.eventId || item.id]); groups.set(key, [...groups.get(key) ?? [], item]) }
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">
       {items.length > 0 && <div className="debug-links-list">{Array.from(groups).map(([key, entries]) => <section key={key} data-event-key={entries[0].eventId || `unassigned:${entries[0].id}`}><h3>来源事件 · <code title={entries[0].eventId}>{compactId(entries[0].eventId || '未记录')}</code></h3>{entries.map(item => <article key={item.id} className="debug-links-row" data-record-id={item.id}><ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} variant="plain" className="debug-links-name" style={{ color: 'var(--text-primary)' }} aria-label={item.title} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}>{item.title}</ActionButton><p className="debug-links-meta">目标{targetLabel(item.targetType)} · <code title={item.targetId}>{compactId(item.targetId || '未记录')}</code></p>{!item.metadata && <p className="debug-links-state">元数据不是对象，原始值保留。</p>}{item.truncated && <p className="debug-links-state">内容已截断</p>}</article>)}</section>)}</div>}

@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../../shared/request-generation'
 import { useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type Ref } from 'react'
 import { X, RefreshCw } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
@@ -93,7 +94,7 @@ export function McpConnectionForm({ actions, onCancel, onSaved, initialDraft, pr
     mounted.current = true
     return () => {
       mounted.current = false
-      version.current++
+      invalidateRequests(version)
       if (request.current) {
         // 卸载没有 UI 可重试；主进程到期与窗口清理兜底，通道失败必须留下无敏感信息诊断。
         void api.current.cancelTest(request.current).then((result) => {

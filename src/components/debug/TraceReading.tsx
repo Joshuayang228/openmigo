@@ -185,12 +185,13 @@ export function TraceReading({ spans, selectedId, onSelect, onRecord, renderActi
         || group.linkedTasks.some(task => task.id === selectedId))
     : undefined
 
+  const selectedRootId = selectedGroup?.root.id
   useEffect(() => {
-    if (selectedGroup) {
+    if (selectedRootId !== undefined) {
       detail.current?.scrollIntoView({ block: 'nearest' })
-      if (selectedId && selectedId !== selectedGroup.root.id) setExpandedStepId(selectedId)
+      if (selectedId && selectedId !== selectedRootId) setExpandedStepId(selectedId)
     }
-  }, [selectedId, selectedGroup?.root.id])
+  }, [selectedId, selectedRootId])
 
   const summarizeGroup = (group: typeof tree.groups[number]): string => {
     const parts = [duration(group.root.duration)]

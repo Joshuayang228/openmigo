@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../shared/request-generation'
 import { Children, isValidElement, memo, useCallback, useMemo, useState, useEffect, useRef, type ClipboardEvent, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { IconButton } from './foundation/IconButton'
@@ -103,7 +104,7 @@ function CopyButton({ text }: { text: string }) {
   useEffect(() => {
     setCopied(false)
     setError(false)
-    return () => { request.current++; clearTimeout(timer.current) }
+    return () => { invalidateRequests(request); clearTimeout(timer.current) }
   }, [text])
 
   const handleCopy = async () => {

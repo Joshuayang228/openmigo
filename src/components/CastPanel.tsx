@@ -3,6 +3,7 @@
  * 展示活跃主角相关卡司；可看摘要或开召唤子会话（装载对方 Pack，不启生活世界）。
  */
 
+import { invalidateRequests } from '../shared/request-generation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutGrid, MessageCircle, RefreshCw, TriangleAlert } from 'lucide-react'
 import { ActionButton } from './foundation/ActionButton'
@@ -176,7 +177,7 @@ export function CastPanel({
 
   useEffect(() => {
     void load()
-    return () => { loadGeneration.current++ }
+    return () => { invalidateRequests(loadGeneration) }
   }, [load])
 
   useEffect(() => {

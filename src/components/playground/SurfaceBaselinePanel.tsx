@@ -1128,13 +1128,14 @@ function worldPreviewFixtures(persona: PlaygroundPersona) {
   }
 }
 
+const outfitIds: Record<string, string[]> = {
+  commute: ['shirt', 'trousers', 'commute-shoes'],
+  sport: ['sport-top', 'sport-bottom', 'shoes'],
+}
+
 function WardrobeCandidate({ assets, personaId }: { assets: WorldAssetRecord[]; personaId: string }) {
   const [scenario, setScenario] = useState('default')
   const [iconStyle, setIconStyle] = useState<WardrobeIconStyle>('mixed')
-  const outfitIds: Record<string, string[]> = {
-    commute: ['shirt', 'trousers', 'commute-shoes'],
-    sport: ['sport-top', 'sport-bottom', 'shoes'],
-  }
   const samples = useMemo(() => scenario === 'empty' ? [] : assets.map((asset) => ({
     ...asset,
     payload: { ...asset.payload,
@@ -1143,7 +1144,7 @@ function WardrobeCandidate({ assets, personaId }: { assets: WorldAssetRecord[]; 
       ...(scenario === 'failure' ? { previewChangeFailure: true } : {}),
       ...(scenario === 'no-images' ? { playgroundImageSrc: undefined } : {}),
     },
-  })), [assets, scenario])
+  })), [assets, scenario, personaId])
   const previewOutfits = scenario === 'empty' ? [] : [
     { id: 'casual', name: '日常休闲', slots: { top: `${personaId}-top`, bottom: `${personaId}-bottom`, outerwear: `${personaId}-coat`, shoes: `${personaId}-shoes` }, imageSrc: wardrobeCasualOutfit },
     { id: 'commute', name: '外出通勤', slots: { top: `${personaId}-shirt`, bottom: `${personaId}-trousers`, shoes: `${personaId}-commute-shoes` }, imageSrc: wardrobeCommuteOutfit },

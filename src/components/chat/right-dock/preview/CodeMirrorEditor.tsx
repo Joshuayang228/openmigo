@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
@@ -188,10 +188,12 @@ export function CodeMirrorEditor({
 
   const langExtensions = useMemo(() => getLanguageExtension(languageHint, filePath), [languageHint, filePath])
 
-  // 初始化或切换文件时重建 EditorView
+  // 文本和时间戳更新由下方同步逻辑处理。重建时才取当前快照，避免每次输入都销毁视图、光标和撤销历史。
+  const currentDocument = useEffectEvent(() => ({ content, mtimeMs }))
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
+    const { content, mtimeMs } = currentDocument()
 
     savedContentRef.current = content
     currentContentRef.current = content

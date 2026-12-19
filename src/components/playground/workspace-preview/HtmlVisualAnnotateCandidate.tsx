@@ -64,8 +64,9 @@ export function HtmlVisualAnnotateCandidate({
   const [styleDraft, setStyleDraft] = useState<HtmlElementStyleSnapshot | null>(null)
 
   const iframeRef = useRef<HTMLIFrameElement>(null)
-  const channelToken = useMemo(
-    () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `va-${Math.random().toString(36).slice(2)}`),
+  // 预览切换时重新分配通道，旧页面的迟到消息不能进入新页面。仅把随机标识传给页面。
+  const { channelToken } = useMemo(
+    () => ({ sourceLabel, revision, channelToken: (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `va-${Math.random().toString(36).slice(2)}`) }),
     [sourceLabel, revision],
   )
 

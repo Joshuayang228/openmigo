@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../../shared/request-generation'
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 import { ChevronRight, LoaderCircle } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
@@ -37,7 +38,7 @@ export function ModelAdvancedSettings({ values, onChange, dailyTokenUsed, testId
     pending.current = false
     setState('idle')
     setMessage('')
-    return () => { request.current++; pending.current = false }
+    return () => { invalidateRequests(request); pending.current = false }
   }, [testIdentity])
   const test = async () => {
     if (pending.current || !testTarget) return

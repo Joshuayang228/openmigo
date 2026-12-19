@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../shared/request-generation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Plus, Upload } from 'lucide-react'
 import { useToast } from './Toast'
@@ -59,7 +60,7 @@ export function CharacterShelfPanel({ onClose, onSwitched, onCreateCharacter }: 
     mounted.current = true
     void load()
     const unsubscribe = window.electronAPI?.companion?.onRoleChanged?.(() => { void load() })
-    return () => { mounted.current = false; generation.current++; unsubscribe?.() }
+    return () => { mounted.current = false; invalidateRequests(generation); unsubscribe?.() }
   }, [load])
 
   const handleSwitch = async (id: string) => {

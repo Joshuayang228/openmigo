@@ -3,6 +3,7 @@
  * 仅展示当前 activeRole 的 moments；切换主角后列表随 IPC 变。
  */
 
+import { invalidateRequests } from '../shared/request-generation'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { Download, Heart, MapPin, MessageCircle, MessageSquareShare, MoreHorizontal, Newspaper, RefreshCw, X, ZoomIn } from 'lucide-react'
 import { ActionButton } from './foundation/ActionButton'
@@ -241,7 +242,7 @@ export function MomentsPanel({ roleId: expectedRoleId, onClose, refreshToken, on
 
   useEffect(() => {
     void load({ silent: hasCachedRef.current })
-    return () => { readEpoch.current++; roleEpoch.current++ }
+    return () => { invalidateRequests(readEpoch, roleEpoch) }
   }, [load])
 
   useEffect(() => {

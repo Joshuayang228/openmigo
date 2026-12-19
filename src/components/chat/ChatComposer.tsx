@@ -50,7 +50,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
     node.style.height = 'auto'
     node.style.height = Math.min(node.scrollHeight, 120) + 'px'
   }
-  useLayoutEffect(resizeInput, [inputProps.value])
+  useLayoutEffect(resizeInput, [inputProps.value, textareaRef])
 
   const cardBody = (
     <>

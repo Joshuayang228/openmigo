@@ -24,7 +24,6 @@ export const ROLE_VISUAL_MAX_BYTES = 10 * 1024 * 1024 // 10MB
 function resolveVisualRootDir(): string {
   try {
     // 延迟按需加载 electron，确保纯 Node 单测环境也能安全运行
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const electron = require('electron') as { app?: { getPath?: (name: string) => string } }
     if (electron?.app?.getPath) {
       return path.join(electron.app.getPath('userData'), 'companion-visuals')

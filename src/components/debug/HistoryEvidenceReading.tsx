@@ -142,12 +142,13 @@ export function HistoryEvidenceReading({ result, state, selectedId, onSelect, on
     : undefined
   const selectedExists = Boolean(selectedGroup)
 
+  const selectedRootId = selectedGroup?.root.id
   useEffect(() => {
-    if (selectedGroup) {
+    if (selectedRootId !== undefined) {
       detailRef.current?.scrollIntoView({ block: 'nearest' })
-      if (selectedId && selectedId !== selectedGroup.root.id) setExpandedStepId(selectedId)
+      if (selectedId && selectedId !== selectedRootId) setExpandedStepId(selectedId)
     }
-  }, [selectedId, selectedGroup?.root.id])
+  }, [selectedId, selectedRootId])
 
   const summarizeGroup = (group: typeof groups[number]): string => {
     const parts: string[] = []

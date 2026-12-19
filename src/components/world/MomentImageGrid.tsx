@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { IconButton } from '../foundation/IconButton'
 import { ImageViewer } from '../foundation/ImageViewer'
@@ -29,13 +29,16 @@ function MomentImages({ momentId, imageIds, enabled }: { momentId: string; image
       if (live.current) setResults(current => ({ ...current, [imageId]: { ok: false, error: '图片暂时无法读取，请重试。' } }))
     } finally { pending.current.delete(imageId) }
   }
+  const readVisibleImages = useEffectEvent(() => {
+    for (const imageId of imageIds) void read(imageId)
+  })
   useEffect(() => {
     live.current = true
     let started = false
     const start = () => {
       if (started) return
       started = true
-      for (const imageId of imageIds) void read(imageId)
+      readVisibleImages()
     }
     // 动态可有多组原图；接近可见区域才读取，避免整页把所有 base64 同时留在内存。
     // ID 变化由外层 key 卸载旧请求，本轮只读固定集合，不触发生图或写入。

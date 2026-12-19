@@ -15,7 +15,8 @@ export function EventTimelineReading<T extends EventTimelineItem>({ items, selec
   const buttons = useRef(new Map<string, HTMLButtonElement>())
   const detail = useRef<HTMLElement>(null)
   const selected = items.find(item => item.id === selectedId)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   if (!items.length && !selected) return null
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">

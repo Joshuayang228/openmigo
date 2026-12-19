@@ -21,7 +21,8 @@ export function GrowthReading<T extends GrowthReadingItem>({ items, selectedKey,
   const current = items.filter(item => item.kind === 'current' || item.kind === 'default')
   const history = items.filter(item => item.kind === 'history').sort((a, b) => b.sortTime - a.sortTime || (b.version ?? 0) - (a.version ?? 0) || a.key.localeCompare(b.key))
   const reflections = items.filter(item => item.kind === 'reflection')
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedKey, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedKey, hasSelection])
   const name = (item: T) => <ActionButton ref={node => { if (node) rows.current.set(item.key, node); else rows.current.delete(item.key) }} variant="plain" className="debug-growth-name" style={{ color: 'var(--text-primary)' }} aria-label={item.title} aria-expanded={selectedKey === item.key} onClick={() => onSelect(item.key)}>{item.title}</ActionButton>
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">

@@ -247,7 +247,6 @@ export function resolveManagedCompanionImageTarget(fileName: string): { root: st
   }
   let userDataDir = path.join(process.cwd(), '.agent-data')
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const electron = require('electron') as { app?: { getPath?: (name: string) => string } }
     if (electron?.app?.getPath) userDataDir = electron.app.getPath('userData')
   } catch {

@@ -5,6 +5,9 @@ import * as store from '../../electron/main/storage/session-store'
 import * as settings from '../../electron/main/storage/settings-store'
 import * as budget from '../../electron/main/agent/token-budget'
 import * as companion from '../../electron/main/companion/orchestrator'
+// runHeadless 首次运行会动态加载全部内置工具。收集测试时加载真实模块，
+// 避免把冷启动编译耗时算进终态断言，保留实际注册流程和默认超时。
+import '../../electron/main/tools/builtins/index'
 
 afterEach(() => { vi.restoreAllMocks() })
 

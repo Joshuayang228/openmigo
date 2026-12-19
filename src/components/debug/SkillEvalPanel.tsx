@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../../shared/request-generation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DebugEvalSuite, DebugSkillEvalIndex, DebugSkillEvalReport } from '../../shared/types'
 import { ActionButton } from '../foundation/ActionButton'
@@ -88,7 +89,7 @@ export function SkillEvalPanel({ revision = 0 }: { revision?: number } = {}) {
 
   useEffect(() => {
     void loadIndex()
-    return () => { request.current++ }
+    return () => { invalidateRequests(request) }
   }, [loadIndex, revision])
 
   const running = runner.statusKnown && runner.status.suite === 'skill' && runner.status.state === 'running'

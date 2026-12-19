@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../../shared/request-generation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy } from 'lucide-react'
 import type {
@@ -124,7 +125,7 @@ export function PersonaEvalPanel({ revision = 0, hideRunner = false }: { revisio
   useEffect(() => {
     live.current = true
     void loadIndex()
-    return () => { live.current = false; request.current++; reviewRequest.current++ }
+    return () => { live.current = false; invalidateRequests(request, reviewRequest) }
   }, [loadIndex, revision])
 
   const reviewBelongs = (input: Pick<PersonaEvalHumanReview, 'reportFileName' | 'scenarioId' | 'trialId'>) => {

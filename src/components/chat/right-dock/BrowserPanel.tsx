@@ -165,8 +165,9 @@ export function BrowserPanel({
   const mountedRef = useRef(true)
   const requestIdRef = useRef<string | null>(null)
 
-  const channelToken = useMemo(
-    () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `wb-${Math.random().toString(36).slice(2)}`),
+  // 预览切换时重新分配通道，旧页面的迟到消息不能进入新页面。仅把随机标识传给页面。
+  const { channelToken } = useMemo(
+    () => ({ webviewUrl, revision, channelToken: (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `wb-${Math.random().toString(36).slice(2)}`) }),
     [webviewUrl, revision],
   )
   const channelTokenRef = useRef(channelToken)

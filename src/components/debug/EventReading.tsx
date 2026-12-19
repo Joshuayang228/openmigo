@@ -29,7 +29,8 @@ export function EventReading({ events, allEvents, selectedId, onSelect, afterLis
   const selected = allEvents.find(event => event.id === selectedId)
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const formatTime = (time?: number) => runtimeEventTime(time, timezone)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">
       {events.length > 0 && (

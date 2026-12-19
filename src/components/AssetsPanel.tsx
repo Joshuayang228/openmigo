@@ -2,6 +2,7 @@
  * 活跃主角物什（生活面）：衣柜 + 书架分栏；编辑 / 删除 / 新增。
  */
 
+import { invalidateRequests } from '../shared/request-generation'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, Footprints, ImagePlus, Layers, LayoutGrid, PersonStanding, RectangleVertical, Shirt, Sparkles, type LucideIcon } from 'lucide-react'
 import { ActionButton } from './foundation/ActionButton'
@@ -137,7 +138,7 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
 
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false; requestId.current++; if (changeTimer.current) clearTimeout(changeTimer.current) }
+    return () => { mounted.current = false; invalidateRequests(requestId); if (changeTimer.current) clearTimeout(changeTimer.current) }
   }, [])
 
   const adding = addDrafts[tab]?.open ?? false

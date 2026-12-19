@@ -1,3 +1,4 @@
+import { invalidateRequests } from '../../shared/request-generation'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Play, Square, X } from 'lucide-react'
 import type { DebugEvalRunPlan, DebugEvalRunStatus, DebugEvalSuite } from '../../shared/types'
@@ -102,8 +103,7 @@ export function useEvalRunner({
     })
     return () => {
       live.current = false
-      statusRequest.current++
-      planRequest.current++
+      invalidateRequests(statusRequest, planRequest)
       unsubscribe?.()
     }
   }, [revision])

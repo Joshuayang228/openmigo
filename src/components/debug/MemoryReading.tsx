@@ -23,7 +23,8 @@ export function MemoryReading({ records, allRecords, selectedId, onSelect, timez
   const buttons = useRef(new Map<string, HTMLButtonElement>())
   const detail = useRef<HTMLElement>(null)
   const selected = allRecords.find(record => record.id === selectedId)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   const row = (record: DebugEvidenceRecord) => <div className="debug-memory-row" data-record-id={record.id} key={record.id}><ActionButton ref={node => { if (node) buttons.current.set(record.id, node); else buttons.current.delete(record.id) }} variant="plain" className="debug-memory-text" style={{ color: 'var(--text-primary)' }} aria-expanded={selectedId === record.id} onClick={() => onSelect(record.id)}>{record.body.length > 180 ? `${record.body.slice(0, 180)}…` : record.body || '已读记录未返回正文'}<ChevronRight size={13} /></ActionButton><p className="debug-memory-caption">{memoryGroup(record.kind)?.label ?? (record.kind || '类别未记录')} · {scopeLabel(record)} · {memoryDate(record.time, timezone)}</p>{record.truncated && <p className="debug-memory-caption">此记忆读取已截断，不保证正文完整。</p>}</div>
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">

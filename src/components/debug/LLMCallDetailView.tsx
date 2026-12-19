@@ -250,7 +250,7 @@ export function LLMCallDetailView({
         if (current) setSessionState({ sessionId: targetSessionId, loading: false, error: '会话记录读取失败，请重试。', session: null })
       })
     return () => { current = false }
-  }, [detailView, detail?.sessionId, sessionReload])
+  }, [detailView, detail?.caller, detail?.sessionId, sessionReload])
 
   const exportSingle = async (id: string) => {
     const debug = window.electronAPI?.debug

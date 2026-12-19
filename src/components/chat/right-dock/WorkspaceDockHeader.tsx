@@ -62,9 +62,10 @@ export function WorkspaceDockHeader({
   onToggleFullscreen,
   fullscreenTestId = 'workspace-fullscreen-toggle',
 }: WorkspaceDockHeaderProps) {
+  // 审阅菜单跨到下方工具栏，顶栏须高于 sticky 层才能接收点击，同时保持在抽屉下方。
   return (
     <div
-      className="relative z-[var(--z-sticky)] flex h-11 shrink-0 select-none items-center gap-1 border-b px-2"
+      className="relative z-[var(--z-floating)] flex h-11 shrink-0 select-none items-center gap-1 border-b px-2"
       style={{ borderColor: 'var(--border-subtle)' }}
     >
       {showDirectoryToggle && (

@@ -18,7 +18,8 @@ export function CultureReading<T extends CultureReadingItem>({ items, allItems, 
   const rows = useRef(new Map<string, HTMLButtonElement>())
   const detail = useRef<HTMLElement>(null)
   const selected = allItems.find(item => item.id === selectedId)
-  useEffect(() => { if (selected) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, Boolean(selected)])
+  const hasSelection = Boolean(selected)
+  useEffect(() => { if (hasSelection) detail.current?.scrollIntoView({ block: 'nearest' }) }, [selectedId, hasSelection])
   return <div className="debug-master-detail" data-detail-open={Boolean(selected)}>
     <div className="debug-master-main">
       {items.length > 0 && <div className="debug-culture-list">{items.map(item => <article key={item.id} className="debug-culture-row" data-record-id={item.id}><ActionButton ref={node => { if (node) rows.current.set(item.id, node); else rows.current.delete(item.id) }} variant="plain" className="debug-culture-name" style={{ color: 'var(--text-primary)' }} aria-label={item.title} aria-expanded={selectedId === item.id} onClick={() => onSelect(item.id)}>{item.title}</ActionButton><p className="debug-culture-meta">{[category === 'all' ? CULTURE_CATEGORIES.find(value => value.id === item.type)?.label : '', item.status, item.creator, item.archived ? '已归档记录' : ''].filter(Boolean).join(' · ')}</p>{(item.truncated || item.issue || item.notesIssue) && <p className="debug-culture-state">{item.truncated ? '内容已截断。' : item.notesIssue ? '笔记结构异常，详情保留原始资料。' : '资料进度不一致，详情保留原始资料。'}</p>}</article>)}</div>}
