@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase } from '../../../storage/database'
 import { ensureCompanionCoreSchema } from '../schema'
+import { parseStoredJson } from '../../../utils/parse-json'
 import type { CompanionDomainEvent } from '../types'
 import { contentIntegrityError } from '../../../../../src/shared/content-integrity'
 import { commandExecutionScope } from '../commands/execution-scope'
@@ -65,7 +66,7 @@ function rowToEvent(row: unknown[]): CompanionDomainEvent {
     correlationId: String(row[7]),
     idempotencyKey: String(row[8]),
     occurredAt: Number(row[9]) || 0,
-    payload: JSON.parse(String(row[10])) as Record<string, unknown>,
+    payload: parseStoredJson<Record<string, unknown>>(row[10], '伙伴事件数据损坏。'),
     schemaVersion: Number(row[11]) || 1,
     executionId: row[12] == null ? null : String(row[12]),
   }

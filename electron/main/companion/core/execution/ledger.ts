@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Database } from 'sql.js'
 import { getDatabase, withDatabaseTransaction } from '../../../storage/database'
 import { ensureCompanionCoreSchema } from '../schema'
+import { parseStoredJson } from '../../../utils/parse-json'
 import type { CompanionExecutionRun, CompanionExecutionStatus } from '../types'
 
 const STALE_EXECUTION_AFTER_MS = 10 * 60 * 1000
@@ -158,7 +159,7 @@ function rowToExecution(row: unknown[]): CompanionExecutionRun {
     attempt: Number(row[7]) || 1,
     errorCode: row[8] == null ? null : String(row[8]),
     errorMessage: row[9] == null ? null : String(row[9]),
-    result: row[10] == null ? undefined : JSON.parse(String(row[10])),
+    result: row[10] == null ? undefined : parseStoredJson(row[10], '伙伴执行结果数据损坏。'),
     startedAt: Number(row[11]) || 0,
     completedAt: row[12] == null ? null : Number(row[12]),
     correlationId: row[13] == null ? null : String(row[13]),

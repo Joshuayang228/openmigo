@@ -10,6 +10,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { parseStoredJson } from '../../utils/parse-json'
 import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
 import { readRoleVisualOverrideDataUrl } from './visual-overrides'
@@ -117,7 +118,7 @@ function readText(relUnixPath: string): string {
 }
 
 function readJson<T>(relUnixPath: string): T {
-  return JSON.parse(readText(relUnixPath)) as T
+  return parseStoredJson<T>(readText(relUnixPath), '人物资产 JSON 数据损坏。')
 }
 
 function assetExists(relUnixPath: string): boolean {
@@ -167,7 +168,7 @@ export function loadRelations(universeId: string = DEFAULT_UNIVERSE): UniverseRe
   const rel = `${universeId}/relations.json`
   if (isVitestFixtureMode()) {
     const fixture = path.join(TEST_FIXTURE_ROOT, universeId, 'relations.json')
-    if (fs.existsSync(fixture)) return JSON.parse(fs.readFileSync(fixture, 'utf-8')) as UniverseRelations
+    if (fs.existsSync(fixture)) return parseStoredJson<UniverseRelations>(fs.readFileSync(fixture, 'utf-8'), '人物关系数据损坏。')
   }
   if (!assetExists(rel)) return { edges: [] }
   return readJson<UniverseRelations>(rel)

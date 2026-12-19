@@ -2,6 +2,7 @@ import type { Database, SqlValue } from 'sql.js'
 import { z } from 'zod'
 import { DIAGNOSTIC_HISTORY_LIMITS as LIMITS, type DiagnosticHistoryRecord, type DiagnosticHistoryResult } from '../../../src/shared/debug-history'
 import { createLogger } from '../utils/logger'
+import { parseStoredJson } from '../utils/parse-json'
 
 const log = createLogger('DiagnosticHistoryStore')
 const identity = z.string().regex(/^[A-Za-z0-9_.:-]{1,240}$/).refine(value => !/(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)/i.test(value))
@@ -170,7 +171,7 @@ export class DiagnosticHistoryStore {
     if (q.from !== undefined) { conditions.push('occurred_at >= ?'); values.push(q.from) }
     if (q.to !== undefined) { conditions.push('occurred_at <= ?'); values.push(q.to) }
     if (q.cursor) {
-      const cursor = z.object({ scope: z.string(), at: time, id: identity }).strict().parse(JSON.parse(Buffer.from(q.cursor, 'base64url').toString()))
+      const cursor = z.object({ scope: z.string(), at: time, id: identity }).strict().parse(parseStoredJson(Buffer.from(q.cursor, 'base64url').toString(), '分页标识无效'))
       if (cursor.scope !== scope) throw new Error('历史游标与当前范围不一致')
       conditions.push('(occurred_at < ? OR (occurred_at = ? AND id < ?))'); values.push(cursor.at, cursor.at, cursor.id)
     }

@@ -1,4 +1,5 @@
 import type { Database, SqlValue } from 'sql.js'
+import { parseStoredJson } from '../utils/parse-json'
 import { z } from 'zod'
 import { getInitializedDatabase } from '../storage/database'
 import { getUniverseRoleKind, listAvailableRoleIds, loadRolePack, loadRelations, isKnownProtagonist } from '../companion/identity/loader'
@@ -65,7 +66,7 @@ function safeValue(value: unknown, state: { truncated: boolean }, depth = 0): un
 }
 function json(value: unknown): unknown {
   if (typeof value !== 'string' || value.length > 128_000) throw new Error('记录格式或长度不可读取')
-  return JSON.parse(value)
+  return parseStoredJson(value, '伙伴诊断证据数据损坏。')
 }
 function record(row: Row, source: string, owner: string): DebugEvidenceRecord {
   const state = { truncated: false }

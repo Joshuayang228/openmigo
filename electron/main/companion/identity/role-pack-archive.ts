@@ -15,6 +15,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { getUniversesRoot, getUserUniversesRoot } from './loader'
 import type { RoleManifest } from '../types'
+import { parseStoredJson } from '../../utils/parse-json'
 
 const MAX_ARCHIVE_FILES = 200
 const MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
@@ -214,7 +215,7 @@ export function exportRolePackToZip(roleId: string, destZipPath: string, univers
   if (!sourceDir) throw new Error(`找不到角色包目录：${roleId}`)
 
   const manifestRaw = fs.readFileSync(path.join(sourceDir, 'manifest.json'), 'utf8')
-  const manifest = JSON.parse(manifestRaw) as Partial<RoleManifest>
+  const manifest = parseStoredJson<Partial<RoleManifest>>(manifestRaw, '角色包清单损坏。')
   const entries = collectRoleDirectoryEntries(sourceDir)
   if (!entries.length) throw new Error('角色包目录为空')
 
