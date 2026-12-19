@@ -1,6 +1,7 @@
 import type { Database } from 'sql.js'
 import type { CompanionEventLink } from '../../../src/shared/types'
 import { MOMENT_USER_ACTOR_ID, normalizeMomentCommentText, type MomentUserInteraction } from '../../../src/shared/moment-user-interactions'
+import { parseStoredJson } from '../utils/parse-json'
 
 interface PublishedEvent {
   id: string
@@ -136,12 +137,12 @@ export function collectMomentBackup(db: Database): MomentBackup {
   const names = new Set(tables.map(row => row.name))
   const moments = names.has('companion_moments') ? rows(db, 'SELECT * FROM companion_moments ORDER BY published_at, id').map(row => ({
     id: row.id as string, roleId: row.role_id as string, eventId: row.event_id as string,
-    publishedAt: row.published_at as number, text: row.text as string, meta: JSON.parse(String(row.meta_json)),
+    publishedAt: row.published_at as number, text: row.text as string, meta: parseStoredJson(String(row.meta_json), '朋友圈备份数据损坏。'),
   })) : []
   const events = names.has('companion_events') && moments.length ? rows(db,
     'SELECT e.* FROM companion_events e JOIN companion_moments m ON m.event_id = e.id ORDER BY e.scheduled_at, e.id').map(row => ({
     id: row.id as string, roleId: row.role_id as string, scheduledAt: row.scheduled_at as number,
-    status: row.status as 'published', type: row.type as string, payload: JSON.parse(String(row.payload_json)),
+    status: row.status as 'published', type: row.type as string, payload: parseStoredJson(String(row.payload_json), '朋友圈备份数据损坏。'),
   })) : []
   const interactions = names.has('companion_moment_user_interactions') ? rows(db, 'SELECT * FROM companion_moment_user_interactions ORDER BY created_at, id').map(row => {
     const actorType = row.actor_type === 'protagonist' ? 'protagonist' as const : row.actor_type === 'cast' ? 'cast' as const : 'user' as const
@@ -167,7 +168,7 @@ export function collectMomentBackup(db: Database): MomentBackup {
     targetType: row.target_type as string,
     targetId: row.target_id as string,
     relation: row.relation as string,
-    metadata: JSON.parse(String(row.metadata_json || '{}')) as Record<string, unknown>,
+    metadata: parseStoredJson<Record<string, unknown>>(row.metadata_json || '{}', '朋友圈关联数据损坏。'),
     createdAt: row.created_at as number,
   })).filter((link) => eventIds.has(link.eventId)) : []
   const result = { events, moments, interactions, links }
@@ -237,7 +238,7 @@ export function importMomentBackup(db: Database, bundle: MomentBackup, imageRema
       if (existing.event_id !== link.eventId || existing.role_id !== link.roleId
         || existing.target_type !== link.targetType || existing.target_id !== link.targetId
         || existing.relation !== link.relation
-        || JSON.stringify(JSON.parse(String(existing.metadata_json || '{}'))) !== JSON.stringify(link.metadata)) {
+        || JSON.stringify(parseStoredJson<Record<string, unknown>>(existing.metadata_json || '{}', '朋友圈关联数据损坏。')) !== JSON.stringify(link.metadata)) {
         throw new Error('事件关联归属冲突')
       }
       if (link.targetType === 'image') newImageRelations.set(relationKey, link.metadata)
