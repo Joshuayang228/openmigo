@@ -6,9 +6,11 @@ import { resolveUnifiedReportsDir } from '../../electron/main/debug/unified-eval
 import {
   buildStreamingProcessStatusText,
   extractWrittenFileArtifacts,
+  formatWorkingElapsed,
   isToolResultErrorContent,
   resolveHistoricTools,
 } from '../../src/components/chat/callbacks'
+import { compileMainChatPrompt } from '../../electron/main/prompts/compiler'
 import { getToolDisplayLabel } from '../../src/components/chat/callbacks/ToolCallbackList'
 import { checkFileWriteSandbox, resolveToolWorkspaceRoot } from '../../electron/main/sandbox/file-path-guard'
 import { fileWriteTool } from '../../electron/main/tools/builtins/file-write'
@@ -158,6 +160,21 @@ describe('Windows v0.1.3 manual QA regressions', () => {
         reasoningActive: true,
       })
       expect(status).toBe('正在思考下一步（已完成 1 步）…')
+    })
+
+    it('formats Codex-style working elapsed durations cleanly', () => {
+      expect(formatWorkingElapsed(0)).toBe('0s')
+      expect(formatWorkingElapsed(12)).toBe('12s')
+      expect(formatWorkingElapsed(75)).toBe('1m 15s')
+    })
+
+    it('instructs companion to acknowledge explicit work tasks instead of only chatting life status', () => {
+      const compiled = compileMainChatPrompt({
+        character: { id: 'luffy', name: '路飞', protected: '我是路飞' },
+        platform: { toolNames: ['file_write'], executionMode: 'auto' },
+        behavior: { key: 'main-chat', purpose: '日常陪伴与任务协作', constraints: [] },
+      })
+      expect(compiled.text).toContain('明确承接任务并说明正在着手处理')
     })
   })
 })

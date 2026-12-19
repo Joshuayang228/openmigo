@@ -140,7 +140,7 @@ function buildPlatformModule(input: PromptPlatformRules): PromptSemanticModule |
     : undefined
 
   return moduleBlock('platform-rules', 'stable', [
-    `## 能力边界\n${toolLine}\n用户要求创建或生成文件、代码、配置或 HTML 时，直接调用 file_write 或其他合适的文件工具完成落盘，再用简短文字说明结果，不要把完整文件正文直接塞进聊天回复。\n文件落盘后，应用会在聊天内直接展示图片，并在右侧工作区自动打开其他文件的预览；除非用户明确要求用外部浏览器或系统应用打开，否则不要调用 Start-Process、open、xdg-open 等命令拉起外部程序。\n始终使用与用户相同的语言回复。`,
+    `## 能力边界\n${toolLine}\n用户要求创建或生成文件、代码、配置或 HTML 时，直接调用 file_write 或其他合适的文件工具完成落盘，再用简短文字说明结果，不要把完整文件正文直接塞进聊天回复。\n当用户下达明确任务（如写代码、画图、生成 HTML/SVG 或改文件）时，若在调用工具前先回复一句开场白，必须明确承接任务并说明正在着手处理，不要只聊当前生活状态（如正在泡温泉、散步）却不说明要干活。\n文件落盘后，应用会在聊天内直接展示图片，并在右侧工作区自动打开其他文件的预览；除非用户明确要求用外部浏览器或系统应用打开，否则不要调用 Start-Process、open、xdg-open 等命令拉起外部程序。\n始终使用与用户相同的语言回复。`,
     workMethodBlock,
     webSearchBlock,
     worldDirectoryBlock,

@@ -83,7 +83,7 @@ import {
   ReasoningCallback,
   ToolCallbackList,
   FileArtifactCards,
-  ContentCallbackCue,
+  ContentCallbackCue, WorkingTimerBadge, StreamingTailStatus,
   contentPhase,
   findLiveToolHostId,
   resolveToolsForAssistant,
@@ -2268,6 +2268,7 @@ function App() {
                       showUserAvatar={false}
                       timestamp={msg.timestamp}
                       editing={isUser && editingMsgId === msg.id}
+                      statusSlot={!isUser && isRunStreaming ? <WorkingTimerBadge active label={reasoning.phase === 'active' ? '思考中' : activeTools.some((t) => t.status === 'pending' || t.status === 'running') ? '处理中' : undefined} /> : undefined}
                       actions={isUser ? (
                         editingMsgId === msg.id ? null : (
                           <div className="absolute -bottom-7 right-1 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
@@ -2495,7 +2496,7 @@ function App() {
                             className={(!msg.content && hasMultiTurnProcess && processExpanded) ? 'mt-0.5' : 'mt-1'}
                           />
                         ) : null}
-
+                        {isRunStreaming && msg.content ? <StreamingTailStatus active text={buildStreamingProcessStatusText({ completedSteps: allIntermediateTools.length || intermediateSteps.length, activeTools, reasoningActive: reasoning.phase === 'active' })} /> : null}
                       </>}
                     </ChatMessageFrame>
                   </div>
@@ -2515,6 +2516,7 @@ function App() {
                     role="assistant"
                     name={currentPersonaName}
                     avatarSrc={roleAvatars[activeRoleId] ?? companionAvatar}
+                    statusSlot={isStreaming ? <WorkingTimerBadge active label={showPendingReasoning ? '思考中' : undefined} /> : undefined}
                   >
                     {showPendingReasoning && (
                       <ReasoningCallback

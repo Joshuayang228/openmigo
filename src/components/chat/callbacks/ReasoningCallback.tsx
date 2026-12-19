@@ -66,6 +66,7 @@ export function ReasoningCallback({
 
   if (chunks.length === 0) return null
   const preview = fullText.replace(/\s+/g, ' ').trim()
+  const tailPreview = preview.length > 56 ? `…${preview.slice(-56)}` : preview
 
   if (embedded) {
     return (
@@ -137,14 +138,19 @@ export function ReasoningCallback({
         variant="plain"
         onClick={onToggle}
         aria-expanded={expanded}
-        className="-mx-1.5 !min-h-0 !justify-start gap-1 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-1 text-left text-[12px] hover:bg-[var(--hover-overlay)]"
+        className="-mx-1.5 max-w-full !min-h-0 !justify-start gap-1.5 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-1 text-left text-[12px] hover:bg-[var(--hover-overlay)]"
       >
         <span
-          className={isActive ? 'text-shimmer' : undefined}
+          className={`shrink-0 ${isActive ? 'text-shimmer' : ''}`}
           style={isActive ? undefined : { color: 'var(--text-muted)' }}
         >
           {isActive ? '让我想想…' : '思考过程'}
         </span>
+        {isActive && !expanded && tailPreview && (
+          <span className="min-w-0 truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            {tailPreview}
+          </span>
+        )}
         <ChevronRight
           size={12}
           className={`shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}

@@ -23,7 +23,7 @@ export {
   findLiveToolHostId,
   collectToolResultsAfter,
 } from './resolve-tools-for-message'
-export { ContentCallbackCue, contentPhase } from './ContentCallback'
+export { ContentCallbackCue, WorkingTimerBadge, StreamingTailStatus, formatWorkingElapsed, contentPhase } from './ContentCallback'
 export {
   groupVisibleMessages,
   buildProcessSummaryText,
