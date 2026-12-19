@@ -315,6 +315,7 @@ function setupAutoUpdater() {
   autoUpdater.autoInstallOnAppQuit = true
 
   autoUpdater.on('update-available', (info) => {
+    if (!info?.version || compareSemver(info.version, app.getVersion()) <= 0) return
     log.info('Update available', { version: info.version })
     win?.webContents.send('updater:available', { version: info.version, releaseNotes: info.releaseNotes })
   })

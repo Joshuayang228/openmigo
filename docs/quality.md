@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-19 **自动更新模态弹窗与发布清单回归**：新增 `__tests__/unit/app-update-modal-host.test.ts` 验证 `formatReleaseNotesText` HTML 清洗与截断边界，同步登记 `state.app-update-modal-host` 并通过 `typecheck`、`assets:check`、`arch:check` 与 Git Hook 门禁。
+
 发布前用 `npx playwright test --project=ui --list` 检查所有 UI 文件能否收集。用例执行另验。重点回归恢复否定语句、插话回滚、图片尝试终态、万条分页和删除回滚。
 
 2026-12-18 **发布质量门禁与可靠性加固全量回归**：`.github/workflows/release.yml` 新增前置 `quality-gate` 阻断未过测发布；修复全部 25 项失败单测并新增 `__tests__/unit/release-hardening.test.ts`（5/5，覆盖 `getOsSandboxCapability` 跨平台探测、`NativeStatementAdapter` 流式游标与提前中断释放、`getSessionMessagesPage` 倒序分页、`Turn=needs_recovery + Step=executing` 恢复摘要一致性及未决写入恢复核销 4 场景反例）；全量验证 `npm run typecheck`、`npm run arch:check`（18/18）、`npm run assets:check`（135/135）、全量单测、`npm run build` 及 Git Hook 全部通过。
