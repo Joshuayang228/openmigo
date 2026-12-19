@@ -460,6 +460,8 @@ MCP 运行状态由 Manager 生成不含凭据的共享快照，经 IPC 同步 R
 
 正式设置的 UI 只承载已验收的 Playground 体验；生产数据、IPC 与安全边界仍由正式调用链负责，Playground 不成为第二事实源。
 
+主模型与辅助模型工厂通过 `src/shared/model-parameters.ts` 读取 Temperature、Top-P 和最大输出，沿用设置页与 IPC 的范围和空值语义。
+
 模型连接配置由设置存储加密保存，配置工厂在主进程按用途路由解析为 LLMConfig；Renderer 只读取脱敏结构，数据备份只保留连接元数据，不携带密钥。正式模型发现只走主进程 `settings:fetch-models`，不允许 Renderer 直连供应商。
 
 ModelConnectionForm 为纯受控业务 UI，由正式设置和候选共用；来源分类与预设默认值从共享 Provider 注册表派生。source / presetId 是连接元数据，不授予权限；provider 是实际协议选择，测试与生产装配共用 LLMProvider。主进程保存 / 读取旧密钥时除连接 id 外还核对端点与协议，身份变化必须使用新输入的 Key；候选只模拟凭据状态，不能读取真实存储。

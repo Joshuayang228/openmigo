@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { __test, loadAuxLLMConfig, loadImageGenerationConfig, loadMainLLMConfig } from '../../electron/main/llm/aux-config'
 import type { ModelConnectionProfile, ModelRoutePurpose } from '../../src/shared/types'
+import { buildOpenAIRequest } from '../../electron/main/llm/request-builders'
 import { buildFallbackConfig } from '../../electron/main/llm/failover'
 import { hasLLMAuthentication } from '../../src/shared/llm-connection-test'
 import { promoteChatModelInRoutes, resolveChatModelMenuGroups } from '../../src/shared/model-routing'
@@ -18,6 +19,19 @@ describe('model configuration factories', () => {
   it('Temperature 零值必须原样传入模型配置', async () => {
     getAllSettings.mockResolvedValue({ llmTemperature: '0', modelConnections: '[]', modelRoutes: '[]' })
     expect((await loadMainLLMConfig()).temperature).toBe(0)
+  })
+  it('主模型和辅助模型的请求保留 Top-P 零值及显式 4096 输出预算', async () => {
+    getAllSettings.mockResolvedValue({ llmTopP: '0', llmMaxTokens: '4096', modelConnections: '[]', modelRoutes: '[]' })
+    for (const load of [loadMainLLMConfig, loadAuxLLMConfig]) {
+      const { body } = buildOpenAIRequest({ config: await load(), messages: [] })
+      expect(body).toMatchObject({ top_p: 0, max_tokens: 4096 })
+    }
+  })
+  it.each([['', ''], ['1.5', '0'], ['0.4bad', '12bad'], ['-1', '1.5']])('未指定或无效参数不发送 %s / %s', async (llmTopP, llmMaxTokens) => {
+    getAllSettings.mockResolvedValue({ llmTopP, llmMaxTokens, modelConnections: '[]', modelRoutes: '[]' })
+    const { body } = buildOpenAIRequest({ config: await loadMainLLMConfig(), messages: [] })
+    expect(body).not.toHaveProperty('top_p')
+    expect(body).not.toHaveProperty('max_tokens')
   })
   const loaders = { primary: loadMainLLMConfig, auxiliary: loadAuxLLMConfig, image: loadImageGenerationConfig }
   const legacy = { llmApiKey: 'test-global-key', llmBaseUrl: 'https://legacy.test/v1', llmModel: 'legacy-model', auxModel: '' }

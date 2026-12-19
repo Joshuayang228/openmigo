@@ -1,0 +1,14 @@
+id: model-parameter-parsing
+language: TypeScript
+severity: error
+message: "模型参数必须共用 readModelParameter，避免吞掉零值或接受部分合法的数字。"
+files:
+  - electron/main/llm/aux-config.ts
+rule:
+  any:
+    - pattern: parseFloat($ARG)
+    - pattern: parseInt($ARG)
+    - pattern: parseInt($ARG, $RADIX)
+constraints:
+  ARG:
+    regex: '\.(llmTemperature|llmTopP|llmMaxTokens)\b'
