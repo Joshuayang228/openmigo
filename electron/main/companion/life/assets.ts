@@ -25,6 +25,7 @@ import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 import { advanceBookReadingProgress, selectActiveReadingBook } from './book-progression'
 import { evaluateWorldCadence } from './cadence-policy'
+import { parseStoredJson } from '../../utils/parse-json'
 
 export { normalizeGrantAsset } from './grant-asset'
 
@@ -40,7 +41,7 @@ function rowToAsset(r: Record<string, unknown>): CompanionAsset {
     roleId: r.role_id as string,
     kind: r.kind as string,
     name: r.name as string,
-    payload: JSON.parse((r.payload_json as string) || '{}') as Record<string, unknown>,
+    payload: parseStoredJson<Record<string, unknown>>(r.payload_json || '{}', '伙伴资产数据损坏。'),
     acquiredAt: r.acquired_at as number,
     sourceEventId: (r.source_event_id as string) || null,
   }
@@ -379,7 +380,7 @@ function homeReferenceError(db: Awaited<ReturnType<typeof getDatabase>>, roleId:
     if (!stmt.step()) return '关联的居住空间不存在，请重新选择。'
     const row = stmt.getAsObject()
     if (row.role_id !== roleId || row.kind !== 'home') return '只能关联当前人物的居住空间。'
-    const target = JSON.parse(String(row.payload_json)) as Record<string, unknown>
+    const target = parseStoredJson<Record<string, unknown>>(row.payload_json, '伙伴资产数据损坏。')
     if (key === 'spaceId' ? target.recordType !== 'space' : target.recordType === 'space') return '关联的空间类型不正确，请重新选择。'
     return null
   } finally { stmt.free() }
@@ -395,7 +396,7 @@ function wardrobeReferenceError(db: Awaited<ReturnType<typeof getDatabase>>, rol
       stmt.bind([id])
       if (!stmt.step()) return '穿搭引用的衣物不存在，未保存。'
       const row = stmt.getAsObject()
-      const garment = JSON.parse(String(row.payload_json)) as Record<string, unknown>
+    const garment = parseStoredJson<Record<string, unknown>>(row.payload_json, '伙伴资产数据损坏。')
       if (row.role_id !== roleId || row.kind !== ASSET_KIND_WARDROBE || garment.category !== slot || garment.recordType && garment.recordType !== 'garment') return '穿搭只能引用当前人物分类匹配的衣物，未保存。'
     } finally { stmt.free() }
   }
@@ -505,7 +506,7 @@ function backfillRowStarterImage(
     stmt.bind([assetId, roleId])
     if (!stmt.step()) return false
     const row = stmt.getAsObject()
-    const payload = JSON.parse(String(row.payload_json || '{}')) as Record<string, unknown>
+    const payload = parseStoredJson<Record<string, unknown>>(row.payload_json || '{}', '伙伴资产数据损坏。')
     let changed = false
     if (!payload.visualPath) {
       payload.visualPath = visualPath

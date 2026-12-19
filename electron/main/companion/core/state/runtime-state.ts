@@ -4,6 +4,7 @@ import { ensureCompanionCoreSchema } from '../schema'
 import type { CompanionRuntimeState } from '../types'
 import { resolveRoleUniverseId } from '../../identity/loader'
 import { withCompanionUnitOfWork } from '../transaction/unit-of-work'
+import { parseStoredJson } from '../../../utils/parse-json'
 
 export { resetCompanionCoreSchemaForTesting } from '../schema'
 
@@ -25,7 +26,7 @@ export function decodeCompanionRuntimeState(row: Record<string, unknown>): Compa
     currentActivity: String(row.current_activity ?? ''),
     currentLocation: String(row.current_location ?? ''),
     locationDetail: String(row.location_detail ?? ''),
-    statusTags: JSON.parse(String(row.status_tags_json ?? '[]')) as string[],
+    statusTags: parseStoredJson<string[]>(row.status_tags_json ?? '[]', '伙伴运行状态损坏。'),
     situation: String(row.situation ?? ''),
     pausedAt: row.paused_at == null ? null : Number(row.paused_at),
     catchupSummary: String(row.catchup_summary ?? ''),
