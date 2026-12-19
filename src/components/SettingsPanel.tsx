@@ -977,6 +977,7 @@ export function SettingsPanel({
       onOpenDataDir={() => { void handleOpenDataDir() }}
       appVersion={runtimeSummary?.appVersion}
       isPackaged={runtimeSummary?.isPackaged}
+      dataDir={runtimeSummary?.dataDir}
       updateState={aboutUpdateState}
       onCheckUpdate={() => { void handleCheckUpdate() }}
       onDownloadUpdate={() => { void handleDownloadUpdate() }}

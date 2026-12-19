@@ -1,6 +1,6 @@
 # 项目进度
 
-- **2026-12-19（二）** 修复自动更新检测链路（`release.yml` 补齐 `latest.yml` 与合并后的 `latest-mac.yml` 上传，`updater:check` 改用 semver 比较且失败返回明确错误而非误报「已是最新版本」），新增根部 `AppUpdateModalHost` 在启动检测到新版本时弹出模态更新提醒（支持纯文本更新摘要、下载进度与一键重启安装），并为 `ActionButton` 补齐默认 `gap-1.5` 解决关于页等带图标按钮图标与文字紧贴问题。
+- **2026-12-19（二）** 修复自动更新检测链路（`release.yml` 补齐 `latest.yml` 与合并后的 `latest-mac.yml` 上传，`updater:check` 改用 semver 比较且失败返回明确错误而非误报「已是最新版本」），新增根部 `AppUpdateModalHost` 在启动检测到新版本时弹出模态更新提醒（支持纯文本更新摘要、下载进度与一键重启安装），为 `ActionButton` 补齐默认 `gap-1.5` 解决带图标按钮紧贴问题，并在「关于 OpenMigo」中以独立行直接展示真实数据存储路径替代泛称「本机存储」。
 
 - **2026-12-19** 恢复核销、插话写入和配图统计修正，发布流程加入 UI 收集检查。会话分页 IPC 和按会话清理已接入，正式 Chat 分页等待 Playground 验收确认。
 

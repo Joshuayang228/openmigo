@@ -1,6 +1,7 @@
 import { registerSecureIpcHandler } from './ipc-security'
 import { requestInAppConfirm } from './in-app-confirm'
 import { compileConnectionRequest } from '../prompts/registered-request'
+import os from 'node:os'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import * as settings from '../storage/settings-store'
 import type { AppSettings } from '../storage/settings-store'
@@ -292,11 +293,17 @@ export function registerSettingsIPC(): void {
 
   registerSecureIpcHandler('settings:get-runtime-summary', async () => {
     const dailyBudgetRaw = await settings.getSetting('dailyTokenBudget')
+    const rawUserData = app.getPath('userData')
+    const home = os.homedir()
+    const displayDataDir = home && rawUserData.toLowerCase().startsWith(home.toLowerCase())
+      ? `~${rawUserData.slice(home.length)}`
+      : rawUserData
     return {
       dailyUsed: getDailyUsage(),
       dailyBudget: Number.parseInt(dailyBudgetRaw || '0', 10) || 0,
       appVersion: app.getVersion(),
       isPackaged: app.isPackaged,
+      dataDir: displayDataDir,
       osSandbox: getOsSandboxCapability(),
     }
   })

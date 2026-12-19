@@ -20,6 +20,7 @@ export interface AboutSettingsContentProps {
   appIconDataUrl?: string | null
   appVersion?: string
   isPackaged?: boolean
+  dataDir?: string
   updateState?: AboutUpdateState
   onCheckUpdate?: () => void
   onDownloadUpdate?: () => void
@@ -47,6 +48,7 @@ export function AboutSettingsContent({
   appIconDataUrl,
   appVersion = '0.1.0',
   isPackaged = false,
+  dataDir,
   updateState = { phase: 'idle' },
   onCheckUpdate,
   onDownloadUpdate,
@@ -95,21 +97,22 @@ export function AboutSettingsContent({
             <p className="mt-1 text-[13px]" style={{ color: 'var(--text-muted)' }}>有性格、有记忆，也会和你一起成长。</p>
           </div>
         </div>
-        <div className="mt-5 grid gap-3 border-t pt-4 text-[12px] sm:grid-cols-3" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+        <div className="mt-5 grid gap-3 border-t pt-4 text-[12px] sm:grid-cols-2" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
           <div><div style={{ color: 'var(--text-muted)' }}>版本</div><div className="mt-1 text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{appVersion}{isPackaged ? '' : ' · 开发中'}</div></div>
           <div><div style={{ color: 'var(--text-muted)' }}>运行环境</div><div className="mt-1 text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>Electron</div></div>
-          <div>
-            <div style={{ color: 'var(--text-muted)' }}>数据位置</div>
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>本机存储</span>
-              {onOpenDataDir && (
-                <ActionButton size="sm" onClick={onOpenDataDir} data-testid={`${testIdPrefix}about-open-data-dir`}>
-                  <FolderOpen size={12} aria-hidden="true" />
-                  打开目录
-                </ActionButton>
-              )}
-            </div>
-          </div>
+        </div>
+        <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+          <SettingRow
+            label="数据位置"
+            description={dataDir || '本地应用数据目录'}
+          >
+            {onOpenDataDir && (
+              <ActionButton size="sm" onClick={onOpenDataDir} data-testid={`${testIdPrefix}about-open-data-dir`}>
+                <FolderOpen size={12} aria-hidden="true" />
+                打开目录
+              </ActionButton>
+            )}
+          </SettingRow>
         </div>
         {onCheckUpdate && (
           <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>

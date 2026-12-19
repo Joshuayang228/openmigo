@@ -961,6 +961,7 @@ export interface SettingsRuntimeSummary {
   dailyBudget: number
   appVersion: string
   isPackaged: boolean
+  dataDir?: string
   osSandbox?: OsSandboxCapability
 }
 
