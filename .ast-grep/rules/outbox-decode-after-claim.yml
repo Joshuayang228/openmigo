@@ -1,0 +1,15 @@
+id: outbox-decode-after-claim
+language: TypeScript
+severity: error
+message: "出站任务必须在单条投递的异常处理范围内解码，避免损坏的消息阻塞整个批次。"
+files:
+  - electron/main/companion/core/outbox/outbox.ts
+rule:
+  pattern: rowToOutbox($ROW)
+  inside:
+    kind: for_in_statement
+    stopBy: end
+  not:
+    inside:
+      kind: try_statement
+      stopBy: end

@@ -34,6 +34,28 @@ describe('人物世界核心层', () => {
     resetCompanionCoreSchemaForTesting()
   })
 
+  it.each(['{private-text', 'null', '[]', '"text"', '0'])('损坏的出站载荷隔离重试，不阻塞下一条通知 %s', async raw => {
+    const input = { roleId: 'luffy', kind: 'probe', dedupeKey: 'broken', payload: {} }
+    const bad = await enqueueCompanionOutbox(input)
+    await enqueueCompanionOutbox({ ...input, dedupeKey: 'good' })
+    memDb.run('UPDATE companion_outbox SET payload_json = ?, created_at = 0, max_attempts = 2 WHERE id = ?', [raw, bad.id])
+    const delivered: string[] = []
+    const dispatch = () => dispatchCompanionOutbox({ deliver: async message => { delivered.push(message.dedupeKey) } })
+    expect(await dispatch()).toBe(1)
+    expect(delivered).toEqual(['good'])
+    const read = () => memDb.exec('SELECT status, attempt, last_error, claimed_at, lease_until, next_attempt_at, payload_json FROM companion_outbox WHERE id = ?', [bad.id])[0].values[0]
+    expect(read()).toEqual(['failed', 1, '人物出站消息内容损坏。', null, null, expect.any(Number), raw])
+    await expect(enqueueCompanionOutbox(input)).rejects.toThrow(/^人物出站消息内容损坏。$/)
+    expect(await dispatch()).toBe(0)
+    expect(read()[1]).toBe(1)
+    for (let i = 0; i < 2; i++) {
+      memDb.run('UPDATE companion_outbox SET next_attempt_at = 0 WHERE id = ?', [bad.id])
+      expect(await dispatch()).toBe(0)
+      expect(read()[1]).toBe(2)
+    }
+    expect(delivered).toEqual(['good'])
+  })
+
   it('过期投递迟到失败不能覆盖新租约已经完成的结果', async () => {
     const message = await enqueueCompanionOutbox({ roleId: 'luffy', kind: 'probe', dedupeKey: 'lease-fence', payload: {} })
     await dispatchCompanionOutbox({ deliver: async () => {

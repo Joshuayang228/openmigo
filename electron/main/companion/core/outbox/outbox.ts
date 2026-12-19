@@ -100,32 +100,35 @@ export async function dispatchCompanionOutbox(input: {
   [now, now, ...(input.kinds ?? []), ...(input.excludeKinds ?? []), ...(input.roleId ? [input.roleId] : []), ...(input.universeId ? [input.universeId] : []), limit])[0]?.values ?? []
   let delivered = 0
   for (const row of rows) {
-    const message = rowToOutbox(row)
+    // 先按 ID 和尝试次数领取，再在单条投递的异常边界内解码。否则一条坏记录会反复阻塞整批，且没有失败记录。
+    const id = String(row[0])
+    const previousAttempt = Number(row[7])
     const claimedAt = Date.now()
     const leaseUntil = claimedAt + (input.leaseMs ?? 30_000)
-    const attempt = message.attempt + 1
+    const attempt = previousAttempt + 1
     const claimed = await withDatabaseTransaction(async transaction => {
       signal?.throwIfAborted()
       transaction.run(`UPDATE companion_outbox SET status = 'processing', attempt = ?, claimed_at = ?, lease_until = ?, last_error = NULL
         WHERE id = ? AND attempt = ? AND attempt < max_attempts
           AND ((status IN ('pending', 'failed') AND (next_attempt_at IS NULL OR next_attempt_at <= ?)) OR (status = 'processing' AND lease_until <= ?))`,
-      [attempt, claimedAt, leaseUntil, message.id, message.attempt, claimedAt, claimedAt])
+      [attempt, claimedAt, leaseUntil, id, previousAttempt, claimedAt, claimedAt])
       return transaction.getRowsModified() === 1
     })
     if (!claimed) continue
     try {
       signal?.throwIfAborted()
+      const message = rowToOutbox(row)
       await input.deliver({ ...message, status: 'processing', attempt, claimedAt, leaseUntil, lastError: null })
     } catch (error) {
-      const nextAttemptAt = Date.now() + Math.min(15 * 60_000, 1_000 * (2 ** Math.min(message.attempt, 8)))
+      const nextAttemptAt = Date.now() + Math.min(15 * 60_000, 1_000 * (2 ** Math.min(previousAttempt, 8)))
       await withDatabaseTransaction(async transaction => {
-        transaction.run(`UPDATE companion_outbox SET status = 'failed', last_error = ?, claimed_at = NULL, lease_until = NULL, next_attempt_at = ? WHERE id = ? AND status = 'processing' AND attempt = ?`, [error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500), nextAttemptAt, message.id, attempt])
+        transaction.run(`UPDATE companion_outbox SET status = 'failed', last_error = ?, claimed_at = NULL, lease_until = NULL, next_attempt_at = ? WHERE id = ? AND status = 'processing' AND attempt = ?`, [error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500), nextAttemptAt, id, attempt])
       })
       continue
     }
     // 外部调用返回后另开事务。过期执行无法更新新一轮领取，磁盘写入失败也不会被标成消费失败。
     delivered += await withDatabaseTransaction(async transaction => {
-      transaction.run(`UPDATE companion_outbox SET status = 'delivered', delivered_at = ?, claimed_at = NULL, lease_until = NULL, next_attempt_at = NULL WHERE id = ? AND status = 'processing' AND attempt = ?`, [Date.now(), message.id, attempt])
+      transaction.run(`UPDATE companion_outbox SET status = 'delivered', delivered_at = ?, claimed_at = NULL, lease_until = NULL, next_attempt_at = NULL WHERE id = ? AND status = 'processing' AND attempt = ?`, [Date.now(), id, attempt])
       return transaction.getRowsModified()
     })
   }
@@ -148,6 +151,18 @@ export async function getNextScopedOutboxAttempt(input: { kind: string; roleId: 
   return typeof next === 'number' ? next : null
 }
 
+// 出站载荷必须是对象。失败原因会写入 last_error，只保留固定提示，避免解析器将原始消息片段带入诊断。
+function decodeOutboxPayload(raw: unknown): Record<string, unknown> {
+  let value: unknown
+  try {
+    value = JSON.parse(String(raw))
+  } catch {
+    throw new Error('人物出站消息内容损坏。')
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('人物出站消息内容损坏。')
+  return value as Record<string, unknown>
+}
+
 function rowToOutbox(row: unknown[]): CompanionOutboxMessage {
   return {
     id: String(row[0]),
@@ -158,14 +173,14 @@ function rowToOutbox(row: unknown[]): CompanionOutboxMessage {
     correlationId: row[17] == null ? null : String(row[17]),
     kind: String(row[3]),
     dedupeKey: String(row[4]),
-    payload: JSON.parse(String(row[5])) as Record<string, unknown>,
+    payload: decodeOutboxPayload(row[5]),
     status: String(row[6]) as CompanionOutboxMessage['status'],
     attempt: Number(row[7]) || 0,
     lastError: row[8] == null ? null : String(row[8]),
     claimedAt: row[9] == null ? null : Number(row[9]),
     leaseUntil: row[10] == null ? null : Number(row[10]),
     nextAttemptAt: row[11] == null ? null : Number(row[11]),
-    maxAttempts: Number(row[12]) || 8,
+    maxAttempts: Number(row[12]),
     createdAt: Number(row[13]) || 0,
     deliveredAt: row[14] == null ? null : Number(row[14]),
   }
