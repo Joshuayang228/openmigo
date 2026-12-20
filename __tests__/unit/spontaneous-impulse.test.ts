@@ -54,6 +54,8 @@ const {
   SPONTANEOUS_IMPULSE_DAILY_LIMIT,
 } = await import('../../electron/main/companion/life/spontaneous-impulse')
 const { getSession } = await import('../../electron/main/storage/session-store')
+const { setSetting } = await import('../../electron/main/storage/settings-store')
+const { ensureWorldState } = await import('../../electron/main/companion/life/world-state')
 
 describe('突发生活意图与主动找聊（Spontaneous Impulse）', () => {
   beforeEach(async () => {
@@ -173,5 +175,49 @@ describe('突发生活意图与主动找聊（Spontaneous Impulse）', () => {
 
     expect([first.triggered, second.triggered].filter(Boolean)).toHaveLength(1)
     expect([first.reason, second.reason]).toContain('in-flight')
+  })
+
+  it('冷却时间戳为 0 时仍严格受冷却窗拦截，满冷却后放行', async () => {
+    expect(decideSpontaneousImpulse({
+      muted: false,
+      localHour: 14,
+      quietStartHour: 23,
+      quietEndHour: 8,
+      socialNeed: 85,
+      energy: 90,
+      lastImpulseAt: 0,
+      impulsesToday: 0,
+      now: SPONTANEOUS_IMPULSE_COOLDOWN_MS - 1,
+    })).toEqual({ allow: false, reason: 'cooldown' })
+
+    expect(decideSpontaneousImpulse({
+      muted: false,
+      localHour: 14,
+      quietStartHour: 23,
+      quietEndHour: 8,
+      socialNeed: 85,
+      energy: 90,
+      lastImpulseAt: 0,
+      impulsesToday: 0,
+      now: SPONTANEOUS_IMPULSE_COOLDOWN_MS,
+    })).toEqual({ allow: true, reason: 'ok' })
+
+    // 真实数据库读取 created_at = 0 的端到端边界
+    await setSetting('companionMomentTipsMuted', 'false')
+    await setSetting('companionMomentTipsQuietStart', '0')
+    await setSetting('companionMomentTipsQuietEnd', '0')
+    await ensureWorldState('luffy')
+    memDb.run("UPDATE companion_runtime_state SET social_need = 90, energy = 90 WHERE role_id = 'luffy'")
+    memDb.run(
+      `INSERT INTO companion_spontaneous_impulses
+       (id, role_id, session_id, message_id, impulse_text, topic_kind, context_hint, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ['imp-epoch-0', 'luffy', 'sess-0', 'msg-0', '零点历史搭话', 'casual', '边界测试', 0],
+    )
+
+    const blocked = await triggerSpontaneousImpulse('luffy', 1000, {
+      mockResponse: { impulseText: '不应触发', contextHint: '冷却拦截' },
+    })
+    expect(blocked).toEqual({ triggered: false, reason: 'cooldown' })
   })
 })

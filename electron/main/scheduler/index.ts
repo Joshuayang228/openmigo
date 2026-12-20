@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { getDatabase, withDatabaseTransaction } from '../storage/database'
 import { createLogger, hashForLog } from '../utils/logger'
 import { BrowserWindow, Notification, powerMonitor } from 'electron'
-import { getSetting } from '../storage/settings-store'
-import { getDefaultProtagonistId } from '../companion/identity/loader'
+import { resolveActiveCompanionScope } from '../companion/core/scope'
 import type { SqlValue } from 'sql.js'
 
 const log = createLogger('Scheduler')
@@ -90,9 +89,7 @@ function computeNextRun(task: Pick<ScheduledTask, 'intervalMs' | 'cron'>, now: n
 }
 
 async function resolveBinding(): Promise<{ roleId: string; universeId: string }> {
-  const universeId = (await getSetting('universeId')).trim() || 'default'
-  const roleId = (await getSetting('activeRoleId')).trim() || getDefaultProtagonistId(universeId)
-  return { roleId, universeId }
+  return resolveActiveCompanionScope()
 }
 
 function clearTaskTimer(id: string): void {

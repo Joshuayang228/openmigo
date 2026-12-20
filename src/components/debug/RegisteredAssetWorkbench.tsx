@@ -708,12 +708,13 @@ export function RegisteredAssetWorkbench({
                       <StructuredJsonSummary raw={body} />
                     ) : (
                       <pre
-                        className="w-full overflow-x-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-4 py-3.5 text-[13px] leading-relaxed"
+                        data-content-kind={['schema', 'data'].includes(selected.contentKind) ? 'structured' : 'prose'}
+                        className="w-full overflow-x-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border px-4 py-3.5 text-[length:var(--type-body)] leading-[var(--line-height-body)]"
                         style={{
                           borderColor: 'var(--border-subtle)',
                           background: 'var(--bg-primary)',
                           color: 'var(--text-primary)',
-                          fontFamily: ['schema', 'data'].includes(selected.contentKind) ? 'var(--tabular-nums)' : 'var(--font-ui)',
+                          fontFamily: ['schema', 'data'].includes(selected.contentKind) ? 'var(--font-mono)' : 'var(--font-ui)',
                         }}
                       >
                         {body || '（空正文）'}

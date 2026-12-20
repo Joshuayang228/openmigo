@@ -2,7 +2,7 @@ import { getDatabase } from '../../../storage/database'
 import { defaultWorldState } from '../../life/world-codec'
 import { ensureCompanionCoreSchema } from '../schema'
 import type { CompanionRuntimeState } from '../types'
-import { resolveRoleUniverseId } from '../../identity/loader'
+import { resolveUniverseIdForRole } from '../scope'
 import { withCompanionUnitOfWork } from '../transaction/unit-of-work'
 import { parseStoredJson } from '../../../utils/parse-json'
 
@@ -40,11 +40,11 @@ export function decodeCompanionRuntimeState(row: Record<string, unknown>): Compa
 /**
  * 读取 Core 唯一人物运行态。
  *
- * 背景：运行态双写会让页面与生活调度读取不同事实。
- * 设计意图：缺失快照直接从 Role Pack 初始化，所有后续更新只写 Core。
+ * 背景：运行态双写会让页面与生活调度读取不同事实；跨世界同名角色在未传 universeId 时若提前反查世界会误触发冲突。
+ * 设计意图：先复用 companion_runtime_state 已有行及其 universe_id，仅在首次初始化且调用方未指定 universeId 时才回退解析。
  * 关键约束：数值统一限制在 0–100，已有 Core 快照不被默认值覆盖。
  */
-export async function getCompanionRuntimeState(roleId: string, universeId = resolveRoleUniverseId(roleId)): Promise<CompanionRuntimeState> {
+export async function getCompanionRuntimeState(roleId: string, universeId?: string): Promise<CompanionRuntimeState> {
   await ensureCompanionCoreSchema()
   const db = await getDatabase()
   const existing = db.exec('SELECT * FROM companion_runtime_state WHERE role_id = ?', [roleId])[0]?.values[0]
@@ -58,11 +58,12 @@ export async function getCompanionRuntimeState(roleId: string, universeId = reso
     if (db.exec('SELECT 1 FROM companion_runtime_state WHERE role_id = ?', [roleId])[0]?.values.length) {
       return getCompanionRuntimeState(roleId, universeId)
     }
-    const world = defaultWorldState(roleId, universeId)
+    const resolvedUniverseId = await resolveUniverseIdForRole(roleId, universeId)
+    const world = defaultWorldState(roleId, resolvedUniverseId)
     const now = Date.now()
     const state: CompanionRuntimeState = {
       roleId,
-      universeId,
+      universeId: resolvedUniverseId,
       mood: clamp(world.mood),
       energy: clamp(world.energy),
       socialNeed: clamp(world.socialNeed),
@@ -161,13 +162,14 @@ export async function applyCompanionRuntimeDelta(input: {
 
 export async function updateCompanionRuntimeLifecycle(input: {
   roleId: string
+  universeId?: string
   pausedAt?: number | null
   catchupSummary?: string
   lastTickAt?: number
   updatedAt?: number
 }): Promise<CompanionRuntimeState> {
   return withCompanionUnitOfWork(async () => {
-    const current = await getCompanionRuntimeState(input.roleId)
+    const current = await getCompanionRuntimeState(input.roleId, input.universeId)
     return replaceCompanionRuntimeState({
       ...current,
       pausedAt: input.pausedAt === undefined ? current.pausedAt : input.pausedAt,

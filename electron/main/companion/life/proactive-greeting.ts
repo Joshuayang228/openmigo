@@ -13,6 +13,7 @@ import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { compileProactiveGreetingRequest } from '../../prompts/registered-request'
 import * as settings from '../../storage/settings-store'
 import * as identity from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { toLocalDateString } from './dates'
 import { listMomentsForRole } from './moments'
 import { dispatchProactiveGreeting, hasProactiveReservation, recordProactiveSkip } from '../adapters/proactive-evidence'
@@ -142,8 +143,7 @@ export async function maybeProactiveGreeting(
   let roleName = id
   let roleBrief = ''
   try {
-    const configuredUniverseId = await settings.getSetting('universeId')
-    const universeId = configuredUniverseId?.trim() || identity.resolveRoleUniverseId(id)
+    const universeId = await resolveUniverseIdForRole(id)
     const pack = identity.loadRolePack(id, universeId)
     roleName = pack.name
     roleBrief = `${pack.description}\n${pack.voice ?? ''}`.slice(0, 800)

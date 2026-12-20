@@ -9,6 +9,7 @@ import { runAutomaticProactiveAction } from '../application/proactive-budget'
 
 import * as settings from '../../storage/settings-store'
 import * as identity from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { toLocalDateString } from './dates'
 import { listMomentsForRole } from './moments'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
@@ -204,8 +205,7 @@ export async function maybeNotifyNewMoments(
 
   let roleName = id
   try {
-    const configuredUniverseId = await settings.getSetting('universeId')
-    const universeId = configuredUniverseId?.trim() || identity.resolveRoleUniverseId(id)
+    const universeId = await resolveUniverseIdForRole(id)
     roleName = identity.loadRolePack(id, universeId).name
   } catch {
     /* id 即可 */

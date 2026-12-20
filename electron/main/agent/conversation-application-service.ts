@@ -4,8 +4,7 @@ import { COMPANION_FOLLOWUP } from '../companion/core/outbox/followup-kinds'
 import type { PromptContextEvidence } from '../../../src/shared/types'
 import { formatRelationshipStageForPrompt, resolveRelationshipStageForRole } from '../companion/growth/relationship-stage'
 import { getMilestonePromptHint, recordAndBroadcastMilestone } from '../companion/growth/milestones'
-import { loadRoleAssembleInput } from '../companion/orchestrator'
-import { assertSessionRole } from '../companion/orchestrator'
+import { assertSessionRole, loadRoleAssembleInput, resolveUniverseIdForRole } from '../companion/orchestrator'
 import { describeCastPresence } from '../companion/cast/availability'
 import { formatSummonSceneBlock } from '../companion/cast/scene-prompts'
 import { summonParentDelegationHint } from '../companion/cast/summon-delegation'
@@ -98,12 +97,22 @@ export async function assertConversationSessionRole(sessionRoleId: string | unde
   return assertSessionRole(sessionRoleId)
 }
 
-export async function resolveConversationCastPresence(roleId: string): ReturnType<typeof describeCastPresence> {
-  return describeCastPresence(roleId)
+export async function resolveConversationUniverseId(roleId?: string, explicitUniverseId?: string): Promise<string> {
+  return resolveUniverseIdForRole(roleId, explicitUniverseId)
 }
 
-export function formatConversationSummonScene(roleId: string): ReturnType<typeof formatSummonSceneBlock> {
-  return formatSummonSceneBlock(roleId)
+export async function resolveConversationCastPresence(
+  roleId: string,
+  opts?: { universeId?: string },
+): ReturnType<typeof describeCastPresence> {
+  return describeCastPresence(roleId, opts)
+}
+
+export function formatConversationSummonScene(
+  roleId: string,
+  universeId?: string,
+): ReturnType<typeof formatSummonSceneBlock> {
+  return formatSummonSceneBlock(roleId, universeId)
 }
 
 export function getConversationDelegationHint(): string {

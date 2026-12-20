@@ -5,6 +5,7 @@ import { compileMomentCommentRequest } from '../../prompts/registered-request'
 import { MOMENT_COMMENT_POLICY as policy } from '../../prompts/moment-comment'
 import { buildRosterLines, type RosterLine } from '../cast/roster'
 import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { createLogger } from '../../utils/logger'
 import type { CompanionEvent } from '../types'
 import { deriveCastInteractions, type MomentInteraction } from './moment-interactions'
@@ -27,12 +28,13 @@ export function parseMomentComment(raw: string): string | null {
 export async function resolveCastInteractions(event: CompanionEvent, options: {
   preferLlm?: boolean; llmConfig?: LLMConfig; universeId?: string; postText: string; roster?: RosterLine[]
 }): Promise<MomentInteraction[]> {
-  const roster = options.roster ?? buildRosterLines(event.roleId, options.universeId)
+  const resolvedUniverseId = await resolveUniverseIdForRole(event.roleId, options.universeId)
+  const roster = options.roster ?? buildRosterLines(event.roleId, resolvedUniverseId)
   const original = deriveCastInteractions(event, { roster })
   if (!options.preferLlm || !options.llmConfig || !hasLLMAuthentication(options.llmConfig) || !options.postText.trim()) return original
   let posterName = event.roleId
   try {
-    posterName = loadRolePack(event.roleId, options.universeId).name || event.roleId
+    posterName = loadRolePack(event.roleId, resolvedUniverseId).name || event.roleId
   } catch {
     // 找不到 Role Pack 时保留 roleId 兜底
   }
@@ -43,7 +45,7 @@ export async function resolveCastInteractions(event: CompanionEvent, options: {
     try {
       let commenterVoice = ''
       try {
-        commenterVoice = loadRolePack(item.castId, options.universeId).voice?.trim() || ''
+        commenterVoice = loadRolePack(item.castId, resolvedUniverseId).voice?.trim() || ''
       } catch {
         // 配角无独立 Role Pack 或无 voice.md 时回退公开简介
       }

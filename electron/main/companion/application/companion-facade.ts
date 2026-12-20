@@ -11,6 +11,8 @@
 export {
   getActiveRole,
   getActiveRoleId,
+  resolveActiveCompanionScope,
+  resolveUniverseIdForRole,
   getActiveRoster,
   getRoleVisuals,
   listActiveUniverseProtagonists,

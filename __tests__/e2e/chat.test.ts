@@ -28,22 +28,26 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     await page.goto('/')
     await page.getByTestId('navigation-rail').getByRole('button', { name: 'Debug', exact: true }).click()
     const panel = page.getByTestId('dev-panel')
+    await (width >= 768
+      ? panel.getByTestId('debug-nav-assets')
+      : panel.getByRole('tab', { name: '提示词', exact: true })).click()
     const prompt = panel.getByTestId('registered-asset-workbench')
     await expect(prompt.getByRole('alert')).toContainText('目录读取失败')
     await expect(prompt.getByText('此范围没有资产', { exact: true })).toHaveCount(0)
-    await expect(panel.getByRole('heading', { name: '提示词管理器', exact: true })).toHaveCSS('font-size', '15px')
+    // 正式 Debug 工作台页头对齐 Settings 2.0（debug-experience.css: .debug-page-header h1 -> 20px）
+    await expect(panel.getByRole('heading', { name: '提示词', exact: true })).toHaveCSS('font-size', '20px')
     await page.evaluate(() => { (window as any).__promptRollout.fail = false })
     await prompt.getByRole('button', { name: '重试读取目录' }).click()
     await prompt.getByRole('textbox').fill('真实接口测试定义')
-    await prompt.getByRole('button', { name: '真实接口测试定义', exact: true }).click()
+    await prompt.getByRole('button', { name: /真实接口测试定义/ }).click()
     const body = prompt.locator('[data-content-kind="prose"]')
     await expect(body).toContainText('来自正式只读接口')
     await expect(body).toHaveCSS('font-size', '14px')
     await expect(body).toHaveCSS('line-height', '24.5px')
-    await prompt.getByText('查看实际调用', { exact: true }).click()
+    await prompt.getByText('最近实际调用', { exact: true }).click()
     await expect(prompt.getByText('实际调用读取失败', { exact: true })).toBeVisible()
     await page.evaluate(() => { (window as any).__promptRollout.fail = true })
-    await panel.getByRole('button', { name: '刷新当前分区' }).click()
+    await panel.locator('button[title="刷新当前调试分区"]:visible').click()
     await expect(prompt.locator('.debug-prompt-state[role="alert"]')).toContainText('保留上次目录')
     await expect(body).toContainText('来自正式只读接口')
     for (const scale of ['sm', 'lg']) {
@@ -52,7 +56,9 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1096, 
     }
     expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath('production-prompt-v3.png') })
-    await panel.getByRole('navigation').getByRole('button', { name: 'LLM 调用', exact: true }).click()
+    await (width >= 768
+      ? panel.getByTestId('debug-nav-runtime')
+      : panel.getByRole('tab', { name: '调用链', exact: true })).click()
     await expect(panel.getByText('此页面需要桌面应用的诊断接口', { exact: true })).toHaveCount(0)
     await expect(panel.getByText('人物诊断范围读取失败；保留上次可用范围', { exact: true })).toHaveCount(0)
   })
@@ -69,9 +75,10 @@ for (const theme of ['porcelain-blue', 'yao-stone']) for (const width of [1166, 
     const close = sidebar.getByRole('button', { name: '收起侧栏', exact: true })
     const reopen = page.getByTestId('surface-sidebar-reopen')
     const before = (await close.boundingBox())!
-    const brand = (await sidebar.getByTitle('打开角色架').boundingBox())!
+    const brand = (await sidebar.getByTestId('sidebar-role-header').boundingBox())!
     const sidebarBox = (await sidebar.boundingBox())!
-    expect(brand.y - sidebarBox.y).toBeLessThanOrEqual(8)
+    // PrimarySidebar header 使用 px-3 pt-3（0.75rem = 11.25px @ 15px 根字号，与正式展开按钮 top-3 对齐）
+    expect(brand.y - sidebarBox.y).toBeLessThanOrEqual(12)
     expect(Math.abs((before.y + before.height / 2) - (brand.y + brand.height / 2))).toBeLessThanOrEqual(1)
     expect(brand.x + brand.width).toBeLessThanOrEqual(before.x)
     await expect(reopen).toBeHidden()
@@ -351,20 +358,24 @@ for (const theme of ['porcelain-blue', 'deep-plum']) {
       expect(await trigger.boundingBox()).toEqual(before)
       await trigger.press('Enter')
       const items = control.getByRole('menuitemradio')
+      await expect(items).toHaveCount(4)
+      await expect(items.nth(1)).toBeFocused()
+      await items.nth(1).press('End')
+      await expect(items.nth(3)).toBeFocused()
+      await items.nth(3).press('Home')
       await expect(items.nth(0)).toBeFocused()
-      await items.nth(0).press('End')
-      await expect(items.nth(2)).toBeFocused()
-      await items.nth(2).press('Home')
       await items.nth(0).press('ArrowDown')
       await expect(items.nth(1)).toBeFocused()
+      await items.nth(1).press('ArrowUp')
+      await expect(items.nth(0)).toBeFocused()
       await page.screenshot({ path: testInfo.outputPath('approval-menu.png'), animations: 'disabled' })
-      await items.nth(1).press('Enter')
+      await items.nth(0).press('Enter')
       await expect(trigger).toHaveAccessibleName('自动审批')
       await expect(trigger).toBeFocused()
       expect(await trigger.boundingBox()).toEqual(before)
       expect(await page.evaluate(() => (window as any).__approvalCalls)).toEqual(['auto'])
       await trigger.click()
-      await items.nth(1).press('Escape')
+      await items.nth(0).press('Escape')
       await expect(trigger).toBeFocused()
       await trigger.click()
       await page.getByRole('textbox', { name: '消息', exact: true }).click({ position: { x: 4, y: 4 } })
@@ -1146,6 +1157,7 @@ async function installProductionElectronStub(page: import('@playwright/test').Pa
         tools: async () => [],
         traces: async () => ({ spans: [], callerStats: {} }),
         llmLogs: async () => ({ records: [], total: 0 }),
+        llmLogsQuery: async () => ({ records: [], total: 0 }),
       },
       mcp: {},
     }
@@ -2211,7 +2223,8 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
       await page.getByTestId('navigation-rail').getByRole('button', { name: '设置', exact: true }).click()
       await page.getByRole(width < 640 ? 'tab' : 'button', { name: 'MCP', exact: true }).click()
       const add = page.getByTestId('settings-mcp-add')
-      await expect(page.getByTestId('settings-mcp-list')).toBeVisible()
+      const list = page.getByTestId('settings-mcp-list')
+      await expect(list).toBeVisible()
       await expect(page.getByTestId('settings-mcp-empty')).toBeVisible()
       const addBox = await add.boundingBox()
       await add.hover()

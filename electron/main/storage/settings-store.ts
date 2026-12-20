@@ -47,6 +47,17 @@ export function publishCompanionSelectionCommitted(keys: readonly string[]): voi
 
 const ENCRYPTED_KEYS = new Set<keyof AppSettings>(['llmApiKey', 'mcpServers', 'mcpOAuthTokens', 'modelConnections', 'webSearchApiKey'])
 const ENCRYPTED_VALUE_PREFIX = 'enc:v1:'
+/**
+ * 伙伴世界选择键在显式落盘为空串时必须保留空值，不能被静默替换成默认角色/默认世界。
+ *
+ * 背景：`getSetting` 过去把所有空串值都回退为 `getDefaults()[key]`，导致数据库显式写入
+ * `universeId='   '` 且 `activeRoleId=''` 时，`universeId` 按空白保留而 `activeRoleId` 被回填成 `'luffy'`，
+ * 在跨世界重名角色场景触发伪冲突且无法通过只读读取区分「未配置」与「已选默认」。
+ * 设计意图：键不存在于 settings 表时仍沿用 `getDefaults()`；一旦行已存在且值为空串，
+ * 对 `activeRoleId` / `universeId` 按原值返回，由上层作用域解析器统一按默认世界观回退而不污染配置。
+ * 关键约束：不改变其他设置项（如加密凭据解密失败、JSON 数组/枚举键）的空串回退语义。
+ */
+const PRESERVE_EMPTY_STORED_KEYS = new Set<keyof AppSettings>(['activeRoleId', 'universeId'])
 export const MAX_SETTING_VALUE_LENGTH = 1_000_000
 
 export async function ensureSettingsEncryption(keys: readonly string[]): Promise<void> {
@@ -323,6 +334,9 @@ export async function getSetting<K extends keyof AppSettings>(key: K): Promise<A
       }
     }
     const defaults = getDefaults()
+    if (val === '' && PRESERVE_EMPTY_STORED_KEYS.has(key)) {
+      return '' as AppSettings[K]
+    }
     return (val !== '' ? val : defaults[key]) as AppSettings[K]
   }
 
@@ -423,10 +437,10 @@ export async function getAllSettings(): Promise<AppSettings> {
   const migrations: Array<{ key: keyof AppSettings; value: string }> = []
   while (stmt.step()) {
     const row = stmt.getAsObject() as { key: string; value: string }
-    if (row.key in result && row.value !== '') {
+    if (row.key in result && (row.value !== '' || PRESERVE_EMPTY_STORED_KEYS.has(row.key as keyof AppSettings))) {
       const key = row.key as keyof AppSettings
       let val = row.value
-      if (ENCRYPTED_KEYS.has(key)) {
+      if (val && ENCRYPTED_KEYS.has(key)) {
         const decoded = decodeStoredSetting(key, val)
         val = decoded.value
         if (decoded.migratedValue) migrations.push({ key, value: decoded.migratedValue })
@@ -455,7 +469,7 @@ export function getAllSettingsReadOnly(): AppSettings {
   try {
     while (stmt.step()) {
       const row = stmt.getAsObject() as { key: string; value: string }
-      if (!(row.key in result) || !row.value) continue
+      if (!(row.key in result) || (!row.value && !PRESERVE_EMPTY_STORED_KEYS.has(row.key as keyof AppSettings))) continue
       const key = row.key as keyof AppSettings
       let value = row.value
       if (ENCRYPTED_KEYS.has(key)) {

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { test, expect, type ElectronApplication } from '@playwright/test'
 import { _electron as electron } from 'playwright'
+import { closeElectronForTeardown, openSettingsFromColdStart } from './electron-helpers'
 
 test('正式朋友圈赞评经数据页备份到新目录、重启展示且重复导入不覆盖', async ({}, testInfo) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'my-agent-moment-backup-'))
@@ -33,7 +34,7 @@ test('正式朋友圈赞评经数据页备份到新目录、重启展示且重�
   try {
     app = await launch(path.join(root, 'source'))
     let page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-data').click()
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, input)
     await page.getByTestId('section-data').getByTestId('import').click()
@@ -58,7 +59,7 @@ test('正式朋友圈赞评经数据页备份到新目录、重启展示且重�
     const destination = path.join(root, 'destination')
     app = await launch(destination)
     page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-data').click()
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, output)
     await page.getByTestId('section-data').getByTestId('import').click()
@@ -70,7 +71,7 @@ test('正式朋友圈赞评经数据页备份到新目录、重启展示且重�
     await app.close(); app = undefined
     app = await launch(destination)
     page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     const restored = await page.evaluate(() => window.electronAPI.companion.getMoments({ limit: 80 }))
     expect(restored.items.find(row => row.id === 'history-moment')?.text).toBe('今天读完了一本书。')
     expect(restored.items.find(row => row.id === 'history-moment')?.imageIds).toEqual([imageId])
@@ -93,7 +94,7 @@ test('正式朋友圈赞评经数据页备份到新目录、重启展示且重�
     expect(restored.socialByMomentId['history-moment']).toMatchObject({ liked: true, likeCount: 1, commentCount: 2 })
     expect(restored.socialByMomentId['history-moment'].comments.map(row => row.text)).toEqual(['下次一起读这本书', '恢复之后新增的评论'])
     await page.getByTestId('settings-back').click()
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await page.getByTestId('rail-shortcut-moments').click()
     const card = page.getByTestId('moment-post').filter({ hasText: '今天读完了一本书。' }).first()
     await expect(card).toBeVisible()
     await expect.poll(() => card.getByTestId('moment-media-image').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(24)
@@ -110,7 +111,7 @@ test('正式朋友圈赞评经数据页备份到新目录、重启展示且重�
     await expect.poll(() => page.getByTestId('culture-artwork').locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(24)
     await page.screenshot({ path: testInfo.outputPath('restored-moment.png'), animations: 'disabled' })
   } finally {
-    await app?.close()
-    await rm(root, { recursive: true, force: true })
+    await closeElectronForTeardown(app)
+    await rm(root, { recursive: true, force: true, maxRetries: 6 })
   }
 })

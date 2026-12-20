@@ -19,7 +19,8 @@ import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
 import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { createLogger } from '../../utils/logger'
 import { loadRoleLifePresets } from '../identity/life-presets'
-import { loadRolePack, loadRoleWorldDefaults, loadUniverseManifest, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack, loadRoleWorldDefaults, loadUniverseManifest } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { listDailyImageAttempts, recordMomentMediaAttempt } from '../adapters/moment-media-store'
 import { saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
 import { addAsset, advanceActiveBookIfDue, listAssets, updateAsset } from './assets'
@@ -190,7 +191,7 @@ export async function runWorldEvolutionStep(
   now = Date.now(),
   opts?: { universeId?: string; dailyAuxUsed?: number; lastUserMessageAt?: number | null; force?: boolean },
 ): Promise<WorldEvolutionStepResult> {
-  const universeId = opts?.universeId || resolveRoleUniverseId(roleId)
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
   const lastUserMessageAt = opts?.lastUserMessageAt !== undefined
     ? opts.lastUserMessageAt
     : await getLastUserInteractionAt(roleId)
@@ -463,7 +464,7 @@ export async function projectDayScriptEventToWorldTabs(
   )
   if (projections.length === 0) return { projected: 0, imagesAttached: 0 }
 
-  const resolvedUniverse = universeId || resolveRoleUniverseId(roleId)
+  const resolvedUniverse = await resolveUniverseIdForRole(roleId, universeId)
   const existingAssets = await listAssets(roleId)
   const alreadyFromEvent = existingAssets.some((a) => a.payload.sourceEventId === event.id)
   if (alreadyFromEvent) return { projected: 0, imagesAttached: 0 }

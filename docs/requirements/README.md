@@ -20,6 +20,8 @@
 
 ## 进行中
 
+[人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)
+
 [长会话展示与会话删除一致性](./session-history-consistency.md)（分页候选与按会话清理已确认）
 
 

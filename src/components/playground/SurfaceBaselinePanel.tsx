@@ -6,6 +6,7 @@ import { buildImageDraftPrompt } from '../../shared/request-draft-prompts'
 
 import { useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from 'react'
 import { ArrowRight, Check, ChevronDown, ChevronRight, Folder, MapPin, PanelLeftOpen, PanelRight, RotateCcw, Search, Sparkles, X } from 'lucide-react'
+import { useSidebarCollapseFocus } from '../../hooks/useSidebarCollapseFocus'
 import { SettingsExperienceCandidate } from './SettingsExperienceCandidate'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
 import { PlaygroundCandidateControls, PlaygroundCandidateControlsTarget, WorldCandidateRefresh } from './WorldCandidateControls'
@@ -484,10 +485,15 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
   const visuals = PERSONA_VISUALS[persona.id]
   const sessionFilterRef = useRef<HTMLInputElement>(null)
   const [viewport, setViewport] = useState<'standard' | 'split'>('standard')
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [sidebarReopenReady, setSidebarReopenReady] = useState(true)
-  const sidebarReopenRef = useRef<HTMLButtonElement>(null)
-  const sidebarCandidateRef = useRef<HTMLDivElement>(null)
+  const {
+    sidebarOpen,
+    sidebarReopenReady,
+    sidebarShellRef: sidebarCandidateRef,
+    sidebarReopenRef,
+    collapseSidebar,
+    reopenSidebar,
+    setSidebarOpenSilent,
+  } = useSidebarCollapseFocus()
   const [journey, setJourneyState] = useState<ChatJourney>('welcome')
   const [previewInput, setPreviewInput] = useState('')
   const [previewFiles, setPreviewFiles] = useState<string[]>([])
@@ -508,17 +514,6 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
   const [pendingAttachmentFiles, setPendingAttachmentFiles] = useState<ChatFileAttachmentView[]>(() => ATTACHMENT_PENDING_FILES.map((item) => ({ ...item })))
   const toggleToolIn = (setter: Dispatch<SetStateAction<ToolCallbackItem[]>>) => (callId: string) => {
     setter((items) => items.map((item) => (item.callId === callId ? { ...item, collapsed: item.collapsed === false } : item)))
-  }
-  const finishSidebarCollapse = () => {
-    setSidebarReopenReady(true)
-    requestAnimationFrame(() => sidebarReopenRef.current?.focus())
-  }
-  const collapseSidebar = () => {
-    setSidebarReopenReady(false)
-    setSidebarOpen(false)
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reducedMotion) requestAnimationFrame(finishSidebarCollapse)
-    else window.setTimeout(finishSidebarCollapse, 220)
   }
   const setJourney = (next: ChatJourney) => {
     setJourneyState(next)
@@ -586,7 +581,7 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
           </span>
         )}
         modelControl={(
-          <div className="relative">
+          <div className="relative min-w-0">
             <ActionButton
               variant="plain"
               size="sm"
@@ -598,10 +593,10 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                 e.stopPropagation()
                 setModelMenuOpen((open) => !open)
               }}
-              className="h-7 w-auto gap-1 rounded-md !border-0 !px-2 !text-[12px] text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)] hover:!text-[var(--text-primary)]"
+              className="h-7 w-auto min-w-0 max-w-full gap-1 rounded-md !border-0 !px-2 !text-[12px] text-[var(--text-secondary)] hover:bg-[var(--hover-overlay)] hover:!text-[var(--text-primary)]"
             >
-              <span className="max-w-40 truncate">{selectedModel.model}</span>
-              <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
+              <span className="min-w-0 max-w-40 truncate">{selectedModel.model}</span>
+              <ChevronDown size={11} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
             </ActionButton>
             <ChatModelSwitcherMenu
               open={modelMenuOpen}
@@ -696,8 +691,7 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
               type="button"
               onClick={() => {
                 setViewport(item.id)
-                setSidebarReopenReady(true)
-                setSidebarOpen(true)
+                setSidebarOpenSilent(true)
               }}
               aria-pressed={viewport === item.id}
             >
@@ -776,7 +770,7 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                   ref={sidebarReopenRef}
                   size={32}
                   label="展开侧栏"
-                  onClick={() => { setSidebarReopenReady(false); setSidebarOpen(true); requestAnimationFrame(() => sidebarCandidateRef.current?.querySelector<HTMLButtonElement>('button[aria-label="收起侧栏"]')?.focus()) }}
+                  onClick={reopenSidebar}
                   className="absolute left-3 top-2 z-10 hover:bg-[var(--hover-overlay)]"
                   hidden={sidebarOpen || !sidebarReopenReady}
                   style={{ color: 'var(--accent-fg)', background: 'var(--accent-subtle)' }}

@@ -28,6 +28,7 @@ import { compileNightlyReflectionRequest } from '../../prompts/registered-reques
 import { isActiveRole } from '../../storage/settings-store'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { ensureWorldState } from './world-state'
 import { listEvents } from '../core/persistence/life-repository'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
@@ -92,7 +93,7 @@ const inFlightNightlyRoles = new Set<string>()
 export async function checkAndTriggerNightlyReflection(
   roleId: string,
   now = Date.now(),
-  opts?: { force?: boolean; requireSignificantEvent?: boolean },
+  opts?: { force?: boolean; requireSignificantEvent?: boolean; universeId?: string },
 ): Promise<CompanionInnerThoughtRecord | null> {
   if (!(await isActiveRole(roleId))) return null
   if (inFlightNightlyRoles.has(roleId)) return null
@@ -149,14 +150,15 @@ export async function checkAndTriggerNightlyReflection(
 export async function triggerNightlyReflection(
   roleId: string,
   now = Date.now(),
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; universeId?: string },
 ): Promise<CompanionInnerThoughtRecord | null> {
   if (!(await isActiveRole(roleId))) return null
   await ensureInnerThoughtTable()
   const db = await getDatabase()
 
-  const pack = loadRolePack(roleId)
-  const world = await ensureWorldState(roleId)
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+  const pack = loadRolePack(roleId, universeId)
+  const world = await ensureWorldState(roleId, universeId)
 
   // 抓取近 24 小时用户发言线索
   const recentUserMessages = await listRecentUserMessagesForRole(roleId, now - 24 * 3600 * 1000, 10).catch(() => [])

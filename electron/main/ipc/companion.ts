@@ -14,6 +14,8 @@ import {
   getCompanionRuntimeReadModel,
   getActiveRole,
   getActiveRoleId,
+  resolveActiveCompanionScope,
+  resolveUniverseIdForRole,
   getActiveRoster,
   getRoleVisuals,
   listActiveUniverseProtagonists,
@@ -104,6 +106,10 @@ async function requireActiveWriteRole(roleId?: unknown): Promise<string> {
   return activeRoleId
 }
 
+async function resolveConfiguredUniverseId(roleIdHint?: string): Promise<string> {
+  return resolveUniverseIdForRole(roleIdHint)
+}
+
 export function registerCompanionIPC(): void {
   const handle = registerSecureIpcHandler
   handle('companion:proactive-greeting-receipt', (event, input: unknown) => acknowledgeProactiveGreeting(event, input))
@@ -111,11 +117,19 @@ export function registerCompanionIPC(): void {
     try { return queryProactiveEvidence(input) } catch { throw new Error('无法读取问候记录，请检查人物与查询范围后重试') }
   })
   handle('companion:list-protagonists', async () => {
-    const universeId = await settings.getSetting('universeId')
-    return listActiveUniverseProtagonists(universeId)
+    try {
+      return listActiveUniverseProtagonists(await resolveConfiguredUniverseId())
+    } catch (error) {
+      if (error instanceof identity.UniverseConflictError) return []
+      throw error
+    }
   })
   handle('companion:list-universes', async () => {
-    const active = await settings.getSetting('universeId')
+    const active = await resolveConfiguredUniverseId().catch(error => {
+      // 同名人物归属不明确时，仍允许用户列出世界并显式选择。
+      if (error instanceof identity.UniverseConflictError) return null
+      throw error
+    })
     return listAvailableUniverseIds().map(id => {
       try {
         const manifest = identity.loadUniverseManifest(id)
@@ -135,7 +149,9 @@ export function registerCompanionIPC(): void {
   })
   handle('companion:pick-role-visual', async (_e, slot: unknown, roleId?: unknown) => {
     if (!isValidVisualSlot(slot)) return { ok: false as const, error: '无效的视觉槽位。' }
-    const targetRoleId = typeof roleId === 'string' && roleId.trim() ? roleId.trim() : await getActiveRoleId()
+    const explicitRoleId = typeof roleId === 'string' && roleId.trim() ? roleId.trim() : undefined
+    const scope = explicitRoleId ? null : await resolveActiveCompanionScope()
+    const targetRoleId = explicitRoleId ?? scope!.roleId
     const picked = await dialog.showOpenDialog({
       title: slot === 'avatar' ? '选择角色头像图片' : '选择主页封面壁纸',
       properties: ['openFile'],
@@ -144,10 +160,10 @@ export function registerCompanionIPC(): void {
     if (picked.canceled || !picked.filePaths[0]) return { ok: false as const, canceled: true as const }
     try {
       const bytes = fs.readFileSync(picked.filePaths[0])
-      const universeId = identity.resolveRoleUniverseId(targetRoleId)
+      const universeId = scope ? scope.universeId : await resolveConfiguredUniverseId(targetRoleId)
       const saved = await saveRoleVisualOverride(targetRoleId, slot, bytes, { universeId })
       if (!saved.ok) return { ok: false as const, error: saved.error }
-      const visuals = await getRoleVisuals(targetRoleId)
+      const visuals = await getRoleVisuals(explicitRoleId)
       for (const win of BrowserWindow.getAllWindows()) {
         if (!win.isDestroyed()) win.webContents.send('companion:visuals-updated', visuals)
       }
@@ -158,11 +174,13 @@ export function registerCompanionIPC(): void {
   })
   handle('companion:reset-role-visual', async (_e, slot: unknown, roleId?: unknown) => {
     if (!isValidVisualSlot(slot)) return { ok: false as const, error: '无效的视觉槽位。' }
-    const targetRoleId = typeof roleId === 'string' && roleId.trim() ? roleId.trim() : await getActiveRoleId()
-    const universeId = identity.resolveRoleUniverseId(targetRoleId)
+    const explicitRoleId = typeof roleId === 'string' && roleId.trim() ? roleId.trim() : undefined
+    const scope = explicitRoleId ? null : await resolveActiveCompanionScope()
+    const targetRoleId = explicitRoleId ?? scope!.roleId
+    const universeId = scope ? scope.universeId : await resolveConfiguredUniverseId(targetRoleId)
     const res = resetRoleVisualOverride(targetRoleId, slot, { universeId })
     if (!res.ok) return { ok: false as const, error: res.error }
-    const visuals = await getRoleVisuals(targetRoleId)
+    const visuals = await getRoleVisuals(explicitRoleId)
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send('companion:visuals-updated', visuals)
     }
@@ -180,8 +198,10 @@ export function registerCompanionIPC(): void {
   })
 
   handle('companion:get-mutable', async (_e, roleId?: string) => {
-    const id = (typeof roleId === 'string' && roleId.trim()) || (await getActiveRoleId())
-    const universeId = await settings.getSetting('universeId')
+    const explicitRoleId = typeof roleId === 'string' && roleId.trim() ? roleId.trim() : undefined
+    const scope = explicitRoleId ? null : await resolveActiveCompanionScope()
+    const id = explicitRoleId ?? scope!.roleId
+    const universeId = scope ? scope.universeId : await resolveConfiguredUniverseId(id)
     const body = await getMutable(id, universeId)
     return { roleId: id, body }
   })
@@ -196,7 +216,7 @@ export function registerCompanionIPC(): void {
         return { ok: false as const, error: 'INVALID_BODY' }
       }
       const targetRoleId = await requireActiveWriteRole(roleId)
-      const universeId = await settings.getSetting('universeId')
+      const universeId = await resolveConfiguredUniverseId(targetRoleId)
       return executeCompanionCommand({
         roleId: targetRoleId,
         actionType: 'set-mutable',
@@ -223,7 +243,7 @@ export function registerCompanionIPC(): void {
     }
     try {
       const targetRoleId = await requireActiveWriteRole(roleId)
-      const universeId = await settings.getSetting('universeId')
+      const universeId = await resolveConfiguredUniverseId(targetRoleId)
       const { version } = await executeCompanionCommand({
         roleId: targetRoleId,
         actionType: 'rollback-mutable',
@@ -241,14 +261,14 @@ export function registerCompanionIPC(): void {
   handle(
     'companion:get-moments',
     async (_e, opts?: { limit?: number; offset?: number }) => {
-      const roleId = await getActiveRoleId()
+      const { roleId, universeId } = await resolveActiveCompanionScope()
       const limit = Number.isSafeInteger(opts?.limit) ? Math.max(1, Math.min(200, opts!.limit!)) : 50
       const offset = Number.isSafeInteger(opts?.offset) ? Math.max(0, opts!.offset!) : 0
       const visibility = await settings.getSetting('companionMomentVisibility')
       const relationshipStage = (await resolveRelationshipStageForRole(roleId)).stage
       const visibilityInfo = describeMomentVisibility(visibility === 'always' ? 'ai' : visibility, relationshipStage)
       const visibilityDays = visibilityInfo.visibilityDays
-      let moments = await listMomentsForRole(roleId, { limit: visibilityDays === null ? 1 : Math.min(200, limit + offset + 200), offset: 0 })
+      let moments = await listMomentsForRole(roleId, { limit: visibilityDays === null ? 1 : Math.min(200, limit + offset + 200), offset: 0, universeId })
       if (visibilityDays === null) moments = []
       if (visibilityDays !== null) {
         const cutoff = Date.now() - visibilityDays * 24 * 60 * 60 * 1000
@@ -307,8 +327,15 @@ export function registerCompanionIPC(): void {
       if (typeof momentId !== 'string' || !momentId.trim()) {
         return { ok: false as const, error: '动态不存在', code: 'INVALID' }
       }
-      const roleId = await getActiveRoleId()
-      const result = await executeCompanionCommand({ roleId, actionType: 'add-moment-comment', handler: () => addMomentCommentForRole(roleId, momentId.trim(), text, opts) })
+      const { roleId, universeId } = await resolveActiveCompanionScope()
+      const result = await executeCompanionCommand({
+        roleId,
+        actionType: 'add-moment-comment',
+        handler: () => addMomentCommentForRole(roleId, momentId.trim(), text, {
+          ...opts,
+          universeId: opts?.universeId ?? universeId,
+        }),
+      })
       return result.ok ? { ok: true as const, social: result.social } : result
     },
   )
@@ -421,9 +448,8 @@ export function registerCompanionIPC(): void {
   })
 
   handle('companion:catchup-status', async () => {
-    const roleId = await getActiveRoleId()
+    const { roleId, universeId } = await resolveActiveCompanionScope()
     const state = await getCompanionRuntimeReadModel(roleId)
-    const universeId = await settings.getSetting('universeId')
     const presence = (await describeCastPresence(roleId, { universeId })) || ''
     return {
       roleId,
@@ -439,8 +465,8 @@ export function registerCompanionIPC(): void {
   handle(
     'companion:get-assets',
     async (_e, opts?: { kind?: string }) => {
-      const roleId = await getActiveRoleId()
-      await ensureStarterAssets(roleId)
+      const { roleId, universeId } = await resolveActiveCompanionScope()
+      await ensureStarterAssets(roleId, universeId)
       const kind = typeof opts?.kind === 'string' ? opts.kind : undefined
       const items = await listAssets(roleId, kind ? { kind } : undefined)
       return { roleId, items }
@@ -600,10 +626,10 @@ export function registerCompanionIPC(): void {
   handle('companion:get-roster', async () => getActiveRoster())
   handle('companion:get-contacts', async () => {
     try {
-      const roleId = await getActiveRoleId()
-      const universeId = (await settings.getSetting('universeId')) || 'default'
+      const { roleId, universeId } = await resolveActiveCompanionScope()
       const result = await getContactsForRole(roleId, universeId)
-      if (roleId !== await getActiveRoleId()) throw new Error('角色已切换')
+      const latest = await resolveActiveCompanionScope()
+      if (latest.roleId !== roleId || latest.universeId !== universeId) throw new Error('角色已切换')
       return result
     } catch (error) {
       log.warn('Contacts read failed', { errorType: error instanceof Error ? error.name : 'unknown' })
@@ -672,8 +698,10 @@ export function registerCompanionIPC(): void {
   /** v0.1.2：导出指定（或当前活跃）角色包为 .zip 文件 */
   handle('companion:export-role-pack', async (event, roleId?: string) => {
     try {
-      const targetRoleId = (typeof roleId === 'string' && roleId.trim()) || (await getActiveRoleId())
-      const universeId = (await settings.getSetting('universeId')) || 'default'
+      const explicitRoleId = typeof roleId === 'string' && roleId.trim() ? roleId.trim() : undefined
+      const scope = explicitRoleId ? null : await resolveActiveCompanionScope()
+      const targetRoleId = explicitRoleId ?? scope!.roleId
+      const universeId = scope ? scope.universeId : await resolveConfiguredUniverseId(targetRoleId)
       const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
       const saveOpts: Electron.SaveDialogOptions = {
         title: '导出角色包（Role Pack）',
@@ -697,7 +725,7 @@ export function registerCompanionIPC(): void {
   /** v0.1.2：从 .zip 文件导入自定义角色包到 userData/universes/<universeId>/roles/ */
   handle('companion:import-role-pack', async (event) => {
     try {
-      const universeId = (await settings.getSetting('universeId')) || 'default'
+      const universeId = await resolveConfiguredUniverseId()
       const win = BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
       const openOpts: Electron.OpenDialogOptions = {
         title: '导入角色包（Role Pack）',

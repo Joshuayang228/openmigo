@@ -19,7 +19,8 @@ import { chatComplete } from '../../llm/index'
 import type { GeneratedImageBytes, ImageAspectRatio } from '../../llm/image-generation'
 import { compileImageDirectorRequest } from '../../prompts/registered-request'
 import { createLogger } from '../../utils/logger'
-import { loadRolePack, loadRoleReferenceImages, resolveRoleAssetFilePath, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack, loadRoleReferenceImages, resolveRoleAssetFilePath } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { formatRoleAppearanceForImagePrompt } from '../identity/profile'
 import { readRoleVisualOverrideBytes } from '../identity/visual-overrides'
 import { buildRosterLines } from '../cast/roster'
@@ -286,7 +287,7 @@ export function resolveDefaultImageRefScene(params: {
 export async function prepareCompanionImageGen(
   input: PrepareCompanionImageGenInput,
 ): Promise<PreparedCompanionImageGen> {
-  const universeId = input.universeId ?? resolveRoleUniverseId(input.roleId)
+  const universeId = await resolveUniverseIdForRole(input.roleId, input.universeId)
   let rosterLines: ReturnType<typeof buildRosterLines> = []
   try {
     rosterLines = buildRosterLines(input.roleId, universeId)

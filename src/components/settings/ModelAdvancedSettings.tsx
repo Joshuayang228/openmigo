@@ -115,8 +115,8 @@ export function ModelAdvancedSettings({ values, onChange, dailyTokenUsed, testId
       {saveFailed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--danger)' }}>设置未保存，修改仍保留。<ActionButton onClick={onRetrySave}>重试保存</ActionButton></div>}
       <div className="flex min-w-0 flex-wrap items-center gap-3 border-t pt-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
         <ActionButton onClick={() => { void test() }} disabled={!testTarget || state === 'loading'} aria-busy={state === 'loading'}
-          className="h-8 gap-1.5 px-3 text-[12px]" data-testid={`${testIdPrefix}model-test`}>
-          {state === 'loading' && <LoaderCircle size={12} className="animate-spin" aria-hidden="true" />}
+          className="h-8 w-28 gap-1.5 whitespace-nowrap px-3 text-[12px]" data-testid={`${testIdPrefix}model-test`}>
+          {state === 'loading' && <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />}
           测试连接
         </ActionButton>
         <span className="min-w-0 break-all text-[12px]" style={{ color: 'var(--text-muted)' }}>{testTarget ? `主对话 · ${testTarget}` : '请先为主对话安排模型。'}</span>

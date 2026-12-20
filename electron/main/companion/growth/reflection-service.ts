@@ -15,7 +15,8 @@ import {
 } from '../../storage/session-store'
 import { createLogger } from '../../utils/logger'
 import { taskQueue } from '../../services/task-queue'
-import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { compileReflectionRequest } from '../../prompts/registered-request'
 import { recordAndBroadcastMilestone } from './milestones'
 import { getMutable, setMutable } from './mutable-store'
@@ -31,7 +32,6 @@ import { getReflectionState, recordReflectionRun } from './reflection-log'
 import { recordRelationshipEvent } from '../core/persistence/life-repository'
 import { executeCompanionCommand } from '../core/commands/gateway'
 import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
-import { getSetting } from '../../storage/settings-store'
 
 const log = createLogger('PersonaReflection')
 
@@ -71,7 +71,7 @@ async function runReflectionCore(
   opts?: { force?: boolean; now?: number; universeId?: string },
 ): Promise<ReflectionResult> {
   const now = opts?.now ?? Date.now()
-  const universeId = opts?.universeId ?? resolveRoleUniverseId(roleId)
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
   const recordRun = (changed: boolean, summary: string) =>
     withCompanionUnitOfWork(() => recordReflectionRun(roleId, { at: now, changed, summary }))
   const gate = await shouldReflectNow(roleId, { now, force: opts?.force })
@@ -183,7 +183,7 @@ async function runReflectionCore(
 
   // M30-G1：第一次反思真正写入 MUTABLE
   try {
-    const pack = loadRolePack(roleId)
+    const pack = loadRolePack(roleId, universeId)
     void recordAndBroadcastMilestone(roleId, 'first_reflection', {
       roleDisplayName: pack.name,
     })
@@ -249,7 +249,7 @@ export async function runReflectionNow(
     roleId,
     actionType: 'persona-reflection',
     handler: async () => {
-      const universeId = await getSetting('universeId')
+      const universeId = await resolveUniverseIdForRole(roleId)
       if (opts?.universeId && opts.universeId !== universeId) throw new Error('人格反思的原世界观已切换。')
       await withCompanionUnitOfWork(() => ensureGrowthStartedAt(roleId))
       return runReflectionCore(roleId, llmConfig, { ...opts, universeId })

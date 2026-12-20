@@ -12,7 +12,7 @@ import { startSpan } from '../../utils/tracer'
 import { runWithTraceContext } from '../../utils/trace-context'
 import { createLogger } from '../../utils/logger'
 import * as settings from '../../storage/settings-store'
-import * as identity from '../identity/loader'
+import { resolveActiveCompanionScope } from '../core/scope'
 import type { DayScriptPayload } from '../types'
 import { eachLocalDateInclusive, localDateTimeMs, toLocalDateString } from './dates'
 import {
@@ -35,28 +35,22 @@ import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { invalidateCompanionLifecycle } from '../../utils/companion-lifecycle'
 import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
 
-/** 解析当前活跃主角（不经过 orchestrator，避免 life ↔ orchestrator 循环依赖） */
+/** 解析当前活跃主角（复用 Core 叶子层统一作用域解析，避免 life ↔ orchestrator 循环依赖） */
 export async function resolveActiveLifeScope(): Promise<{ roleId: string; universeId: string }> {
-  const active = await settings.getSetting('activeRoleId')
-  const configuredUniverseId = await settings.getSetting('universeId')
-  const universeId = configuredUniverseId?.trim()
-    || (active ? identity.resolveRoleUniverseId(active) : identity.listAvailableUniverseIds()[0])
-  if (!universeId) throw new Error('未找到可用的伙伴世界观。')
-  const roleId = active && identity.isKnownProtagonist(active, universeId) ? active : identity.getDefaultProtagonistId(universeId)
-  return { roleId, universeId }
+  return resolveActiveCompanionScope()
 }
 
 const log = createLogger('LifeEngine')
 
-export async function pauseRole(roleId: string, at: number): Promise<void> {
+export async function pauseRole(roleId: string, at: number, universeId?: string): Promise<void> {
   invalidateCompanionLifecycle()
-  await updateCompanionRuntimeLifecycle({ roleId, pausedAt: at, updatedAt: at })
+  await updateCompanionRuntimeLifecycle({ roleId, universeId, pausedAt: at, updatedAt: at })
   log.info('Role paused', { roleId, at })
 }
 
 /** W2：清除暂停。完整 Catch-up 由 W3 runCatchup 接管。 */
-export async function resumeRole(roleId: string): Promise<void> {
-  await updateCompanionRuntimeLifecycle({ roleId, pausedAt: null })
+export async function resumeRole(roleId: string, universeId?: string): Promise<void> {
+  await updateCompanionRuntimeLifecycle({ roleId, universeId, pausedAt: null })
   log.info('Role resumed (pause cleared)', { roleId })
 }
 
@@ -97,7 +91,7 @@ export async function ensureDayScripts(
       // 剧本已在但事件缺失时补事件（幂等）
       if (!(await hasEventsForScript(existing.id))) {
         await withCompanionUnitOfWork(async () => {
-          if (!(await hasEventsForScript(existing.id))) await materializePlannedEvents(roleId, existing.id, existing.payload)
+          if (!(await hasEventsForScript(existing.id))) await materializePlannedEvents(roleId, existing.id, existing.payload, opts?.universeId)
         })
       }
       continue
@@ -112,7 +106,7 @@ export async function ensureDayScripts(
     const inserted = await withCompanionUnitOfWork(async () => {
       if (await getDayScript(roleId, date)) return false
       const row = await createCompanionDayScript({ roleId, universeId: opts?.universeId, date, payload })
-      await materializePlannedEvents(roleId, row.id, payload)
+      await materializePlannedEvents(roleId, row.id, payload, opts?.universeId)
       if (absorbedResonanceIds?.length) {
         const { markResonancesAbsorbed } = await import('./chat-resonance')
         await markResonancesAbsorbed(absorbedResonanceIds)
@@ -136,6 +130,7 @@ async function materializePlannedEvents(
   roleId: string,
   dayScriptId: string,
   payload: DayScriptPayload,
+  universeId?: string,
 ): Promise<void> {
   for (const slot of payload.slots) {
     let slotHour = slot.hour
@@ -156,7 +151,7 @@ async function materializePlannedEvents(
     // moment 槽位挂衣柜引用；偶发挂书架（M25 旁路，派生截面）
     const assetId =
       slot.type === 'moment'
-        ? await pickWardrobeAssetId(roleId, scheduledAt)
+        ? await pickWardrobeAssetId(roleId, scheduledAt, universeId)
         : null
     const bookAssetId =
       slot.type === 'moment' &&
@@ -165,10 +160,11 @@ async function materializePlannedEvents(
         location: slot.location,
         seed: scheduledAt,
       })
-        ? await pickBookshelfAssetId(roleId, scheduledAt + 17)
+        ? await pickBookshelfAssetId(roleId, scheduledAt + 17, universeId)
         : null
     await createCompanionLifeEvent({
       roleId,
+      universeId,
       scheduledAt,
       status: 'planned',
       type: slot.type,
@@ -231,10 +227,10 @@ export async function tickActiveRole(now: number, binding?: { roleId: string; un
       const published = await publishAndProjectDue(roleId, now, span.id, universeId)
       signal?.throwIfAborted()
       // M23-G2：用最近 published 事件刷新短期情境（居所/时区保持稳定）
-      await refreshSituationFromLife(roleId, now)
+      await refreshSituationFromLife(roleId, now, universeId)
       signal?.throwIfAborted()
       // v3：足迹/家居/衣柜/文化角/伙伴赠礼已全部收归日剧本事件发布时统一投影，不再在心跳中按 Tab 机械轮转。
-      await updateCompanionRuntimeLifecycle({ roleId, lastTickAt: now, updatedAt: now })
+      await updateCompanionRuntimeLifecycle({ roleId, universeId, lastTickAt: now, updatedAt: now })
       // M31-G1：有新投影时可选应用内轻提示（失败不阻断 tick）
       if (published > 0) {
         try {

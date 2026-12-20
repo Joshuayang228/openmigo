@@ -22,7 +22,8 @@ import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test
 import { chatComplete } from '../../llm'
 import { compileKeepsakeGiftRequest } from '../../prompts/registered-request'
 import { loadRoleLifePresets } from '../identity/life-presets'
-import { getRoleVisualDataUrl, loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { getRoleVisualDataUrl, loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { loadImageGenerationConfig } from '../../llm/aux-config'
 import { requestGeneratedImage } from '../../llm/image-generation'
 import { compileImageGenerationRequest } from '../../prompts/registered-request'
@@ -60,7 +61,7 @@ interface KeepsakeDbRow {
   acquired_at: number
 }
 
-function resolveKeepsakeImageUrl(roleId: string, rawUrl: string | null | undefined, keepsakeId: string, name: string): string | undefined {
+function resolveKeepsakeImageUrl(roleId: string, rawUrl: string | null | undefined, keepsakeId: string, name: string, universeId?: string): string | undefined {
   const candidate = rawUrl?.trim()
     || getPresetKeepsakes(roleId).find((item) => item.key === keepsakeId || item.name === name)?.visualPath
   if (!candidate) return undefined
@@ -69,12 +70,12 @@ function resolveKeepsakeImageUrl(roleId: string, rawUrl: string | null | undefin
   }
   if (candidate.startsWith('data:image/')) return candidate
   if (candidate.startsWith('visual/')) {
-    return getRoleVisualDataUrl(roleId, candidate, resolveRoleUniverseId(roleId)) ?? undefined
+    return getRoleVisualDataUrl(roleId, candidate, universeId) ?? undefined
   }
   return candidate
 }
 
-async function scheduleKeepsakeImageGeneration(roleId: string, keepsakeId: string, name: string, description: string): Promise<void> {
+async function scheduleKeepsakeImageGeneration(roleId: string, keepsakeId: string, name: string, description: string, universeId?: string): Promise<void> {
   try {
     const signal = getExecutionSignal()
     if (signal?.aborted) return
@@ -82,6 +83,7 @@ async function scheduleKeepsakeImageGeneration(roleId: string, keepsakeId: strin
     if (!config) return
     const prepared = await prepareCompanionImageGen({
       roleId,
+      universeId,
       description: `特写静物插画：一件珍贵的纪念信物「${name}」，${description}，温暖柔和的光线，干净背景，无文字水印。`,
       category: 'gift',
     })
@@ -102,7 +104,7 @@ async function scheduleKeepsakeImageGeneration(roleId: string, keepsakeId: strin
   }
 }
 
-function rowToRecord(row: KeepsakeDbRow): CompanionKeepsakeRecord {
+function rowToRecord(row: KeepsakeDbRow, universeId?: string): CompanionKeepsakeRecord {
   return {
     id: row.id,
     roleId: row.role_id,
@@ -112,7 +114,7 @@ function rowToRecord(row: KeepsakeDbRow): CompanionKeepsakeRecord {
     giftMessage: row.gift_message,
     giftReason: row.gift_reason,
     iconName: row.icon_name,
-    imageUrl: resolveKeepsakeImageUrl(row.role_id, row.image_url, row.id, row.name),
+    imageUrl: resolveKeepsakeImageUrl(row.role_id, row.image_url, row.id, row.name, universeId),
     acquiredAt: row.acquired_at,
   }
 }
@@ -132,7 +134,7 @@ export function getPresetKeepsakes(roleId: string): PresetKeepsakeDefinition[] {
   return loadRoleLifePresets(roleId).presetKeepsakes ?? []
 }
 
-export async function ensureKeepsakeTable(targetRoleId?: string): Promise<void> {
+export async function ensureKeepsakeTable(targetRoleId?: string, universeId?: string): Promise<void> {
   await ensureLifeSchema()
   if (!targetRoleId) return
   const presets = getPresetKeepsakes(targetRoleId)
@@ -169,7 +171,8 @@ export async function ensureKeepsakeTable(targetRoleId?: string): Promise<void> 
     )
     let roleDisplayName = targetRoleId
     try {
-      roleDisplayName = loadRolePack(targetRoleId)?.name || targetRoleId
+      const resolvedUniverseId = await resolveUniverseIdForRole(targetRoleId, universeId)
+      roleDisplayName = loadRolePack(targetRoleId, resolvedUniverseId)?.name || targetRoleId
     } catch {
       // 无 Role Pack 时回退 roleId
     }
@@ -178,8 +181,9 @@ export async function ensureKeepsakeTable(targetRoleId?: string): Promise<void> 
   }
 }
 
-export async function listKeepsakes(roleId: string): Promise<CompanionKeepsakeRecord[]> {
-  await ensureKeepsakeTable(roleId)
+export async function listKeepsakes(roleId: string, opts?: { universeId?: string }): Promise<CompanionKeepsakeRecord[]> {
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+  await ensureKeepsakeTable(roleId, universeId)
   const db = await getDatabase()
   const stmt = db.prepare(`
     SELECT * FROM companion_keepsakes
@@ -190,7 +194,7 @@ export async function listKeepsakes(roleId: string): Promise<CompanionKeepsakeRe
   const records: CompanionKeepsakeRecord[] = []
   while (stmt.step()) {
     const row = stmt.getAsObject() as unknown as KeepsakeDbRow
-    records.push(rowToRecord(row))
+    records.push(rowToRecord(row, universeId))
   }
   stmt.free()
   return records
@@ -202,6 +206,7 @@ export async function triggerGiftKeepsake(
   customReason?: string,
   now = Date.now(),
   opts?: {
+    universeId?: string
     llmConfig?: LLMConfig
     automatic?: boolean
     assertClaim?: () => Promise<void>
@@ -211,19 +216,20 @@ export async function triggerGiftKeepsake(
     }
   },
 ): Promise<CompanionKeepsakeRecord | null> {
-  await ensureKeepsakeTable(roleId)
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+  await ensureKeepsakeTable(roleId, universeId)
   const db = await getDatabase()
 
   let pack: ReturnType<typeof loadRolePack> | null = null
   try {
-    pack = loadRolePack(roleId)
+    pack = loadRolePack(roleId, universeId)
   } catch (err) {
     log.warn('Failed to load role pack for keepsake gifting', { roleId, error: String(err) })
     return null
   }
 
   // 1. 获取该角色已有信物
-  const existing = await listKeepsakes(roleId)
+  const existing = await listKeepsakes(roleId, { universeId })
   const previouslyAwarded = opts?.assertClaim && existing.find(item => item.id === targetKeepsakeKey)
   if (previouslyAwarded) return previouslyAwarded
   const existingIds = new Set(existing.map((k) => k.id))
@@ -334,7 +340,7 @@ export async function triggerGiftKeepsake(
 
       const domainEvent = await appendCompanionDomainEvent({
         roleId,
-        universeId: resolveRoleUniverseId(roleId),
+        universeId,
         type: 'keepsake_gifted',
         sourceType: 'relationship_keepsake',
         sourceId: keepsakeRecord.id,
@@ -385,7 +391,7 @@ export async function triggerGiftKeepsake(
     // 恢复消费者稍后统一处理新生成的里程碑，避免在消费中递归进入恢复队列。
     if (!opts?.assertClaim) await recoverCompanionFollowups()
     if (!candidate.visualPath && !opts?.mockResponse) {
-      void scheduleKeepsakeImageGeneration(roleId, committed.id, committed.name, committed.description)
+      void scheduleKeepsakeImageGeneration(roleId, committed.id, committed.name, committed.description, universeId)
     }
     log.info('Keepsake gifted successfully', { roleId, keepsakeId: committed.id, name: committed.name })
     return committed

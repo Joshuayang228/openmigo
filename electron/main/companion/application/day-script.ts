@@ -1,4 +1,4 @@
-import { resolveRoleUniverseId } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import type { DayScriptPayload, DayScriptRow } from '../types'
 import { appendCompanionDomainEvent } from '../core/events/domain-events'
 import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
@@ -25,7 +25,7 @@ export async function createCompanionDayScript(input: {
     const row = await insertDayScript(input.roleId, input.date, input.payload)
     await appendCompanionDomainEvent({
       roleId: input.roleId,
-      universeId: input.universeId ?? resolveRoleUniverseId(input.roleId),
+      universeId: await resolveUniverseIdForRole(input.roleId, input.universeId),
       type: 'day_script_created',
       sourceType: 'day_script',
       sourceId: row.id,

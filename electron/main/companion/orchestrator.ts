@@ -36,6 +36,7 @@ import { isStreamingActive } from './streaming-gate'
 import { createLogger } from '../utils/logger'
 import { getDatabase } from '../storage/database'
 import { updateCompanionRuntimeLifecycle } from './core/state/runtime-state'
+import { resolveActiveCompanionScope, resolveUniverseIdForRole } from './core/scope'
 import { withCompanionUnitOfWork } from './core/transaction/unit-of-work'
 import { getExecutionSignal } from '../utils/execution-cancellation'
 
@@ -56,20 +57,26 @@ function serializeCompanionSelection<T>(switchSelection: () => Promise<T>): Prom
 
 export type { CastBrief, RosterLine }
 
+export { resolveActiveCompanionScope, resolveUniverseIdForRole }
+
+/**
+ * 解析当前生效的世界观标识。
+ *
+ * 背景：配置中的 `universeId` 可能为空或仅含空白，直接透传给 manifest 加载会抛出未找到世界观，
+ * 或在跨世界重名默认主角场景下对显式 roleIdHint 触发伪冲突。
+ * 设计意图：复用 Core 叶子层 `resolveUniverseIdForRole`，统一保证显式已选世界与空配置默认作用域一致。
+ * 关键约束：绝不返回空串，且与 `resolveActiveCompanionScope`、`listActiveUniverseProtagonists` 口径保持一致。
+ */
+async function resolveActiveUniverseId(roleIdHint?: string): Promise<string> {
+  return resolveUniverseIdForRole(roleIdHint)
+}
+
 export async function getActiveRoleId(): Promise<string> {
-  const universeId = await settings.getSetting('universeId')
-  const active = await settings.getSetting('activeRoleId')
-  if (active && identity.isKnownProtagonist(active, universeId)) return active
-  const fallback = identity.getDefaultProtagonistId(universeId)
-  if (active !== fallback) {
-    await settings.setSetting('activeRoleId', fallback)
-  }
-  return fallback
+  return (await resolveActiveCompanionScope()).roleId
 }
 
 export async function getActiveRole(): Promise<RoleSummary & { universeId: string; avatarDataUrl?: string | null; bannerDataUrl?: string | null; themeColor?: string | null }> {
-  const universeId = await settings.getSetting('universeId')
-  const roleId = await getActiveRoleId()
+  const { roleId, universeId } = await resolveActiveCompanionScope()
   const pack = identity.loadRolePack(roleId, universeId)
   const visuals = identity.getRoleVisuals(roleId, universeId)
   const [runtimeState, relationships, emotions] = await Promise.all([
@@ -101,9 +108,12 @@ export async function getActiveRole(): Promise<RoleSummary & { universeId: strin
 }
 
 export async function getRoleVisuals(roleId?: string) {
-  const targetId = roleId || (await getActiveRoleId())
-  const configuredUniverseId = await settings.getSetting('universeId')
-  const universeId = configuredUniverseId?.trim() || identity.resolveRoleUniverseId(targetId)
+  if (!roleId?.trim()) {
+    const { roleId: activeRoleId, universeId } = await resolveActiveCompanionScope()
+    return identity.getRoleVisuals(activeRoleId, universeId)
+  }
+  const targetId = roleId.trim()
+  const universeId = await resolveActiveUniverseId(targetId)
   return identity.getRoleVisuals(targetId, universeId)
 }
 
@@ -178,8 +188,7 @@ export function formatCompanionStatusSummary(input: {
 }
 
 export async function loadActiveRolePack(): Promise<RolePack> {
-  const universeId = await settings.getSetting('universeId')
-  const roleId = await getActiveRoleId()
+  const { roleId, universeId } = await resolveActiveCompanionScope()
   return identity.loadRolePack(roleId, universeId)
 }
 
@@ -245,7 +254,7 @@ export async function loadRoleAssembleInput(
   relationshipSummary?: string
   emotionSummary?: string
 }> {
-  const uid = universeId ?? (await settings.getSetting('universeId'))
+  const uid = universeId?.trim() || (await resolveActiveUniverseId(roleId))
   const pack = identity.loadRolePack(roleId, uid)
   const mutableBody = await getMutable(roleId, uid)
   const state = await getCompanionRuntimeReadModel(roleId)
@@ -259,12 +268,12 @@ export async function loadRoleAssembleInput(
   const { listEvents: listEvents, listRelationshipStates: listRelationshipStates, listEmotionEvents: listEmotionEvents } = await import('./core/persistence/life-repository')
   const { getPendingResonanceFeedback } = await import('./life/chat-resonance')
   const { pickNostalgicReminiscence } = await import('./life/nostalgia')
-  const world = await ensureWorldState(roleId)
+  const world = await ensureWorldState(roleId, uid)
   const worldSlice = formatWorldSliceForPrompt(world) || undefined
   const worldHotHooks = await collectCompanionHotHooks(roleId).catch(() => undefined)
-  const { slice: recentMomentsSlice } = await collectRecentMomentsSlice(roleId)
-  const { slice: bookshelfSlice } = await collectBookshelfSlice(roleId)
-  const { slice: lifeAssetsSlice } = await collectLifeAssetsSlice(roleId)
+  const { slice: recentMomentsSlice } = await collectRecentMomentsSlice(roleId, { universeId: uid })
+  const { slice: bookshelfSlice } = await collectBookshelfSlice(roleId, { universeId: uid })
+  const { slice: lifeAssetsSlice } = await collectLifeAssetsSlice(roleId, uid)
   const pendingFeedback = await getPendingResonanceFeedback(roleId)
   const nostalgicItem = await pickNostalgicReminiscence(roleId).catch(() => null)
   const conversationImpulse = formatConversationImpulseForPrompt({
@@ -320,8 +329,7 @@ export async function loadActiveAssembleInput(): Promise<{
   relationshipSummary?: string
   emotionSummary?: string
 }> {
-  const universeId = await settings.getSetting('universeId')
-  const roleId = await getActiveRoleId()
+  const { roleId, universeId } = await resolveActiveCompanionScope()
   return loadRoleAssembleInput(roleId, universeId)
 }
 
@@ -331,8 +339,7 @@ export async function getActiveRoster(): Promise<{
   lines: RosterLine[]
   cast: CastBrief[]
 }> {
-  const universeId = await settings.getSetting('universeId')
-  const roleId = await getActiveRoleId()
+  const { roleId, universeId } = await resolveActiveCompanionScope()
   return {
     roleId,
     lines: buildRosterLines(roleId, universeId),
@@ -344,7 +351,7 @@ export async function getActiveRoster(): Promise<{
  * 召唤摘要：装载非 active 角色浅层信息，不启用其生活世界、不返回 protected。
  */
 export async function summonCastBrief(roleId: string): Promise<CastBrief> {
-  const universeId = await settings.getSetting('universeId')
+  const universeId = await resolveActiveUniverseId(roleId)
   return loadCastBrief(roleId, universeId)
 }
 
@@ -353,9 +360,9 @@ export async function getCastAvailability(
   roleId: string,
   opts?: { now?: number; random?: () => number },
 ): Promise<CastAvailability | { ok: false; error: string }> {
-  const universeId = await settings.getSetting('universeId')
   const id = roleId.trim()
   if (!id) return { ok: false, error: 'INVALID_ROLE' }
+  const universeId = await resolveActiveUniverseId(id)
   try {
     return await checkCastAvailability(id, { ...opts, universeId })
   } catch {
@@ -389,9 +396,9 @@ export async function startSummonSession(
       presence?: string
     }
 > {
-  const universeId = await settings.getSetting('universeId')
   const id = roleId.trim()
   if (!id) return { ok: false, error: 'INVALID_ROLE' }
+  const universeId = await resolveActiveUniverseId(id)
 
   let pack
   try {
@@ -449,8 +456,7 @@ export async function startSummonSession(
 }
 
 export function listActiveUniverseProtagonists(universeId?: string): RoleSummary[] {
-  const resolvedUniverseId = universeId?.trim() || identity.listAvailableUniverseIds()[0]
-  if (!resolvedUniverseId) throw new Error('未找到可用的伙伴世界观。')
+  const resolvedUniverseId = universeId?.trim() || identity.resolveDefaultUniverseId()
   return identity.listProtagonists(resolvedUniverseId)
 }
 
@@ -480,8 +486,9 @@ async function switchUniverse(universeId: string): Promise<UniverseSwitchResult>
   let manifest
   try { manifest = identity.loadUniverseManifest(id) } catch { return { ok: false, code: 'UNKNOWN_UNIVERSE' } }
   if (!identity.isKnownProtagonist(manifest.defaultProtagonistId, id)) return { ok: false, code: 'UNKNOWN_UNIVERSE' }
-  const currentUniverse = await settings.getSetting('universeId')
-  const currentRole = await getActiveRoleId()
+  const currentUniverse = (await settings.getSetting('universeId')).trim()
+  // 显式切换应能修复旧配置中角色归属不明的问题，提交前不回写旧选择。
+  const currentRole = (await settings.getSetting('activeRoleId')).trim()
   if (currentUniverse === id) return { ok: false, code: 'ALREADY_ACTIVE' }
   if (isStreamingActive()) return { ok: false, code: 'SESSION_ACTIVE' }
   const pack = identity.loadRolePack(manifest.defaultProtagonistId, id)
@@ -489,10 +496,15 @@ async function switchUniverse(universeId: string): Promise<UniverseSwitchResult>
   const catchupQueued = await withCompanionUnitOfWork(async () => {
     const db = await getDatabase()
     const target = await getCompanionRuntimeReadModel(manifest.defaultProtagonistId)
-    await updateCompanionRuntimeLifecycle({ roleId: currentRole, pausedAt: now, updatedAt: now })
+    if (currentRole && currentRole !== manifest.defaultProtagonistId) {
+      const previousUniverse = currentUniverse || (await getCompanionRuntimeReadModel(currentRole))?.universeId
+      if (previousUniverse) {
+        await updateCompanionRuntimeLifecycle({ roleId: currentRole, universeId: previousUniverse, pausedAt: now, updatedAt: now })
+      }
+    }
     settings.writePreparedSetting(db, settings.prepareSettingWrite('universeId', id))
     settings.writePreparedSetting(db, settings.prepareSettingWrite('activeRoleId', manifest.defaultProtagonistId))
-    if (target?.pausedAt == null) await resumeRole(manifest.defaultProtagonistId)
+    if (target?.pausedAt == null) await resumeRole(manifest.defaultProtagonistId, id)
     return target?.pausedAt != null
   })
   settings.publishCompanionSelectionCommitted(['universeId', 'activeRoleId'])
@@ -536,11 +548,10 @@ export function requestSwitch(roleId: string): Promise<SwitchResult> {
 }
 
 async function switchProtagonist(roleId: string): Promise<SwitchResult> {
-  const universeId = await settings.getSetting('universeId')
+  const { roleId: current, universeId } = await resolveActiveCompanionScope()
   if (!identity.isKnownProtagonist(roleId, universeId)) {
     return { ok: false, code: 'UNKNOWN_ROLE' }
   }
-  const current = await getActiveRoleId()
   if (current === roleId) {
     return { ok: false, code: 'ALREADY_ACTIVE' }
   }
@@ -550,19 +561,25 @@ async function switchProtagonist(roleId: string): Promise<SwitchResult> {
 
   const now = Date.now()
   let catchupQueued: boolean
+  let persistedUniverse = false
   try {
     catchupQueued = await withCompanionUnitOfWork(async () => {
+      const db = await getDatabase()
       const target = await getCompanionRuntimeReadModel(roleId)
-      await updateCompanionRuntimeLifecycle({ roleId: current, pausedAt: now, updatedAt: now })
-      settings.writePreparedSetting(await getDatabase(), settings.prepareSettingWrite('activeRoleId', roleId))
-      if (target?.pausedAt == null) await resumeRole(roleId)
+      await updateCompanionRuntimeLifecycle({ roleId: current, universeId, pausedAt: now, updatedAt: now })
+      if (!(await settings.getSetting('universeId')).trim()) {
+        settings.writePreparedSetting(db, settings.prepareSettingWrite('universeId', universeId))
+        persistedUniverse = true
+      }
+      settings.writePreparedSetting(db, settings.prepareSettingWrite('activeRoleId', roleId))
+      if (target?.pausedAt == null) await resumeRole(roleId, universeId)
       return target?.pausedAt != null
     })
   } catch (error) {
     log.warn('Role switch transaction failed', { current, roleId, errorType: error instanceof Error ? error.name : 'unknown' })
     return { ok: false, code: 'SWITCH_FAILED' }
   }
-  settings.publishCompanionSelectionCommitted(['activeRoleId'])
+  settings.publishCompanionSelectionCommitted(persistedUniverse ? ['universeId', 'activeRoleId'] : ['activeRoleId'])
   if (catchupQueued) {
     await recoverActiveCatchup().catch(error => {
       log.warn('Role switch catch-up deferred', { roleId, errorType: error instanceof Error ? error.name : 'unknown' })

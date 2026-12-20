@@ -92,12 +92,12 @@ export function ChatWelcome({
 
   return (
     <div
-      className="m-auto flex w-full flex-col items-center text-center"
+      className="m-auto flex w-full min-w-0 flex-col items-center text-center"
       style={{ maxWidth: composer ? 'var(--layout-width)' : '32rem' }}
       data-testid="chat-welcome"
     >
       <h1
-        className="break-words font-display text-[2.1rem] font-medium tracking-tight"
+        className="max-w-full break-words font-display text-[2.1rem] font-medium tracking-tight"
         style={{
           color: 'var(--text-primary)',
           overflowWrap: 'anywhere',
@@ -118,28 +118,29 @@ export function ChatWelcome({
       </p>
 
       {onOpenQuickSetup ? (
-        <div className="mt-4">
+        <div className="mt-4 max-w-full">
           <ActionButton
             size="sm"
             variant="default"
             onClick={onOpenQuickSetup}
-            className="!rounded-full !px-4 text-[12px]"
+            title="尚未连接模型 · 点此 30 秒快速配置"
+            className="max-w-full min-w-0 !rounded-full !px-4 text-[12px]"
             data-testid="chat-welcome-open-quick-setup"
           >
-            尚未连接模型 · 点此 30 秒快速配置
+            <span className="block max-w-full min-w-0 truncate">尚未连接模型 · 点此 30 秒快速配置</span>
           </ActionButton>
         </div>
       ) : null}
 
       {composer ? (
-        <div className="mt-[clamp(44px,9vh,76px)] w-full text-left" data-testid="chat-welcome-composer">
+        <div className="mt-[clamp(44px,9vh,76px)] w-full min-w-0 text-left" data-testid="chat-welcome-composer">
           {composer}
         </div>
       ) : null}
 
       {starterPrompts && starterPrompts.length > 0 ? (
         <div
-          className="mt-4 flex w-full flex-wrap items-center justify-center gap-2"
+          className="mt-4 flex w-full min-w-0 flex-wrap items-center justify-center gap-2"
           data-testid="chat-welcome-starter-prompts"
         >
           {starterPrompts.map((item) => (
@@ -148,10 +149,11 @@ export function ChatWelcome({
               size="sm"
               variant="default"
               onClick={() => item.onSelect(item.prompt)}
-              className="!rounded-full !px-3.5 text-[12px]"
+              title={item.label}
+              className="max-w-full min-w-0 !rounded-full !px-3.5 text-[12px]"
               data-testid={`starter-prompt-${item.id}`}
             >
-              {item.label}
+              <span className="block max-w-full min-w-0 truncate">{item.label}</span>
             </ActionButton>
           ))}
         </div>

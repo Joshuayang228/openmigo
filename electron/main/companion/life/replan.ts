@@ -25,6 +25,7 @@ import { chatComplete } from '../../llm/index'
 import { compileReplanSlotsRequest } from '../../prompts/registered-request'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { toLocalDateString } from './dates'
 import { ensureWorldState } from './world-state'
 import { isActiveRole } from '../../storage/settings-store'
@@ -41,6 +42,7 @@ export interface ReplanOptions {
   reason: string
   now?: number
   preferLlm?: boolean
+  universeId?: string
 }
 
 interface AdaptedSlot {
@@ -155,7 +157,8 @@ export async function replanRemainingSlots(
     try {
       const llmConfig = await loadAuxLLMConfig()
       if (hasLLMAuthentication(llmConfig)) {
-        const pack = await loadRolePack(roleId)
+        const universeId = await resolveUniverseIdForRole(roleId, options.universeId)
+        const pack = await loadRolePack(roleId, universeId)
         const request = compileReplanSlotsRequest({
           protagonistName: pack?.name || roleId,
           protagonistBrief: pack?.summary || pack?.description || '热血坚毅的航海同伴',

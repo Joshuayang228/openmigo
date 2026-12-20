@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect, type ElectronApplication } from '@playwright/test'
 import { _electron as electron } from 'playwright'
+import { closeElectronForTeardown, openSettingsFromColdStart } from './electron-helpers'
 
 test('首次正式保存模型凭据后立即强退，重启仍能使用原凭据', async () => {
   test.skip(process.platform !== 'win32', 'Windows 系统加密状态首次落盘回归')
@@ -30,7 +31,7 @@ test('首次正式保存模型凭据后立即强退，重启仍能使用原凭�
   }
   try {
     let page = await launch()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await page.getByRole('button', { name: '添加连接', exact: true }).click()
     const form = page.getByTestId('model-connection-form')
@@ -48,7 +49,7 @@ test('首次正式保存模型凭据后立即强退，重启仍能使用原凭�
     const databaseBytes = await readFile(path.join(root, 'my-agent.db'))
     expect(databaseBytes.includes(Buffer.from(secret))).toBe(false)
     page = await launch()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     const restored = await page.evaluate(() => window.electronAPI.settings.get())
     expect(JSON.parse(restored.modelConnections)).toEqual([expect.objectContaining({ name: '首次保存恢复', hasApiKey: true, apiKey: '' })])
     await page.getByTestId('settings-nav-model').click()
@@ -57,9 +58,9 @@ test('首次正式保存模型凭据后立即强退，重启仍能使用原凭�
     await expect(profile.getByRole('button', { name: 'crash-fixture-model', exact: true })).toBeVisible()
     expect(receivedAuthorization).toBe('Bearer ' + secret)
   } finally {
-    if (app) await app.close()
+    await closeElectronForTeardown(app)
     server.closeAllConnections()
     await new Promise<void>(resolve => server.close(() => resolve()))
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 6 })
   }
 })

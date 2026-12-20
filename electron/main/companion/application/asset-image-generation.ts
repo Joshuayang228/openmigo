@@ -21,7 +21,8 @@ import { compileImageGenerationRequest } from '../../prompts/registered-request'
 import { createLogger } from '../../utils/logger'
 import { broadcastCompanionAssetUpdated } from '../adapters/media-broadcast'
 import { saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
-import { loadRolePack, resolveRoleAssetFilePath, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack, resolveRoleAssetFilePath } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { attachWorldAssetImage, getAsset, listAssets } from '../life/assets'
 import { COMPANION_IMAGE_STYLE_ANCHOR, prepareCompanionImageGen } from '../life/image-gen-prep'
 import {
@@ -151,9 +152,10 @@ export async function generateAndAttachWorldAssetImage(
       ? Number(asset.payload.outfitVersion)
       : undefined
 
+  const universeId = await resolveUniverseIdForRole(roleId)
   let styleAnchor = COMPANION_IMAGE_STYLE_ANCHOR
   try {
-    const pack = loadRolePack(roleId)
+    const pack = loadRolePack(roleId, universeId)
     if (pack.profile?.appearance?.artStyle?.trim()) {
       styleAnchor = pack.profile.appearance.artStyle.trim()
     }
@@ -170,6 +172,7 @@ export async function generateAndAttachWorldAssetImage(
   if (spec.useCharacterTryOn) {
     const prepared = await prepareCompanionImageGen({
       roleId,
+      universeId,
       description: spec.description,
       category: 'outing',
       scene: 'try-on',
@@ -183,7 +186,6 @@ export async function generateAndAttachWorldAssetImage(
     aspectRatio = prepared.aspectRatio
   } else if (spec.scene === 'room-evolution') {
     // 空间增量演化：原房间底图（优先 Role Pack 原始 visualPath 防多代画质漂移）+ 归属于该空间的物品图（最多 8 件）
-    const universeId = resolveRoleUniverseId(roleId)
     const candidates: ReferenceImageCandidate[] = []
     const baseVisualPath = typeof asset.payload.visualPath === 'string' && asset.payload.visualPath.trim()
       ? resolveRoleAssetFilePath(roleId, asset.payload.visualPath.trim(), universeId)

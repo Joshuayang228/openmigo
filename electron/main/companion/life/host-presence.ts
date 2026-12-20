@@ -26,7 +26,8 @@ import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test
 import { chatComplete } from '../../llm/index'
 import { compileHostCareRequest } from '../../prompts/registered-request'
 import { loadRoleLifePresets } from '../identity/life-presets'
-import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { listRecentCompanionDomainEvents } from '../core/events/domain-events'
 import * as sessionStore from '../../storage/session-store'
 import { isActiveRole } from '../../storage/settings-store'
@@ -167,7 +168,8 @@ export async function checkAndTriggerHostCare(
   try {
     const llmConfig = await loadAuxLLMConfig()
     if (hasLLMAuthentication(llmConfig)) {
-      const pack = await loadRolePack(roleId)
+      const universeId = await resolveUniverseIdForRole(roleId)
+      const pack = await loadRolePack(roleId, universeId)
       const request = compileHostCareRequest({
         protagonistName: pack?.name || roleId,
         protagonistBrief: pack?.summary || pack?.description || '热血温暖的航海同伴',
@@ -242,10 +244,11 @@ export async function checkAndTriggerHostCare(
   })
 }
 
-async function getCommittedCareTimes(roleId: string, now: number): Promise<Map<string, number>> {
+async function getCommittedCareTimes(roleId: string, now: number, universeId?: string): Promise<Map<string, number>> {
+  const resolvedUniverseId = await resolveUniverseIdForRole(roleId, universeId)
   const events = await listRecentCompanionDomainEvents({
     roleId,
-    universeId: resolveRoleUniverseId(roleId),
+    universeId: resolvedUniverseId,
     type: 'host_care_triggered',
     since: now - 36 * 3600000,
     until: now,

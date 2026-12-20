@@ -432,10 +432,10 @@ export function getStarterAssetDefinitions(roleId: string): CompanionStarterAsse
   return definitions.map((item) => ({ ...item, payload: structuredClone(item.payload) }))
 }
 
-function startersFor(kind: AssetKind, roleId: string): StarterItem[] {
-  if (kind === ASSET_KIND_HOME) return worldHomeStarters(roleId)
-  if (kind === ASSET_KIND_FOOTPRINT) return worldFootprintStarters(roleId)
-  const presets = loadRoleLifePresets(roleId)
+function startersFor(kind: AssetKind, roleId: string, universeId?: string): StarterItem[] {
+  if (kind === ASSET_KIND_HOME) return worldHomeStarters(roleId, universeId)
+  if (kind === ASSET_KIND_FOOTPRINT) return worldFootprintStarters(roleId, universeId)
+  const presets = loadRoleLifePresets(roleId, universeId)
   if (kind === ASSET_KIND_WARDROBE && presets.starterWardrobe?.length) {
     return presets.starterWardrobe.map((item) => ({ ...item, payload: structuredClone(item.payload) }))
   }
@@ -540,13 +540,14 @@ function backfillRowStarterImage(
 async function ensureStarterForKind(
   roleId: string,
   kind: AssetKind,
+  universeId?: string,
 ): Promise<{ created: number }> {
-  if (kind === ASSET_KIND_HOME || kind === ASSET_KIND_FOOTPRINT) return ensureWorldDetailStarter(roleId, kind)
+  if (kind === ASSET_KIND_HOME || kind === ASSET_KIND_FOOTPRINT) return ensureWorldDetailStarter(roleId, kind, universeId)
   await ensureTables()
   const existing = await listAssets(roleId, { kind })
   if (existing.length > 0) return { created: 0 }
 
-  const starter = startersFor(kind, roleId)
+  const starter = startersFor(kind, roleId, universeId)
   let created = 0
   const base = Date.now()
   for (let i = 0; i < starter.length; i++) {
@@ -577,9 +578,9 @@ async function ensureStarterForKind(
  * 设计意图：单品播种后，按 Role Pack 预设初始化一套可一键换上的初始穿搭 并绑定出厂配图，同时为旧库无损补齐单品图片。
  * 关键约束：使用 companion_asset_seeds 标记，用户删除套装后绝不复活；绝不自动写入 recordType=wear-state。
  */
-export async function ensureStarterWardrobe(roleId: string): Promise<{ created: number }> {
-  const result = await ensureStarterForKind(roleId, ASSET_KIND_WARDROBE)
-  const presets = loadRoleLifePresets(roleId)
+export async function ensureStarterWardrobe(roleId: string, universeId?: string): Promise<{ created: number }> {
+  const result = await ensureStarterForKind(roleId, ASSET_KIND_WARDROBE, universeId)
+  const presets = loadRoleLifePresets(roleId, universeId)
   const wardrobeStarters = presets.starterWardrobe ?? []
   const starterOutfit = presets.starterOutfit
   if (wardrobeStarters.length === 0 && !starterOutfit) return result
@@ -667,18 +668,18 @@ export async function ensureStarterWardrobe(roleId: string): Promise<{ created: 
   return { created: result.created + createdOutfit }
 }
 
-export async function ensureStarterBookshelf(roleId: string): Promise<{ created: number }> {
-  return ensureStarterForKind(roleId, ASSET_KIND_BOOKSHELF)
+export async function ensureStarterBookshelf(roleId: string, universeId?: string): Promise<{ created: number }> {
+  return ensureStarterForKind(roleId, ASSET_KIND_BOOKSHELF, universeId)
 }
 
-function worldHomeStarters(roleId: string): StarterItem[] {
-  const world = loadRoleWorldDefaults(roleId)
+function worldHomeStarters(roleId: string, universeId?: string): StarterItem[] {
+  const world = loadRoleWorldDefaults(roleId, universeId)
   if (!world || !world.home.shortName.trim() || world.home.shortName === '未设定') return []
   return [{ key: 'residence', name: world.home.shortName, payload: { ...world.home, seededFrom: 'world.default' } }]
 }
 
-function worldHomeRoomStarters(roleId: string): StarterItem[] {
-  const world = loadRoleWorldDefaults(roleId)
+function worldHomeRoomStarters(roleId: string, universeId?: string): StarterItem[] {
+  const world = loadRoleWorldDefaults(roleId, universeId)
   if (!world || !world.home.shortName.trim() || world.home.shortName === '未设定' || !Array.isArray(world.rooms)) return []
   const residenceId = `${ASSET_KIND_HOME}:${roleId}:residence`
   return world.rooms
@@ -696,8 +697,8 @@ function worldHomeRoomStarters(roleId: string): StarterItem[] {
     }))
 }
 
-function worldFootprintStarters(roleId: string): StarterItem[] {
-  const world = loadRoleWorldDefaults(roleId)
+function worldFootprintStarters(roleId: string, universeId?: string): StarterItem[] {
+  const world = loadRoleWorldDefaults(roleId, universeId)
   if (!world) return []
   return world.favoritePlaces.map((place) => ({
     key: place.id,
@@ -713,8 +714,8 @@ function worldFootprintStarters(roleId: string): StarterItem[] {
   }))
 }
 
-function worldTripStarters(roleId: string): StarterItem[] {
-  const world = loadRoleWorldDefaults(roleId)
+function worldTripStarters(roleId: string, universeId?: string): StarterItem[] {
+  const world = loadRoleWorldDefaults(roleId, universeId)
   if (!world || !Array.isArray(world.trips)) return []
   return world.trips
     .filter((trip) => trip && typeof trip.id === 'string' && trip.id.trim() && typeof trip.title === 'string' && trip.title.trim())
@@ -740,8 +741,8 @@ function worldTripStarters(roleId: string): StarterItem[] {
  * 设计意图：结合 companion_asset_seeds 一次性补齐缺失的出厂文化记录，并为既有记录回填静态配图。
  * 关键约束：仅对拥有文化种子的角色生效；标记写入后若用户删除作品，绝不再次自动补种。
  */
-async function ensureStarterCulture(roleId: string): Promise<{ created: number }> {
-  const starter = startersFor(ASSET_KIND_CULTURE, roleId)
+async function ensureStarterCulture(roleId: string, universeId?: string): Promise<{ created: number }> {
+  const starter = startersFor(ASSET_KIND_CULTURE, roleId, universeId)
   if (!starter.length) return { created: 0 }
   await ensureTables()
   const db = await getDatabase()
@@ -783,10 +784,10 @@ async function ensureStarterCulture(roleId: string): Promise<{ created: number }
  * 设计意图：同库保留按角色、种类隔离的播种标记，资产和标记在同步事务内一次写入，不复用空柜补种。
  * 关键约束：事务内不得 await 或落盘；失败回滚，未设定的世界不写标记，已有运行态资产优先。
  */
-async function ensureWorldDetailStarter(roleId: string, kind: typeof ASSET_KIND_HOME | typeof ASSET_KIND_FOOTPRINT): Promise<{ created: number }> {
-  const starter = startersFor(kind, roleId)
+async function ensureWorldDetailStarter(roleId: string, kind: typeof ASSET_KIND_HOME | typeof ASSET_KIND_FOOTPRINT, universeId?: string): Promise<{ created: number }> {
+  const starter = startersFor(kind, roleId, universeId)
   if (!starter.length) return { created: 0 }
-  const extraStarters = kind === ASSET_KIND_HOME ? worldHomeRoomStarters(roleId) : worldTripStarters(roleId)
+  const extraStarters = kind === ASSET_KIND_HOME ? worldHomeRoomStarters(roleId, universeId) : worldTripStarters(roleId, universeId)
   const extraSeedKind = kind === ASSET_KIND_HOME ? `${kind}:rooms` : `${kind}:trips`
   const fullStarter = [...starter, ...extraStarters]
   await ensureTables()
@@ -851,12 +852,12 @@ async function ensureWorldDetailStarter(roleId: string, kind: typeof ASSET_KIND_
   return { created }
 }
 
-export async function ensureStarterHome(roleId: string): Promise<{ created: number }> {
-  return ensureWorldDetailStarter(roleId, ASSET_KIND_HOME)
+export async function ensureStarterHome(roleId: string, universeId?: string): Promise<{ created: number }> {
+  return ensureWorldDetailStarter(roleId, ASSET_KIND_HOME, universeId)
 }
 
-export async function ensureStarterFootprints(roleId: string): Promise<{ created: number }> {
-  return ensureWorldDetailStarter(roleId, ASSET_KIND_FOOTPRINT)
+export async function ensureStarterFootprints(roleId: string, universeId?: string): Promise<{ created: number }> {
+  return ensureWorldDetailStarter(roleId, ASSET_KIND_FOOTPRINT, universeId)
 }
 
 /**
@@ -864,8 +865,8 @@ export async function ensureStarterFootprints(roleId: string): Promise<{ created
  * 设计意图：只按物件稳定 ID 识别已经初始化的物件，避免住所先播种时挡住整个物件组。
  * 关键约束：不覆盖已有物件，维持原有整组初始化语义；不把其他资产当作物件标记。
  */
-export async function ensureWorldDefaultPossessions(roleId: string): Promise<{ created: number }> {
-  const defaults = loadRoleWorldDefaults(roleId)
+export async function ensureWorldDefaultPossessions(roleId: string, universeId?: string): Promise<{ created: number }> {
+  const defaults = loadRoleWorldDefaults(roleId, universeId)
   if (!defaults?.possessions.length) return { created: 0 }
   await ensureTables()
   const db = await getDatabase()
@@ -912,8 +913,8 @@ export async function ensureWorldDefaultPossessions(roleId: string): Promise<{ c
  * 设计意图：仅在当前角色尚无任何动态且未写入 moments:starter 标记时，在单事务中写入确定性 ID 的 published 事件、动态与关联边（含配图与卡司同框），并把发布时间设为昨日以避免消耗今日自动发帖配额或触发 4 小时冷却。
  * 关键约束：底层 store.listMoments 不自动触发，以免污染单测空库断言；若已有动态（如先导入了备份）则只记标记不补种。
  */
-export async function ensureStarterMoments(roleId: string): Promise<{ created: number }> {
-  const starterDefs = loadRoleLifePresets(roleId).starterMoments ?? []
+export async function ensureStarterMoments(roleId: string, universeId?: string): Promise<{ created: number }> {
+  const starterDefs = loadRoleLifePresets(roleId, universeId).starterMoments ?? []
   if (starterDefs.length === 0) return { created: 0 }
   await ensureTables()
   const db = await getDatabase()
@@ -921,10 +922,10 @@ export async function ensureStarterMoments(roleId: string): Promise<{ created: n
   const seeded = db.exec('SELECT 1 FROM companion_asset_seeds WHERE role_id = ? AND kind = ?', [roleId, seedKind])
   if (seeded.length) return { created: 0 }
 
-  await ensureStarterWardrobe(roleId)
-  await ensureStarterCulture(roleId)
-  await ensureStarterHome(roleId)
-  await ensureStarterFootprints(roleId)
+  await ensureStarterWardrobe(roleId, universeId)
+  await ensureStarterCulture(roleId, universeId)
+  await ensureStarterHome(roleId, universeId)
+  await ensureStarterFootprints(roleId, universeId)
 
   const existingMoments = db.exec('SELECT 1 FROM companion_moments WHERE role_id = ? LIMIT 1', [roleId])
   if (existingMoments.length) {
@@ -1022,14 +1023,14 @@ export async function ensureStarterMoments(roleId: string): Promise<{ created: n
 }
 
 /** 活跃主角打开生活面时初始化已有种子；住所与地点没有设定时不生成记录。 */
-export async function ensureStarterAssets(roleId: string): Promise<{ created: number }> {
-  const w = await ensureStarterWardrobe(roleId)
-  const b = await ensureStarterBookshelf(roleId)
-  const c = await ensureStarterCulture(roleId)
-  const h = await ensureStarterHome(roleId)
-  const f = await ensureStarterFootprints(roleId)
-  const p = await ensureWorldDefaultPossessions(roleId)
-  await ensureStarterMoments(roleId)
+export async function ensureStarterAssets(roleId: string, universeId?: string): Promise<{ created: number }> {
+  const w = await ensureStarterWardrobe(roleId, universeId)
+  const b = await ensureStarterBookshelf(roleId, universeId)
+  const c = await ensureStarterCulture(roleId, universeId)
+  const h = await ensureStarterHome(roleId, universeId)
+  const f = await ensureStarterFootprints(roleId, universeId)
+  const p = await ensureWorldDefaultPossessions(roleId, universeId)
+  await ensureStarterMoments(roleId, universeId)
   return { created: w.created + b.created + c.created + h.created + f.created + p.created }
 }
 
@@ -1037,8 +1038,9 @@ export async function ensureStarterAssets(roleId: string): Promise<{ created: nu
 export async function pickWardrobeAssetId(
   roleId: string,
   seed: number,
+  universeId?: string,
 ): Promise<string | null> {
-  await ensureStarterWardrobe(roleId)
+  await ensureStarterWardrobe(roleId, universeId)
   const items = (await listAssets(roleId, { kind: ASSET_KIND_WARDROBE })).filter(
     (item) => item.payload.recordType !== 'wear-state' && item.payload.recordType !== 'outfit',
   )
@@ -1050,8 +1052,9 @@ export async function pickWardrobeAssetId(
 export async function pickBookshelfAssetId(
   roleId: string,
   seed: number,
+  universeId?: string,
 ): Promise<string | null> {
-  await ensureStarterBookshelf(roleId)
+  await ensureStarterBookshelf(roleId, universeId)
   const items = await listAssets(roleId, { kind: ASSET_KIND_BOOKSHELF })
   if (!items.length) return null
   return items[Math.abs(seed) % items.length].id
@@ -1112,9 +1115,9 @@ export function formatBookshelfSliceForPrompt(
 
 export async function collectBookshelfSlice(
   roleId: string,
-  opts?: { limit?: number },
+  opts?: { limit?: number; universeId?: string },
 ): Promise<{ slice: string; items: CompanionAsset[] }> {
-  await ensureStarterBookshelf(roleId)
+  await ensureStarterBookshelf(roleId, opts?.universeId)
   const items = await listAssets(roleId, { kind: ASSET_KIND_BOOKSHELF })
   const limit = opts?.limit ?? BOOKSHELF_PROMPT_LIMIT
   return {
@@ -1278,10 +1281,10 @@ export async function getCurrentWearingSummary(roleId: string): Promise<CurrentW
   return resolveCurrentWearingSummary(wardrobe)
 }
 
-export async function collectLifeAssetsSlice(roleId: string): Promise<{ slice: string }> {
-  await ensureStarterWardrobe(roleId)
-  await ensureStarterCulture(roleId)
-  await ensureStarterFootprints(roleId)
+export async function collectLifeAssetsSlice(roleId: string, universeId?: string): Promise<{ slice: string }> {
+  await ensureStarterWardrobe(roleId, universeId)
+  await ensureStarterCulture(roleId, universeId)
+  await ensureStarterFootprints(roleId, universeId)
   const assets = await listAssets(roleId)
   return { slice: formatLifeAssetsSliceForPrompt(assets) }
 }

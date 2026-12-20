@@ -1,4 +1,4 @@
-import { resolveRoleUniverseId } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { recordUserCareEcho } from './world-evolution'
 /**
  * 会话到生活的因果反哺引擎（Chat to Life Resonance）
@@ -255,7 +255,7 @@ export async function settleChatResonance(
   roleId: string,
   sessionId: string,
   llmConfig?: LLMConfig,
-  recovery?: { assistantMessageId: string; sourceEventId: string; assertClaim: () => Promise<void> },
+  recovery?: { assistantMessageId: string; sourceEventId: string; universeId?: string; assertClaim: () => Promise<void> },
 ): Promise<{ triggered: boolean; resonance?: CompanionLifeResonance }> {
   if (!llmConfig || !hasLLMAuthentication(llmConfig)) {
     return { triggered: false }
@@ -285,7 +285,8 @@ export async function settleChatResonance(
       await recordUserCareEcho(roleId, careTopic).catch(() => false)
     }
 
-    const pack = loadRolePack(roleId)
+    const universeId = await resolveUniverseIdForRole(roleId, recovery?.universeId)
+    const pack = loadRolePack(roleId, universeId)
     const [existingCultureAssets, existingBookshelfAssets] = await Promise.all([
       listAssets(roleId, { kind: ASSET_KIND_CULTURE }).catch(() => []),
       listAssets(roleId, { kind: 'bookshelf' }).catch(() => []),
@@ -478,6 +479,7 @@ export async function settleChatResonance(
 export interface CompleteCultureResonanceOptions {
   llmConfig?: LLMConfig
   automatic?: boolean
+  universeId?: string
   mockResponse?: {
     reviewText: string
     chatOpener: string
@@ -518,7 +520,8 @@ export async function completeCultureResonance(
     return { ok: true, resonance: currentResonance }
   }
 
-  const pack = loadRolePack(roleId)
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+  const pack = loadRolePack(roleId, universeId)
   let parsedReview: {
     reviewText: string
     chatOpener: string
@@ -641,7 +644,7 @@ export async function completeCultureResonance(
         )
         const domainEvent = await appendCompanionDomainEvent({
           roleId,
-          universeId: resolveRoleUniverseId(roleId),
+          universeId,
           type: 'culture_experience_completed',
           sourceType: 'chat_resonance',
           sourceId: currentResonance.id,
@@ -688,7 +691,7 @@ export async function completeCultureResonance(
           const event = await createCompanionLifeEvent({
             id: eventId,
             roleId,
-            universeId: resolveRoleUniverseId(roleId),
+            universeId,
             scheduledAt: now,
             status: 'published',
             type: 'moment',
@@ -762,7 +765,7 @@ export async function markResonanceFeedbackDelivered(resonanceId: string, source
 export async function checkAndProgressAbsorbedResonances(
   roleId: string,
   now: number,
-  opts?: { llmConfig?: LLMConfig },
+  opts?: { llmConfig?: LLMConfig; universeId?: string },
 ): Promise<number> {
   await ensureResonanceTable()
   const db = await getDatabase()
@@ -786,7 +789,7 @@ export async function checkAndProgressAbsorbedResonances(
     const absorbedAt = item.absorbedAt ?? item.createdAt
     if (now - absorbedAt >= FOUR_HOURS) {
       const config = opts?.llmConfig ?? (await loadAuxLLMConfig())
-      const res = await completeCultureResonance(item.id, roleId, { llmConfig: config, automatic: true })
+      const res = await completeCultureResonance(item.id, roleId, { llmConfig: config, automatic: true, universeId: opts?.universeId })
       if (res.ok) completedCount++
     }
   }

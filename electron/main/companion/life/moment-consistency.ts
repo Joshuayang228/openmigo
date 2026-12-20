@@ -111,13 +111,13 @@ export function checkReplyAgainstRecentMoments(
 /** 拉取并格式化当前角色近 Moment（供 Assemble） */
 export async function collectRecentMomentsSlice(
   roleId: string,
-  opts?: { limit?: number },
+  opts?: { limit?: number; universeId?: string },
 ): Promise<{
   slice: string
   moments: CompanionMoment[]
 }> {
   const limit = opts?.limit ?? RECENT_MOMENTS_PROMPT_LIMIT
-  const moments = await listMomentsForRole(roleId, { limit })
+  const moments = await listMomentsForRole(roleId, { limit, universeId: opts?.universeId })
   return {
     slice: formatRecentMomentsForPrompt(moments, limit),
     moments,

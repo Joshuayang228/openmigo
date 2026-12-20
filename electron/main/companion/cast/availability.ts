@@ -6,7 +6,8 @@
  * 约束：不 resume / 不 tick 对方生活；纯查询。单测可注入 now / random。
  */
 
-import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { toLocalDateString } from '../life/dates'
 import { getDayScript, listEvents } from '../core/persistence/life-repository'
 
@@ -143,7 +144,7 @@ export async function checkCastAvailability(
   roleId: string,
   opts: AvailabilityOpts = {},
 ): Promise<CastAvailability> {
-  const universeId = opts.universeId ?? resolveRoleUniverseId(roleId)
+  const universeId = await resolveUniverseIdForRole(roleId, opts.universeId)
   const nowMs = opts.now ?? Date.now()
   const random = opts.random ?? Math.random
   const pack = loadRolePack(roleId, universeId)

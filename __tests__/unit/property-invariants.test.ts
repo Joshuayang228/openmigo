@@ -20,6 +20,7 @@ import { compileAgentRequest, compileDefaultSystem, readRegisteredSystemText } f
 import { applyPatchTool } from '../../electron/main/tools/builtins/apply-patch'
 import { checkFileReadSandbox, checkFileWriteSandbox, resolveToolFilePath } from '../../electron/main/sandbox/file-path-guard'
 import { isBypassImmuneDeleteTarget } from '../../electron/main/tools/builtins/file-delete'
+import { decideSpontaneousImpulse, SPONTANEOUS_IMPULSE_COOLDOWN_MS } from '../../electron/main/companion/life/spontaneous-impulse'
 
 const dummyConfig: LLMConfig = {
   apiKey: 'fuzz-key',
@@ -346,4 +347,41 @@ it.each(['abort', 'timeout'])('流式部分回复后 %s 不能被判为正常 EO
     vi.useRealTimers()
     vi.unstubAllGlobals()
   }
+})
+
+it('主动搭话冷却对任意有限时间戳（含 0）保持单调拦截', () => {
+  fc.assert(
+    fc.property(
+      fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 2_000_000_000_000 })),
+      fc.integer({ min: 0, max: SPONTANEOUS_IMPULSE_COOLDOWN_MS - 1 }),
+      (lastImpulseAt, elapsed) => {
+        const blocked = decideSpontaneousImpulse({
+          muted: false,
+          localHour: 14,
+          quietStartHour: 23,
+          quietEndHour: 8,
+          socialNeed: 85,
+          energy: 90,
+          lastImpulseAt,
+          impulsesToday: 0,
+          now: lastImpulseAt + elapsed,
+        })
+        expect(blocked).toEqual({ allow: false, reason: 'cooldown' })
+
+        const allowed = decideSpontaneousImpulse({
+          muted: false,
+          localHour: 14,
+          quietStartHour: 23,
+          quietEndHour: 8,
+          socialNeed: 85,
+          energy: 90,
+          lastImpulseAt,
+          impulsesToday: 0,
+          now: lastImpulseAt + SPONTANEOUS_IMPULSE_COOLDOWN_MS,
+        })
+        expect(allowed).toEqual({ allow: true, reason: 'ok' })
+      },
+    ),
+    { numRuns: 100 },
+  )
 })

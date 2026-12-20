@@ -67,7 +67,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
         style={{ maxHeight: 120 }}
       />
       <div className="flex min-w-0 select-none items-center justify-between gap-2 pt-1" data-testid="chat-composer-toolbar">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div className="relative" ref={plusMenuRef}>
             <IconButton
               label="添加内容"
@@ -113,7 +113,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
           </div>
           {approvalControl}
         </div>
-        <div className="flex min-w-0 shrink-0 items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
           {modelControl ?? (
             <span
               data-testid="chat-current-model"
@@ -128,7 +128,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
                 title=""
                 size={28}
                 onClick={onQueue}
-                className="!rounded-full border transition hover:brightness-95"
+                className="shrink-0 !rounded-full border transition hover:brightness-95"
                 style={{
                   borderColor: 'var(--border-color)',
                   background: 'var(--card-bg)',
@@ -143,7 +143,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
             label={streaming ? '停止' : '发送'}
             onClick={streaming ? onStop : onSend}
             disabled={streaming ? !onStop : sendDisabled}
-            className={`!rounded-full transition ${!streaming && !sendDisabled ? 'shadow-sm hover:brightness-95' : ''}`}
+            className={`shrink-0 !rounded-full transition ${!streaming && !sendDisabled ? 'shadow-sm hover:brightness-95' : ''}`}
             style={{
               background: streaming
                 ? 'var(--danger)'
@@ -174,7 +174,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
         <div className="flex select-none items-center justify-between gap-2 px-3 py-1.5">
           {projectControl}
         </div>
-        <div className="chat-composer-card relative -mx-px -mb-px rounded-[var(--radius-xl)] border px-3.5 py-2.5 backdrop-blur-md">
+        <div className="chat-composer-card relative rounded-t-[var(--radius-xl)] rounded-b-[calc(var(--radius-xl)-1px)] border-t px-3.5 py-2.5 backdrop-blur-md">
           {cardBody}
         </div>
       </div>

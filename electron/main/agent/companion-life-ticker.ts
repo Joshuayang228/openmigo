@@ -132,13 +132,13 @@ export function startLifeTicker(defaultIntervalMs = DEFAULT_INTERVAL_MS): void {
             ? []
             : [
                 { label: 'proactive greeting', userFacing: true, action: () => maybeProactiveGreeting(tickRoleId, now) },
-                { label: 'chat resonance progression', userFacing: false, action: () => checkAndProgressAbsorbedResonances(tickRoleId, now) },
-                { label: 'spontaneous impulse', userFacing: true, action: () => triggerSpontaneousImpulse(tickRoleId, now) },
-                { label: 'inner thought', userFacing: false, action: () => checkAndGenerateInnerThought(tickRoleId, now) },
+                { label: 'chat resonance progression', userFacing: false, action: () => checkAndProgressAbsorbedResonances(tickRoleId, now, { universeId: binding.universeId }) },
+                { label: 'spontaneous impulse', userFacing: true, action: () => triggerSpontaneousImpulse(tickRoleId, now, { universeId: binding.universeId }) },
+                { label: 'inner thought', userFacing: false, action: () => checkAndGenerateInnerThought(tickRoleId, now, { universeId: binding.universeId }) },
                 { label: 'contextual dressing', userFacing: false, action: () => checkAndPerformContextualDressing(tickRoleId, now) },
                 { label: 'travel progression', userFacing: false, action: () => checkAndProgressTravelJourney(tickRoleId, now) },
                 { label: 'vulnerability', userFacing: true, action: () => checkAndTriggerVulnerability(tickRoleId, now) },
-                { label: 'nightly reflection', userFacing: false, action: () => checkAndTriggerNightlyReflection(tickRoleId, now, { requireSignificantEvent: true }) },
+                { label: 'nightly reflection', userFacing: false, action: () => checkAndTriggerNightlyReflection(tickRoleId, now, { requireSignificantEvent: true, universeId: binding.universeId }) },
                 { label: 'memory dream consolidation', userFacing: false, action: () => maybeRunMemoryDreamConsolidation(now) },
                 { label: 'replan', userFacing: false, action: () => checkAndReplanIfExhausted(tickRoleId, now) },
                 { label: 'scheduled co-decision', userFacing: true, action: () => checkAndTriggerScheduledCoDecision(tickRoleId, now) },

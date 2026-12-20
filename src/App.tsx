@@ -62,6 +62,7 @@ import {
 import { ChatAttachmentTray } from './components/chat/ChatAttachments'
 import { ChatApprovalControl, type ChatApprovalMode } from './components/chat/ChatApprovalControl'
 import { useOsSandboxCapability } from './hooks/useOsSandboxCapability'
+import { useSidebarCollapseFocus } from './hooks/useSidebarCollapseFocus'
 import { ChatMessageFrame } from './components/chat/ChatMessageFrame'
 import { ActionButton } from './components/foundation/ActionButton'
 import { IconButton } from './components/foundation/IconButton'
@@ -205,26 +206,16 @@ function App() {
   const roleBanners = useCompanionStore((s) => s.roleBanners)
   const unreadMomentsCount = useCompanionStore((s) => s.unreadMomentsCount)
 
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [sidebarReopenReady, setSidebarReopenReady] = useState(false)
-  const sidebarShellRef = useRef<HTMLDivElement>(null)
-  const sidebarReopenRef = useRef<HTMLButtonElement>(null)
-
-  /*
-   * 背景：正式 Chat 侧栏收起和展开共用同一条工具栏，两个入口同时可见会发生重叠。
-   * 设计意图：先完成退场计时，再显示浮动入口；反向展开立即清理等待状态，放弃同时保留两套入口的直觉做法。
-   * 关键约束：计时必须与 --motion-normal 的 220ms 对齐，并在 effect 清理时取消旧计时器，否则快速反向操作会让旧按钮重新出现。
-   */
-  useLayoutEffect(() => {
-    setSidebarReopenReady(false)
-    if (sidebarOpen) return
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const timer = window.setTimeout(() => {
-      setSidebarReopenReady(true)
-      requestAnimationFrame(() => sidebarReopenRef.current?.focus())
-    }, reducedMotion ? 0 : 220)
-    return () => window.clearTimeout(timer)
-  }, [sidebarOpen])
+  const {
+    sidebarOpen,
+    sidebarReopenReady,
+    sidebarShellRef,
+    sidebarReopenRef,
+    collapseSidebar,
+    reopenSidebar,
+    toggleSidebar,
+    setSidebarOpenSilent,
+  } = useSidebarCollapseFocus()
 
   const [input, setInput] = useState('')
   const [goalMode, setGoalMode] = useState(false)
@@ -560,7 +551,7 @@ function App() {
       manualSidebarWithDockRef.current = false
       if (sidebarAutoCollapsedRef.current) {
         sidebarAutoCollapsedRef.current = false
-        setSidebarOpen(true)
+        setSidebarOpenSilent(true)
       }
       return
     }
@@ -569,16 +560,16 @@ function App() {
       const centerRemaining = viewportWidth - 54 - sidebarWidth - targetDockWidth
       if (centerRemaining < 440) {
         sidebarAutoCollapsedRef.current = true
-        setSidebarOpen(false)
+        setSidebarOpenSilent(false)
       }
     } else if (!sidebarOpen && sidebarAutoCollapsedRef.current && !manualSidebarWithDockRef.current) {
       const centerRemaining = viewportWidth - 54 - sidebarWidth - targetDockWidth
       if (centerRemaining >= 440) {
         sidebarAutoCollapsedRef.current = false
-        setSidebarOpen(true)
+        setSidebarOpenSilent(true)
       }
     }
-  }, [dockActive, viewportWidth, sidebarWidth, rightDockWidth, sidebarOpen])
+  }, [dockActive, viewportWidth, sidebarWidth, rightDockWidth, sidebarOpen, setSidebarOpenSilent])
   const [mentionOpen, setMentionOpen] = useState(false)
   const [mentionQuery, setMentionQuery] = useState('')
   const [mentionAnchor, setMentionAnchor] = useState({ top: 0, left: 0 })
@@ -862,7 +853,7 @@ function App() {
       }
       if (matchesShortcutEvent(e, getActiveAppShortcut('toggleSidebar'))) {
         e.preventDefault()
-        setSidebarOpen(v => !v)
+        toggleSidebar()
       }
       if (e.key === 'Escape') {
         if (shortcutContext.current.searchOpen) { setSearchOpen(false); setSearchQuery('') }
@@ -874,7 +865,7 @@ function App() {
       navigationActive = false
       window.removeEventListener('keydown', handleGlobalKey)
     }
-  }, [activeView, closeSettings])
+  }, [activeView, closeSettings, toggleSidebar])
 
   useEffect(() => {
     if (!projectMenuOpen) return
@@ -1729,7 +1720,7 @@ function App() {
           </div>
         )}
         modelControl={(
-          <div className="relative">
+          <div className="relative min-w-0">
             <button
               type="button"
               data-testid="chat-current-model"
@@ -1741,10 +1732,10 @@ function App() {
                 }
                 setModelMenuOpen(!modelMenuOpen)
               }}
-              className="flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] text-[var(--text-secondary)] transition hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)]"
+              className="flex h-7 min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] text-[var(--text-secondary)] transition hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)]"
             >
-              <span className="max-w-40 truncate">{currentModel || '未配置模型'}</span>
-              <ChevronDown size={11} style={{ color: 'var(--text-muted)' }} />
+              <span className="min-w-0 max-w-40 truncate">{currentModel || '未配置模型'}</span>
+              <ChevronDown size={11} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
             </button>
 
             <ChatModelSwitcherMenu
@@ -1913,7 +1904,7 @@ function App() {
           onCollapse={() => {
             sidebarAutoCollapsedRef.current = false
             manualSidebarWithDockRef.current = false
-            setSidebarOpen(false)
+            collapseSidebar()
           }}
         />
         <ResizeHandle
@@ -1971,9 +1962,7 @@ function App() {
             onClick={() => {
               sidebarAutoCollapsedRef.current = false
               if (dockActive) manualSidebarWithDockRef.current = true
-              setSidebarReopenReady(false)
-              setSidebarOpen(true)
-              requestAnimationFrame(() => sidebarShellRef.current?.querySelector<HTMLButtonElement>('button[aria-label="收起侧栏"]')?.focus())
+              reopenSidebar()
             }}
             className="pointer-events-auto absolute left-3 top-3 z-[var(--z-floating)] hover:bg-[var(--hover-overlay)]"
             style={{ color: 'var(--text-muted)' }}

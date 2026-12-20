@@ -21,7 +21,7 @@ import { checkFileToolPermission, combineFilePermission, createFilePermissionApp
 import { createLogger } from '../utils/logger'
 import { startLinkedAsyncSpan } from '../utils/tracer'
 import { getHostConversationPolicy, loadHostConversationManifest } from '../agent-host/host'
-import { getDefaultProtagonistId } from '../companion/identity/loader'
+import { getDefaultProtagonistId, resolveDefaultUniverseId } from '../companion/identity/loader'
 
 const log = createLogger('DebugToolRun')
 
@@ -162,7 +162,7 @@ export async function runDebugTool(
   const t0 = Date.now()
   try {
     const currentSettings = await getAllSettings()
-    const roleId = currentSettings.activeRoleId?.trim() || getDefaultProtagonistId(currentSettings.universeId)
+    const roleId = currentSettings.activeRoleId?.trim() || getDefaultProtagonistId(currentSettings.universeId?.trim() || resolveDefaultUniverseId())
     const [result] = await registry.executeAll([call], {
       roleId,
       agentManifest: loadHostConversationManifest(roleId, getHostConversationPolicy(false)),

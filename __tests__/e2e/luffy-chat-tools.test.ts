@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect, type ElectronApplication } from '@playwright/test'
 import { _electron as electron } from 'playwright'
+import { closeElectronForTeardown, openSettingsFromColdStart } from './electron-helpers'
 
 /**
  * 背景：工具 Registry 单测只能证明 schema 和领域服务存在，不能证明正式 Chat 会把工具交给模型并保存结果。
@@ -57,7 +58,7 @@ test('正式 Chat 将路飞朋友圈工具暴露给模型并写入人物世界',
   try {
     app = await electron.launch({ args: [entry, `--user-data-dir=${userDataDir}`, '--no-sandbox'], env: { ...process.env, NODE_ENV: 'production', LLM_API_KEY: '', LLM_BASE_URL: '', LLM_MODEL: '' } })
     const page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await page.getByRole('button', { name: '添加连接', exact: true }).click()
     const form = page.getByTestId('model-connection-form')
@@ -104,8 +105,9 @@ test('正式 Chat 将路飞朋友圈工具暴露给模型并写入人物世界',
     const social = refreshedMoments.socialByMomentId[published!.id]
     expect(social.comments.some(comment => comment.text === '下一站也带我看看。')).toBe(true)
   } finally {
-    await app?.close()
+    await closeElectronForTeardown(app)
+    server.closeAllConnections()
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-    await rm(userDataDir, { recursive: true, force: true })
+    await rm(userDataDir, { recursive: true, force: true, maxRetries: 6 })
   }
 })

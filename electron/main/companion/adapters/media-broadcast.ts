@@ -42,9 +42,9 @@ function sendToAllWindows(channel: string, payload: unknown): number {
   return sent
 }
 
-export function broadcastCompanionVisualsUpdated(roleId: string): number {
-  const universeId = resolveRoleUniverseId(roleId)
-  const visuals = getRoleVisuals(roleId, universeId)
+export function broadcastCompanionVisualsUpdated(roleId: string, universeId?: string): number {
+  const resolvedUniverseId = universeId?.trim() || resolveRoleUniverseId(roleId)
+  const visuals = getRoleVisuals(roleId, resolvedUniverseId)
   return sendToAllWindows('companion:visuals-updated', visuals)
 }
 

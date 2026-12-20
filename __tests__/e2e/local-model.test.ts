@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect, type ElectronApplication } from '@playwright/test'
 import { _electron as electron } from 'playwright'
+import { closeElectronForTeardown, openSettingsFromColdStart } from './electron-helpers'
 
 // 本地协议服务只验证应用调用链，不证明任意本地模型的工具、图片或推理能力。
 test('无 Key 本地连接从正式设置发现、测试、重启并流式对话，认证失败可编辑重试', async () => {
@@ -47,7 +48,7 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
   try {
     app = await launch()
     let page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await page.getByRole('button', { name: '添加连接', exact: true }).click()
     let form = page.getByTestId('model-connection-form')
@@ -103,7 +104,7 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     expect(requests.slice(beforeFirstChat).some(item => item.url === '/v1/chat/completions' && item.body.model === 'local-fixture' && item.body.temperature === 0)).toBe(true)
     expect(requests.filter((item) => item.authorization !== undefined).map((item) => ({ url: item.url, emptyBearer: item.authorization?.trim() === 'Bearer' }))).toEqual([])
 
-    await page.locator('button[title="设置"]').click()
+    await page.getByTestId('rail-nav-settings').click()
     await page.getByTestId('settings-nav-model').click()
     profile = page.locator('[data-testid^="settings-model-profile-"]').filter({ hasText: '无密钥本地连接' })
     await profile.getByRole('button', { name: /^编辑连接 / }).click()
@@ -120,7 +121,7 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     await profile.getByRole('button', { name: '测试连接 无密钥本地连接', exact: true }).click()
     await expect(profile).toContainText('连接测试通过')
     await profile.getByRole('button', { name: '获取 无密钥本地连接 已有模型', exact: true }).click()
-    await expect(profile.locator('[data-testid^="settings-fetched-models-"]')).toBeVisible()
+    await expect(profile.getByRole('listbox', { name: '从已获取的模型中选择 无密钥本地连接', exact: true })).toBeVisible()
     expect(requests.some((item) => item.url === '/protected/v1/models' && item.authorization === 'Bearer fixture-local-key')).toBe(true)
     await page.getByRole('button', { name: '添加连接', exact: true }).click()
     form = page.getByTestId('model-connection-form')
@@ -130,7 +131,7 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     await form.getByRole('button', { name: '保存连接', exact: true }).click()
     const failedProfile = page.locator('[data-testid^="settings-model-profile-"]').filter({ hasText: '故障首选' })
     await failedProfile.getByRole('button', { name: '获取 故障首选 已有模型', exact: true }).click()
-    await failedProfile.getByTestId(/^settings-fetched-models-/).selectOption('local-fixture')
+    await failedProfile.getByRole('listbox', { name: '从已获取的模型中选择 故障首选', exact: true }).getByRole('button', { name: 'local-fixture', exact: true }).click()
     await page.getByLabel('添加主对话模型').selectOption({ label: '故障首选 · local-fixture' })
     const primaryRows = page.getByTestId('settings-route-primary').locator('[data-model-route-row]')
     await primaryRows.nth(1).locator('[data-drag-handle]').dragTo(primaryRows.nth(0))
@@ -142,7 +143,8 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     const beforeFallback = requests.length
     await page.getByPlaceholder(/和.*说说/).fill('请验证已保存的用途备用链')
     await page.getByRole('button', { name: '发送', exact: true }).click()
-    await expect(page.getByTestId('chat-messages')).toContainText('已切换到 local-fixture')
+    await expect(page.getByTestId('chat-composer-area')).toContainText('已切换到 local-fixture')
+    await expect(page.getByTestId('chat-messages')).toContainText('本地连接验证成功')
     await expect.poll(() => requests.slice(beforeFallback).filter(item => item.url.endsWith('/chat/completions')).length).toBeGreaterThanOrEqual(2)
     const attempts = requests.slice(beforeFallback).filter(item => item.url.endsWith('/chat/completions'))
     expect(attempts.slice(0, 2).map(item => item.url)).toEqual(['/failed/v1/chat/completions', '/protected/v1/chat/completions'])
@@ -150,7 +152,7 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     expect(attempts[1].authorization).toBe('Bearer fixture-local-key')
     await page.screenshot({ path: 'var/verification/local-model-electron.png', fullPage: true })
     await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0)
-    await page.locator('button[title="设置"]').click()
+    await page.getByTestId('rail-nav-settings').click()
     await page.getByTestId('settings-nav-model').click()
     await page.getByRole('button', { name: '删除 故障首选', exact: true }).click()
     await page.getByRole('button', { name: '删除 无密钥本地连接', exact: true }).click()
@@ -167,7 +169,7 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     await app.close()
     app = await launch()
     page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await expect(page.getByTestId('settings-model-empty')).toBeVisible()
     const cleared = await page.evaluate(() => window.electronAPI.settings.get())
@@ -179,10 +181,32 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     const afterClear = requests.length
     await page.getByPlaceholder(/和.*说说/).fill('空配置不得调用旧连接')
     await page.getByRole('button', { name: '发送', exact: true }).click()
-    await expect(page.getByTestId('chat-messages')).toContainText('请先在设置中添加可用连接，并为主对话安排模型。')
+    const setupModal = page.getByTestId('cold-start-onboarding-modal')
+    await expect(setupModal).toBeVisible()
+    await expect(setupModal).toContainText('连接你的对话模型')
+    const emptyRouteError = await page.evaluate(async () => {
+      const probe = await window.electronAPI.session.create()
+      const errors: string[] = []
+      const off = window.electronAPI.chat.onEvent((event) => {
+        if ('sessionId' in event && event.sessionId === probe.id && event.type === 'error') {
+          errors.push(event.message)
+        }
+      })
+      try {
+        await window.electronAPI.chat.send(probe.id, { id: 'empty-route-probe', role: 'user', content: '空配置不得调用旧连接', timestamp: Date.now() })
+      } finally {
+        off()
+        await window.electronAPI.session.delete(probe.id)
+      }
+      return errors
+    })
+    expect(emptyRouteError).toContain('请先在设置中添加可用连接，并为主对话安排模型。')
     await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0)
     expect(requests).toHaveLength(afterClear)
-    await page.locator('button[title="设置"]').click()
+    await setupModal.getByTestId('quick-start-explore-world').click()
+    await expect(setupModal).toBeHidden()
+    await page.getByTestId('rail-nav-chat').click()
+    await page.getByTestId('rail-nav-settings').click()
     await page.getByTestId('settings-nav-model').click()
     await page.getByTestId('settings-model-add').click()
     form = page.getByTestId('model-connection-form')
@@ -200,10 +224,11 @@ test('无 Key 本地连接从正式设置发现、测试、重启并流式对话
     await expect.poll(() => requests.slice(afterClear).some(item => item.url === '/v1/chat/completions' && item.body.model === 'local-fixture' && item.authorization === undefined)).toBe(true)
     await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0)
   } finally {
-    await app?.close()
+    await closeElectronForTeardown(app)
+    server.closeAllConnections()
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
     const cleanupPath = path.resolve(dataDir)
     if (path.dirname(cleanupPath) !== path.resolve(os.tmpdir()) || !path.basename(cleanupPath).startsWith('my-agent-keyless-')) throw new Error('Unexpected test data directory')
-    await rm(cleanupPath, { recursive: true, force: true })
+    await rm(cleanupPath, { recursive: true, force: true, maxRetries: 6 })
   }
 })

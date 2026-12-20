@@ -28,6 +28,7 @@ import { deleteMessage, ensureMainSessionForRole } from '../../storage/session-s
 import { createLogger } from '../../utils/logger'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
 import { enqueueCompanionSessionMessage } from '../application/session-outbox'
 import { ensureWorldState } from './world-state'
@@ -69,7 +70,11 @@ export function decideSpontaneousImpulse(input: {
   if (input.impulsesToday >= SPONTANEOUS_IMPULSE_DAILY_LIMIT) {
     return { allow: false, reason: 'daily-limit' }
   }
-  if (input.lastImpulseAt && input.now - input.lastImpulseAt < SPONTANEOUS_IMPULSE_COOLDOWN_MS) {
+  if (
+    input.lastImpulseAt !== null
+    && Number.isFinite(input.lastImpulseAt)
+    && input.now - input.lastImpulseAt < SPONTANEOUS_IMPULSE_COOLDOWN_MS
+  ) {
     return { allow: false, reason: 'cooldown' }
   }
   // 触发条件：社交渴望度高（>= 70），或者精力极高（>= 80）想找人分享
@@ -80,6 +85,7 @@ export function decideSpontaneousImpulse(input: {
 }
 
 export interface TriggerSpontaneousImpulseOptions {
+  universeId?: string
   llmConfig?: LLMConfig
   force?: boolean
   mockResponse?: {
@@ -102,7 +108,9 @@ async function runSpontaneousImpulse(
   const quietStart = parseHourSetting(await settings.getSetting(MOMENT_TIPS_QUIET_START_KEY), DEFAULT_QUIET_START_HOUR)
   const quietEnd = parseHourSetting(await settings.getSetting(MOMENT_TIPS_QUIET_END_KEY), DEFAULT_QUIET_END_HOUR)
 
-  const world = await ensureWorldState(roleId)
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+
+  const world = await ensureWorldState(roleId, universeId)
 
   // 统计当天已触发次数与最近一次时间
   const startOfDay = new Date(now).setHours(0, 0, 0, 0)
@@ -148,7 +156,7 @@ async function runSpontaneousImpulse(
     }
   }
 
-  const pack = loadRolePack(roleId)
+  const pack = loadRolePack(roleId, universeId)
   const topicKind: SpontaneousImpulseTopicKind = world.socialNeed >= 85
     ? 'casual'
     : world.energy >= 85
@@ -175,7 +183,7 @@ async function runSpontaneousImpulse(
             protagonistName: pack.name,
             protagonistBrief: `${pack.description}\n${pack.voice ?? ''}`.slice(0, 500),
             currentActivity: world.currentActivity,
-            currentLocation: world.currentLocation || world.home || loadRoleLifePresets(roleId).defaultLocation || '常待的地方',
+            currentLocation: world.currentLocation || world.home || loadRoleLifePresets(roleId, universeId).defaultLocation || '常待的地方',
             vitalsSummary: `精力 ${world.energy}，心情 ${world.mood}，社交渴望 ${world.socialNeed}`,
             topicKind,
           }),
@@ -198,7 +206,7 @@ async function runSpontaneousImpulse(
 
   // 确定性规则保底
   if (!generatedText) {
-    const customMap = loadRoleLifePresets(roleId).spontaneousImpulseFallback
+    const customMap = loadRoleLifePresets(roleId, universeId).spontaneousImpulseFallback
     const picked = customMap?.[topicKind] ?? customMap?.default
     if (picked) {
       generatedText = picked.text

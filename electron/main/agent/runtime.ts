@@ -21,7 +21,7 @@ import { agentLoop } from './loop'
 import { characterDefinitionFromRolePack, type TurnContextBlockSnapshot } from '../prompts/compiler'
 import { buildSummonContextPrompt, buildActiveSkillPrompt } from '../prompts/runtime-context'
 import { compileMainSystem, readRegisteredSystemTurnContext, rehydratePersistedContextMessage } from '../prompts/registered-request'
-import { loadConversationAssemblyInput, createConversationApplicationContext, attachConversationPromptContext, buildConversationContextEvidence, resolveConversationRelationshipHints, commitConversationCompletion, settleConversationCompletion, assertConversationSessionRole, resolveConversationCastPresence, formatConversationSummonScene, getConversationDelegationHint, registerConversationStreamingProbe } from './conversation-application-service'
+import { loadConversationAssemblyInput, createConversationApplicationContext, attachConversationPromptContext, buildConversationContextEvidence, resolveConversationRelationshipHints, commitConversationCompletion, settleConversationCompletion, assertConversationSessionRole, resolveConversationUniverseId, resolveConversationCastPresence, formatConversationSummonScene, getConversationDelegationHint, registerConversationStreamingProbe } from './conversation-application-service'
 import { getAgentHostContext, getHostConversationPolicy, loadHostConversationManifest, registerAgentHostTools, resolveAgentHostModel } from '../agent-host/host'
 import { AgentHostScopedToolCatalog } from '../agent-host/scoped-catalog'
 import type { AgentHostModelPolicy } from '../../../src/shared/agent-host'
@@ -302,6 +302,7 @@ class AgentRuntime {
         })
       }
       const { assembleRoleId, activeRoleId, mismatch } = await assertConversationSessionRole(sessionMeta?.roleId)
+      const assembleUniverseId = await resolveConversationUniverseId(assembleRoleId, headless?.universeId)
       const agentManifest = loadHostConversationManifest(assembleRoleId, hostPolicy)
       const isSummon = sessionMeta?.sessionKind === 'summon'
       const isWorkspace = sessionMeta?.sessionKind === 'workspace'
@@ -314,7 +315,7 @@ class AgentRuntime {
       }
       // feedback 按会话主角分桶注入（M22-G2）
       const userProfile = isWorkspace ? null : await memory.buildUserProfile(assembleRoleId)
-      const domainInput = await loadConversationAssemblyInput(assembleRoleId, headless?.universeId)
+      const domainInput = await loadConversationAssemblyInput(assembleRoleId, assembleUniverseId)
       const {
         pack,
         mutableBody,
@@ -392,7 +393,7 @@ class AgentRuntime {
       if (isSummon) {
         let presenceLine = ''
         try {
-          const presence = await resolveConversationCastPresence(assembleRoleId)
+          const presence = await resolveConversationCastPresence(assembleRoleId, { universeId: assembleUniverseId })
           if (presence) {
             presenceLine = presence
           }
@@ -400,7 +401,7 @@ class AgentRuntime {
         // M26-G3：互动/执行场景组（NPC 有专文；主角走派生默认）
         let sceneBlock = ''
         try {
-          sceneBlock = formatConversationSummonScene(assembleRoleId)
+          sceneBlock = formatConversationSummonScene(assembleRoleId, assembleUniverseId)
         } catch { /* ignore */ }
         summonNote = buildSummonContextPrompt(presenceLine, getConversationDelegationHint(), sceneBlock)
       }

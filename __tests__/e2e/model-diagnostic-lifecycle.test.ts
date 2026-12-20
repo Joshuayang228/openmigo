@@ -7,6 +7,7 @@ import { test, expect, type ElectronApplication } from '@playwright/test'
 import { _electron as electron } from 'playwright'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { closeElectronForTeardown, openSettingsFromColdStart } from './electron-helpers'
 
 test('正式 MCP 新增向导保存期间拒绝重载退出，重启恢复连接与工具许可', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'my-agent-mcp-wizard-'))
@@ -31,7 +32,7 @@ test('正式 MCP 新增向导保存期间拒绝重载退出，重启恢复连接
     app = await launch()
     let page = await app.firstWindow()
     page.on('dialog', () => {})
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     // 背景：保存中离页曾只由 Renderer 夹具覆盖；这里仅延迟独占进程的原 handler。
     // 保留真实协议、校验和落盘；内部映射不可用必须失败，不能替换为假成功。
     await app.evaluate(({ ipcMain, BrowserWindow, dialog }) => {
@@ -68,13 +69,14 @@ test('正式 MCP 新增向导保存期间拒绝重载退出，重启恢复连接
     await expect(card().getByRole('status')).toHaveText('已连接', { timeout: 20_000 })
     await expect(form).toHaveCount(0)
     await page.reload()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-mcp').click()
     await expect(card().getByRole('status')).toHaveText('已连接')
     await app.close(); app = undefined
     const beforeRestart = requests
     app = await launch()
     page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-mcp').click()
     await expect(card().getByRole('status')).toHaveText('已连接')
     await expect(card().getByRole('checkbox', { name: '允许read_note' })).not.toBeChecked()
@@ -83,11 +85,10 @@ test('正式 MCP 新增向导保存期间拒绝重载退出，重启恢复连接
     expect(saved[0]).toMatchObject({ name: '向导真实连接', url, enabled: true, allowedTools: [] })
     expect(requests).toBeGreaterThan(beforeRestart)
   } finally {
-    if (app && app.process().exitCode === null) await app.evaluate(({ BrowserWindow }) => { for (const window of BrowserWindow.getAllWindows()) window.destroy() }).catch(() => {})
-    await app?.close()
+    await closeElectronForTeardown(app)
     server.closeAllConnections()
     await new Promise<void>(resolve => server.close(() => resolve()))
-    await rm(directory, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true, maxRetries: 6 })
   }
 })
 
@@ -103,7 +104,7 @@ test('正式模型草稿隐藏恢复与重载退出的保存边界', async ({}, 
     // Electron 自行取消 beforeunload；只观察事件，禁止 Playwright 再用 CDP 关闭已不存在的原生对话框。
     page.on('dialog', () => {})
     const edit = async () => {
-      await expect(page.getByTestId('settings-panel')).toBeVisible()
+      await openSettingsFromColdStart(page)
       await page.getByTestId('settings-nav-model').click()
       await page.getByRole('button', { name: '添加连接', exact: true }).click()
       const form = page.getByTestId('model-connection-form')
@@ -140,21 +141,20 @@ test('正式模型草稿隐藏恢复与重载退出的保存边界', async ({}, 
     await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].show() })
     await form.getByRole('button', { name: '取消', exact: true }).click()
     await page.reload()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await app.close()
     app = undefined
     app = await launch()
     page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await expect(page.getByTestId('model-connection-form')).toHaveCount(0)
     expect((await page.evaluate(() => window.electronAPI.settings.get())).modelConnections).toBe(savedBefore.modelConnections)
     await testInfo.attach('draft-lifecycle-boundary', { body: JSON.stringify({ closeHidesWindow: true, hiddenDraftRetained: true, internalNavigationBlocked: true, dirtyReloadBlocked: true, dirtyQuitBlocked: true, cleanReloadAndQuitSucceeded: true, unsavedConnectionCommitted: false }), contentType: 'application/json' })
   } finally {
     // 失败时仅销毁本测试独占窗口，避免被正在验收的草稿保护阻塞清理。
-    if (app && app.process().exitCode === null) await app.evaluate(({ BrowserWindow }) => { for (const window of BrowserWindow.getAllWindows()) window.destroy() }).catch(() => {})
-    await app?.close()
-    await rm(directory, { recursive: true, force: true })
+    await closeElectronForTeardown(app)
+    await rm(directory, { recursive: true, force: true, maxRetries: 6 })
   }
 })
 
@@ -167,7 +167,7 @@ test(`正式独立保存拒绝重载退出并在重启后恢复 ${target}`, asyn
     app = await launch()
     let page = await app.firstWindow()
     page.on('dialog', () => {})
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     if (target === 'permissionRules') {
       await page.getByTestId('settings-nav-permissions').click()
       await page.getByTestId('settings-permission-rules-toggle').click()
@@ -176,6 +176,7 @@ test(`正式独立保存拒绝重载退出并在重启后恢复 ${target}`, asyn
     } else {
       await page.evaluate(() => window.electronAPI.settings.set('mcpServers', JSON.stringify([{ id: 'lifecycle', name: '生命周期测试', command: 'node', args: [], enabled: false, transport: 'stdio' }])))
       await page.reload()
+      await openSettingsFromColdStart(page)
       await page.getByRole('button', { name: 'MCP', exact: true }).click()
       await expect(page.getByTestId('settings-mcp-server-lifecycle')).toBeVisible()
     }
@@ -215,7 +216,7 @@ test(`正式独立保存拒绝重载退出并在重启后恢复 ${target}`, asyn
     app = undefined
     app = await launch()
     page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     if (target === 'permissionRules') {
       await page.getByTestId('settings-nav-permissions').click()
       await page.getByTestId('settings-permission-rules-toggle').click()
@@ -226,9 +227,8 @@ test(`正式独立保存拒绝重载退出并在重启后恢复 ${target}`, asyn
       expect((await page.evaluate(() => window.electronAPI.settings.get())).mcpServers).toBe('[]')
     }
   } finally {
-    if (app && app.process().exitCode === null) await app.evaluate(({ BrowserWindow }) => { for (const window of BrowserWindow.getAllWindows()) window.destroy() }).catch(() => {})
-    await app?.close()
-    await rm(directory, { recursive: true, force: true })
+    await closeElectronForTeardown(app)
+    await rm(directory, { recursive: true, force: true, maxRetries: 6 })
   }
 })
 }
@@ -259,7 +259,7 @@ test('正式模型诊断重载取消真实 HTTP，重新进入可发现与测试
   try {
     app = await electron.launch({ args: [fileURLToPath(new URL('../../dist-electron/index.js', import.meta.url)), `--user-data-dir=${directory}`, '--no-sandbox'], env: { ...process.env, NODE_ENV: 'production', LLM_API_KEY: '', LLM_BASE_URL: '', LLM_MODEL: '' } })
     const page = await app.firstWindow()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await page.getByRole('button', { name: '添加连接', exact: true }).click()
     const form = page.getByTestId('model-connection-form')
@@ -273,6 +273,7 @@ test('正式模型诊断重载取消真实 HTTP，重新进入可发现与测试
     await page.reload()
     await expect.poll(() => closed).toContain('/v1/models')
     hang = false
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await profile.getByRole('button', { name: '获取 生命周期验证 已有模型', exact: true }).click()
     await profile.getByRole('button', { name: 'local-fixture', exact: true }).click()
@@ -282,14 +283,15 @@ test('正式模型诊断重载取消真实 HTTP，重新进入可发现与测试
     await page.reload()
     await expect.poll(() => closed).toContain('/v1/chat/completions')
     hang = false
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-model').click()
     await profile.getByRole('button', { name: '测试连接 生命周期验证', exact: true }).click()
     await expect(profile).toContainText('连接测试通过')
     expect(received.filter(url => url === '/v1/chat/completions')).toHaveLength(2)
   } finally {
-    await app?.close()
+    await closeElectronForTeardown(app)
     server.closeAllConnections()
     await new Promise<void>(resolve => server.close(() => resolve()))
-    await rm(directory, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true, maxRetries: 6 })
   }
 })

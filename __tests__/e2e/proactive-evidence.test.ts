@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import initSqlJs from 'sql.js'
 import { toLocalDateString } from '../../electron/main/companion/life/dates'
+import { closeElectronForTeardown, dismissColdStartToChat } from './electron-helpers'
 
 /** 背景：IPC 发送成功不证明 React 已呈现，也不能只靠替身验证每日限次。
  * 意图：隔离 profile 运行正式构建，离线播入明确 Moment 夹具，手动驱动真实 ticker 回调。
@@ -67,9 +68,7 @@ test('真实问候呈现回执、重复 tick 与重启保留名额', async ({}, 
 
     app = await launch()
     page = await app.firstWindow()
-    await expect(page.locator('#startup-splash')).toBeHidden()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
-    await page.getByTestId('settings-back').click()
+    await dismissColdStartToChat(page)
     await page.evaluate(() => {
       window.electronAPI.companion.onProactiveGreeting(payload => {
         ;(window as unknown as { __testReceipt: typeof payload }).__testReceipt = payload
@@ -103,19 +102,20 @@ test('真实问候呈现回执、重复 tick 与重启保留名额', async ({}, 
     }).toBe(true)
     const saved = (await page.evaluate(roleId => window.electronAPI.companion.proactiveEvidenceQuery({ roleId }), roleId)).records.find(row => row.status === 'presented')!
     expect(saved).toMatchObject({ sentCount: 1, recipientCount: 1, momentId: 'proactive-fixture-moment' })
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
-    await page.getByTestId('dev-panel').getByRole('navigation').getByRole('button', { name: '主动消息证据', exact: true }).click()
-    const reading = page.getByTestId('saved-evidence-proactive')
-    await expect(reading.locator(`[data-record-id="${saved.id}"]`)).toBeVisible()
-    await reading.locator(`[data-record-id="${saved.id}"] .debug-recent-title`).click()
-    await expect(reading.getByRole('article', { name: '领域证据详情' })).toContainText('已呈现')
+    await page.getByTestId('open-global-debug').click()
+    await page.getByTestId('dev-panel').getByRole('navigation').getByRole('button', { name: '社交与动态', exact: true }).click()
+    const social = page.getByTestId('companion-social-workbench')
+    await expect(social).toBeVisible()
+    await social.getByRole('tab', { name: /^主动消息/ }).click()
+    await social.getByRole('button').filter({ hasText: '已展示' }).first().click()
+    await expect(social.locator('article')).toContainText('已展示')
+    await expect(social.locator('article')).toContainText('proactive-fixture-moment')
     await page.screenshot({ path: info.outputPath('proactive-presented.png') })
-    await reading.getByRole('button', { name: '查看来源动态', exact: true }).click()
-    await expect(page.getByTestId('debug-evidence-moments').getByRole('article', { name: '领域证据详情' })).toContainText('千里阳光号甲板')
-    await page.getByTestId('dev-panel').getByRole('button', { name: '返回运行证据', exact: true }).click()
-    await expect(reading.getByRole('article', { name: '领域证据详情' })).toContainText('已呈现')
-    await reading.getByRole('button', { name: '返回全部记录', exact: true }).click()
-    await expect(reading.locator(`[data-record-id="${saved.id}"]`)).toBeVisible()
+    await social.getByRole('button', { name: /查看关联朋友圈/ }).click()
+    await expect(social.locator('article')).toContainText('千里阳光号甲板')
+    await social.getByRole('tab', { name: /^主动消息/ }).click()
+    await social.getByRole('button').filter({ hasText: '已展示' }).first().click()
+    await expect(social.locator('article')).toContainText('已展示')
     expect(await foreign.evaluate(() => (window as unknown as { __foreignReceived: number }).__foreignReceived)).toBe(0)
     await expect(foreign.evaluate(id => window.electronAPI.companion.acknowledgeProactiveGreeting({ attemptId: id, receiptToken: '11111111-1111-4111-8111-111111111111' }), saved.id)).rejects.toThrow('无效的请求来源')
     await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.destroy(), foreignWindow)
@@ -152,9 +152,9 @@ test('真实问候呈现回执、重复 tick 与重启保留名额', async ({}, 
     const logPath = info.outputPath('main-output.log')
     await writeFile(logPath, mainOutput)
     await info.attach('main-output.log', { path: logPath, contentType: 'text/plain' })
-    await app?.close().catch(() => undefined)
+    await closeElectronForTeardown(app)
     const resolved = path.resolve(root)
     if (path.dirname(resolved) !== path.resolve(os.tmpdir()) || !path.basename(resolved).startsWith('my-agent-proactive-evidence-')) throw new Error('拒绝清理测试目录外路径')
-    await rm(resolved, { recursive: true, force: true })
+    await rm(resolved, { recursive: true, force: true, maxRetries: 6 })
   }
 })

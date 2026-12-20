@@ -5,6 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { startMcpOAuthFixture } from '../fixtures/mcp-oauth-server'
+import { closeElectronForTeardown, openSettingsFromColdStart } from './electron-helpers'
 
 test('正式 OAuth 浏览器授权、工具许可、失效重新登录与重启无自动弹窗', async ({}, testInfo) => {
   test.setTimeout(120_000)
@@ -31,7 +32,7 @@ test('正式 OAuth 浏览器授权、工具许可、失效重新登录与重启�
     let page = await app.firstWindow()
     page.on('dialog', async dialog => { await dialog.dismiss().catch(() => undefined) })
     await instrument()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-mcp').click()
     await page.getByTestId('settings-mcp-add').click()
     const form = page.getByTestId('mcp-connection-form')
@@ -79,10 +80,24 @@ test('正式 OAuth 浏览器授权、工具许可、失效重新登录与重启�
     expect(fixture.stats.toolCalls).toBe(2)
     await app.close(); app = undefined
     expect((await readFile(path.join(directory, 'my-agent.db'))).includes(Buffer.from(fixture.accessToken))).toBe(false)
+    // 重启后若安全存储中的 OAuth 令牌仍有效，应无弹窗自动恢复连接并可继续调用工具。
     app = await launch()
     page = await app.firstWindow()
     await instrument()
-    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(page)
+    await page.getByTestId('settings-nav-mcp').click()
+    card = page.locator('[data-testid^="settings-mcp-server-"]').filter({ hasText: 'OAuth 笔记' })
+    await expect(card.getByRole('status')).toHaveText('已连接', { timeout: 30_000 })
+    expect(await urls()).toEqual([])
+    await runTool()
+    expect(fixture.stats.toolCalls).toBe(3)
+    // 令牌失效后再次重启：不得自动弹出浏览器授权页，应降级为「需要登录」并保留手动登录入口。
+    fixture.stats.rejectedTokens = true
+    await app.close(); app = undefined
+    app = await launch()
+    page = await app.firstWindow()
+    await instrument()
+    await openSettingsFromColdStart(page)
     await page.getByTestId('settings-nav-mcp').click()
     card = page.locator('[data-testid^="settings-mcp-server-"]').filter({ hasText: 'OAuth 笔记' })
     await expect(card.getByRole('status')).toHaveText('需要登录', { timeout: 30_000 })
@@ -90,9 +105,9 @@ test('正式 OAuth 浏览器授权、工具许可、失效重新登录与重启�
     await expect(card.getByRole('button', { name: '登录', exact: true })).toBeEnabled()
     await page.screenshot({ path: testInfo.outputPath('oauth-restart-login.png') })
   } finally {
-    await app?.close()
+    await closeElectronForTeardown(app)
     await browser.close()
     await fixture.close()
-    await rm(directory, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true, maxRetries: 6 })
   }
 })

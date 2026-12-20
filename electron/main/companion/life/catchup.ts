@@ -13,7 +13,8 @@ import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test
 import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { chatComplete } from '../../llm/index'
 import { createLogger } from '../../utils/logger'
-import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { compileCatchupRequest } from '../../prompts/registered-request'
 import { eachLocalDateInclusive, toLocalDateString } from './dates'
 import { ensureDayScripts, resolveActiveLifeScope } from './engine'
@@ -83,8 +84,9 @@ async function generateCatchupSummaryViaLlm(
 ): Promise<string | null> {
   if (!hasLLMAuthentication(llmConfig)) return null
   try {
-    const pack = loadRolePack(roleId, opts?.universeId ?? resolveRoleUniverseId(roleId))
-    const world = await ensureWorldState(roleId)
+    const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+    const pack = loadRolePack(roleId, universeId)
+    const world = await ensureWorldState(roleId, universeId)
     const from = toLocalDateString(pausedAt)
     const gapEnd = toLocalDateString(fineStart)
     const until = toLocalDateString(now)
@@ -185,7 +187,7 @@ export async function runCatchup(
   const fineDays = eachLocalDateInclusive(fromDate, toDate).length
 
   const published = await publishAndProjectRange(roleId, fineStart, now, { automatic: true, requireExclusive: true, universeId: opts?.universeId })
-  await updateCompanionRuntimeLifecycle({ roleId, pausedAt: null, catchupSummary: summary, lastTickAt: now, updatedAt: now })
+  await updateCompanionRuntimeLifecycle({ roleId, universeId: opts?.universeId, pausedAt: null, catchupSummary: summary, lastTickAt: now, updatedAt: now })
   const summaryUpdated = summary !== undefined
 
   log.info('Catch-up done', {

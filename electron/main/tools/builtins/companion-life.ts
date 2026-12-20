@@ -16,7 +16,8 @@ import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { chatComplete } from '../../llm/index'
 import { compileCultureReviewRequest, compileMaterialObservationRequest } from '../../prompts/registered-request'
 import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test'
-import { loadRolePack, resolveRoleUniverseId } from '../../companion/identity/loader'
+import { loadRolePack } from '../../companion/identity/loader'
+import { resolveUniverseIdForRole } from '../../companion/core/scope'
 import { recordMaterialObservationAttempt } from '../../companion/life/material-observation-store'
 import { executeCompanionCommand } from '../../companion/core/commands/gateway'
 
@@ -198,7 +199,8 @@ export const companionReadWorldTool = buildTool({
         })
       },
       contacts: async () => {
-        const contacts = await getContactsForRole(roleId, resolveRoleUniverseId(roleId))
+        const universeId = await resolveUniverseIdForRole(roleId)
+        const contacts = await getContactsForRole(roleId, universeId)
         const filteredPeople = contacts.people.filter((person) => {
           if (targetId && person.id !== targetId) return false
           if (keyword && !`${person.name} ${person.introduction}`.toLowerCase().includes(keyword)) return false
@@ -429,7 +431,8 @@ export const companionAddReadingNoteTool = buildTool({
         return '阅读感想自动生成未执行：尚未配置可用的辅助模型，未写入阅读笔记。'
       }
       try {
-        const pack = loadRolePack(roleId)
+        const universeId = await resolveUniverseIdForRole(roleId)
+        const pack = loadRolePack(roleId, universeId)
         const raw = await chatComplete({
           config: auxConfig,
           request: compileCultureReviewRequest({

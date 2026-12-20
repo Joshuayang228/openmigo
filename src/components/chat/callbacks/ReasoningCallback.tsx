@@ -80,7 +80,7 @@ export function ReasoningCallback({
             variant="plain"
             onClick={onToggle}
             aria-expanded={expanded}
-            className="-mx-1.5 min-w-0 flex-1 !min-h-0 !justify-start gap-2 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-0.5 text-left text-[12px] leading-5 hover:bg-[var(--hover-overlay)]"
+            className="min-w-0 flex-1 !min-h-0 !justify-start gap-2 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-0.5 text-left text-[12px] leading-5 hover:bg-[var(--hover-overlay)]"
           >
             <Sparkles
               size={12}
@@ -138,7 +138,7 @@ export function ReasoningCallback({
         variant="plain"
         onClick={onToggle}
         aria-expanded={expanded}
-        className="-mx-1.5 max-w-full !min-h-0 !justify-start gap-1.5 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-1 text-left text-[12px] hover:bg-[var(--hover-overlay)]"
+        className="max-w-full !min-h-0 !justify-start gap-1.5 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-1 text-left text-[12px] hover:bg-[var(--hover-overlay)]"
       >
         <span
           className={`shrink-0 ${isActive ? 'text-shimmer' : ''}`}

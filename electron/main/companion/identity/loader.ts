@@ -294,16 +294,50 @@ export function listAvailableUniverseIds(): string[] {
 }
 
 /**
+ * 解析默认世界观标识。
+ *
+ * 背景：用户发布自定义世界观后，`listAvailableUniverseIds()` 按字母排序可能把自定义世界排在 `default` 前面，
+ * 直接取 `[0]` 会在世界观配置为空时错选自定义世界及其主角。
+ * 设计意图：在唯一身份源中优先选择已安装的 `default` 世界观，仅当不存在时再回退首个可用世界观。
+ * 关键约束：无任何可用世界观目录时明确抛错，不返回空串或虚构 ID。
+ */
+export function resolveDefaultUniverseId(): string {
+  const available = listAvailableUniverseIds()
+  if (available.includes(DEFAULT_UNIVERSE)) return DEFAULT_UNIVERSE
+  const first = available[0]
+  if (!first) throw new Error('未找到可用的伙伴世界观。')
+  return first
+}
+
+/** 判断指定世界观内是否存在该角色包 manifest（不触发全量解析）。 */
+export function hasRolePack(roleId: string, universeId: string): boolean {
+  const trimmedRole = roleId.trim()
+  const trimmedUniverse = universeId.trim()
+  return Boolean(trimmedRole && trimmedUniverse && assetExists(`${trimmedUniverse}/roles/${trimmedRole}/manifest.json`))
+}
+
+/** 列出所有包含指定角色包的世界观标识。 */
+export function listUniversesForRole(roleId: string): string[] {
+  const trimmed = roleId.trim()
+  if (!trimmed) return []
+  return listAvailableUniverseIds().filter(universe => assetExists(`${universe}/roles/${trimmed}/manifest.json`))
+}
+
+/**
  * 背景：后台生活入口只有全局人物 ID，默认指向 default 会使用户世界人物加载失败或记错事件归属。
- * 设计意图：先核对默认世界，再根据已登记资产定位唯一世界，避免依赖易变化的 activeRole 设置。
- * 关键约束：显式传入 universeId 的调用仍保持原范围；同 ID 多世界冲突必须拒绝，未知测试人物保持默认空世界语义。
+ * 设计意图：根据全部已登记资产定位唯一世界，避免依赖易变化的 activeRole 设置。
+ * 关键约束：显式传入 universeId 的调用仍保持原范围；同 ID 多世界冲突必须拒绝，未知或空人物回退默认世界观。
  */
 export function resolveRoleUniverseId(roleId: string): string {
-  if (assetExists(`${DEFAULT_UNIVERSE}/roles/${roleId}/manifest.json`)) return DEFAULT_UNIVERSE
-  const matches = listAvailableUniverseIds().filter(universe => assetExists(`${universe}/roles/${roleId}/manifest.json`))
-  if (matches.length > 1) throw new Error('人物标识存在世界观冲突，请明确指定世界观。')
-  return matches[0] ?? DEFAULT_UNIVERSE
+  const trimmed = roleId.trim()
+  if (!trimmed) return resolveDefaultUniverseId()
+  const matches = listUniversesForRole(trimmed)
+  if (matches.length > 1) throw new UniverseConflictError('人物标识存在世界观冲突，请明确指定世界观。')
+  return matches[0] ?? resolveDefaultUniverseId()
 }
+
+/** 仅供世界选择界面区分可恢复的角色歧义与资产读取错误。 */
+export class UniverseConflictError extends Error {}
 
 /**
  * 列出宇宙中已挂上的主角（仅 protagonistIds 中的包）。

@@ -38,6 +38,7 @@ import * as settings from './storage/settings-store'
 import { initScheduler, shutdownScheduler } from './scheduler/index'
 import { registerHostPresenceIdleReader } from './companion/life/host-presence'
 import { normalizeDevServerUrl } from './utils/dev-server-url'
+import { createQuitCoordinator } from './utils/quit-coordinator'
 import { startExternalEvalController } from './debug/external-controller'
 
 const log = createLogger('Main')
@@ -506,30 +507,31 @@ app.on('before-quit', () => {
   isQuitting = true
 })
 
-let quitCleanupStarted = false
+const quitCoordinator = createQuitCoordinator({
+  runSyncCleanup() {
+    stopDiagnosticHistory()
+    stopProactiveEvidence()
+    globalShortcut.unregisterAll()
+    shutdownScheduler()
+    stopLifeTicker()
+    closeAllProjectWatchers()
+    shutdownDebugEvalRunner()
+  },
+  async runAsyncCleanup() {
+    await shutdownAllTerminalRuns().catch(() => {})
+    await runtime.shutdown().catch(() => {})
+    await mcpManager.disconnectAll().catch(() => {})
+  },
+  finalize() {
+    closeDatabase()
+  },
+  requestQuit() {
+    app.quit()
+  },
+})
+
 app.on('will-quit', (event) => {
-  if (quitCleanupStarted) return
-  quitCleanupStarted = true
-  // 背景：Electron 不会 await 异步 will-quit 回调，直接 async 会导致 runtime.shutdown()/closeDatabase() 未跑完就被杀进程。
-  // 设计意图：首次触发时 event.preventDefault()，同步排空证据队列与调度器后异步收尾再调用 app.quit()。
-  event.preventDefault()
-  stopDiagnosticHistory()
-  stopProactiveEvidence()
-  globalShortcut.unregisterAll()
-  shutdownScheduler()
-  stopLifeTicker()
-  closeAllProjectWatchers()
-  shutdownDebugEvalRunner()
-  void (async () => {
-    try {
-      await shutdownAllTerminalRuns().catch(() => {})
-      await runtime.shutdown()
-      await mcpManager.disconnectAll().catch(() => {})
-    } finally {
-      closeDatabase()
-      app.quit()
-    }
-  })()
+  quitCoordinator.handleWillQuit(event)
 })
 
 app.on('window-all-closed', () => {

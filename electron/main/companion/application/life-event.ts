@@ -1,4 +1,4 @@
-import { resolveRoleUniverseId } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { randomUUID } from 'node:crypto'
 import type { CompanionEvent, CompanionEventStatus } from '../types'
 import { appendCompanionDomainEvent } from '../core/events/domain-events'
@@ -39,7 +39,7 @@ export async function createCompanionLifeEvent(input: {
     })
     await appendCompanionDomainEvent({
       roleId: input.roleId,
-      universeId: input.universeId ?? resolveRoleUniverseId(input.roleId),
+      universeId: await resolveUniverseIdForRole(input.roleId, input.universeId),
       type: 'life_event_created',
       sourceType: 'life_event',
       sourceId: event.id,

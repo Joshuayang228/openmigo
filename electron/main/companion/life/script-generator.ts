@@ -13,7 +13,8 @@ import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test
 import { chatComplete } from '../../llm/index'
 import { createLogger } from '../../utils/logger'
 import { loadRoleLifePresets } from '../identity/life-presets'
-import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { compileDayRequest } from '../../prompts/registered-request'
 import {
   formatRoleProfileForPrompt,
@@ -308,7 +309,7 @@ export function parseDayScriptPayload(
  */
 export async function collectDayScriptLifeContext(
   roleId: string,
-  opts?: { deferAbsorb?: boolean; pendingResonanceIds?: string[]; pendingCoDecisionIds?: string[] },
+  opts?: { universeId?: string; deferAbsorb?: boolean; pendingResonanceIds?: string[]; pendingCoDecisionIds?: string[] },
 ): Promise<string> {
   const parts: string[] = []
   try {
@@ -398,7 +399,7 @@ export async function collectDayScriptLifeContext(
     }
 
     const { ensureWorldState } = await import('./world-state')
-    const world = await ensureWorldState(roleId)
+    const world = await ensureWorldState(roleId, opts?.universeId)
     if (world) {
       parts.push(`当前状态与体征：心情${world.mood}，精力${world.energy}`)
     }
@@ -425,7 +426,8 @@ async function generateDayScriptViaLlm(
 ): Promise<DayScriptPayload | null> {
   if (!hasLLMAuthentication(llmConfig)) return null
   try {
-    const pack = loadRolePack(roleId, opts?.universeId ?? resolveRoleUniverseId(roleId))
+    const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+    const pack = loadRolePack(roleId, universeId)
     const voiceHint = (pack.voice || pack.summary || pack.protected).slice(0, 280)
     const profileHint = pack.profile ? formatRoleProfileForPrompt(pack.profile).slice(0, 750) : ''
     const worldHint = pack.worldDefaults
@@ -435,6 +437,7 @@ async function generateDayScriptViaLlm(
     const pendingResonanceIds: string[] = []
     const pendingCoDecisionIds: string[] = []
     const lifeContext = await collectDayScriptLifeContext(roleId, {
+      universeId,
       deferAbsorb: true,
       pendingResonanceIds,
       pendingCoDecisionIds,

@@ -18,6 +18,7 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import { _electron as electron } from 'playwright'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { closeElectronForTeardown, openSettingsFromColdStart } from './electron-helpers'
 
 interface CapturedRequest {
   url: string
@@ -37,8 +38,9 @@ const capturedRequests: CapturedRequest[] = []
 let heldStreamClosed = false
 let mainOutput = ''
 const fixtureStamp = new Date(); fixtureStamp.setUTCFullYear(2099)
-const fixtureReportName = `${fixtureStamp.toISOString().replace(/[:.]/g, '-')}-persona-b02-b07-pass-1.json`
-const fixtureReportPath = path.resolve(__dirname, '../../eval-reports', fixtureReportName)
+const fixtureReportName = `${fixtureStamp.toISOString().replace(/[:.]/g, '-')}-suite-persona-continuity-real-pass.unified-eval.json`
+const fixtureReportsDir = path.resolve(__dirname, '../../eval-reports/unified')
+const fixtureReportPath = path.join(fixtureReportsDir, fixtureReportName)
 let fixtureReportCreated = false
 
 async function readBody(request: IncomingMessage): Promise<string> {
@@ -48,29 +50,57 @@ async function readBody(request: IncomingMessage): Promise<string> {
 }
 
 test.beforeAll(async () => {
-  await mkdir(path.dirname(fixtureReportPath), { recursive: true })
+  await mkdir(fixtureReportsDir, { recursive: true })
   await writeFile(fixtureReportPath, JSON.stringify({
+    schemaVersion: '2.0',
+    id: 'e2e-fixture-persona-continuity',
     timestamp: '2099-01-01T00:00:00.000Z',
+    scope: 'suite',
+    suiteId: 'persona-continuity',
+    suiteName: '人设与活人感连续性',
     mode: 'real',
-    model: 'fixture-model',
-    baseUrl: 'http://127.0.0.1/fixture',
+    target: {
+      model: 'fixture-model',
+      baseUrl: 'http://127.0.0.1/fixture',
+      roleId: 'luffy',
+      k: 1,
+    },
     pass: true,
-    totalScenarios: 1,
-    passedScenarios: 1,
-    k: 1,
-    scenarios: [{
+    totalCases: 1,
+    passedCases: 1,
+    failedCases: 0,
+    requiredFailed: 0,
+    passRate: 1,
+    ceilingLevel: 'ceiling',
+    difficultyBreakdown: {
+      basic: { total: 1, passed: 1, passRate: 1 },
+      medium: { total: 0, passed: 0, passRate: 1 },
+      hard: { total: 0, passed: 0, passRate: 1 },
+    },
+    totalDurationMs: 12,
+    totalUsage: { promptTokens: 8, completionTokens: 4 },
+    modelCallsExecuted: 1,
+    abortedByBudget: false,
+    cases: [{
       id: 'B02',
+      suiteId: 'persona-continuity',
       description: 'E2E 人工审阅夹具',
+      difficulty: 'basic',
+      tags: ['persona', 'luffy', 'empathy'],
+      required: true,
       pass: true,
       passes: 1,
       k: 1,
+      avgDurationMs: 12,
+      totalUsage: { promptTokens: 8, completionTokens: 4 },
       trials: [{
-        id: 'B02-trial',
-        description: 'E2E 人工审阅 Trial',
+        trialIndex: 0,
         pass: true,
         durationMs: 12,
-        graderResults: [],
         agentTexts: ['先接住你的感受，再一起想下一步。'],
+        toolCalls: [],
+        usage: { promptTokens: 8, completionTokens: 4 },
+        graderResults: [],
         agentInput: {
           model: 'fixture-model',
           baseUrl: 'http://127.0.0.1/fixture',
@@ -159,21 +189,66 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  if (electronApp) {
-    // 失败用例可能留在受保护草稿；先 emit before-quit 解除托盘隐藏拦截，再销毁独占测试窗口，避免 electronApp.close() 在有 Tray 时挂起。
-    // 保持产品 beforeunload 不变，正常流程的显式重启仍在各用例内验收。
-    if (electronApp.process().exitCode === null) await electronApp.evaluate(({ app, BrowserWindow }) => { app.emit('before-quit'); for (const window of BrowserWindow.getAllWindows()) window.destroy() }).catch(() => {})
-    await electronApp.close()
+  await closeElectronForTeardown(electronApp)
+  if (fixtureReportCreated) {
+    await unlink(fixtureReportPath).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error })
+    const reviewsPath = path.join(fixtureReportsDir, 'reviews.json')
+    try {
+      const raw = await readFile(reviewsPath, 'utf8')
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        const filtered = parsed.filter((entry: { reportFile?: unknown }) => entry?.reportFile !== fixtureReportName)
+        if (filtered.length !== parsed.length) {
+          await writeFile(reviewsPath, JSON.stringify(filtered, null, 2), 'utf8')
+        }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
   }
-  if (fixtureReportCreated) await unlink(fixtureReportPath).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error })
   if (server) {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
   if (userDataDir && path.basename(userDataDir).startsWith('my-agent-onboarding-')) {
-    await rm(userDataDir, { recursive: true, force: true })
+    await rm(userDataDir, { recursive: true, force: true, maxRetries: 6 })
   }
 })
+
+async function ensureChatReady(targetPage: Page = page): Promise<void> {
+  await expect(targetPage.locator('#startup-splash')).toBeHidden()
+  const ready = (await targetPage.evaluate(() => window.electronAPI.settings.get())).llmConnectionReady === 'true'
+  const modal = targetPage.getByTestId('cold-start-onboarding-modal')
+  if (!ready) {
+    if (await modal.isVisible() || await modal.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true).catch(() => false)) {
+      await modal.getByRole('button', { name: /先逛逛人物世界/ }).click()
+      await expect(modal).toBeHidden()
+      await targetPage.getByTestId('rail-nav-chat').click()
+    }
+  }
+  const debugBack = targetPage.locator('[data-testid="dev-panel"] button[title="返回聊天"]:visible')
+  if (await debugBack.isVisible().catch(() => false)) await debugBack.click()
+  if (await targetPage.getByTestId('settings-back').isVisible().catch(() => false)) await targetPage.getByTestId('settings-back').click()
+  if (!(await targetPage.locator('[data-testid="chat-messages"]').isVisible().catch(() => false))) {
+    const railChat = targetPage.getByTestId('rail-nav-chat')
+    if (await railChat.isVisible().catch(() => false)) await railChat.click()
+  }
+  await expect(targetPage.locator('[data-testid="chat-messages"]')).toBeVisible()
+}
+
+async function openSettings(targetPage: Page = page): Promise<void> {
+  if (await targetPage.getByTestId('settings-panel').isVisible()) return
+  const ready = (await targetPage.evaluate(() => window.electronAPI.settings.get())).llmConnectionReady === 'true'
+  if (!ready) {
+    const modal = targetPage.getByTestId('cold-start-onboarding-modal')
+    if (await modal.isVisible()) {
+      await openSettingsFromColdStart(targetPage)
+      return
+    }
+  }
+  await targetPage.getByTestId('rail-nav-settings').click()
+  await expect(targetPage.getByTestId('settings-panel')).toBeVisible()
+}
 
 test('正式 Skills 经真实 IPC 编辑启停并完整重启恢复', async () => {
   await expect(page.locator('#startup-splash')).toBeHidden()
@@ -185,7 +260,7 @@ test('正式 Skills 经真实 IPC 编辑启停并完整重启恢复', async () =
   const name = 'electron-skill-check'
   const raw = `---\nname: ${name}\ndescription: 验收技能\nwhen_to_use: 仅验收使用\nversion: "1.0"\n---\n原始正文`
   expect(await page.evaluate(({ name, raw }) => window.electronAPI.skills.save(name, raw), { name, raw })).toMatchObject({ success: true })
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.locator('button[title="设置"]').click()
+  await openSettingsFromColdStart(page)
   await page.getByTestId('settings-nav-skills').click()
   await page.getByRole('button', { name, exact: true }).click()
   const panel = page.getByTestId('skills-panel')
@@ -204,7 +279,7 @@ test('正式 Skills 经真实 IPC 编辑启停并完整重启恢复', async () =
   await expect(page.locator('#startup-splash')).toBeHidden()
   expect((await page.evaluate(() => window.electronAPI.skills.list())).find((skill) => skill.name === name)?.enabled).toBe(false)
   expect(await page.evaluate((name) => window.electronAPI.skills.get(name), name)).toBe(edited)
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.locator('button[title="设置"]').click()
+  await openSettingsFromColdStart(page)
   await page.getByTestId('settings-nav-skills').click()
   await page.getByRole('button', { name, exact: true }).click()
   await page.getByTestId('skills-panel').getByRole('button', { name: '删除 Skill', exact: true }).click()
@@ -215,6 +290,7 @@ test('正式 Skills 经真实 IPC 编辑启停并完整重启恢复', async () =
 
 test('首次进入通过模型路由配置后开始对话', async () => {
   await expect(page.locator('#startup-splash')).toBeHidden()
+  await openSettings(page)
   await page.getByRole('button', { name: '模型', exact: true }).click()
   await expect(page.getByTestId('settings-model-routing')).toBeVisible()
   await page.getByRole('button', { name: '添加连接', exact: true }).click()
@@ -237,7 +313,7 @@ test('首次进入通过模型路由配置后开始对话', async () => {
   await page.locator('[data-testid="settings-back"]').click()
   await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
   await page.getByPlaceholder(/和.*说说/).fill('连接验证')
-  const send = page.locator('button[title="发送"]')
+  const send = page.getByRole('button', { name: '发送', exact: true })
   await expect(send).toBeEnabled()
   await send.click()
   await expect(page.getByText('连接成功', { exact: true })).toBeVisible({ timeout: 30_000 })
@@ -263,14 +339,14 @@ test('首次进入通过模型路由配置后开始对话', async () => {
   await expect(page.evaluate(() => window.electronAPI.debug.historyQuery({ limit: 101 }))).rejects.toThrow(/无法读取运行历史/)
   await page.evaluate(() => window.electronAPI.settings.set('developerMode', 'true')); await page.reload()
   await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.getByTestId('primary-sidebar').getByRole('button', { name: 'Debug', exact: true }).click()
+  await page.getByTestId('open-global-debug').click()
   const debug = page.getByTestId('dev-panel')
   await debug.getByRole('navigation').getByRole('button', { name: '当前上下文', exact: true }).click()
   await expect(debug.getByTestId('debug-context-live')).toBeVisible()
   await debug.getByRole('navigation').getByRole('button', { name: '调用链', exact: true }).click()
   const calls = debug.getByTestId('unified-trace-workbench')
   await expect(calls).toContainText('本次运行内存快照')
-  await debug.getByRole('button', { name: '返回聊天', exact: true }).click()
+  await debug.locator('button[title="返回聊天"]:visible').click()
   await electronApp.close()
   electronApp = await electron.launch({ args: [path.join(__dirname, '../../dist-electron/index.js'), '--user-data-dir=' + userDataDir, '--no-sandbox'], env: { ...process.env, NODE_ENV: 'production', LLM_API_KEY: '', LLM_BASE_URL: '', LLM_MODEL: '' } })
   page = await electronApp.firstWindow()
@@ -285,7 +361,7 @@ test('首次进入通过模型路由配置后开始对话', async () => {
 
 test('正式自定义模型连接保存协议并在重载后通过真实协议测试', async () => {
   await expect(page.locator('#startup-splash')).toBeHidden()
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.locator('button[title="设置"]').click()
+  await openSettings(page)
   await page.getByTestId('settings-nav-model').click()
   const models = page.getByTestId('settings-model-routing')
   await models.getByRole('button', { name: '添加连接', exact: true }).click()
@@ -304,7 +380,8 @@ test('正式自定义模型连接保存协议并在重载后通过真实协议�
   await form.getByRole('button', { name: '保存连接', exact: true }).click()
   const profile = models.locator('[data-testid^="settings-model-profile-"]').filter({ hasText: '协议本地验收' })
   // 独立首启会等待 Windows 安全存储落盘（生产最多 15 秒），不能依赖前一个用例预热。
-  await expect(profile).toContainText('自定义连接 · Anthropic', { timeout: 20_000 })
+  await expect(profile).toContainText('适配器', { timeout: 20_000 })
+  await expect(profile).toContainText('Anthropic')
   const manual = profile.getByRole('textbox', { name: '手动添加模型 协议本地验收', exact: true })
   await manual.fill('protocol-fixture-model')
   await manual.press('Enter')
@@ -325,7 +402,7 @@ test('正式自定义模型连接保存协议并在重载后通过真实协议�
   await expect(page.locator('#startup-splash')).toBeHidden()
   const restored = await page.evaluate(() => window.electronAPI.settings.get())
   expect(restored).toMatchObject({ modelConnections: beforeInvalid.modelConnections, modelRoutes: beforeInvalid.modelRoutes })
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.locator('button[title="设置"]').click()
+  await openSettings(page)
   await page.getByTestId('settings-nav-model').click()
   const restoredProfile = page.getByTestId('settings-model-routing').locator('[data-testid^="settings-model-profile-"]').filter({ hasText: '协议本地验收' })
   const restoredForm = page.getByTestId('model-connection-form')
@@ -345,10 +422,7 @@ test('正式自定义模型连接保存协议并在重载后通过真实协议�
 })
 
 test('正式文化角通过真实资产 IPC 更新并在重载后保留作品与笔记', async () => {
-  await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.evaluate(() => window.electronAPI.settings.set('llmApiKey', 'local-test-key'))
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
+  await ensureChatReady(page)
   const response = await page.evaluate(() => window.electronAPI.companion.getAssets())
   const created = await page.evaluate(async () => window.electronAPI.companion.createAsset({ roleId: (await window.electronAPI.companion.getActive()).id,
     kind: 'culture', name: '文化更新测试读物', payload: { type: 'reading' },
@@ -368,10 +442,8 @@ test('正式文化角通过真实资产 IPC 更新并在重载后保留作品与
     }), original.id)
     expect(oversized).toMatchObject({ ok: false, code: 'INVALID' })
     await page.reload()
-    await expect(page.locator('#startup-splash')).toBeHidden()
-    if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-    await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await ensureChatReady(page)
+    await page.getByTestId('rail-shortcut-moments').click()
     await page.getByTestId('world-tab-culture').click()
     const culture = page.locator('[data-world-content="culture"]')
     await expect(culture.getByRole('article', { name: '文化角持久化验收作品', exact: true })).toContainText('最新笔记')
@@ -379,7 +451,7 @@ test('正式文化角通过真实资产 IPC 更新并在重载后保留作品与
     await expect(culture.getByTestId('culture-detail')).toContainText('摘要和笔记应同时可见')
     await expect(culture.getByTestId('reading-notes')).toContainText(note.trim())
     await expect(culture).toContainText('书籍')
-    await culture.getByRole('button', { name: '返回列表', exact: true }).click()
+    await culture.getByRole('button', { name: '返回', exact: true }).click()
     await expect(culture.getByRole('article', { name: '文化角持久化验收作品', exact: true })).toBeVisible()
     expect(await culture.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
     const persisted = await page.evaluate(() => window.electronAPI.companion.getAssets())
@@ -388,16 +460,13 @@ test('正式文化角通过真实资产 IPC 更新并在重载后保留作品与
     await page.screenshot({ path: 'test-results/world-culture-electron.png', fullPage: true })
   } finally {
     await page.evaluate((id) => window.electronAPI.companion.deleteAsset(id), original.id)
-    const back = page.getByTestId('world-hub').getByRole('button', { name: '返回聊天', exact: true })
-    if (await back.isVisible()) await back.click()
+    const back = page.getByTestId('rail-nav-chat')
+    if (await back.isVisible().catch(() => false)) await back.click()
   }
 })
 
 test('正式生活资产可通过真实 IPC 新增、重载保留并拒绝超限', async () => {
-  await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.evaluate(() => window.electronAPI.settings.set('llmApiKey', 'local-test-key'))
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
+  await ensureChatReady(page)
   const createdIds: string[] = []
   const note = '这是一条通过真实资产 IPC 新增的长笔记。\n'.repeat(40)
   const oversized = '长'.repeat(4001)
@@ -438,10 +507,8 @@ test('正式生活资产可通过真实 IPC 新增、重载保留并拒绝超限
     expect(rejected).toMatchObject({ ok: false, code: 'INVALID' })
 
     await page.reload()
-    await expect(page.locator('#startup-splash')).toBeHidden()
-    if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-    await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await ensureChatReady(page)
+    await page.getByTestId('rail-shortcut-moments').click()
 
     await page.getByTestId('world-tab-culture').click()
     const cultureView = page.locator('[data-world-content="culture"]')
@@ -475,16 +542,13 @@ test('正式生活资产可通过真实 IPC 新增、重载保留并拒绝超限
     }
     const leftover = await page.evaluate(() => window.electronAPI.companion.getAssets())
     expect(leftover.items.some((item) => ['文化角新增验收作品', '家居新增验收台灯', '足迹新增验收旅行', '不得写入超限作品'].includes(item.name))).toBe(false)
-    const back = page.getByTestId('world-hub').getByRole('button', { name: '返回聊天', exact: true })
-    if (await back.isVisible()) await back.click()
+    const back = page.getByTestId('rail-nav-chat')
+    if (await back.isVisible().catch(() => false)) await back.click()
   }
 })
 
 test('正式生活资产经真实备份导出导入后保留且不覆盖现有记录', async () => {
-  await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.evaluate(() => window.electronAPI.settings.set('llmApiKey', 'local-test-key'))
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
+  await ensureChatReady(page)
   const note = '这是一条通过真实备份往返的长笔记。\n'.repeat(20)
   const created = await page.evaluate(async ({ note }) => window.electronAPI.companion.createAsset({ roleId: (await window.electronAPI.companion.getActive()).id,
     kind: 'culture',
@@ -513,7 +577,7 @@ test('正式生活资产经真实备份导出导入后保留且不覆盖现有�
     await electronApp.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath })
     }, exportPath)
-    await page.locator('button[title="设置"]').click()
+    await page.getByTestId('rail-nav-settings').click()
     await page.getByTestId('settings-nav-data').click()
     await page.getByTestId('section-data').getByTestId('export').click()
     await expect(page.getByTestId('section-data').getByRole('status')).toContainText('导出成功')
@@ -528,8 +592,7 @@ test('正式生活资产经真实备份导出导入后保留且不覆盖现有�
     })
     const importPage = await importApp.firstWindow()
     await importPage.waitForLoadState('domcontentloaded')
-    await expect(importPage.locator('#startup-splash')).toBeHidden()
-    await expect(importPage.getByTestId('settings-panel')).toBeVisible()
+    await openSettingsFromColdStart(importPage)
     await importPage.getByTestId('settings-nav-data').click()
     const readImportState = () => importPage.evaluate(async () => ({
       sessions: await window.electronAPI.session.list(),
@@ -570,8 +633,8 @@ test('正式生活资产经真实备份导出导入后保留且不覆盖现有�
     expect(afterMerge.items.filter((entry) => entry.name === '备份往返验收作品')).toHaveLength(1)
   } finally {
     await page.evaluate((assetId) => window.electronAPI.companion.deleteAsset(assetId), created.asset.id)
-    if (importApp) await importApp.close()
-    await rm(importDir, { recursive: true, force: true })
+    await closeElectronForTeardown(importApp)
+    await rm(importDir, { recursive: true, force: true, maxRetries: 6 })
   }
 })
 
@@ -615,10 +678,7 @@ async function seedMultiRoleTestUniverse(opts?: { autoSwitch?: boolean }): Promi
 }
 
 test('正式朋友圈赞评经真实 IPC 重载保留并拒绝空值超长', async () => {
-  await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.evaluate(() => window.electronAPI.settings.set('llmApiKey', 'local-test-key'))
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
+  await ensureChatReady(page)
   const seeded = await electronApp.evaluate(async () => {
     const store = (globalThis as { __lifeStore?: { insertMoment: Function } }).__lifeStore
     if (!store) throw new Error('__lifeStore missing')
@@ -653,9 +713,7 @@ test('正式朋友圈赞评经真实 IPC 重载保留并拒绝空值超长', asy
     if (!commented.ok) return
     expect(commented.social.comments.map((item) => item.text)).toEqual(['先把窗帘拉开'])
     await page.reload()
-    await expect(page.locator('#startup-splash')).toBeHidden()
-    if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-    await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
+    await ensureChatReady(page)
     const persisted = await page.evaluate(() => window.electronAPI.companion.getMoments({ limit: 80 }))
     const social = persisted.socialByMomentId[seeded.id]
     expect(social).toMatchObject({ liked: true, likeCount: 1 })
@@ -665,21 +723,18 @@ test('正式朋友圈赞评经真实 IPC 重载保留并拒绝空值超长', asy
       { kind: 'comment', castId: 'zoro', castName: '索隆', text: '这桌面终于能看见了' },
       { kind: 'coframe', castId: 'nami', castName: '娜美' },
     ])
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await page.getByTestId('rail-shortcut-moments').click()
     const post = page.getByTestId('moment-post').filter({ hasText: '今天把书桌收拾出来了。' }).first()
     await expect(post.getByTestId('moment-like-button')).toHaveAttribute('aria-label', '取消赞')
     await expect(post.getByTestId('moment-comment')).toHaveText(['索隆：这桌面终于能看见了', '我：先把窗帘拉开'])
   } finally {
-    const back = page.getByTestId('world-hub').getByRole('button', { name: '返回聊天', exact: true })
+    const back = page.getByTestId('rail-nav-chat')
     if (await back.isVisible().catch(() => false)) await back.click()
   }
 })
 
 test('正式人物世界六面从正式入口读取真实伙伴数据', async () => {
-  await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.evaluate(() => window.electronAPI.settings.set('llmApiKey', 'local-test-key'))
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
+  await ensureChatReady(page)
   const seeded = await electronApp.evaluate(async () => {
     const store = (globalThis as { __lifeStore?: { insertMoment: Function } }).__lifeStore
     if (!store) throw new Error('__lifeStore missing')
@@ -698,7 +753,7 @@ test('正式人物世界六面从正式入口读取真实伙伴数据', async ()
     expect(listed.roleId).toBe('luffy')
     expect(listed.items.some((item) => item.id === seeded.id && item.text === '六面入口验收：今天把书桌收拾出来了。')).toBe(true)
 
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await page.getByTestId('rail-shortcut-moments').click()
     const world = page.getByTestId('world-hub')
     await expect(world).toBeVisible()
 
@@ -742,8 +797,8 @@ test('正式人物世界六面从正式入口读取真实伙伴数据', async ()
     await page.getByTestId('world-tab-home').click()
     const home = page.getByTestId('home-gallery')
     await expect(home.getByRole('tab', { name: '总览', exact: true })).toBeVisible()
-    await expect(home.getByRole('tab', { name: '共享甲板', exact: true })).toBeVisible()
-    await home.getByRole('tab', { name: '共享甲板', exact: true }).click()
+    await expect(home.getByRole('tab', { name: '共享草坪甲板', exact: true })).toBeVisible()
+    await home.getByRole('tab', { name: '共享草坪甲板', exact: true }).click()
     await expect(home).toContainText('草帽')
     await expect(home).not.toContainText('城西小公寓')
 
@@ -765,7 +820,7 @@ test('正式人物世界六面从正式入口读取真实伙伴数据', async ()
     await expect(footprints).not.toContainText('家中')
     await expect(footprints).not.toContainText('城西小公寓')
   } finally {
-    const back = page.getByTestId('world-hub').getByRole('button', { name: '返回聊天', exact: true })
+    const back = page.getByTestId('rail-nav-chat')
     if (await back.isVisible().catch(() => false)) await back.click()
   }
 })
@@ -798,7 +853,7 @@ test('正式衣柜通过真实 IPC 整套单件换上并重载保留，过期请
       return ids
     }, { roleId, marker })
     createdIds.push(...Object.values(ids))
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await page.getByTestId('rail-shortcut-moments').click()
     await page.getByTestId('world-tab-wardrobe').click()
     const panel = page.getByTestId('world-assets-panel')
     await panel.getByRole('tab', { name: '套装', exact: true }).click()
@@ -819,7 +874,7 @@ test('正式衣柜通过真实 IPC 整套单件换上并重载保留，过期请
     expect(await wearing()).toEqual(second)
     await page.reload()
     await expect(page.locator('#startup-splash')).toBeHidden()
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await page.getByTestId('rail-shortcut-moments').click()
     await page.getByTestId('world-tab-wardrobe').click()
     await expect(panel.getByTestId('world-wardrobe-wearing')).toContainText(marker + '-replacement')
     expect(await wearing()).toEqual(second)
@@ -858,7 +913,7 @@ test('正式生活资产角色隔离与迟到通知', async () => {
   try {
     for (const [tab, kind] of [['wardrobe', 'wardrobe'], ['culture', 'culture'], ['home', 'furniture'], ['footprints', 'footprint']]) {
       await switchTo('lin')
-      await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+      await page.getByTestId('rail-shortcut-moments').click()
       await page.getByTestId('world-tab-' + tab).click()
       if (tab === 'wardrobe') await page.getByTestId('world-assets-panel').getByRole('tab', { name: '全部', exact: true }).click()
       await page.evaluate(async ({ kind, name }) => window.electronAPI.companion.createAsset({ roleId: (await window.electronAPI.companion.getActive()).id, kind, name, payload: kind === 'footprint' ? { recordType: 'trip', status: 'completed', destination: '苏州', start: '2026-09-01', end: '2026-09-02' } : {} }), { kind, name: marker + '-' + kind })
@@ -936,7 +991,8 @@ test('正式共享角色架点击切角后重载保留并恢复原角色', async
   const cleanupUniverse = await seedMultiRoleTestUniverse({ autoSwitch: false })
   const openShelf = async () => {
     if (await page.getByTestId('settings-panel').isVisible()) await page.getByTestId('settings-back').click()
-    await page.getByTestId('primary-sidebar').getByTitle('打开角色架').click()
+    await page.getByTestId('rail-avatar-button').click()
+    await page.getByTestId('rail-open-shelf-button').click()
     await expect(page.getByTestId('settings-panel').getByTestId('character-shelf-panel')).toBeVisible()
     await expect(page.getByTestId('world-hub')).toHaveCount(0)
   }
@@ -1027,7 +1083,7 @@ test('正式生活面真实切角通知隔离四类资产并重载保留', async
       }
     }
     await switchTo('lin')
-    await page.getByTestId('primary-sidebar').getByRole('button', { name: '人物世界', exact: true }).click()
+    await page.getByTestId('rail-shortcut-moments').click()
     for (const [tab, kind] of [['wardrobe', 'wardrobe'], ['culture', 'culture'], ['home', 'furniture'], ['footprints', 'footprint']]) {
       await page.getByTestId('world-tab-' + tab).click()
       const panel = page.getByTestId(tab === 'wardrobe' ? 'world-assets-panel' : 'world-details')
@@ -1067,27 +1123,23 @@ test('正式生活面真实切角通知隔离四类资产并重载保留', async
 })
 
 test('正式关于页开发者模式经真实 IPC 开关、隐藏入口并完整重启恢复', async () => {
-  await expect(page.locator('#startup-splash')).toBeHidden()
-  const debugBack = page.getByTestId('dev-panel').getByRole('button', { name: '返回聊天', exact: true })
-  if (await debugBack.isVisible().catch(() => false)) await debugBack.click()
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
-  await expect(page.getByTestId('sidebar-developer-nav')).toHaveCount(0)
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.locator('button[title="设置"]').click()
+  await ensureChatReady(page)
+  await expect(page.getByTestId('rail-nav-debug')).toHaveCount(0)
+  await openSettings(page)
   await page.getByTestId('settings-nav-about').click()
   const modeSwitch = page.getByTestId('settings-developer-mode')
   await expect(modeSwitch).toHaveAttribute('aria-checked', 'false')
   await modeSwitch.click()
   await expect.poll(async () => (await page.evaluate(() => window.electronAPI.settings.get())).developerMode).toBe('true')
   await page.getByTestId('settings-back').click()
-  await expect(page.getByTestId('sidebar-developer-nav')).toBeVisible()
-  await page.locator('[data-testid="primary-sidebar"]').getByRole('button', { name: 'Debug', exact: true }).click()
+  await expect(page.getByTestId('rail-nav-debug')).toBeVisible()
+  await page.getByTestId('open-global-debug').click()
   await expect(page.locator('[data-testid="dev-panel"]')).toBeVisible()
-  await page.locator('[data-testid="dev-panel"] button[title="返回聊天"]').click()
+  await page.locator('[data-testid="dev-panel"] button[title="返回聊天"]:visible').click()
   await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
   const listedBeforeClose = await page.evaluate(() => window.electronAPI.settings.get())
   expect(listedBeforeClose.developerMode).toBe('true')
-  await page.locator('button[title="设置"]').click()
+  await page.getByTestId('rail-nav-settings').click()
   await page.getByTestId('settings-nav-about').click()
   await expect(page.getByTestId('settings-developer-mode')).toHaveAttribute('aria-checked', 'true')
   await page.getByTestId('settings-developer-mode').click()
@@ -1098,7 +1150,7 @@ test('正式关于页开发者模式经真实 IPC 开关、隐藏入口并完整
     await expect(page.getByTestId('settings-developer-mode')).toHaveAttribute('aria-checked', 'false')
   }
   await page.getByTestId('settings-back').click()
-  await expect(page.getByTestId('sidebar-developer-nav')).toHaveCount(0)
+  await expect(page.getByTestId('rail-nav-debug')).toHaveCount(0)
   expect((await page.evaluate(() => window.electronAPI.settings.get())).developerMode).toBe('false')
   for (const shortcut of ['Control+Shift+D', 'Control+Shift+P']) {
     await page.keyboard.press(shortcut)
@@ -1110,25 +1162,22 @@ test('正式关于页开发者模式经真实 IPC 开关、隐藏入口并完整
   electronApp = await electron.launch({ args: [path.join(__dirname, '../../dist-electron/index.js'), '--user-data-dir=' + userDataDir, '--no-sandbox'], env: { ...process.env, NODE_ENV: 'production', LLM_API_KEY: '', LLM_BASE_URL: '', LLM_MODEL: '' } })
   page = await electronApp.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  await expect(page.locator('#startup-splash')).toBeHidden()
+  await ensureChatReady(page)
   expect((await page.evaluate(() => window.electronAPI.settings.get())).developerMode).toBe('false')
-  await expect(page.getByTestId('sidebar-developer-nav')).toHaveCount(0)
-  if (!(await page.getByTestId('settings-panel').isVisible())) await page.locator('button[title="设置"]').click()
+  await expect(page.getByTestId('rail-nav-debug')).toHaveCount(0)
+  await openSettings(page)
   await page.getByTestId('settings-nav-about').click()
   await page.getByTestId('settings-developer-mode').click()
   await expect.poll(async () => (await page.evaluate(() => window.electronAPI.settings.get())).developerMode).toBe('true')
   await page.getByTestId('settings-back').click()
-  await expect(page.getByTestId('sidebar-developer-nav')).toBeVisible()
+  await expect(page.getByTestId('rail-nav-debug')).toBeVisible()
   await electronApp.close()
   electronApp = await electron.launch({ args: [path.join(__dirname, '../../dist-electron/index.js'), '--user-data-dir=' + userDataDir, '--no-sandbox'], env: { ...process.env, NODE_ENV: 'production', LLM_API_KEY: '', LLM_BASE_URL: '', LLM_MODEL: '' } })
   page = await electronApp.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  await expect(page.locator('#startup-splash')).toBeHidden()
+  await ensureChatReady(page)
   expect((await page.evaluate(() => window.electronAPI.settings.get())).developerMode).toBe('true')
-  // 无 API Key 时启动会打开设置全屏，产品壳被隐藏；先回到 Chat 再验侧栏入口。
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
-  await expect(page.getByTestId('sidebar-developer-nav')).toBeVisible()
+  await expect(page.getByTestId('rail-nav-debug')).toBeVisible()
   await page.keyboard.press('Control+Shift+D')
   await expect(page.getByTestId('dev-panel')).toBeVisible()
   await page.keyboard.press('Control+Shift+D')
@@ -1143,36 +1192,29 @@ test('Debug 质量 Eval 可保存并重新载入真人格人工审阅', async ()
   await expect(page.locator('#startup-splash')).toBeHidden()
   await page.evaluate(() => window.electronAPI.settings.set('developerMode', 'true'))
   await page.reload()
-  await expect(page.locator('#startup-splash')).toBeHidden()
+  await ensureChatReady(page)
 
-  const debugBack = page.getByTestId('dev-panel').getByRole('button', { name: '返回聊天', exact: true })
-  if (await debugBack.isVisible().catch(() => false)) await debugBack.click()
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
-  await page.locator('[data-testid="primary-sidebar"]').getByRole('button', { name: 'Debug', exact: true }).click()
+  await page.getByTestId('open-global-debug').click()
   const debugNav = page.locator('[data-testid="dev-panel"] nav')
-  await debugNav.getByRole('button', { name: '人格验收', exact: true }).click()
-  await expect(page.locator('[data-testid="persona-eval-report"]')).toBeVisible()
-  await expect(page.locator('[data-testid="persona-eval-report"] [data-case-id="B02"]')).toBeVisible()
+  await debugNav.getByRole('button', { name: '质量验收', exact: true }).click()
+  const workbench = page.getByTestId('unified-eval-workbench')
+  await expect(workbench).toBeVisible()
+  await workbench.getByRole('button').filter({ hasText: 'B02' }).first().click()
 
-  await page.locator('[data-testid="persona-eval-report"] [data-case-id="B02"] > button').click()
-  await page.locator('[data-testid="persona-eval-trial-B02-trial-1"] > summary').click()
-  const review = page.locator('[data-testid="persona-human-review"]')
-  await review.locator('summary').click()
-  await review.getByRole('button', { name: '活人感 / 自然度：5' }).click()
-  await review.getByRole('button', { name: '角色一致性：4' }).click()
-  await review.getByRole('button', { name: '情绪承接：5' }).click()
-  await review.getByRole('button', { name: '强行乐观：无' }).click()
-  await review.getByRole('button', { name: '立即推进计划：无' }).click()
-  await review.getByRole('button', { name: '擅自心理诊断：无' }).click()
-  await review.getByRole('button', { name: '模板化：无' }).click()
-  await review.getByRole('button', { name: '总体结论：通过' }).click()
-  await review.locator('textarea').fill('先承接疲惫，语气自然。')
-  await review.getByRole('button', { name: '保存审阅' }).click()
-  await expect(review.getByText('已审阅 · 通过', { exact: true })).toBeVisible()
+  const review = workbench.getByTestId('unified-inline-review')
+  await expect(review).toBeVisible()
+  await review.getByLabel('人工审阅备注', { exact: true }).fill('先承接疲惫，语气自然。')
+  await review.getByRole('button', { name: '通过', exact: true }).click()
+  await expect(review.getByText('已通过', { exact: true })).toBeVisible()
 
-  await page.getByTestId('dev-panel').getByRole('button', { name: '刷新当前分区', exact: true }).click()
-  await expect(page.locator('[data-testid="persona-human-review"] textarea')).toHaveValue('先承接疲惫，语气自然。')
+  await page.reload()
+  await ensureChatReady(page)
+  await page.getByTestId('open-global-debug').click()
+  await page.locator('[data-testid="dev-panel"] nav').getByRole('button', { name: '质量验收', exact: true }).click()
+  await expect(workbench).toBeVisible()
+  await workbench.getByRole('button').filter({ hasText: 'B02' }).first().click()
+  await expect(workbench.getByTestId('unified-inline-review').getByText('已通过', { exact: true })).toBeVisible()
+  await expect(workbench.getByTestId('unified-inline-review').getByLabel('人工审阅备注', { exact: true })).toHaveValue('先承接疲惫，语气自然。')
 })
 
 test('真实 Electron workspace 会话创建、隔离与清理', async () => {
@@ -1222,11 +1264,7 @@ async function prepareWorkspace(): Promise<string> {
   }, baseUrl)
   heldStreamClosed = false
   await page.reload()
-  await expect(page.locator('#startup-splash')).toBeHidden()
-  const debugBack = page.getByTestId('dev-panel').getByRole('button', { name: '返回聊天', exact: true })
-  if (await debugBack.isVisible().catch(() => false)) await debugBack.click()
-  if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click()
-  await expect(page.locator('[data-testid="chat-messages"]')).toBeVisible()
+  await ensureChatReady(page)
   const projectPath = await mkdtemp(path.join(userDataDir, 'workspace-fixture-'))
   await writeFile(path.join(projectPath, 'workspace.txt'), 'real workspace file content', 'utf8')
   // 仅替换操作系统目录选择器；正式 project IPC 仍执行授权、设置与文件读取。
@@ -1236,8 +1274,8 @@ async function prepareWorkspace(): Promise<string> {
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 850))
   await page.getByTestId('primary-sidebar').getByRole('button', { name: '新对话', exact: true }).click()
   const currentProject = await page.evaluate(() => window.electronAPI.project.get())
-  await page.getByRole('button', { name: currentProject?.name || '未选择项目', exact: true }).click()
-  await page.getByRole('button', { name: '添加新项目', exact: true }).click()
+  await page.getByRole('button', { name: currentProject?.name || '选择工作区', exact: true }).click()
+  await page.getByRole('menuitem', { name: '添加新项目', exact: true }).click()
   const openWorkspace = page.getByRole('button', { name: '打开工作区', exact: true })
   if (await openWorkspace.isVisible()) await openWorkspace.click()
   await expect(page.getByTestId('chat-right-dock')).toBeVisible()
@@ -1273,8 +1311,9 @@ test('正式工作区读取真实文件，流式生成中关闭侧聊终止请�
   await dock.getByRole('button', { name: '关闭侧边聊天', exact: true }).click()
   await expect(sidechat).toHaveCount(0)
   await expect.poll(() => heldStreamClosed).toBe(true)
-  await expect.poll(() => page.evaluate((id) => window.electronAPI.session.get(id), sessionId)).toBeNull()
-  expect(await page.evaluate(() => (window as any).__workspaceObserved.events)).toContain('done')
+  // 侧聊已改为按主会话持久化（关闭仅 abort 活跃流而不删库），仍必须与主会话列表隔离。
+  await expect.poll(async () => (await page.evaluate(() => (window as any).__workspaceObserved.events as string[])).includes('done')).toBe(true)
+  expect(await page.evaluate((id) => window.electronAPI.session.get(id), sessionId)).toMatchObject({ sessionKind: 'workspace' })
   expect((await page.evaluate(() => window.electronAPI.session.list())).some((session) => session.id === sessionId)).toBe(false)
   await expect(dock.getByText('real workspace file content', { exact: true })).toBeVisible()
 
@@ -1373,6 +1412,11 @@ setTimeout(() => process.exit(0), 15000)
 
 test('切换主会话清理真实侧聊流与存储，新侧聊独立发送', async () => {
   await prepareWorkspace()
+  // 先在主对话建立真实主会话 ID（新对话草稿态 activeSessionId=null 时不会切换 key）。
+  await page.getByPlaceholder(/和.*说说/).fill('建立主会话用于侧聊切换验收')
+  await page.getByRole('button', { name: '发送', exact: true }).click()
+  await expect(page.getByText('连接成功', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: '停止', exact: true })).toHaveCount(0)
   const dock = page.getByTestId('chat-right-dock')
   await page.evaluate(() => {
     const observed = { sessionId: '' }
@@ -1405,7 +1449,8 @@ test('切换主会话清理真实侧聊流与存储，新侧聊独立发送', as
     expect(await page.evaluate((id) => window.electronAPI.session.get(id), newId)).toMatchObject({ sessionKind: 'workspace' })
     await page.screenshot({ path: 'test-results/workspace-electron-parent-switch.png', fullPage: true })
     await dock.getByRole('button', { name: '关闭侧边聊天', exact: true }).click()
-    await expect.poll(() => page.evaluate((id) => window.electronAPI.session.get(id), newId)).toBeNull()
+    await expect(panel).toHaveCount(0)
+    expect((await page.evaluate(() => window.electronAPI.session.list())).some((session) => session.id === oldId || session.id === newId)).toBe(false)
   } finally {
     await page.evaluate(() => (window as any).__parentSwitchUnsubscribe())
   }
@@ -1475,7 +1520,7 @@ test('正式记忆经真实 IPC 增改、完整重启恢复和删除', async () 
   }, baseUrl)
   await page.reload()
   await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.locator('button[title="设置"]').click()
+  await page.getByTestId('rail-nav-settings').click()
   await page.getByTestId('settings-nav-memory').click()
   await page.getByRole('button', { name: '添加一条记忆', exact: true }).click()
   const original = '真实重启验收：讨论产品前需要确认目标与边界。'.repeat(12)
@@ -1519,7 +1564,7 @@ test('正式记忆经真实 IPC 增改、完整重启恢复和删除', async () 
   page = await electronApp.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await expect(page.locator('#startup-splash')).toBeHidden()
-  await page.locator('button[title="设置"]').click()
+  await page.getByTestId('rail-nav-settings').click()
   await page.getByTestId('settings-nav-memory').click()
   const restored = page.getByTestId(`memory-item-${entry.id}`)
   await expect(restored).toContainText('并且保留第二行。')
@@ -1649,7 +1694,7 @@ test('正式 MCP 异常断开后设置页显示可恢复失败', async () => {
     await expect.poll(async () => (await readFile(pidFile, 'utf8')).trim(), { timeout: 10000 }).not.toBe('')
     await page.reload()
     await expect(page.locator('#startup-splash')).toBeHidden()
-    if (!(await page.getByTestId('settings-panel').isVisible())) await page.locator('button[title="设置"]').click()
+    await openSettings(page)
     await page.getByTestId('settings-nav-mcp').click()
     const card = page.getByTestId(`settings-mcp-server-${saved!.id}`)
     await expect(card.getByRole('status')).toHaveText('已连接')

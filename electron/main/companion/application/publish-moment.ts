@@ -1,6 +1,7 @@
 import type { ToolDefinition } from '../../../../src/shared/types'
 import { getSession } from '../../storage/session-store'
-import { loadRelations, resolveRoleUniverseId } from '../identity/loader'
+import { loadRelations } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { executeCompanionCommand } from '../core/commands/gateway'
 import { createCompanionLifeEvent } from './life-event'
 import { projectMomentFromEvent } from '../life/moments'
@@ -44,10 +45,10 @@ function imageIdsFromSession(session: Awaited<ReturnType<typeof getSession>>, ra
 const RELATION_PHASES = ['bonding', 'friction', 'repair', 'milestone'] as const
 type RelationPhase = (typeof RELATION_PHASES)[number]
 
-function relationParticipants(roleId: string, raw: unknown): string[] | null {
+function relationParticipants(roleId: string, raw: unknown, universeId: string): string[] | null {
   if (!Array.isArray(raw)) return []
   if (raw.length > 4 || raw.some(id => typeof id !== 'string' || !/^[a-z0-9_-]{1,64}$/i.test(id))) return null
-  const known = new Set(loadRelations(resolveRoleUniverseId(roleId)).edges.flatMap(edge => edge.from === roleId ? [edge.to] : edge.to === roleId ? [edge.from] : []))
+  const known = new Set(loadRelations(universeId).edges.flatMap(edge => edge.from === roleId ? [edge.to] : edge.to === roleId ? [edge.from] : []))
   const ids = [...new Set(raw)] as string[]
   return ids.every(id => known.has(id)) ? ids : null
 }
@@ -74,15 +75,16 @@ export const POST_MOMENT_DEFINITION: Pick<ToolDefinition, 'description' | 'param
  * 设计意图：参数校验、人物校验和事务提交由应用用例承担，两种入口只负责协议转换。
  * 关键约束：图片归属本会话，关系参与者来自当前人物关系表，投影失败回滚整个本地事务。
  */
-export async function publishCompanionMoment(args: Record<string, unknown>, context?: { roleId?: string; sessionId?: string; operationKey?: string; toolCallId?: string; signal?: AbortSignal }): Promise<string> {
+export async function publishCompanionMoment(args: Record<string, unknown>, context?: { roleId?: string; universeId?: string; sessionId?: string; operationKey?: string; toolCallId?: string; signal?: AbortSignal }): Promise<string> {
   const roleId = context?.roleId?.trim()
   if (!roleId) return '当前会话没有绑定人物，暂时不能发布朋友圈。'
   const text = textArg(args, 'text', 2000)
   if (!text) return '朋友圈正文不能为空，且不能超过 2000 字。'
+  const universeId = await resolveUniverseIdForRole(roleId, context?.universeId)
   const session = context?.sessionId ? await getSession(context.sessionId) : null
   const imageIds = imageIdsFromSession(session, args.imageIds)
   if (imageIds === null) return '图片只能引用本会话已生成的图片，最多 9 张。'
-  const participantIds = relationParticipants(roleId, args.participantIds)
+  const participantIds = relationParticipants(roleId, args.participantIds, universeId)
   if (participantIds === null) return '关系参与者必须是当前人物关系表中的对象，最多 4 个。'
   const phase = typeof args.relationshipPhase === 'string' && RELATION_PHASES.includes(args.relationshipPhase as RelationPhase) ? args.relationshipPhase as RelationPhase : ''
   if (args.relationshipPhase !== undefined && !phase) return `关系阶段无效，可选：${RELATION_PHASES.join('、')}。`
@@ -100,6 +102,7 @@ export async function publishCompanionMoment(args: Record<string, unknown>, cont
     handler: async () => {
       const event = await createCompanionLifeEvent({
         roleId,
+        universeId,
         scheduledAt: Date.now(),
         status: 'published',
         type: 'moment',
@@ -114,7 +117,7 @@ export async function publishCompanionMoment(args: Record<string, unknown>, cont
         },
       })
       try {
-        const moment = await projectMomentFromEvent(event, { preferLlm: false })
+        const moment = await projectMomentFromEvent(event, { preferLlm: false, universeId })
         if (!moment) throw new Error('朋友圈投影未创建')
         return `已发布朋友圈（动态 ID：${moment.id}）。${imageIds.length ? `已附 ${imageIds.length} 张图片。` : ''}`
       } catch (error) {

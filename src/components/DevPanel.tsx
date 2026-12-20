@@ -196,7 +196,7 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
   useEffect(() => {
     let current = true
     const debug = window.electronAPI?.debug
-    if (!debug || page !== 'overview') return
+    if (!debug?.llmLogsQuery || page !== 'overview') return
     setOverviewCallsLoading(true)
     const since = resolveOverviewWindowSince(overviewWindow)
     debug.llmLogsQuery({

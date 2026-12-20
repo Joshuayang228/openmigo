@@ -264,7 +264,7 @@ export function ToolCallbackList({
                 variant="plain"
                 onClick={() => onToggleCollapse(tool.callId)}
                 aria-expanded={!collapsed}
-                className="-mx-1.5 min-w-0 flex-1 !min-h-0 !justify-start gap-2 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-0.5 text-left text-[12px] leading-5 hover:bg-[var(--hover-overlay)]"
+                className="min-w-0 flex-1 !min-h-0 !justify-start gap-2 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-0.5 text-left text-[12px] leading-5 hover:bg-[var(--hover-overlay)]"
               >
                 <span
                   className={`shrink-0 ${isActive ? 'animate-pulse' : ''}`}

@@ -65,8 +65,8 @@ export {
 } from './world-codec'
 
 /** 世界查询使用 Core 运行态，缺失快照由 Role Pack 初始化。 */
-export async function ensureWorldState(roleId: string): Promise<CompanionWorldState> {
-  const state = await getCompanionRuntimeState(roleId)
+export async function ensureWorldState(roleId: string, universeId?: string): Promise<CompanionWorldState> {
+  const state = await getCompanionRuntimeState(roleId, universeId)
   return runtimeToWorldState(state)
 }
 
@@ -86,9 +86,10 @@ const MAX_VITALS_EVENTS_PER_REFRESH = 8
 export async function refreshSituationFromLife(
   roleId: string,
   now: number,
+  universeId?: string,
 ): Promise<CompanionWorldState> {
   return withCompanionUnitOfWork(async () => {
-    const world = await ensureWorldState(roleId)
+    const world = await ensureWorldState(roleId, universeId)
     const events = await listEvents(roleId, { status: 'published' })
     const due = events
       .filter((e) => e.scheduledAt <= now)
@@ -136,7 +137,7 @@ export async function refreshSituationFromLife(
       currentActivity,
       updatedAt: now,
     }
-    const runtime = await getCompanionRuntimeState(roleId)
+    const runtime = await getCompanionRuntimeState(roleId, universeId)
     await replaceCompanionRuntimeState(worldToRuntimeState(next, runtime))
     return next
   })
@@ -147,12 +148,12 @@ export async function refreshSituationFromLife(
  * 背景：socialNeed 随生活事件累积（见 world-vitals），用户来聊过之后应当回落，否则角色永远「想找人说话」。
  * 关键约束：保留 updatedAt 不变，避免移动 refreshSituationFromLife 的事件结算水位线。
  */
-export async function settleVitalsAfterChat(roleId: string): Promise<CompanionWorldState> {
+export async function settleVitalsAfterChat(roleId: string, universeId?: string): Promise<CompanionWorldState> {
   return withCompanionUnitOfWork(async () => {
-    const world = await ensureWorldState(roleId)
+    const world = await ensureWorldState(roleId, universeId)
     const released = releaseSocialNeedAfterChat(world)
     const next: CompanionWorldState = { ...world, ...released }
-    const runtime = await getCompanionRuntimeState(roleId)
+    const runtime = await getCompanionRuntimeState(roleId, universeId)
     await replaceCompanionRuntimeState(worldToRuntimeState(next, runtime))
     return next
   })

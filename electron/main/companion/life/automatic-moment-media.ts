@@ -4,6 +4,7 @@ import { loadImageGenerationConfig } from '../../llm/aux-config'
 import { requestGeneratedImage } from '../../llm/image-generation'
 import { normalizeGeneratedImage } from '../../utils/generated-image-codec'
 import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { prepareCompanionImageGen } from './image-gen-prep'
 import { formatRoleAppearanceForImagePrompt } from '../identity/profile'
 import { getCurrentWearingSummary } from './assets'
@@ -92,7 +93,8 @@ export async function generateAutomaticMomentMedia(roleId: string, event: Compan
       await recordMomentMediaAttempt({ roleId, eventId: event.id, momentId: moment.id, status: 'skipped', reason: 'no-image-config', imageId: null, attemptedAt, completedAt: Date.now() })
       return { ok: false, reason: 'no-image-config' }
     }
-    const appearance = (() => { try { const profile = loadRolePack(roleId).profile; return profile ? formatRoleAppearanceForImagePrompt(profile) : '' } catch { return '' } })()
+    const universeId = await resolveUniverseIdForRole(roleId)
+    const appearance = (() => { try { const profile = loadRolePack(roleId, universeId).profile; return profile ? formatRoleAppearanceForImagePrompt(profile) : '' } catch { return '' } })()
     const worldState = await getCompanionRuntimeReadModel(roleId)
     const currentOutfit = await (async () => {
       try {
@@ -102,7 +104,7 @@ export async function generateAutomaticMomentMedia(roleId: string, event: Compan
       }
     })()
     const description = buildAutomaticMomentImageDescription({ momentText: moment.text, world: worldState ?? undefined, appearance, currentOutfit: currentOutfit || undefined })
-    const prepared = await prepareCompanionImageGen({ roleId, description })
+    const prepared = await prepareCompanionImageGen({ roleId, universeId, description })
     const response = await requestGeneratedImage(
       config,
       compileImageGenerationRequest(prepared.prompt, prepared.visualAnchor),

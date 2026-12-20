@@ -13,7 +13,7 @@ import { markResonanceFeedbackDelivered, settleChatResonance } from '../life/cha
 import { settleVitalsAfterChat } from '../life/world-state'
 import { recoverDelayedMomentReplies } from '../life/moments'
 import { loadAuxLLMConfig } from '../../llm/aux-config'
-import { getSetting } from '../../storage/settings-store'
+import { resolveActiveCompanionScope } from '../core/scope'
 import { executeCompanionCommand } from '../core/commands/gateway'
 import { recoverActiveCatchup } from '../life/catchup'
 
@@ -30,8 +30,7 @@ export async function recoverCompanionFollowups(): Promise<void> {
     log.warn('Active role catch-up deferred', { errorType: error instanceof Error ? error.name : 'unknown' })
   })
   try {
-    const roleId = await getSetting('activeRoleId')
-    const universeId = await getSetting('universeId')
+    const { roleId, universeId } = await resolveActiveCompanionScope()
     await dispatchCompanionOutbox({
       roleId,
       universeId,
@@ -52,9 +51,13 @@ export async function recoverCompanionFollowups(): Promise<void> {
           correlationId: event.correlationId,
           handler: async () => {
             const result = await triggerGiftKeepsake(roleId, keepsakeKey, `共同心愿达成·体验完「${targetName}」的专属纪念`, event.occurredAt, {
+              universeId,
               automatic: true,
               assertClaim: async () => {
-                if (await getSetting('universeId') !== universeId) throw new Error('文化奖励原世界观已切换。')
+                const currentScope = await resolveActiveCompanionScope()
+                if (currentScope.roleId !== roleId || currentScope.universeId !== universeId) {
+                  throw new Error('文化奖励原世界观已切换。')
+                }
                 await assertCompanionOutboxClaim(message)
               },
             })
@@ -94,7 +97,7 @@ export async function recoverCompanionFollowups(): Promise<void> {
           if (kind === COMPANION_FOLLOWUP.chatVitals || kind === COMPANION_FOLLOWUP.chatFeedback) {
             const event = await getCompanionDomainEventById(eventId)
             if (event?.type !== 'conversation_turn_completed' || event.roleId !== roleId) throw new Error('对话结算任务无效。')
-            if (kind === COMPANION_FOLLOWUP.chatVitals) await settleVitalsAfterChat(roleId)
+            if (kind === COMPANION_FOLLOWUP.chatVitals) await settleVitalsAfterChat(roleId, event.universeId)
             else if (typeof event.payload.pendingFeedbackId === 'string') {
               await markResonanceFeedbackDelivered(event.payload.pendingFeedbackId, { roleId, deliveredAt: event.occurredAt })
             } else throw new Error('对话反馈任务缺少反馈标识。')
@@ -146,6 +149,7 @@ export async function recoverCompanionFollowups(): Promise<void> {
           () => settleChatResonance(message.roleId, sessionId, config, {
             sourceEventId: event.id,
             assistantMessageId: event.sourceId!,
+            universeId: event.universeId,
             assertClaim: () => assertCompanionOutboxClaim(message),
           }),
         )

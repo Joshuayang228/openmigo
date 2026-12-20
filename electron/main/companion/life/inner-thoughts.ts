@@ -26,6 +26,7 @@ import { chatComplete } from '../../llm'
 import { compileInnerThoughtRequest } from '../../prompts/registered-request'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { ensureWorldState } from './world-state'
 import type { CompanionInnerThoughtRecord, LLMConfig } from '../../../../src/shared/types'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
@@ -209,6 +210,7 @@ export async function triggerInnerThought(
   triggerReason = '夜深人静时的日常内心反思',
   now = Date.now(),
   opts?: {
+    universeId?: string
     llmConfig?: LLMConfig
     mockResponse?: {
       title: string
@@ -223,15 +225,16 @@ export async function triggerInnerThought(
   await ensureInnerThoughtTable()
   const db = await getDatabase()
 
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
   let pack: ReturnType<typeof loadRolePack> | null = null
   try {
-    pack = loadRolePack(roleId)
+    pack = loadRolePack(roleId, universeId)
   } catch (err) {
     log.warn('Failed to load role pack for inner thought', { roleId, error: String(err) })
     return null
   }
 
-  const world = await ensureWorldState(roleId)
+  const world = await ensureWorldState(roleId, universeId)
   const activity = world.currentActivity || '独自安静待着放空'
   const location = world.currentLocation || world.home || loadRoleLifePresets(roleId).defaultLocation || '常待的地方'
 
@@ -344,7 +347,7 @@ export async function triggerInnerThought(
 
 const inFlightInnerThoughtRoles = new Set<string>()
 
-export async function checkAndGenerateInnerThought(roleId: string, now = Date.now()): Promise<void> {
+export async function checkAndGenerateInnerThought(roleId: string, now = Date.now(), opts?: { universeId?: string }): Promise<void> {
   if (inFlightInnerThoughtRoles.has(roleId)) return
   inFlightInnerThoughtRoles.add(roleId)
   try {
@@ -385,7 +388,7 @@ export async function checkAndGenerateInnerThought(roleId: string, now = Date.no
 
   if (decision.allow) {
     log.info('Life ticker triggering automatic inner thought', { roleId, localHour, thoughtsToday })
-    await triggerInnerThought(roleId, '生活时钟驱动的日常独白反思', now)
+    await triggerInnerThought(roleId, '生活时钟驱动的日常独白反思', now, opts)
   }
   } finally {
     inFlightInnerThoughtRoles.delete(roleId)

@@ -522,7 +522,7 @@ export function MemoryPanel({
                     )}
 
                     {useCompactLayout && <div className="relative h-8 w-full" data-testid={`memory-item-controls-${mem.id}`}>
-                      <span className={`pointer-events-none absolute inset-0 flex items-center justify-end whitespace-nowrap text-[11.5px] ${canEdit ? isEditing || pendingDelete === mem.id ? 'invisible' : 'group-hover/memory-item:invisible group-focus-within/memory-item:invisible' : ''}`} style={{ color: 'var(--text-muted)' }} data-testid={`memory-item-date-${mem.id}`}>
+                      <span className={`pointer-events-none absolute inset-0 flex items-center justify-end whitespace-nowrap text-[11.5px] transition-opacity ${canEdit ? isEditing || pendingDelete === mem.id ? 'opacity-0' : 'group-hover/memory-item:opacity-0 group-focus-within/memory-item:opacity-0' : ''}`} style={{ color: 'var(--text-muted)' }} data-testid={`memory-item-date-${mem.id}`}>
                         {new Date(mem.createdAt).toLocaleDateString('zh-CN')}
                       </span>
                       {canEdit && (isEditing ? (
@@ -536,7 +536,7 @@ export function MemoryPanel({
                           <IconButton size={32} label={`取消删除 ${mem.content}`} title="取消删除" onClick={() => { setPendingDelete(null); setWriteError('') }} className="transition hover:bg-[var(--hover-overlay)]" style={{ color: 'var(--text-muted)' }}><X size={14} /></IconButton>
                         </div>
                       ) : (
-                        <div className="absolute inset-0 flex items-center justify-end gap-1 invisible group-hover/memory-item:visible group-focus-within/memory-item:visible" data-testid={`memory-item-actions-${mem.id}`}>
+                        <div className="absolute inset-0 flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover/memory-item:opacity-100 group-focus-within/memory-item:opacity-100" data-testid={`memory-item-actions-${mem.id}`}>
                           <IconButton size={32} label={`编辑记忆 ${mem.content}`} title="编辑" onClick={() => startEdit(mem)} className="transition hover:bg-[var(--hover-overlay)]" style={{ color: 'var(--text-muted)' }}><Pencil size={14} /></IconButton>
                           <IconButton size={32} label={`删除记忆 ${mem.content}`} title="删除" onClick={() => { setEditing(null); setWriteError(''); setPendingDelete(mem.id) }} className="transition hover:bg-[var(--hover-overlay)]" style={{ color: 'var(--danger)' }}><Trash2 size={14} /></IconButton>
                         </div>

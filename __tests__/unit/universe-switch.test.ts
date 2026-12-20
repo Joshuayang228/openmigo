@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { publishCharacterDraft, saveCharacterDraft } from '../../electron/main/companion/authoring/draft-store'
 import { getCompanionAssetCatalog } from '../../electron/main/companion/asset-registry'
 import { loadRolePack, resolveRoleUniverseId } from '../../electron/main/companion/identity/loader'
 import { _resetDatabaseForTests, getDatabase } from '../../electron/main/storage/database'
-import { getSetting, setSetting } from '../../electron/main/storage/settings-store'
+import { getAllSettings, getAllSettingsReadOnly, getSetting, setSetting } from '../../electron/main/storage/settings-store'
 
 const fixture = vi.hoisted(() => ({ directory: '' }))
 const switchWorld = `switch-world-${process.pid}-${Date.now()}`
@@ -18,7 +18,22 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../electron/main/companion/streaming-gate', () => ({ isStreamingActive: () => false }))
 
-const { requestUniverseSwitch } = await import('../../electron/main/companion/orchestrator')
+const {
+  getActiveRole,
+  getActiveRoleId,
+  getActiveRoster,
+  loadActiveAssembleInput,
+  loadActiveRolePack,
+  loadRoleAssembleInput,
+  listActiveUniverseProtagonists,
+  requestSwitch,
+  requestUniverseSwitch,
+} = await import('../../electron/main/companion/orchestrator')
+const { resolveActiveLifeScope, tickActiveRole } = await import('../../electron/main/companion/life/engine')
+const { recoverActiveCatchup } = await import('../../electron/main/companion/life/catchup')
+const { triggerSpontaneousImpulse } = await import('../../electron/main/companion/life/spontaneous-impulse')
+const { getCompanionRuntimeReadModel } = await import('../../electron/main/companion/core/read-models/runtime-read-model')
+const { updateCompanionRuntimeLifecycle } = await import('../../electron/main/companion/core/state/runtime-state')
 
 describe('用户世界观切换', () => {
   beforeEach(async () => {
@@ -84,5 +99,160 @@ describe('用户世界观切换', () => {
     expect(await getSetting('universeId')).toBe('default')
     expect(await getSetting('activeRoleId')).toBe('luffy')
     expect((await readFile(filename)).equals(saved)).toBe(true)
+  })
+
+  it('跨世界角色 ID 冲突时拒绝隐式绑定，允许用户显式选择默认世界恢复', async () => {
+    const world = path.join(fixture.directory, 'universes', 'other')
+    const role = path.join(world, 'roles', 'luffy')
+    await mkdir(role, { recursive: true })
+    await writeFile(path.join(world, 'manifest.json'), '{}')
+    await writeFile(path.join(role, 'manifest.json'), '{}')
+    const db = await getDatabase()
+    await setSetting('activeRoleId', 'luffy')
+    db.run("UPDATE settings SET value = '   ' WHERE key = 'universeId'")
+    db.run("UPDATE settings SET value = '' WHERE key = 'activeRoleId'")
+    expect((await getActiveRole()).universeId).toBe('default')
+    expect(await getSetting('activeRoleId')).toBe('')
+    db.run("UPDATE settings SET value = 'luffy' WHERE key = 'activeRoleId'")
+    expect(() => resolveRoleUniverseId('luffy')).toThrow('世界观冲突')
+    await expect(getActiveRoleId()).rejects.toThrow('世界观冲突')
+    expect(await requestUniverseSwitch('default')).toMatchObject({ ok: true, roleId: 'luffy' })
+    expect((await loadRoleAssembleInput('luffy', 'default')).pack.name).toBe('路飞')
+    expect((await getActiveRole()).universeId).toBe('default')
+    expect(await getActiveRoleId()).toBe('luffy')
+    expect(await getSetting('universeId')).toBe('default')
+  })
+
+  it('世界观为空且存在字母序早于 default 的自定义世界时，仍回退默认世界观与默认主角', async () => {
+    const alphaWorld = `aaa-world-${process.pid}-${Date.now()}`
+    const draft = await saveCharacterDraft({
+      action: 'create',
+      universeId: alphaWorld,
+      title: '字母序靠前世界',
+      roleId: 'hero',
+      roleName: '靠前主角',
+      section: 'identity',
+      content: '测试身份。',
+    })
+    await saveCharacterDraft({ action: 'submit_for_review', draftId: draft.id })
+    await publishCharacterDraft(draft.id)
+
+    expect(listActiveUniverseProtagonists('').map(item => item.id)).toContain('luffy')
+    expect(listActiveUniverseProtagonists('   ').map(item => item.id)).toContain('luffy')
+    expect(listActiveUniverseProtagonists(undefined).map(item => item.id)).toContain('luffy')
+
+    const db = await getDatabase()
+    db.run("UPDATE settings SET value = '   ' WHERE key = 'universeId'")
+    db.run("UPDATE settings SET value = '' WHERE key = 'activeRoleId'")
+
+    expect(await resolveActiveLifeScope()).toEqual({ universeId: 'default', roleId: 'luffy' })
+    expect(await getActiveRoleId()).toBe('luffy')
+    expect((await getActiveRole()).universeId).toBe('default')
+
+    // 若已选中自定义世界主角但 universeId 为空白，按角色反查其所属世界观而非报错或错选
+    db.run("UPDATE settings SET value = '   ' WHERE key = 'universeId'")
+    db.run('UPDATE settings SET value = ? WHERE key = ?', [`${alphaWorld}-hero`, 'activeRoleId'])
+    expect(await resolveActiveLifeScope()).toEqual({ universeId: alphaWorld, roleId: `${alphaWorld}-hero` })
+    expect(await getActiveRoleId()).toBe(`${alphaWorld}-hero`)
+    expect((await getActiveRole()).universeId).toBe(alphaWorld)
+  })
+
+  it('settings 缺省行返回默认值，显式落盘空串对 activeRoleId/universeId 原样保留', async () => {
+    const db = await getDatabase()
+    db.run("DELETE FROM settings WHERE key IN ('activeRoleId', 'universeId')")
+    expect(await getSetting('activeRoleId')).toBe('luffy')
+    expect(await getSetting('universeId')).toBe('default')
+    expect((await getAllSettings()).activeRoleId).toBe('luffy')
+    expect(getAllSettingsReadOnly().universeId).toBe('default')
+
+    await setSetting('activeRoleId', '')
+    await setSetting('universeId', '')
+    expect(await getSetting('activeRoleId')).toBe('')
+    expect(await getSetting('universeId')).toBe('')
+    expect((await getAllSettings()).activeRoleId).toBe('')
+    expect((await getAllSettings()).universeId).toBe('')
+    expect(getAllSettingsReadOnly().activeRoleId).toBe('')
+    expect(getAllSettingsReadOnly().universeId).toBe('')
+  })
+
+  it('只读路径在空 universeId + 空/无效 activeRoleId + 重名默认主角场景下零回写且不自毒化', async () => {
+    const world = path.join(fixture.directory, 'universes', 'other')
+    const role = path.join(world, 'roles', 'luffy')
+    await mkdir(role, { recursive: true })
+    await writeFile(path.join(world, 'manifest.json'), '{}')
+    await writeFile(path.join(role, 'manifest.json'), '{}')
+
+    const db = await getDatabase()
+    db.run("UPDATE settings SET value = '   ' WHERE key = 'universeId'")
+    db.run("UPDATE settings SET value = '' WHERE key = 'activeRoleId'")
+
+    expect(await getActiveRoleId()).toBe('luffy')
+    expect((await getActiveRole()).universeId).toBe('default')
+    expect((await loadActiveRolePack()).id).toBe('luffy')
+    expect((await loadActiveAssembleInput()).pack.name).toBe('路飞')
+    expect((await getActiveRoster()).roleId).toBe('luffy')
+    // 确认只读路径没有偷偷写回 activeRoleId='luffy' 导致二次读取立刻冲突自爆
+    expect(await getSetting('activeRoleId')).toBe('')
+    expect(await getSetting('universeId')).toBe('   ')
+    expect((await getActiveRole()).universeId).toBe('default')
+
+    // 未知旧角色 + 空世界观同样保持纯只读，不回写 activeRoleId 污染配置
+    db.run("UPDATE settings SET value = 'legacy-missing-role' WHERE key = 'activeRoleId'")
+    expect(await getActiveRoleId()).toBe('luffy')
+    expect((await getActiveRole()).universeId).toBe('default')
+    expect(await getSetting('activeRoleId')).toBe('legacy-missing-role')
+  })
+
+  it('显式选定 default 后，重名角色在对话组装、同世界切角、补叙恢复、生活推进与主动找聊全链路均不冲突', async () => {
+    // 制造跨世界同名角色 luffy
+    const conflictWorld = path.join(fixture.directory, 'universes', 'other')
+    const conflictLuffy = path.join(conflictWorld, 'roles', 'luffy')
+    await mkdir(conflictLuffy, { recursive: true })
+    await writeFile(path.join(conflictWorld, 'manifest.json'), JSON.stringify({ id: 'other', title: '其他世界', version: 1, defaultProtagonistId: 'luffy', protagonistIds: ['luffy'] }))
+    await writeFile(path.join(conflictLuffy, 'manifest.json'), JSON.stringify({ id: 'luffy', name: '异界路飞', description: '冲突测试', canBeProtagonist: true }))
+
+    // 在 default 用户目录增加第二个可切换主角，验证同世界切角与切回
+    const altRoleDir = path.join(fixture.directory, 'universes', 'default', 'roles', 'alt-hero')
+    await mkdir(altRoleDir, { recursive: true })
+    await writeFile(path.join(altRoleDir, 'manifest.json'), JSON.stringify({ id: 'alt-hero', name: '备用主角', description: '切角测试', canBeProtagonist: true }))
+    await writeFile(path.join(altRoleDir, 'protected.md'), '你是备用主角。')
+    await writeFile(path.join(altRoleDir, 'mutable.default.md'), '保持自然简洁的对话风格。')
+
+    const db = await getDatabase()
+    db.run("UPDATE settings SET value = '   ' WHERE key = 'universeId'")
+    db.run("UPDATE settings SET value = 'luffy' WHERE key = 'activeRoleId'")
+
+    // 显式选择 default 恢复
+    expect(await requestUniverseSwitch('default')).toMatchObject({ ok: true, universeId: 'default', roleId: 'luffy' })
+
+    // 1. 主对话组装
+    const assemble = await loadActiveAssembleInput()
+    expect(assemble.pack.id).toBe('luffy')
+    expect(assemble.pack.name).toBe('路飞')
+
+    // 2. 同世界切到另一主角再切回 luffy（切回时触发暂停恢复补叙）
+    expect(await requestSwitch('alt-hero')).toMatchObject({ ok: true })
+    expect(await getActiveRoleId()).toBe('alt-hero')
+    expect(await requestSwitch('luffy')).toMatchObject({ ok: true, catchupQueued: true })
+    expect((await getCompanionRuntimeReadModel('luffy'))?.pausedAt).toBeNull()
+
+    // 3. 模拟 luffy 处于暂停态后再次显式恢复补叙，确保 pausedAt 正常清零
+    const pausedAt = Date.now() - 60_000
+    await updateCompanionRuntimeLifecycle({ roleId: 'luffy', universeId: 'default', pausedAt, updatedAt: pausedAt })
+    await recoverActiveCatchup()
+    expect((await getCompanionRuntimeReadModel('luffy'))?.pausedAt).toBeNull()
+
+    // 4. 生活引擎推进（tickActiveRole）
+    const tick = await tickActiveRole(Date.now())
+    expect(tick.roleId).toBe('luffy')
+    expect(tick.paused).toBe(false)
+
+    // 5. 主动找聊（triggerSpontaneousImpulse）
+    const impulse = await triggerSpontaneousImpulse('luffy', Date.now(), {
+      force: true,
+      mockResponse: { impulseText: '显式绑定后的主动问候', contextHint: '回归测试' },
+    })
+    expect(impulse.triggered).toBe(true)
+    expect(impulse.event?.toastMessage).toContain('路飞')
   })
 })

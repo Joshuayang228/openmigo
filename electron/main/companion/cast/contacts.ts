@@ -1,4 +1,5 @@
-import { getRoleVisualDataUrl, getRoleVisuals, loadRelations, loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { getRoleVisualDataUrl, getRoleVisuals, loadRelations, loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { listRelatedCast } from './roster'
 import { formatRelationSummary } from './relation-summary'
 import { listEvents, listEventLinks, getMomentByEventId } from '../core/persistence/life-repository'
@@ -11,7 +12,7 @@ import type { CompanionContactsData, CompanionContactExperience } from '../../..
  * 关键约束：事件、动态、旅行和关联都限定 ownerRoleId；缺失目标不提供死链接，不写第二份事实库。
  */
 export async function getContactsForRole(roleId: string, universeId?: string): Promise<CompanionContactsData> {
-  const resolvedUniverseId = universeId?.trim() || resolveRoleUniverseId(roleId)
+  const resolvedUniverseId = await resolveUniverseIdForRole(roleId, universeId)
   const cast = listRelatedCast(roleId, resolvedUniverseId)
   const ids = new Set(cast.map(person => person.id))
   const nameById = new Map(cast.map(person => [person.id, person.name]))

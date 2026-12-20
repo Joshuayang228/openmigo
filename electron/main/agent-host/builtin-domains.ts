@@ -1,5 +1,6 @@
 import { getCompanionRuntimeReadModel } from '../companion/core/read-models/runtime-read-model'
 import * as identity from '../companion/identity/loader'
+import { resolveUniverseIdForRole } from '../companion/core/scope'
 import * as memory from '../storage/memory-store'
 import { getWorkspaceRoot } from '../workspace/workspace-root'
 import { POST_MOMENT_DEFINITION, publishCompanionMoment } from '../companion/application/publish-moment'
@@ -108,7 +109,8 @@ export function createPersonaDomain(): AgentHostDomainDefinition {
       requiredPermissions: ['persona.read'],
       invoke: async (_input, context) => {
         if (!context.roleId) throw new Error('Persona capability requires roleId')
-        const pack = identity.loadRolePack(context.roleId)
+        const universeId = await resolveUniverseIdForRole(context.roleId)
+        const pack = identity.loadRolePack(context.roleId, universeId)
         return { id: pack.id, name: pack.name, description: pack.description, summary: pack.summary }
       },
     }],

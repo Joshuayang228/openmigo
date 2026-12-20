@@ -27,6 +27,7 @@ import { chatComplete } from '../../llm'
 import { compileCoDecisionReactionRequest } from '../../prompts/registered-request'
 import { loadRoleLifePresets } from '../identity/life-presets'
 import { loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { ensureMainSessionForRole } from '../../storage/session-store'
 import { isActiveRole } from '../../storage/settings-store'
 import type {
@@ -233,7 +234,8 @@ export async function resolveCoDecision(
   try {
     const auxConfig = await loadAuxLLMConfig()
     if (hasLLMAuthentication(auxConfig)) {
-      const rolePack = loadRolePack(roleId)
+      const universeId = await resolveUniverseIdForRole(roleId)
+      const rolePack = loadRolePack(roleId, universeId)
       const protagonistName = rolePack?.name || '伙伴'
       const protagonistBrief = rolePack?.description || '真诚陪伴的数字伙伴'
 

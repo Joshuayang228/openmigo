@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { getDatabase, withDatabaseTransaction } from './database'
 import { createLogger } from '../utils/logger'
-import { getSetting } from './settings-store'
+import { resolveActiveCompanionScope } from '../companion/core/scope'
 import { llmDebugStore } from './llm-debug-store'
 import type { ChatMessage, ChatSession, SessionKind, SessionMessagesPage } from '../../../src/shared/types'
 
@@ -98,7 +98,8 @@ export async function createSession(
   await ensureSessionColumns()
   const id = randomUUID()
   const now = Date.now()
-  const resolvedRoleId = roleId || (await getSetting('activeRoleId'))
+  const explicitRoleId = roleId?.trim()
+  const resolvedRoleId = explicitRoleId || (await resolveActiveCompanionScope()).roleId
   const sessionKind: SessionKind = opts?.sessionKind === 'summon' || opts?.sessionKind === 'workspace'
     ? opts.sessionKind
     : 'main'
@@ -608,7 +609,8 @@ export async function forkSession(sourceSessionId: string, upToMessageId: string
     const newId = randomUUID()
     const now = Date.now()
     const title = String(source[0]) + ' (分支)'
-    const roleId = (source[1] as string) || await getSetting('activeRoleId')
+    const sourceRoleId = typeof source[1] === 'string' ? source[1].trim() : ''
+    const roleId = sourceRoleId || (await resolveActiveCompanionScope()).roleId
     const sessionKind = readSessionKind(source[2])
     const maxOrder = source[3] as number
     db.run(

@@ -16,7 +16,8 @@ import { createLogger } from '../../utils/logger'
 import { getSession } from '../../storage/session-store'
 import { getCompanionRuntimeState } from '../../companion/core/state/runtime-state'
 import { attachWorldAssetImage, getAsset, listAssets } from '../../companion/life/assets'
-import { loadRolePack, resolveRoleUniverseId } from '../../companion/identity/loader'
+import { loadRolePack } from '../../companion/identity/loader'
+import { resolveUniverseIdForRole } from '../../companion/core/scope'
 import { prepareCompanionImageGen, type CompanionImageCategory } from '../../companion/life/image-gen-prep'
 import { IMAGE_REF_SCENE_POLICIES, type ImageRefScene } from '../../companion/life/image-ref-policy'
 import type { ImageAspectRatio } from '../../llm/image-generation'
@@ -379,7 +380,8 @@ export const imageGenerateTool = buildTool({
         ? target
         : resolveGeneratedImageTarget(args.path, context, requestMode)
       if (requestTarget.target !== target.target || mode !== requestMode || rules !== JSON.stringify(getRules())) throw new ImageGenerationError('项目或权限已变化，未发起生图。请检查设置后再操作。')
-      const appearanceAnchor = context?.roleId ? (() => { try { const profile = loadRolePack(context.roleId).profile; return profile ? formatRoleAppearanceForImagePrompt(profile) : '' } catch { return '' } })() : ''
+      const roleUniverseId = context?.roleId ? await resolveUniverseIdForRole(context.roleId) : undefined
+      const appearanceAnchor = context?.roleId ? (() => { try { const profile = loadRolePack(context.roleId, roleUniverseId).profile; return profile ? formatRoleAppearanceForImagePrompt(profile) : '' } catch { return '' } })() : ''
       const wardrobeAnchor = context?.roleId && targetAsset ? await formatWardrobeVisualAnchor(context.roleId, targetAsset) : ''
       const visualAnchor = [appearanceAnchor, wardrobeAnchor].filter(Boolean).join('；')
       const validCategories = new Set<CompanionImageCategory>(['selfie', 'outing', 'food', 'gift', 'hangout', 'scenery', 'mood', 'cover'])
@@ -417,6 +419,7 @@ export const imageGenerateTool = buildTool({
       const prepared = context?.roleId && isCompanionBound
         ? await prepareCompanionImageGen({
             roleId: context.roleId,
+            universeId: roleUniverseId,
             description: args.prompt,
             category: explicitCategory,
             scene: explicitScene,
@@ -489,9 +492,9 @@ export const imageGenerateTool = buildTool({
         broadcastCompanionMomentUpdated({ roleId: context!.roleId!, momentId: targetMomentId })
       }
       if (targetVisualSlot && context?.roleId) {
-        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes, { universeId: resolveRoleUniverseId(context.roleId) })
+        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes, { universeId: roleUniverseId })
         if (!saved.ok) throw new ImageGenerationError(saved.error)
-        broadcastCompanionVisualsUpdated(context.roleId)
+        broadcastCompanionVisualsUpdated(context.roleId, roleUniverseId)
       }
       const preview = await buildModelPreviewImage(image.bytes, path.basename(current.target))
       const ratioWarning = formatAspectRatioDriftWarning(requestedRatio, image.width, image.height)
@@ -623,8 +626,10 @@ export const companionTakePhotoTool = buildTool({
         context?.signal?.throwIfAborted()
       }
 
+      const roleUniverseId = await resolveUniverseIdForRole(context.roleId)
       const prepared = await prepareCompanionImageGen({
         roleId: context.roleId,
+        universeId: roleUniverseId,
         description,
         category,
         scene: explicitScene,
@@ -704,9 +709,9 @@ export const companionTakePhotoTool = buildTool({
         broadcastCompanionMomentUpdated({ roleId: context.roleId, momentId: targetMomentId })
       }
       if (targetVisualSlot) {
-        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes, { universeId: resolveRoleUniverseId(context.roleId) })
+        const saved = await saveRoleVisualOverride(context.roleId, targetVisualSlot, image.bytes, { universeId: roleUniverseId })
         if (!saved.ok) throw new ImageGenerationError(saved.error)
-        broadcastCompanionVisualsUpdated(context.roleId)
+        broadcastCompanionVisualsUpdated(context.roleId, roleUniverseId)
       }
 
       const preview = await buildModelPreviewImage(image.bytes, path.basename(current.target))

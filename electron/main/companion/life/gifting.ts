@@ -32,7 +32,8 @@ import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { readManagedCompanionImageDataUrl, saveManagedCompanionImageBytes } from '../adapters/starter-visual-media'
 import { prepareCompanionImageGen } from './image-gen-prep'
 import { loadRoleLifePresets } from '../identity/life-presets'
-import { getRoleVisualDataUrl, loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { getRoleVisualDataUrl, loadRolePack } from '../identity/loader'
+import { resolveUniverseIdForRole } from '../core/scope'
 import { ensureMainSessionForRole } from '../../storage/session-store'
 import { tryRecordMilestone } from '../growth/milestones'
 import { recordRelationshipEvent } from '../core/persistence/life-repository'
@@ -67,7 +68,7 @@ interface GiftDbRow {
   created_at: number
 }
 
-function resolveReceivedGiftImageUrl(roleId: string, rawUrl: string | null | undefined, giftKey: string): string | undefined {
+function resolveReceivedGiftImageUrl(roleId: string, rawUrl: string | null | undefined, giftKey: string, universeId?: string): string | undefined {
   const candidate = rawUrl?.trim()
     || loadRoleLifePresets(roleId).starterReceivedGifts?.find((item) => item.key === giftKey)?.visualPath
   if (!candidate) return undefined
@@ -76,12 +77,12 @@ function resolveReceivedGiftImageUrl(roleId: string, rawUrl: string | null | und
   }
   if (candidate.startsWith('data:image/')) return candidate
   if (candidate.startsWith('visual/')) {
-    return getRoleVisualDataUrl(roleId, candidate, resolveRoleUniverseId(roleId)) ?? undefined
+    return getRoleVisualDataUrl(roleId, candidate, universeId) ?? undefined
   }
   return candidate
 }
 
-async function scheduleReceivedGiftImageGeneration(roleId: string, giftId: string, giftName: string, userNote?: string): Promise<void> {
+async function scheduleReceivedGiftImageGeneration(roleId: string, giftId: string, giftName: string, userNote?: string, universeId?: string): Promise<void> {
   try {
     const signal = getExecutionSignal()
     if (signal?.aborted) return
@@ -89,6 +90,7 @@ async function scheduleReceivedGiftImageGeneration(roleId: string, giftId: strin
     if (!config) return
     const prepared = await prepareCompanionImageGen({
       roleId,
+      universeId,
       description: `特写静物插画：一件收到的心意礼物「${giftName}」${userNote ? `（寄语背景：${userNote.slice(0, 60)}）` : ''}，温暖柔和光线，干净画面，无文字水印。`,
       category: 'gift',
     })
@@ -108,7 +110,7 @@ async function scheduleReceivedGiftImageGeneration(roleId: string, giftId: strin
   }
 }
 
-function rowToRecord(row: GiftDbRow): CompanionGiftRecord {
+function rowToRecord(row: GiftDbRow, universeId?: string): CompanionGiftRecord {
   let vitalsBuff: CompanionGiftRecord['vitalsBuff']
   let fromCastId: string | undefined
   let fromCastName: string | undefined
@@ -143,7 +145,7 @@ function rowToRecord(row: GiftDbRow): CompanionGiftRecord {
     coGivers,
     userNote: row.user_note || undefined,
     companionReaction: row.companion_reaction,
-    imageUrl: resolveReceivedGiftImageUrl(row.role_id, row.image_url, row.gift_key),
+    imageUrl: resolveReceivedGiftImageUrl(row.role_id, row.image_url, row.gift_key, universeId),
     createdAt: row.created_at,
     vitalsBuff,
   }
@@ -240,7 +242,8 @@ async function ensureStarterReceivedGifts(roleId: string): Promise<void> {
   }
 }
 
-export async function listReceivedGifts(roleId: string, limit = 50): Promise<CompanionGiftRecord[]> {
+export async function listReceivedGifts(roleId: string, limit = 50, opts?: { universeId?: string }): Promise<CompanionGiftRecord[]> {
+  const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
   await ensureGiftTable()
   await ensureStarterReceivedGifts(roleId)
   const db = await getDatabase()
@@ -254,7 +257,7 @@ export async function listReceivedGifts(roleId: string, limit = 50): Promise<Com
   const records: CompanionGiftRecord[] = []
   while (stmt.step()) {
     const row = stmt.getAsObject() as unknown as GiftDbRow
-    records.push(rowToRecord(row))
+    records.push(rowToRecord(row, universeId))
   }
   stmt.free()
   return records
@@ -295,8 +298,9 @@ export async function sendGiftToCompanion(
   const affinity = affinities[giftKey] || 'liked'
 
   let pack: ReturnType<typeof loadRolePack> | null = null
+  const universeId = await resolveUniverseIdForRole(roleId)
   try {
-    pack = loadRolePack(roleId)
+    pack = loadRolePack(roleId, universeId)
   } catch {
     // 允许测试或无 Role Pack 时降级
   }
@@ -445,7 +449,7 @@ export async function sendGiftToCompanion(
   }
 
   if (!opts?.mockResponse) {
-    void scheduleReceivedGiftImageGeneration(roleId, record.id, record.giftName, record.userNote)
+    void scheduleReceivedGiftImageGeneration(roleId, record.id, record.giftName, record.userNote, universeId)
   }
   return record
 }
@@ -489,7 +493,8 @@ export async function recordGiftFromChat(input: ChatGiftInput): Promise<Companio
 
   let protagonistName = input.roleId
   try {
-    const pack = loadRolePack(input.roleId)
+    const universeId = await resolveUniverseIdForRole(input.roleId)
+    const pack = loadRolePack(input.roleId, universeId)
     if (pack?.name) protagonistName = pack.name
   } catch {
     // 忽略 Role Pack 加载降级

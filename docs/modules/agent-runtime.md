@@ -1,5 +1,7 @@
 # Agent 运行时
 
+Debug 单工具运行使用当前主角。主角为空时从已配置世界读取默认主角，世界配置也为空时优先选择已安装的 default 世界。
+
 Debug 的调用链与运行记录由 DevPanel 挂载 UnifiedTraceWorkbench，单次请求详情复用 LLMCallDetailView。Provider 资产由 registered-asset-review 负责分类。查询来源沿 AsyncLocalStorage 传递，缺省为 null。
 
 2026-12-19 复核（二）：`debug/unified-eval-service.ts#resolveUnifiedReportsDir` 在打包态或 `.asar` 路径下切至 `userData/eval-reports/unified` 避免 `ENOTDIR`；`tools/builtins/{file-write,file-edit,file-delete,apply-patch}.ts` 改用 `resolveToolWorkspaceRoot` 防止未选项目时落盘至安装目录；前端 `callbacks/resolve-tools-for-message.ts` 与 `ToolCallbackList.tsx` 修复拒绝/阻断工具状态还原与动词展示并补充流式进度文案，运行时分层与 IPC 边界不变。

@@ -16,7 +16,8 @@ import { loadAuxLLMConfig } from '../../llm/aux-config'
 import { hasLLMAuthentication } from '../../../../src/shared/llm-connection-test'
 import { chatComplete } from '../../llm/index'
 import { compileMomentReplyRequest } from '../../prompts/registered-request'
-import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
+import { loadRolePack } from '../identity/loader'
+import { resolveActiveCompanionScope, resolveUniverseIdForRole } from '../core/scope'
 import type { CompanionEvent, CompanionMoment } from '../types'
 import {
   MOMENT_USER_ACTOR_ID,
@@ -124,12 +125,13 @@ export async function projectMomentFromEvent(
       lifeContext = undefined
     }
   }
+  const resolvedUniverseId = await resolveUniverseIdForRole(event.roleId, opts?.universeId)
   const { text, source } = await resolveMomentText(event, {
     preferLlm: opts?.preferLlm,
     llmConfig,
     outfitName,
     bookName,
-    universeId: opts?.universeId,
+    universeId: resolvedUniverseId,
     lifeContext,
   })
 
@@ -140,7 +142,7 @@ export async function projectMomentFromEvent(
   const interactions = interactionPolicy === 'never' || (interactionPolicy === 'occasional' && !hasSocialSignal)
     ? []
     : await resolveCastInteractions(event, {
-      universeId: opts?.universeId,
+      universeId: resolvedUniverseId,
     preferLlm: opts?.preferLlm, llmConfig, postText: text,
     })
 
@@ -196,7 +198,7 @@ export async function projectMomentFromEvent(
     : []
   for (const participantId of [...new Set(participantIds)]) {
     let castName = participantId
-    try { castName = loadRolePack(participantId, opts?.universeId ?? resolveRoleUniverseId(event.roleId)).name } catch { /* 关系表已在工具入口校验；缺失 NPC 只保留 ID 证据 */ }
+    try { castName = loadRolePack(participantId, resolvedUniverseId).name } catch { /* 关系表已在工具入口校验；缺失 NPC 只保留 ID 证据 */ }
     links.push({
       eventId: event.id,
       roleId: event.roleId,
@@ -210,7 +212,7 @@ export async function projectMomentFromEvent(
   const projected = await withCompanionUnitOfWork(async () => {
     const domainEvent = await appendCompanionDomainEvent({
       roleId: event.roleId,
-      universeId: opts?.universeId ?? resolveRoleUniverseId(event.roleId),
+      universeId: resolvedUniverseId,
       type: event.type === 'moment' ? 'moment_published' : 'life_event_published',
       sourceType: 'companion_event',
       sourceId: event.id,
@@ -414,14 +416,15 @@ async function canAutomaticallyPost(roleId: string, now: number, candidate: Comp
 
 /** tick 推进到期生活事件，朋友圈由同一自动策略选择分享。 */
 export async function publishAndProjectDue(roleId: string, now: number, parentSpanId?: string, universeId?: string): Promise<number> {
-  return publishAndProjectRange(roleId, 0, now, { preferLlm: true, parentSpanId, automatic: true, universeId: universeId ?? resolveRoleUniverseId(roleId) })
+  const resolvedUniverseId = await resolveUniverseIdForRole(roleId, universeId)
+  return publishAndProjectRange(roleId, 0, now, { preferLlm: true, parentSpanId, automatic: true, universeId: resolvedUniverseId })
 }
 
 export async function listMomentsForRole(
   roleId: string,
-  opts?: { limit?: number; offset?: number },
+  opts?: { limit?: number; offset?: number; universeId?: string },
 ): Promise<CompanionMoment[]> {
-  await ensureStarterMoments(roleId)
+  await ensureStarterMoments(roleId, opts?.universeId)
   return listMoments(roleId, opts)
 }
 
@@ -642,8 +645,8 @@ async function scheduleDelayedMomentReply(reply: MomentReply, universeId: string
 }
 
 export async function recoverDelayedMomentReplies(): Promise<void> {
-  const roleId = await getSetting('activeRoleId')
-  const universeId = await getSetting('universeId')
+  const { roleId, universeId } = await resolveActiveCompanionScope()
+
   const kind = COMPANION_FOLLOWUP.momentDelayedReply
   await dispatchCompanionOutbox({
     roleId,
@@ -662,7 +665,10 @@ export async function recoverDelayedMomentReplies(): Promise<void> {
         idempotencyKey: event.id,
         correlationId: event.correlationId,
         handler: () => persistMomentReplyAndNotify({ ...reply, occurredAt: Date.now() }, async () => {
-          if (await getSetting('universeId') !== universeId) throw new Error('朋友圈原世界观已切换。')
+          const currentScope = await resolveActiveCompanionScope()
+          if (currentScope.roleId !== roleId || currentScope.universeId !== universeId) {
+            throw new Error('朋友圈原世界观已切换。')
+          }
           await assertCompanionOutboxClaim(message)
           const parent = await store.getMomentUserInteraction(roleId, reply.parentInteractionId)
           if (parent?.kind !== 'comment' || parent.momentId !== reply.momentId || parent.actorType !== 'user') return false
@@ -740,9 +746,9 @@ export async function addMomentCommentForRole(
   // 自主回复：由模型/在场 NPC 自主决策是否回复、谁来回复以及延迟时长
   try {
     const config = await loadAuxLLMConfig()
-    const pack = loadRolePack(roleId)
+    const universeId = await resolveUniverseIdForRole(roleId, opts?.universeId)
+    const pack = loadRolePack(roleId, universeId)
     if (!isTrivialPlaceholderComment(normalized.text) && hasLLMAuthentication(config)) {
-      const universeId = opts?.universeId ?? resolveRoleUniverseId(roleId)
       const roster = buildRosterLines(roleId, universeId)
       const castContext = roster.map((r) => `${r.otherName}（ID: ${r.otherId}，关系: ${r.relationType}，简介: ${r.text}）`).join('\n')
 
@@ -828,7 +834,8 @@ export async function addProtagonistMomentCommentForRole(
   if (moment.roleId !== roleId) return { ok: false, code: 'ROLE_MISMATCH', error: '只能互动当前主角的动态' }
   let protagonistName = roleId
   try {
-    protagonistName = loadRolePack(roleId).name || roleId
+    const universeId = await resolveUniverseIdForRole(roleId)
+    protagonistName = loadRolePack(roleId, universeId).name || roleId
   } catch {
     // 测试或未注册角色兜底
   }
