@@ -2082,3 +2082,5 @@ Playground 提示词管理器 v3 候选：调整文字职责与阅读比例，�
 删除 4 个无运行时引用的组件文件：`CastPanel.tsx`、`CompanionNowBanner.tsx`、`WorldStatePanel.tsx`、`WorldLifeSliceDetail.tsx`。Knip 文件告警降至 10 个，剩余项已核对为注册表、测试夹具或真实 IPC 依赖。
 
 继续清理 Knip 文件告警：删除无运行时引用的 `CompanionStatusBar.tsx` 与 `LLMCallsPanel.tsx`，同步移除伙伴状态条注册项。文件告警降至 8 个。
+
+继续清理 Knip 文件告警：删除无运行时引用的 Playground HTML 批注候选及其转发格式文件，并移除对应组件注册项。文件告警降至 6 个。
