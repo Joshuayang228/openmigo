@@ -2076,3 +2076,5 @@ Playground 提示词管理器 v3 候选：调整文字职责与阅读比例，�
 - 收口伙伴世界观解析和数值反序列化边界。缺省世界观按角色资产解析，数值字段不再用假值回退吞掉合法 `0`。
 
 本轮死代码审计移除 `@codemirror/language`、`@electron/rebuild` 和直接声明的 `tailwindcss` 依赖。Knip 仍报告 15 个历史入口文件与 193 个公开导出，涉及 Debug / Playground 保留源、测试门面和 IPC / 资产注册契约，当前不删除以免破坏已验证入口。`taskkill.exe` 为 Windows 系统命令。
+
+删除已确认孤立的 `electron/main/tools/builtins/companion-universe.ts`。世界观切换现由 Companion Facade / IPC / Agent Host 注册链提供，旧文件不再作为内置工具入口。
