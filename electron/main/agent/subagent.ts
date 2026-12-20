@@ -47,8 +47,6 @@ export type { SubAgentConfig, SubAgentResult } from '../tools/subagent-executor'
  * 不匹配预设的 role 按自由字符串处理（向后兼容）。
  */
 export { AGENT_ROLES }
-export type { AgentRole }
-
 
 /** 模式严格程度序（数字越大越严）——用于权限只降不升比较 */
 const MODE_STRICTNESS: Record<ExecutionMode, number> = {
@@ -68,15 +66,6 @@ export function resolveChildExecutionMode(parentMode: ExecutionMode | undefined)
   if (!parentMode) return 'auto'
   // 子 Agent 期望 auto，但不能比父级更宽松 → 取更严的
   return MODE_STRICTNESS['auto'] >= MODE_STRICTNESS[parentMode] ? 'auto' : parentMode
-}
-
-/** 取两个执行模式中更严格的一方（用于子 Agent 续跑时与父级当前模式求交集，只降不升） */
-export function resolveStricterExecutionMode(
-  a: ExecutionMode,
-  b: ExecutionMode | undefined,
-): ExecutionMode {
-  if (!b) return a
-  return MODE_STRICTNESS[a] >= MODE_STRICTNESS[b] ? a : b
 }
 
 /**

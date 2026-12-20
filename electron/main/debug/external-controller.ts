@@ -7,7 +7,7 @@ import { runtime } from '../agent/runtime'
 // compaction 等上下文压力评测会发送 ~430KB 文本，因此单请求体上限设为 2MB 且保持有界。
 const MAX_BODY = 2 * 1024 * 1024
 
-export interface ExternalEvalMcpServer {
+interface ExternalEvalMcpServer {
   id: string
   command: string
   args: string[]

@@ -39,7 +39,7 @@ import { CodeMirrorEditor } from './chat/right-dock/preview/CodeMirrorEditor'
 import { ImageAnnotatePreview } from './chat/right-dock/preview/ImageAnnotatePreview'
 import type { AnnotationQueueItem, PptxSlideData, SpreadsheetSheetData } from './chat/right-dock/preview/annotation-format'
 
-export interface FileBrowserPreviewEntry {
+interface FileBrowserPreviewEntry {
   name: string
   path: string
   isDir: boolean

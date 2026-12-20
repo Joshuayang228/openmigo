@@ -1,5 +1,7 @@
 # 权限（permission）
 
+工具策略常量保留在所属模块内。工作区权限、确认与沙箱判断继续由现有执行入口调用。
+
 2026-12-19 复核（八）：`sandbox/file-path-guard.ts` 新增 `resolveToolWorkspaceRoot` 并在 `file_write`/`file_edit`/`file_delete`/`apply_patch` 统一接入，当 `ctx` 显式携带 `workspaceRoot: undefined`（未选择项目）时不再把 `runtime.ts` 回退的 `workdir`（`process.cwd()` 安装目录）误认成合法工作区，并明确提示先选择项目目录；`file_write` 在无工作区时同步拦截相对路径写入。
 
 2026-12-18 复核（七）：`sandbox/os-sandbox.ts` 新增 `getOsSandboxCapability()` 并经 `settings:get-runtime-summary` + `useOsSandboxCapability` 透出至 `ChatApprovalControl` 底部，诚实展示「系统级沙箱（macOS Seatbelt / Linux Bubblewrap）」与「应用层护栏（无 OS 沙箱）」真实状态；`electron/main/index.ts` 与 `HtmlAnnotatePreview.tsx` 将 HTML 预览协议及 `srcDoc` 降级双路径默认 CSP 收紧为纯离线安全预览；`agent/loop.ts` 在 Turn/Step 账本任一失败时均阻断写入工具并确保 `tool_end` 与 `needs_recovery` 一致性。

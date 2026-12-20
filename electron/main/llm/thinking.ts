@@ -19,11 +19,11 @@ export interface ThinkingCapabilityEntry {
   note?: string
 }
 
-export function normalizeBaseUrl(baseUrl: string): string {
+function normalizeBaseUrl(baseUrl: string): string {
   return (baseUrl || '').trim().replace(/\/+$/, '').toLowerCase()
 }
 
-export function capabilityCacheKey(baseUrl: string, model: string): string {
+function capabilityCacheKey(baseUrl: string, model: string): string {
   return `${normalizeBaseUrl(baseUrl)}|${(model || '').trim().toLowerCase()}`
 }
 
@@ -116,7 +116,7 @@ export async function setThinkingCapability(
  * 辅助调用应否关闭 thinking。
  * 优先级：探测 supported → 关；探测 unsupported → 不关；未知 → 启发式。
  */
-export async function shouldDisableThinkingForAux(
+async function shouldDisableThinkingForAux(
   baseUrl: string,
   model: string,
 ): Promise<boolean> {

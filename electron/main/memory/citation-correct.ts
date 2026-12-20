@@ -82,5 +82,3 @@ export async function correctCitedMemory(
   recordCorrection('delete')
   return { ok: true, action: 'deleted', id: memId }
 }
-
-export const __test = { planCitationCorrection }

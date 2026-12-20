@@ -1,3 +1,4 @@
+import { resolveRuleAssetBucket } from '../../src/components/debug/registered-asset-review'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
@@ -62,7 +63,6 @@ describe('Provider 生产资产目录', () => {
 
     const settingsSource = readFileSync('src/components/SettingsPanel.tsx', 'utf-8')
     const appSource = readFileSync('src/App.tsx', 'utf-8')
-    const promptManagerSource = readFileSync('src/components/debug/PromptManagerPanel.tsx', 'utf-8')
     expect(settingsSource).toContain('PROVIDER_PRESET_GROUPS')
     expect(settingsSource).not.toContain('const PRESET_GROUPS')
     expect(appSource).not.toContain('QUICK_PROVIDER_ENTRIES')
@@ -72,9 +72,9 @@ describe('Provider 生产资产目录', () => {
     expect(composerSource).toContain('data-testid="chat-current-model"')
     expect(composerSource).toContain('title={modelLabel}>{modelLabel}</span>')
     expect(appSource).not.toContain('const MODEL_PRESETS')
-    expect(promptManagerSource).toContain("asset.assetType !== 'provider-capability'")
-    expect(promptManagerSource).toContain("asset.assetType !== 'provider-policy'")
-    expect(promptManagerSource).toContain("asset.assetType !== 'provider-preset'")
+    for (const assetType of ['provider-capability', 'provider-policy', 'provider-preset'] as const) {
+      expect(resolveRuleAssetBucket({ assetType, key: 'provider:fixture', name: '模型' })).toBe('model')
+    }
   })
 
   it('OpenAI 请求纯构造器保留工具、Response Format、Thinking 和图片结构', () => {

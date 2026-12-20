@@ -12,9 +12,9 @@
 
 import { PROMPT_KEYS, type CorePromptAssetKey } from '../../../prompts/keys'
 
-export type LifeFactorLayer = 'inner' | 'relationship' | 'world' | 'rhythm' | 'expression'
+type LifeFactorLayer = 'inner' | 'relationship' | 'world' | 'rhythm' | 'expression'
 
-export type LifeFactorKey =
+type LifeFactorKey =
   | 'vitals'
   | 'dynamic_status_tags'
   | 'emotion_memory'
@@ -126,7 +126,7 @@ export const COMPANION_PROJECTION_SURFACES: readonly CompanionProjectionSurface[
     toolNames: ['companion_read_world'],
     promptKeys: [PROMPT_KEYS.companionInnerThought, PROMPT_KEYS.companionNightlyReflection, PROMPT_KEYS.companionVulnerabilityReaction],
     backendSources: ['electron/main/companion/life/inner-thoughts.ts', 'electron/main/companion/life/nightly-reflection.ts', 'electron/main/companion/life/vulnerability.ts'],
-    frontendSources: ['src/components/world/WorldJournalPanel.tsx', 'src/components/world/VulnerabilityCard.tsx'],
+    frontendSources: ['src/components/world/WorldJournalPanel.tsx'],
   },
   {
     id: 'surface.world.culture',

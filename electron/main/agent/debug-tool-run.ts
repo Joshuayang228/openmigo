@@ -25,7 +25,7 @@ import { getDefaultProtagonistId } from '../companion/identity/loader'
 
 const log = createLogger('DebugToolRun')
 
-export const DEBUG_TOOL_SESSION_ID = 'debug-playground'
+const DEBUG_TOOL_SESSION_ID = 'debug-playground'
 
 export type DebugToolRunInput = {
   name: string
@@ -57,7 +57,7 @@ function resolveSandboxMode(raw: unknown): SandboxMode {
  * 预检：工具级 +（shell_exec 时）命令级权限。
  * 返回合并后的「最严」决策，供 UI 展示 chain。
  */
-export async function preflightDebugTool(
+async function preflightDebugTool(
   registry: ToolRegistry,
   input: { name: string; args?: Record<string, unknown> },
 ): Promise<{
@@ -189,5 +189,3 @@ export async function runDebugTool(
     return { ok: false, error: '调试工具执行失败，请检查参数或系统状态。', permission: pre.permission }
   }
 }
-
-export const __test = { resolveSandboxMode, DEBUG_TOOL_SESSION_ID }

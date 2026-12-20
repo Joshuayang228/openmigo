@@ -7,7 +7,7 @@
  * - unknown:   未匹配，按 SandboxMode 决定行为
  */
 
-export type CommandRisk = 'safe' | 'dangerous' | 'unknown'
+type CommandRisk = 'safe' | 'dangerous' | 'unknown'
 
 export interface CommandAssessment {
   risk: CommandRisk

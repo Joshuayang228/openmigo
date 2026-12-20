@@ -1,6 +1,6 @@
 import type { ToolCallbackItem } from './types'
 
-export type FileArtifactKind =
+type FileArtifactKind =
   | 'html'
   | 'markdown'
   | 'image'

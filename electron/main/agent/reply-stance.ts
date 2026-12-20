@@ -125,12 +125,3 @@ export function formatReplyStanceForPrompt(result: ReplyStanceResult): string {
     .filter(Boolean)
     .join('\n')
 }
-
-export const __test = {
-  RE_PUSHBACK,
-  RE_DANGER,
-  RE_EMOTION,
-  RE_CLEAR_ACT,
-  RE_UNCLEAR,
-  GUIDANCE,
-}

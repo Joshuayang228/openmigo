@@ -14,7 +14,7 @@ import {
 
 export type FoundationStoryGroupId = 'behavior' | 'state' | 'developer'
 export type FoundationStoryNavigationGroupId = 'buttons' | 'input-form' | 'tabs-selection' | 'overlay' | 'menu-tooltip' | 'badge-tag' | 'state-feedback' | 'loading-progress' | 'tool-card' | 'content-assets' | 'file-diff' | 'layout-scroll' | 'cards'
-export type FoundationStoryRendererId = 'ui-controls' | 'advanced'
+type FoundationStoryRendererId = 'ui-controls' | 'advanced'
 export type FoundationStoryLifecycle = UiComponentStatus
 
 export interface FoundationStoryGroupDefinition {
@@ -113,22 +113,18 @@ export const FOUNDATION_STORIES = [
 ] as const satisfies readonly FoundationStoryRecord[]
 
 export type FoundationStoryDefinition = (typeof FOUNDATION_STORIES)[number]
-export type FoundationStoryKey = FoundationStoryDefinition['key']
+type FoundationStoryKey = FoundationStoryDefinition['key']
 export type FoundationStoryViewId = FoundationStoryDefinition['viewId']
-export type AdvancedFoundationStory = Extract<FoundationStoryDefinition, { renderer: 'advanced' }>
+type AdvancedFoundationStory = Extract<FoundationStoryDefinition, { renderer: 'advanced' }>
 export type AdvancedFoundationStoryKey = AdvancedFoundationStory['key']
 
-export const FOUNDATION_STORY_REGISTRY = Object.fromEntries(
+const FOUNDATION_STORY_REGISTRY = Object.fromEntries(
   FOUNDATION_STORIES.map((story) => [story.key, story]),
 ) as Record<FoundationStoryKey, FoundationStoryDefinition>
 
 const FOUNDATION_STORY_BY_VIEW = Object.fromEntries(
   FOUNDATION_STORIES.map((story) => [story.viewId, story]),
 ) as Record<FoundationStoryViewId, FoundationStoryDefinition>
-
-export function getFoundationStory(key: FoundationStoryKey): FoundationStoryDefinition {
-  return FOUNDATION_STORY_REGISTRY[key]
-}
 
 export function getFoundationStoryByViewId(viewId: string): FoundationStoryDefinition | undefined {
   return FOUNDATION_STORY_BY_VIEW[viewId as FoundationStoryViewId]
@@ -144,8 +140,4 @@ export function getFoundationStoriesByNavigationGroup(group: FoundationStoryNavi
 
 export function getFoundationStoryLifecycle(story: FoundationStoryDefinition): FoundationStoryLifecycle {
   return UI_COMPONENT_REGISTRY[story.assetKey].status
-}
-
-export function getFoundationStoryLabels(): readonly string[] {
-  return FOUNDATION_STORIES.map((story) => story.labelZh)
 }

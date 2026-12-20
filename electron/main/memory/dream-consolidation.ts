@@ -21,7 +21,7 @@ const log = createLogger('MemoryDream')
 
 export const DREAM_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const DREAM_MIN_NEW_MEMORIES = 5
-export const DREAM_SETTING_KEY = 'memoryDreamLastConsolidatedAt'
+const DREAM_SETTING_KEY = 'memoryDreamLastConsolidatedAt'
 
 export interface DreamOperation {
   action: 'update' | 'delete'

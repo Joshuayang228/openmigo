@@ -115,7 +115,7 @@ export function ChatFileChip({
 /**
  * 输入区待发送图片缩略图（与 ChatFileChip 等高 52×52，移除角标仅 hover/focus 浮现）。
  */
-export function ChatImageThumb({
+function ChatImageThumb({
   image,
   onRemove,
 }: {

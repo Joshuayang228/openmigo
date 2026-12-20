@@ -9,7 +9,6 @@ let sink: DiagnosticHistorySink | undefined
 let sinkFailures = 0
 
 export function setDiagnosticHistorySink(next?: DiagnosticHistorySink): void { sink = next }
-export function getDiagnosticSinkFailures(): number { return sinkFailures }
 
 /** 背景：生产追踪不能反向依赖数据库，也不能因诊断失败中断模型 / 工具。
  * 意图：启动装配同步 sink；有界排队由存储负责，不创建悬空 Promise。

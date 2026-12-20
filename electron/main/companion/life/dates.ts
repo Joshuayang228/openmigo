@@ -16,7 +16,7 @@ export function toLocalDateString(ms: number): string {
 }
 
 /** 本地日 00:00:00.000 的 epoch ms；非法 date 抛错 */
-export function localMidnightMs(dateStr: string): number {
+function localMidnightMs(dateStr: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr)
   if (!m) throw new Error(`Invalid date: ${dateStr}`)
   const y = Number(m[1])

@@ -16,7 +16,7 @@ import { LAYOUT_BOUNDS, LAYOUT_KEYS, usePersistedNumber } from '../../../shared/
 import { LAYOUT_CLASSES } from '../../../shared/content-layout'
 import type { WorkspaceChatFocus } from '../../../shared/types'
 
-export interface ReviewPanelPreviewFile {
+interface ReviewPanelPreviewFile {
   path: string
   toolName: string
   updatedAt: number
@@ -28,7 +28,7 @@ export interface ReviewPanelPreviewFile {
   deletions?: number
 }
 
-export interface ReviewPanelPreviewData {
+interface ReviewPanelPreviewData {
   files: readonly ReviewPanelPreviewFile[]
   initialMode?: DiffViewMode
   fileSelector?: 'list' | 'select'

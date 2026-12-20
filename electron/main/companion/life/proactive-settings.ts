@@ -30,7 +30,7 @@ export function isInQuietHours(
   return h >= start || h < end
 }
 
-export function clampHour(n: number): number {
+function clampHour(n: number): number {
   if (!Number.isFinite(n)) return 0
   return Math.min(23, Math.max(0, Math.floor(n)))
 }

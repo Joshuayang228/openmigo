@@ -40,7 +40,7 @@ export interface RailWorldShortcutOption {
   icon: ReactNode
 }
 
-export const RAIL_WORLD_SHORTCUT_OPTIONS: readonly RailWorldShortcutOption[] = [
+const RAIL_WORLD_SHORTCUT_OPTIONS: readonly RailWorldShortcutOption[] = [
   { id: 'scheduler', label: '定时任务', icon: createElement(Clock, { size: 20, strokeWidth: 1.65 }) },
   { id: 'moments', label: '朋友圈', icon: createElement(getWorldSurfaceIcon('moments'), { size: 20, strokeWidth: 1.65 }) },
   { id: 'journal', label: '日记', icon: createElement(getWorldSurfaceIcon('journal'), { size: 20, strokeWidth: 1.65 }) },
@@ -53,7 +53,7 @@ export const RAIL_WORLD_SHORTCUT_OPTIONS: readonly RailWorldShortcutOption[] = [
 ]
 
 export const DEFAULT_RAIL_WORLD_SHORTCUTS: readonly RailShortcutId[] = ['scheduler', 'moments', 'journal', 'keepsakes']
-export const RAIL_WORLD_SHORTCUTS_STORAGE_KEY = 'my-agent:rail-world-shortcuts'
+const RAIL_WORLD_SHORTCUTS_STORAGE_KEY = 'my-agent:rail-world-shortcuts'
 const RAIL_SCHEDULER_MIGRATED_KEY = 'my-agent:rail-scheduler-migrated-v1'
 
 const VALID_SHORTCUT_IDS = new Set<RailShortcutId>(RAIL_WORLD_SHORTCUT_OPTIONS.map((o) => o.id))

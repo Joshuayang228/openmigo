@@ -10,7 +10,7 @@ export interface NightlyReflectionPromptInput {
   recentUserChatSummary?: string
 }
 
-export const NIGHTLY_REFLECTION_SYSTEM_PROMPT =
+const NIGHTLY_REFLECTION_SYSTEM_PROMPT =
   '以角色第一人称记下睡前回想今天的具体小事与一句记在心里的念头；直白、落地，禁止抒情散文腔和鸡汤格言。'
 
 /**

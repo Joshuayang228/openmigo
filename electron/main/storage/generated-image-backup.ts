@@ -9,7 +9,7 @@ import { finishBackupMedia, markPendingBackupMedia } from './backup-recovery'
 
 export type BackupImageReference = Omit<GeneratedImageReference, 'path'> & { fileName: string }
 export type BackupImageMedia = Omit<GeneratedImageReference, 'path'> & { data: string }
-export const BACKUP_IMAGE_LIMITS = { count: 32, totalBytes: 16 * 1024 * 1024 } as const
+const BACKUP_IMAGE_LIMITS = { count: 32, totalBytes: 16 * 1024 * 1024 } as const
 export class BackupImageError extends Error {}
 
 interface ImageSession {

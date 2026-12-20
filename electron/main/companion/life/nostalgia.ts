@@ -31,10 +31,6 @@ export function _resetNostalgiaState(): void {
   lastReminiscedByRole.clear()
 }
 
-export function getLastReminiscedAt(roleId: string): number | undefined {
-  return lastReminiscedByRole.get(roleId)
-}
-
 export async function pickNostalgicReminiscence(
   roleId: string,
   now = Date.now(),

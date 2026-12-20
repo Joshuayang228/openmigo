@@ -11,8 +11,6 @@ import type { RolePack } from '../types'
 import { loadCastDisplayLine, loadCastScenePrompt } from './scene-prompts'
 import { formatRelationSummary } from './relation-summary'
 
-export { formatRelationSummary } from './relation-summary'
-
 const TYPE_LABELS: Record<string, string> = {
   colleague: '同事',
   friend: '朋友',

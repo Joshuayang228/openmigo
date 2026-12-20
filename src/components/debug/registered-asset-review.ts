@@ -68,7 +68,7 @@ export function registeredAssetClassification(asset: ModelContextAsset): { group
 export function uniqueRegisteredAssets(assets: readonly ModelContextAsset[]): ModelContextAsset[] {
   return [...new Map(assets.map(asset => [asset.key, asset])).values()]
 }
-export function inReviewScope(asset: ModelContextAsset, scope: AssetReviewScope): boolean {
+function inReviewScope(asset: ModelContextAsset, scope: AssetReviewScope): boolean {
   return scope === 'all' || (scope === 'prompts' ? asset.assetType === 'prompt' : asset.assetType !== 'prompt')
 }
 export function filterRegisteredAssets(assets: readonly ModelContextAsset[], scope: AssetReviewScope, roleId: string, query: string): ModelContextAsset[] {
@@ -307,7 +307,7 @@ const USAGE_KIND_LABELS: Record<string, string> = {
   'skill-activation': '技能激活',
 }
 
-export function formatAssetUsageKindLabel(usageKind: string): string {
+function formatAssetUsageKindLabel(usageKind: string): string {
   return Object.hasOwn(USAGE_KIND_LABELS, usageKind) ? USAGE_KIND_LABELS[usageKind] : usageKind
 }
 
@@ -342,7 +342,7 @@ const ROLE_RELATIVE_FILE_RE = /(\/roles\/[^/]+\/.+)$/
 /**
  * 提取角色文件资产的归一化相对路径（/roles/<roleId>/<file>），用于在「规则与出厂档案」中过滤已被「提示词」收录的同一源文件，避免两页重复展示。
  */
-export function extractRoleRelativeFilePath(source: string): string | null {
+function extractRoleRelativeFilePath(source: string): string | null {
   const match = ROLE_RELATIVE_FILE_RE.exec(source)
   return match ? match[1] : null
 }

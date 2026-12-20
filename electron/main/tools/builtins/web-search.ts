@@ -53,7 +53,7 @@ export async function resolveStoredDeepSeekApiKey(): Promise<string> {
   return ''
 }
 
-export interface NormalizedSearchResult {
+interface NormalizedSearchResult {
   title: string
   url: string
   content: string

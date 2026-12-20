@@ -11,7 +11,7 @@
 import { create } from 'zustand'
 import type { CompanionRoleVisuals } from '../shared/types'
 
-export interface CompanionStatusMetrics {
+interface CompanionStatusMetrics {
   mood: number
   energy: number
   socialNeed: number
@@ -19,7 +19,7 @@ export interface CompanionStatusMetrics {
   relationshipPhase: string | null
 }
 
-export interface CompanionActivePayload {
+interface CompanionActivePayload {
   id: string
   name: string
   description: string

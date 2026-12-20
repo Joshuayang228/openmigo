@@ -38,7 +38,7 @@ export interface ConversationDebugEvent {
   detail: string
 }
 
-export type ConversationDebugCallStatus = 'running' | 'success' | 'error'
+type ConversationDebugCallStatus = 'running' | 'success' | 'error'
 
 export interface ConversationDebugCall {
   id: string

@@ -73,7 +73,7 @@ export function normalizeCatchupSummaryText(raw: string): string | null {
   return `${SUMMARY_PREFIX}${t}`
 }
 
-export async function generateCatchupSummaryViaLlm(
+async function generateCatchupSummaryViaLlm(
   roleId: string,
   pausedAt: number,
   fineStart: number,

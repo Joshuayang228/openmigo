@@ -157,14 +157,14 @@ export async function addAsset(input: {
 export const ASSET_KIND_WARDROBE = 'wardrobe'
 export const ASSET_KIND_BOOKSHELF = 'bookshelf'
 export const ASSET_KIND_CULTURE = 'culture'
-export const ASSET_KIND_HOME = 'home'
+const ASSET_KIND_HOME = 'home'
 export const ASSET_KIND_FOOTPRINT = 'footprint'
-export const ASSET_KIND_FURNITURE = 'furniture'
+const ASSET_KIND_FURNITURE = 'furniture'
 
 /** 用户维护表单只允许六类生活资产；symbolic-item 由 Role Pack / world.default 出厂并可备份，不开放为任意用户输入。 */
 export const USER_CREATABLE_ASSET_KINDS = ['wardrobe', 'bookshelf', 'culture', 'home', 'footprint', 'furniture'] as const
 
-export type UserCreatableAssetKind = (typeof USER_CREATABLE_ASSET_KINDS)[number]
+type UserCreatableAssetKind = (typeof USER_CREATABLE_ASSET_KINDS)[number]
 
 const LONG_TEXT_FIELDS = new Set([
   'note',
@@ -195,7 +195,7 @@ function allowsLongText(kind: string): boolean {
     || kind === ASSET_KIND_FURNITURE
 }
 
-export function normalizeAssetName(name: unknown): { ok: true; value: string } | { ok: false; error: string } {
+function normalizeAssetName(name: unknown): { ok: true; value: string } | { ok: false; error: string } {
   const value = typeof name === 'string' ? name.trim() : ''
   if (!value || value.length > 40) return { ok: false, error: '名称无效（1–40 字）' }
   return { ok: true, value }
@@ -206,7 +206,7 @@ export function normalizeAssetName(name: unknown): { ok: true; value: string } |
  * 设计意图：按资产类型识别正文白名单，超限拒绝整次写入；短标签保持兼容截断。
  * 关键约束：先规范化全部字段再交给 SQL；不得部分保存；正文不做日志。
  */
-export function applyAssetPayloadPatch(
+function applyAssetPayloadPatch(
   kind: string,
   current: Record<string, unknown>,
   patch?: Record<string, unknown>,
@@ -250,7 +250,7 @@ export function applyAssetPayloadPatch(
   return consistencyError ? { ok: false, error: consistencyError } : { ok: true, payload: next }
 }
 
-export function isUserCreatableAssetKind(kind: string): kind is UserCreatableAssetKind {
+function isUserCreatableAssetKind(kind: string): kind is UserCreatableAssetKind {
   return (USER_CREATABLE_ASSET_KINDS as readonly string[]).includes(kind)
 }
 
@@ -403,7 +403,7 @@ function wardrobeReferenceError(db: Awaited<ReturnType<typeof getDatabase>>, rol
   return null
 }
 
-export type AssetKind = typeof ASSET_KIND_WARDROBE | typeof ASSET_KIND_BOOKSHELF | typeof ASSET_KIND_CULTURE | typeof ASSET_KIND_HOME | typeof ASSET_KIND_FOOTPRINT | typeof ASSET_KIND_FURNITURE
+type AssetKind = typeof ASSET_KIND_WARDROBE | typeof ASSET_KIND_BOOKSHELF | typeof ASSET_KIND_CULTURE | typeof ASSET_KIND_HOME | typeof ASSET_KIND_FOOTPRINT | typeof ASSET_KIND_FURNITURE
 
 export interface CompanionStarterAssetDefinition {
   key: string
@@ -413,7 +413,6 @@ export interface CompanionStarterAssetDefinition {
 }
 
 type StarterItem = Omit<CompanionStarterAssetDefinition, 'kind'>
-
 
 /**
  * 返回角色的静态 starter 资产定义，供生产资产目录读取。
@@ -538,7 +537,7 @@ function backfillRowStarterImage(
 /**
  * 某 kind 空柜时播种 starter（幂等稳定 id：`{kind}:{roleId}:{key}`）。
  */
-export async function ensureStarterForKind(
+async function ensureStarterForKind(
   roleId: string,
   kind: AssetKind,
 ): Promise<{ created: number }> {
@@ -741,7 +740,7 @@ function worldTripStarters(roleId: string): StarterItem[] {
  * 设计意图：结合 companion_asset_seeds 一次性补齐缺失的出厂文化记录，并为既有记录回填静态配图。
  * 关键约束：仅对拥有文化种子的角色生效；标记写入后若用户删除作品，绝不再次自动补种。
  */
-export async function ensureStarterCulture(roleId: string): Promise<{ created: number }> {
+async function ensureStarterCulture(roleId: string): Promise<{ created: number }> {
   const starter = startersFor(ASSET_KIND_CULTURE, roleId)
   if (!starter.length) return { created: 0 }
   await ensureTables()
@@ -1075,7 +1074,7 @@ export function shouldAttachBookshelfRef(input: {
   return false
 }
 
-export const BOOKSHELF_PROMPT_LIMIT = 3
+const BOOKSHELF_PROMPT_LIMIT = 3
 
 export function latestReadingNote(payload: Record<string, unknown>, field: 'text' | 'observation' | 'inference' = 'text'): string {
   const notes = Array.isArray(payload.readingNotes) ? payload.readingNotes : []
@@ -1124,7 +1123,7 @@ export async function collectBookshelfSlice(
   }
 }
 
-export const LIFE_ASSETS_PROMPT_LIMIT = 3
+const LIFE_ASSETS_PROMPT_LIMIT = 3
 
 const ACTIVE_CULTURE_STATUS: Record<string, { field: string; values: string[]; verb: string }> = {
   reading: { field: 'readingStatus', values: ['reading'], verb: '在读' },
@@ -1396,7 +1395,6 @@ export async function maybeGrantFromEvent(input: {
     return null
   }
 }
-
 
 /**
  * 按节制节奏（默认 48 小时冷却）推进当前精读书籍的连载页码与读书笔记。

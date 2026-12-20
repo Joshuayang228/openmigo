@@ -458,7 +458,3 @@ export async function ensureLifeSchema(): Promise<void> {
 
   initializedLifeDbs.add(db)
 }
-
-export function resetLifeSchemaForTesting(): void {
-  initializedLifeDbs = new WeakSet<object>()
-}

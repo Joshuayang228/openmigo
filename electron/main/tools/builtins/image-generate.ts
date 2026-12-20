@@ -109,7 +109,7 @@ async function buildModelPreviewImage(bytes: Buffer, fileName: string): Promise<
  * 同一条多图消息内从最后一张往前编号，按 1-based 序号（1 = 最新一张）解码并回传来源元信息供模型核对。
  * 关键约束：严格限定 4MB 上限与受控光栅签名；仅读当前 sessionId，不跨会话泄漏图片。
  */
-export async function loadRecentChatImage(
+async function loadRecentChatImage(
   sessionId: string,
   selector: boolean | number,
 ): Promise<LoadedChatImageRef> {
@@ -207,7 +207,7 @@ async function formatWardrobeVisualAnchor(roleId: string, asset: { kind: string;
  * 意图：只接受工作区 images 下简单文件名，固定根目录与真实父目录，不接受任意模型路径。
  * 约束：调用前和落盘前各检查一次；明确禁止覆盖，即使完全访问模式也不放宽此工具输出位置。
  */
-export function resolveGeneratedImageTarget(raw: unknown, context: ToolContext | undefined, mode: SandboxMode): { root: string; directory: string; target: string } {
+function resolveGeneratedImageTarget(raw: unknown, context: ToolContext | undefined, mode: SandboxMode): { root: string; directory: string; target: string } {
   if (!context?.workdir?.trim() || !context.workspaceRoot?.trim() || !context.sessionId) throw new ImageGenerationError('请先打开项目，再生成并保存图片。')
   if (typeof raw !== 'string' || !/^images\/[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}\.png$/.test(raw)) throw new ImageGenerationError('请使用 images/图片名称.png 形式的路径，名称只含字母、数字、短横线或下划线。')
   let root: string
@@ -508,7 +508,6 @@ export const imageGenerateTool = buildTool({
     }
   },
 })
-
 
 /**
  * 伙伴专属拍照/自拍工具（companion_take_photo）。

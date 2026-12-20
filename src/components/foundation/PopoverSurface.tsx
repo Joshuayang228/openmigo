@@ -64,7 +64,7 @@ export function computeViewportSafePosition(
   }
 }
 
-export type PopoverPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'fixed'
+type PopoverPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'fixed'
 
 const PLACEMENT_CLASSES: Record<PopoverPlacement, string> = {
   'top-left': 'absolute bottom-full left-0 mb-1.5',

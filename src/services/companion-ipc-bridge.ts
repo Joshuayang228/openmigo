@@ -12,7 +12,7 @@ import { useCompanionStore } from '../stores/companion-store'
 import { useSessionStore } from '../stores/session-store'
 import { useChatTurnStore } from '../stores/chat-turn-store'
 
-export interface CompanionBridgeToastFn {
+interface CompanionBridgeToastFn {
   (
     message: string,
     variant?: 'info' | 'success' | 'warning' | 'error',

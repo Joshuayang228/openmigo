@@ -13,7 +13,7 @@ import { formatLLMCallerLabel } from '../../shared/llm-callers'
 import type { LLMCallSummary } from '../../shared/types'
 import { formatTraceSpanName } from './TraceReading'
 
-export type UnifiedSpanSource = 'live' | 'history' | 'llm-log'
+type UnifiedSpanSource = 'live' | 'history' | 'llm-log'
 
 export type UnifiedSpanStatus = 'ok' | 'error' | 'running' | 'interrupted' | 'cancelled'
 
@@ -86,7 +86,7 @@ function normalizeStatus(raw: string | undefined): UnifiedSpanStatus {
   return 'ok'
 }
 
-export function formatUnifiedSpanTitle(input: {
+function formatUnifiedSpanTitle(input: {
   rawName?: string
   spanType: string
   caller: string
@@ -604,7 +604,7 @@ export function computeLinkedWaterfallBars(
   return map
 }
 
-export const HIGH_CONTEXT_TOKEN_THRESHOLD = 80_000
+const HIGH_CONTEXT_TOKEN_THRESHOLD = 80_000
 
 export interface TurnAnomaly {
   id: 'error' | 'high-context' | 'low-cache' | 'heavy-background'

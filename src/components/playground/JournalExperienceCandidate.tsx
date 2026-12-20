@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { WorldJournalPanel } from '../world/WorldJournalPanel'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
-import { WorldCandidateControls } from './WorldCandidateControls'
+import { PlaygroundCandidateControls } from './WorldCandidateControls'
 import type { CompanionInnerThoughtRecord } from '../../shared/types'
 
 const JOURNAL_SCENARIOS = [
@@ -96,14 +96,14 @@ export function JournalExperienceCandidate({ personaId }: { personaId: string })
       data-testid="world-journal-fixture"
       data-persona-id={personaId}
     >
-      <WorldCandidateControls>
+      <PlaygroundCandidateControls>
         <PlaygroundStateSwitcher
           items={JOURNAL_SCENARIOS}
           value={scenario}
           onChange={setScenario}
           ariaLabel="日记状态样张"
         />
-      </WorldCandidateControls>
+      </PlaygroundCandidateControls>
       <WorldJournalPanel
         key={`${personaId}-${scenario}`}
         roleId={personaId}

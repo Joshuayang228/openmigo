@@ -29,7 +29,7 @@ export type ImageRefScene =
   | 'chat-edit'
   | 'freeform'
 
-export type ImageRefSlotRole =
+type ImageRefSlotRole =
   | 'protagonist'
   | 'garment'
   | 'room'
@@ -38,7 +38,7 @@ export type ImageRefSlotRole =
   | 'cast'
   | 'chat-image'
 
-export interface ImageRefSlotRule {
+interface ImageRefSlotRule {
   role: ImageRefSlotRole
   maxCount: number
 }

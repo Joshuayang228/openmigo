@@ -251,7 +251,7 @@ export const errorFormattingMiddleware: ToolMiddleware = async (ctx, next) => {
  * 对 file_write / file_edit / apply_patch 的执行结果追加验证。
  * 如检测到问题，将错误信息附加到工具结果中，Agent 可据此自行修复。
  */
-export const verifyMiddleware: ToolMiddleware = async (ctx, next) => {
+const verifyMiddleware: ToolMiddleware = async (ctx, next) => {
   const result = await next(ctx)
 
   const VERIFY_TOOLS = new Set(['file_write', 'file_edit', 'apply_patch'])

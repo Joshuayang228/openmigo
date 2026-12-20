@@ -75,8 +75,6 @@ export interface SettingsExperienceCandidateProps {
 }
 interface CandidateSwitchProps { checked: boolean; compact?: boolean; description: string; label: string; onChange: (checked: boolean) => void; scope?: string; testId: string }
 
-export { SETTINGS_NAV_GROUPS as SETTINGS_CANDIDATE_NAV_GROUPS } from '../settings/SettingsLayout'
-
 function CandidateSwitch({ checked, compact = false, description, label, onChange, scope, testId }: CandidateSwitchProps) {
   return <SettingSwitch checked={checked} compact={compact} description={description} label={label} onChange={onChange} scope={scope} testId={testId} />
 }
@@ -522,8 +520,6 @@ export function SettingsExperienceCandidate({ companionDetail, memoryDetail, ini
     // 关键约束：只有 initialSection 变化才重置，普通的候选页内部交互不能被渲染刷新打断。
     setActiveSection(initialSection ?? 'appearance')
   }, [initialSection])
-
-
 
   return <div aria-label="设置候选版" className="flex min-h-[620px] w-full min-w-0 overflow-hidden rounded-[var(--radius-lg)] border" style={{ ...layoutProfileStyle('settings'), ...getThemeStudyStyle(THEME_STUDIES.find((theme) => theme.id === activeTheme)!), borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }} data-layout-profile="settings" data-playground-theme={activeTheme} data-testid={testId}>
     <SettingsLayout activeSection={activeSection} onSelect={setActiveSection} onClose={onClose} showNavigationTitle={false} prefix="settings-candidate">

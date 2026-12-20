@@ -21,7 +21,7 @@ export type EvalDifficulty = 'basic' | 'medium' | 'hard'
 export type EvalCeilingLevel = 'hard' | 'medium' | 'basic' | 'none'
 export type EvalRunMode = 'real' | 'mock'
 
-export interface EvalRunTarget {
+interface EvalRunTarget {
   /** 从设置中已配置的模型连接 ID（可选） */
   connectionId?: string
   /** 指定模型名（如 deepseek-chat / claude-sonnet-4） */
@@ -101,7 +101,7 @@ export interface UnifiedEvalGraderResult {
   }
 }
 
-export interface UnifiedEvalUsage {
+interface UnifiedEvalUsage {
   promptTokens: number
   completionTokens: number
 }

@@ -11,42 +11,6 @@ import { getExecutionSignal } from '../utils/execution-cancellation'
 
 const log = createLogger('MemoryStore')
 
-// 记忆先落盘，索引服务异步核对；跟踪提交触发的任务，供退出和测试清理等待，
-// 不把进程内队列当作恢复依据，崩溃后的恢复由服务重新扫描 SQLite 负责。
-const pendingBackgroundTasks = new Set<Promise<void>>()
-let indexSync: (() => Promise<void>) | undefined
-
-/** 存储只发成功提交通知；索引服务由应用入口注入，不从 storage 反向加载模型配置。 */
-export function setMemoryIndexSync(sync: () => Promise<void>): () => void {
-  indexSync = sync
-  return () => { if (indexSync === sync) indexSync = undefined }
-}
-
-function notifyMemoryCommitted(): void {
-  if (indexSync) queueMemoryBackgroundTask(indexSync)
-}
-
-function queueMemoryBackgroundTask(task: () => Promise<void>): void {
-  const tracked = task().catch((error) => {
-    log.warn('Memory background task failed', { error: String(error) })
-  })
-  pendingBackgroundTasks.add(tracked)
-  void tracked.then(() => pendingBackgroundTasks.delete(tracked))
-}
-
-/**
- * 等待已经排队的记忆后台任务。
- *
- * 背景：结构化记忆先落 SQLite，向量索引和资产证据异步补写，避免阻塞对话工具。
- * 设计意图：保留产品运行时的非阻塞行为，同时为 Electron 退出和测试 teardown 提供确定性边界。
- * 关键约束：只等待调用时已经存在的任务；新任务由下一次 drain 负责，单个失败已在队列入口记录并吞掉。
- */
-export async function drainMemoryBackgroundTasks(): Promise<void> {
-  while (pendingBackgroundTasks.size > 0) {
-    await Promise.all([...pendingBackgroundTasks])
-  }
-}
-
 export const MEMORY_SEMANTIC_DEDUP_THRESHOLD = 0.85
 export const FEEDBACK_MEMORY_LIMIT = 12
 export const MAX_MEMORY_CONTENT_LENGTH = 20_000
@@ -178,7 +142,6 @@ export function writeMemoryToDatabase(db: Database, category: MemoryCategory, co
   if (dup) {
     return { entry: dup, inserted: false, afterCommit: () => {
       log.info('Memory semantic dedup: skip insert', { existingId: dup.id, category, roleId })
-      notifyMemoryCommitted()
       void recordAssetUsage({
         assetKey: MEMORY_STRATEGY_ASSET_KEYS.semanticDeduplication,
         relation: 'used', usageKind: 'memory-operation', status: 'success',
@@ -225,7 +188,6 @@ export function writeMemoryToDatabase(db: Database, category: MemoryCategory, co
         metadata: { bucketed: Boolean(roleId), acceptedCount: 1 },
       })
     }
-    notifyMemoryCommitted()
   } }
 }
 
@@ -306,7 +268,6 @@ export async function deleteMemory(id: string): Promise<void> {
   getExecutionSignal()?.throwIfAborted()
   db.run('DELETE FROM memories WHERE id = ?', [id])
   log.info('Memory deleted', { id })
-  notifyMemoryCommitted()
 }
 
 export async function updateMemory(id: string, content: string, provenance?: ContentProvenance): Promise<void> {
@@ -320,7 +281,6 @@ export async function updateMemory(id: string, content: string, provenance?: Con
   db.run('UPDATE memories SET content = ?, updatedAt = ?, provenance_json = ? WHERE id = ?', [content, now, provenance ? JSON.stringify(provenance) : before.provenance ? JSON.stringify(before.provenance) : null, id])
   log.info('Memory updated', { id })
 
-  notifyMemoryCommitted()
 }
 
 export const MAX_CORE_PROFILE_MEMORIES = 40

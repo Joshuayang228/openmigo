@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('../../electron/main/storage/database', () => {
   const rows: Record<string, unknown>[] = []
@@ -68,7 +68,6 @@ vi.mock('../../electron/main/utils/logger', () => ({
 }))
 
 import { rememberTool, recallTool, forgetTool, resolveRememberMetadata } from '../../electron/main/tools/builtins/memory-manage'
-import { drainMemoryBackgroundTasks } from '../../electron/main/storage/memory-store'
 import { _rows } from '../../electron/main/storage/database'
 
 describe('remember tool', () => {
@@ -76,9 +75,6 @@ describe('remember tool', () => {
     (_rows as unknown[]).length = 0
   })
 
-  afterEach(async () => {
-    await drainMemoryBackgroundTasks()
-  })
 
   it('stores a new memory', async () => {
     const result = await rememberTool.execute({ category: 'fact', content: 'User likes TypeScript' })

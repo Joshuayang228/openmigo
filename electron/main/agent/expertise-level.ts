@@ -6,7 +6,7 @@
  * 约束：不调 LLM；误判成本高 → 不确定不自称专家/小白；只调解释粒度不改权限。
  */
 
-export type ExpertiseLevel = 'novice' | 'intermediate' | 'expert' | 'unknown'
+type ExpertiseLevel = 'novice' | 'intermediate' | 'expert' | 'unknown'
 
 export interface ExpertiseLevelResult {
   level: ExpertiseLevel
@@ -127,11 +127,4 @@ export function formatExpertiseLevelForPrompt(result: ExpertiseLevelResult): str
     `用户专家度（解释粒度）：${result.level}`,
     `行动指引：${result.guidance}`,
   ].join('\n')
-}
-
-export const __test = {
-  GUIDANCE,
-  RE_NOVICE,
-  RE_EXPERT,
-  normalizeOverride,
 }

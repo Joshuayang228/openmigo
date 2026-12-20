@@ -41,7 +41,7 @@ export function formatOverviewCallTime(timestamp: number, now = Date.now()): str
 
 export type OverviewCallFilter = 'all' | 'main' | 'error'
 
-export type OverviewLaneId = 'foreground' | 'background' | 'eval'
+type OverviewLaneId = 'foreground' | 'background' | 'eval'
 
 export interface OverviewLaneSummary {
   id: OverviewLaneId
@@ -117,7 +117,7 @@ export interface DebugOverviewSnapshot {
   recentErrorCount?: number
 }
 
-export type DebugOverviewEvidence = 'system' | 'traces' | 'world'
+type DebugOverviewEvidence = 'system' | 'traces' | 'world'
 
 export interface DebugOverviewSourceData {
   system?: { settings: { model: string; hasApiKey: boolean }; toolCount?: number }

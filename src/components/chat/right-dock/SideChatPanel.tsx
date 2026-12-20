@@ -11,7 +11,7 @@ import { TextField } from '../../foundation/TextField'
 import { LAYOUT_CLASSES } from '../../../shared/content-layout'
 import { applyContentEvent, applyToolEvent, appendToolResultMessage, findLiveToolHostId, resolveToolsForAssistant, ToolCallbackList, type ToolCallbackItem } from '../callbacks'
 
-export interface SideChatPanelPreviewData {
+interface SideChatPanelPreviewData {
   focusLabel?: string
   initialMessages: readonly ChatMessage[]
   initialSending?: boolean

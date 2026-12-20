@@ -17,7 +17,7 @@ import path from 'node:path'
 import type { SandboxMode } from './policy'
 import type { OsSandboxCapability } from '../../../src/shared/types'
 
-export type OsSandboxBackend = 'macos-sandbox-exec' | 'linux-bwrap'
+type OsSandboxBackend = 'macos-sandbox-exec' | 'linux-bwrap'
 
 export type OsSandboxWrapResult =
   | { wrapped: false; reason: string }

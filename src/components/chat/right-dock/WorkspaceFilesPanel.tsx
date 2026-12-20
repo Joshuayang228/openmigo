@@ -323,7 +323,7 @@ export function useWorkspaceFilesState({
   }
 }
 
-export type WorkspaceFilesState = ReturnType<typeof useWorkspaceFilesState>
+type WorkspaceFilesState = ReturnType<typeof useWorkspaceFilesState>
 
 interface WorkspaceFilesPanelProps {
   projectPath: string | null

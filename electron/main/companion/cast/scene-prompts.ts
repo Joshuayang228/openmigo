@@ -90,8 +90,3 @@ export function formatSummonSceneBlock(
     execute,
   ].join('\n')
 }
-
-export const __test = {
-  SCENE_TITLE,
-  clip,
-}

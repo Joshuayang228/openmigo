@@ -1,7 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
-export type ActionButtonTone = 'accent' | 'neutral' | 'danger'
-export type ActionButtonVariant = 'default' | 'plain' | 'solid'
+type ActionButtonTone = 'accent' | 'neutral' | 'danger'
+type ActionButtonVariant = 'default' | 'plain' | 'solid'
 
 interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode

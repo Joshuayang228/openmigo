@@ -9,7 +9,7 @@ interface KbdProps {
  * 背景：工作区工具条、批注引导与快捷键设置曾各自声明 `<kbd>` 键帽样式。
  * 设计意图：抽离 `Kbd` 统一等宽字体、字号与语义底色，禁止散落硬编码键帽样式。
  */
-export function Kbd({ children, className = '' }: KbdProps) {
+function Kbd({ children, className = '' }: KbdProps) {
   return (
     <kbd
       className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${className}`}

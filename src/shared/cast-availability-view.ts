@@ -15,7 +15,7 @@ export interface CastAvailabilitySnapshot {
   presence?: string
 }
 
-export type CastAvailabilityTone = 'available' | 'busy' | 'unknown'
+type CastAvailabilityTone = 'available' | 'busy' | 'unknown'
 
 export interface CastAvailabilityView {
   label: string

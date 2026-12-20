@@ -7,7 +7,7 @@
  * 关键约束：不发起外部网络请求（仅加载已有 dataUrl/同源图，加载失败优雅降级为文字卡）；不写入数据库。
  */
 
-export interface ShareCardComment {
+interface ShareCardComment {
   author: string
   text: string
 }

@@ -8,7 +8,7 @@
  * 关键约束：仅作用于展示与诊断解释，不得改变持久化存储或 API 请求中的原始 `caller` 字符串。
  */
 
-export type LLMCallerCategory = 'foreground' | 'companion' | 'memory' | 'system'
+type LLMCallerCategory = 'foreground' | 'companion' | 'memory' | 'system'
 
 export interface LLMCallerInfo {
   id: string

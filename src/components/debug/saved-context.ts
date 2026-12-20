@@ -1,8 +1,4 @@
 export interface SavedMessage { role?: unknown; content?: unknown; contentLength?: unknown; [key: string]: unknown }
-export function savedMessages(value: unknown): SavedMessage[] | null {
-  if (!Array.isArray(value)) return null
-  return value.map(entry => entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as SavedMessage : { role: 'unknown', raw: entry })
-}
 
 const REDACTED_PLACEHOLDER_RE = /^\[REDACTED_TEXT\b[^\]]*\]$/
 

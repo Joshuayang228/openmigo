@@ -7,19 +7,19 @@
  */
 
 /** 单句旁白建议上限（字符） */
-export const ASIDE_MAX_CHARS = 40
+const ASIDE_MAX_CHARS = 40
 /** 单轮 aside 条数上限（超过即违规） */
-export const ASIDE_MAX_PER_TURN = 1
+const ASIDE_MAX_PER_TURN = 1
 /** 连续带 aside 的轮数 ≥ 此值视为过油 */
 export const ASIDE_OILY_STREAK = 3
 /** 近窗内带 aside 比例超过此值视为过油 */
-export const ASIDE_OILY_RATIO = 0.8
-export const ASIDE_OILY_WINDOW = 5
+const ASIDE_OILY_RATIO = 0.8
+const ASIDE_OILY_WINDOW = 5
 /** 有 aside 时主答最短长度（按码元；中文一句约 4–6 字即可） */
-export const MAIN_MIN_CHARS_WITH_ASIDE = 4
+const MAIN_MIN_CHARS_WITH_ASIDE = 4
 
 /** 连续带 aside 的冷却轮数：最近 N 轮助手回复只要出现过旁白，本轮硬冷却不注入旁白指令 */
-export const ASIDE_COOLDOWN_TURNS = 2
+const ASIDE_COOLDOWN_TURNS = 2
 
 export interface AsideSegment {
   type: 'markdown' | 'aside'

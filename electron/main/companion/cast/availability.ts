@@ -10,7 +10,7 @@ import { loadRolePack, resolveRoleUniverseId } from '../identity/loader'
 import { toLocalDateString } from '../life/dates'
 import { getDayScript, listEvents } from '../core/persistence/life-repository'
 
-export interface BusyProfile {
+interface BusyProfile {
   /** 0–23 */
   busyHours: number[]
   /** 0=周日 … 6=周六 */
@@ -20,7 +20,7 @@ export interface BusyProfile {
 }
 
 /** 静态忙闲：NPC / 薄主角；无配置则默认较空闲 */
-export const BUSY_PROFILES: Record<string, BusyProfile> = {
+const BUSY_PROFILES: Record<string, BusyProfile> = {
   chen: {
     busyHours: [10, 11, 14, 15, 16, 17, 18, 19],
     busyDays: [1, 2, 3, 4, 5],

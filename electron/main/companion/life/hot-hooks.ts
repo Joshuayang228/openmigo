@@ -19,10 +19,10 @@ import { parseCastInteractions } from '../../../../src/shared/moment-user-intera
 
 export const HOT_HOOK_DEFAULT_WINDOW_MS = 72 * 60 * 60 * 1000
 export const HOT_HOOK_EXTENDED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
-export const HOT_HOOK_MAX_ITEMS = 5
+const HOT_HOOK_MAX_ITEMS = 5
 export const HOT_HOOK_MAX_TOTAL_CHARS = 260
 
-export interface CompanionHotHookCandidate {
+interface CompanionHotHookCandidate {
   slice: 'moment' | 'journal' | 'gift' | 'culture' | 'asset'
   label: string
   snippet: string

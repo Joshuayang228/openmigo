@@ -9,11 +9,11 @@ export const DIAGNOSTIC_HISTORY_LIMITS = {
   maxPageSize: 100,
 } as const
 
-export type DiagnosticHistoryKind = 'span' | 'event'
-export type DiagnosticHistoryStatus = 'running' | 'ok' | 'error' | 'interrupted'
+type DiagnosticHistoryKind = 'span' | 'event'
+type DiagnosticHistoryStatus = 'running' | 'ok' | 'error' | 'interrupted'
 export type DiagnosticHistoryPhase = 'started' | 'updated' | 'ended'
-export type DiagnosticSpanType = 'interaction' | 'llm_request' | 'tool' | 'tool_blocked' | 'tool_execution' | 'compress' | 'subagent'
-export type DiagnosticCaller = 'main' | 'compact' | 'memory' | 'title' | 'subagent' | 'tool' | 'profile' | 'system'
+type DiagnosticSpanType = 'interaction' | 'llm_request' | 'tool' | 'tool_blocked' | 'tool_execution' | 'compress' | 'subagent'
+type DiagnosticCaller = 'main' | 'compact' | 'memory' | 'title' | 'subagent' | 'tool' | 'profile' | 'system'
 
 export interface DiagnosticHistoryRecord {
   id: string

@@ -14,7 +14,7 @@ import { listMemories } from '../storage/memory-store'
 
 export const DEFAULT_LOCAL_RECALL_TOP_K = 5
 export const DEFAULT_LOCAL_RECALL_MIN_SCORE = 0.35
-export const MEMORY_STALE_THRESHOLD_DAYS = 7
+const MEMORY_STALE_THRESHOLD_DAYS = 7
 const CITATION_SUMMARY_MAX = 48
 
 /** 仅用于按需召回池（L3）的类别；identity/workflow/voice/feedback 常驻 L1 核心画像 */
@@ -63,7 +63,7 @@ export interface MemoryCitationItem {
 /**
  * 中英混合分词器：英文/数字按词元切分，连续汉字同时产出双字 bigram（强精准）与单字 unigram（防短词漏召回）。
  */
-export function tokenizeForMemorySearch(raw: string): string[] {
+function tokenizeForMemorySearch(raw: string): string[] {
   const text = (raw || '').toLowerCase().trim()
   if (!text) return []
   const tokens: string[] = []
@@ -240,7 +240,7 @@ export async function searchLocalMemories(
   return searchMemoriesWithBM25(all, query, options)
 }
 
-export function formatMemoryAge(timestamp: number, now: number = Date.now()): string {
+function formatMemoryAge(timestamp: number, now: number = Date.now()): string {
   const days = Math.max(0, Math.floor((now - timestamp) / (24 * 60 * 60 * 1000)))
   if (days === 0) return '今天'
   if (days === 1) return '昨天'

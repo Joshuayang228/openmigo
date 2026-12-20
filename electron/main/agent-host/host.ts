@@ -7,9 +7,9 @@ import type { SkillDefinition, ToolDefinition } from '../../../src/shared/types'
 import type { ToolRegistry } from '../tools/registry'
 import { getLoadedSkills, isSkillEnabled, toSkillToolName } from '../skills/registry'
 
-export const agentHostDomainRegistry = new AgentHostDomainRegistry()
-export const agentHostCapabilityRegistry = new AgentHostCapabilityRegistry(agentHostDomainRegistry)
-export const agentHostApplication = new AgentHostApplicationOrchestrator(agentHostCapabilityRegistry)
+const agentHostDomainRegistry = new AgentHostDomainRegistry()
+const agentHostCapabilityRegistry = new AgentHostCapabilityRegistry(agentHostDomainRegistry)
+const agentHostApplication = new AgentHostApplicationOrchestrator(agentHostCapabilityRegistry)
 
 let initialized = false
 let registeredSkills: AgentHostSkillMetadata[] = []
@@ -57,7 +57,7 @@ export function getAgentHostTools(): ToolDefinition[] {
   }))
 }
 
-export const DOMAIN_TOOL_POLICIES: Readonly<Record<string, { domainKey: string; capabilityKey: string; requiredPermissions: readonly string[] }>> = {
+const DOMAIN_TOOL_POLICIES: Readonly<Record<string, { domainKey: string; capabilityKey: string; requiredPermissions: readonly string[] }>> = {
   companion_read_world: { domainKey: 'companion', capabilityKey: 'companion.runtime.read', requiredPermissions: ['companion.read'] },
   companion_observe_material: { domainKey: 'companion', capabilityKey: 'companion.material.observe', requiredPermissions: ['companion.read'] },
   companion_create_asset: { domainKey: 'companion', capabilityKey: 'companion.asset.create', requiredPermissions: ['companion.write'] },

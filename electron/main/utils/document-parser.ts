@@ -18,10 +18,10 @@ import type {
 } from '../../../src/shared/types'
 
 export const MAX_DOCUMENT_ATTACHMENT_BYTES = 10 * 1024 * 1024
-export const MAX_PARSED_TEXT_CHARS = 80_000
-export const MAX_PREVIEW_SHEET_ROWS = 500
-export const MAX_PREVIEW_SHEET_COLS = 50
-export const MAX_PREVIEW_PPTX_SLIDES = 80
+const MAX_PARSED_TEXT_CHARS = 80_000
+const MAX_PREVIEW_SHEET_ROWS = 500
+const MAX_PREVIEW_SHEET_COLS = 50
+const MAX_PREVIEW_PPTX_SLIDES = 80
 const MAX_ZIP_ENTRY_BYTES = 2 * 1024 * 1024
 
 export type ParsedDocumentResult =

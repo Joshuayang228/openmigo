@@ -70,5 +70,3 @@ export function formatSensitiveRememberNote(kinds: SensitiveKind[]): string {
   if (!kinds.length) return ''
   return ` ⚠ 可能含敏感信息（${labelSensitiveKinds(kinds)}）；请仅在用户明确需要时保留，并可在记忆面板随时删除。`
 }
-
-export const __test = { PATTERNS, LABELS }

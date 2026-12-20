@@ -14,9 +14,9 @@ import { listMomentsForRole } from './moments'
 import { recordCompanionEventAndNotify } from '../application/record-event-notify'
 
 import { MOMENT_TIPS_MUTED_KEY, MOMENT_TIPS_LAST_AT_KEY, MOMENT_TIPS_QUIET_START_KEY, MOMENT_TIPS_QUIET_END_KEY, MOMENT_TIPS_MAX_PER_DAY_KEY, MOMENT_TIPS_DAY_STATS_KEY, MOMENT_TIP_MIN_INTERVAL_MS, DEFAULT_QUIET_START_HOUR, DEFAULT_QUIET_END_HOUR, DEFAULT_MAX_TIPS_PER_DAY } from './proactive-settings'
-export { MOMENT_TIPS_MUTED_KEY, MOMENT_TIPS_LAST_AT_KEY, MOMENT_TIPS_QUIET_START_KEY, MOMENT_TIPS_QUIET_END_KEY, MOMENT_TIPS_MAX_PER_DAY_KEY, MOMENT_TIPS_DAY_STATS_KEY, MOMENT_TIP_MIN_INTERVAL_MS, DEFAULT_QUIET_START_HOUR, DEFAULT_QUIET_END_HOUR, DEFAULT_MAX_TIPS_PER_DAY } from './proactive-settings'
+export { MOMENT_TIPS_MUTED_KEY, MOMENT_TIPS_QUIET_START_KEY, MOMENT_TIPS_QUIET_END_KEY, MOMENT_TIP_MIN_INTERVAL_MS, DEFAULT_QUIET_START_HOUR, DEFAULT_QUIET_END_HOUR } from './proactive-settings'
 
-export type MomentTipDenyReason =
+type MomentTipDenyReason =
   | 'muted'
   | 'no-publish'
   | 'cooldown'
@@ -35,7 +35,7 @@ export interface DayTipStats {
 }
 
 import { isInQuietHours, parseHourSetting, parseMaxPerDay } from './proactive-settings'
-export { isInQuietHours, clampHour, parseHourSetting, parseMaxPerDay } from './proactive-settings'
+export { isInQuietHours, parseHourSetting, parseMaxPerDay } from './proactive-settings'
 
 export function parseDayTipStats(raw: string): DayTipStats | null {
   if (!raw?.trim()) return null
@@ -223,23 +223,4 @@ export async function maybeNotifyNewMoments(
   return { notified: true, reason: 'ok' as const }
   })
   return result ?? { notified: false, reason: 'daily-budget' }
-}
-
-export async function isMomentTipsMuted(): Promise<boolean> {
-  const raw = (await settings.getSetting(MOMENT_TIPS_MUTED_KEY)).trim().toLowerCase()
-  return raw === '1' || raw === 'true' || raw === 'yes'
-}
-
-export async function setMomentTipsMuted(muted: boolean): Promise<void> {
-  await settings.setSetting(MOMENT_TIPS_MUTED_KEY, muted ? 'true' : 'false')
-}
-
-export const __test = {
-  decideMomentTip,
-  formatMomentTipToast,
-  isInQuietHours,
-  parseHourSetting,
-  parseMaxPerDay,
-  parseDayTipStats,
-  tipsSentToday,
 }

@@ -141,8 +141,8 @@ import {
 } from 'lucide-react'
 
 export type IconCategoryId = 'navigation' | 'conversation' | 'developer' | 'companion' | 'assets' | 'status'
-export type IconPriority = 'P0' | 'P1'
-export type IconAdoptionStatus = 'catalog' | 'adopted'
+type IconPriority = 'P0' | 'P1'
+type IconAdoptionStatus = 'catalog' | 'adopted'
 
 export interface IconCategoryDefinition {
   id: IconCategoryId
@@ -376,17 +376,13 @@ export const ICON_REGISTRY = Object.fromEntries(
   ICON_ASSETS.map((asset) => [asset.key, asset]),
 ) as Record<IconKey, IconAssetDefinition>
 
-export function getIconAsset(key: IconKey): IconAssetDefinition {
-  return ICON_REGISTRY[key]
-}
-
 /**
  * 人物世界 8 大切面的统一语义图标映射（单一事实源）。
  *
  * 背景：此前左导轨（NavigationRail）与人物世界顶部 Tab（WorldHub）各自手写引入具象物件图标，既不一致又显繁琐。
  * 设计意图：全部收敛至 icon-registry 的极简几何语义图标，左导轨与 WorldHub 统一由此读取。
  */
-export const WORLD_SURFACE_ICON_KEYS = {
+const WORLD_SURFACE_ICON_KEYS = {
   moments: 'companion.moments',
   journal: 'assets.text-file',
   keepsakes: 'companion.gift',

@@ -465,9 +465,3 @@ export function getCompanionAssetCatalog(universeId = DEFAULT_UNIVERSE): ModelCo
   }
   return assets
 }
-
-export const __test = {
-  jsonContent,
-  preview,
-  sourceForRole,
-}

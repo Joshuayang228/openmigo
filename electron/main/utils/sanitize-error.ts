@@ -18,8 +18,3 @@ export function sanitizeError(message: string): string {
     })
     .replace(LOCAL_PATH_PATTERN, '[LOCAL_PATH]')
 }
-
-export function sanitizeErrorFromCatch(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err)
-  return sanitizeError(raw)
-}

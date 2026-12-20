@@ -11,9 +11,6 @@ export function PlaygroundCandidateControls({ children }: { children: ReactNode 
   return target ? createPortal(children, target) : children
 }
 
-export const WorldCandidateControlsTarget = PlaygroundCandidateControlsTarget
-export const WorldCandidateControls = PlaygroundCandidateControls
-
 export function WorldCandidateRefresh({ label }: { label: string }) {
   const [refreshing, setRefreshing] = useState(false)
   useEffect(() => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 
-export type FootprintGroup = 'actual' | 'planned' | 'cancelled' | 'place' | 'unknown'
+type FootprintGroup = 'actual' | 'planned' | 'cancelled' | 'place' | 'unknown'
 export interface FootprintReadingItem {
   id: string; title: string; group: FootprintGroup; dateLabel: string; sortDate: string; destination: string; statusLabel: string
   issue: string | null; story: string; stops: Array<{ key: string; date?: string; name: string; story: string }>

@@ -9,7 +9,7 @@
 
 export type FamiliarityLabel = 'bond' | 'task' | 'neutral'
 
-export type FamiliarityLean =
+type FamiliarityLean =
   | 'bond-leaning'
   | 'task-leaning'
   | 'mixed'
@@ -113,5 +113,3 @@ export function formatFamiliarityMixForPrompt(mix: FamiliarityMixResult): string
     `行动指引：${LEAN_GUIDANCE[mix.lean]}`,
   ].join('\n')
 }
-
-export const __test = { RE_BOND, RE_TASK, LEAN_GUIDANCE }

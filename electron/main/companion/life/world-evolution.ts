@@ -38,7 +38,7 @@ const log = createLogger('WorldEvolution')
 const CARE_ECHO_TTL_MS = 48 * 3600 * 1000
 const CARE_ECHO_SETTING_KEY = 'companionUserCareEchoes'
 
-export interface UserCareEcho {
+interface UserCareEcho {
   roleId: string
   topic: string
   createdAt: number

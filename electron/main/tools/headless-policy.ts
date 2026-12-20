@@ -17,5 +17,3 @@ export function shouldAutoApproveHeadlessTool(
   if (!metadata || HEADLESS_BLOCKED_TOOLS.has(toolName)) return false
   return metadata.isReadOnly === true && metadata.isDestructive !== true
 }
-
-export const __test = { HEADLESS_BLOCKED_TOOLS }

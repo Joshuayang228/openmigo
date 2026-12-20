@@ -7,7 +7,7 @@ import { createLogger } from '../utils/logger'
 
 const log = createLogger('ImageGeneration')
 
-export const MAX_GENERATED_IMAGE_BYTES = 8 * 1024 * 1024
+const MAX_GENERATED_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_JSON_BYTES = 12 * 1024 * 1024
 const GENERATION_TIMEOUT_MS = 180_000
 export type ImageAspectRatio = '1:1' | '3:4' | '4:3' | '16:9' | '9:16'

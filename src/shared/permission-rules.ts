@@ -3,7 +3,7 @@
  */
 
 import { PERMISSION_RULE_ACTIONS, PERMISSION_RULE_TYPES } from './types'
-export { PERMISSION_RULE_ACTIONS, PERMISSION_RULE_TYPES } from './types'
+
 export type PermissionRuleType = typeof PERMISSION_RULE_TYPES[number]
 export type PermissionRuleAction = typeof PERMISSION_RULE_ACTIONS[number]
 

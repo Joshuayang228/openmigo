@@ -82,7 +82,7 @@ function rowToRecord(row: CoDecisionDbRow): CompanionCoDecisionRecord {
   }
 }
 
-export const GENERIC_DECISION_TEMPLATE = {
+const GENERIC_DECISION_TEMPLATE = {
   key: 'generic-daily-choice',
   title: '今天的一点小选择',
   dilemma: '今天有几件都挺想做的事，拿不太准先从哪一件开始，你帮我挑一个吧？',
@@ -294,7 +294,6 @@ export async function resolveCoDecision(
       [optionId, selectedOption.label, reactionText, now, decisionId],
     )
 
-
     if (db.getRowsModified() !== 1) return null
     const selectStmt = db.prepare('SELECT * FROM companion_co_decisions WHERE id = ?')
     let updatedRow: CoDecisionDbRow | null = null
@@ -421,7 +420,6 @@ export async function createCoDecision(
       ],
     )
 
-
     const record: CompanionCoDecisionRecord = {
       id: newId,
       roleId,
@@ -492,9 +490,8 @@ export async function markCoDecisionAbsorbed(decisionId: string): Promise<void> 
   )
 }
 
-
 export const CO_DECISION_AUTO_COOLDOWN_MS = 5 * 24 * 3600 * 1000
-export const CO_DECISION_REPEAT_COOLDOWN_MS = 14 * 24 * 3600 * 1000
+const CO_DECISION_REPEAT_COOLDOWN_MS = 14 * 24 * 3600 * 1000
 
 /**
  * 低频事件驱动自动发起共同决策（由 LifeTicker 在非静默、非勿扰窗口调用）。

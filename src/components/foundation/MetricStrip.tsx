@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 
-export type MetricStripTone = 'default' | 'accent' | 'success' | 'danger'
-export type MetricStripVariant = 'card' | 'flush'
+type MetricStripTone = 'default' | 'accent' | 'success' | 'danger'
+type MetricStripVariant = 'card' | 'flush'
 
 export interface MetricStripItem {
   label: string

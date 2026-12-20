@@ -27,7 +27,7 @@ export interface HtmlVisualPickedElement {
   styles: HtmlElementStyleSnapshot
 }
 
-export interface HtmlRegionCoveredItem {
+interface HtmlRegionCoveredItem {
   selector: string
   tagName: string
   text: string
@@ -52,8 +52,8 @@ export interface StyleDiffEntry {
 
 export const MSG_PICK_ELEMENT = 'my-agent:visual-pick-element'
 export const MSG_PICK_REGION = 'my-agent:visual-pick-region'
-export const MSG_APPLY_ADJUST = 'my-agent:visual-apply-adjust'
-export const MSG_RESET_ADJUST = 'my-agent:visual-reset-adjust'
+const MSG_APPLY_ADJUST = 'my-agent:visual-apply-adjust'
+const MSG_RESET_ADJUST = 'my-agent:visual-reset-adjust'
 export const WEBVIEW_PICK_CONSOLE_PREFIX = '__MY_AGENT_VA__:'
 
 const STYLE_LABELS: Record<keyof HtmlElementStyleSnapshot, string> = {

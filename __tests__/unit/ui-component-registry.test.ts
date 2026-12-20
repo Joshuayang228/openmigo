@@ -50,13 +50,11 @@ describe('UI component asset registry', () => {
     for (const [file, suffix] of [['src/components/debug/PersonaEvalPanel.tsx', './QualityReportReading'], ['src/components/debug/SkillEvalPanel.tsx', './QualityReportReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'QualityReportReading', suffix), file).toBe(true)
     expect(UI_COMPONENT_REGISTRY['developer.quality-report-reading'].status).toBe('adopted')
   })
-  it('正式运行事件共用时间线和单条摘要', () => {
-    for (const [file, suffix] of [['src/components/debug/EventsEvidenceContent.tsx', './EventReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'EventReading', suffix), file).toBe(true)
-    expect(UI_COMPONENT_REGISTRY['developer.event-reading'].status).toBe('adopted')
+  it('正式 Debug 挂载统一调用链工作台', () => {
+    expect(rendersSharedTabs(readFileSync('src/components/DevPanel.tsx', 'utf8'), 'UnifiedTraceWorkbench', './debug/UnifiedTraceWorkbench')).toBe(true)
   })
-  it('正式调用链共用树及单 Span 详情', () => {
-    for (const [file, suffix] of [['src/components/debug/TracesEvidenceContent.tsx', './TraceReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'TraceReading', suffix), file).toBe(true)
-    expect(UI_COMPONENT_REGISTRY['developer.trace-reading'].status).toBe('adopted')
+  it('调用链工作台复用真实请求详情', () => {
+    expect(rendersSharedTabs(readFileSync('src/components/debug/UnifiedTraceWorkbench.tsx', 'utf8'), 'LLMCallDetailView', './LLMCallDetailView')).toBe(true)
   })
   it('正式用户记忆共用分组和全文阅读', () => {
     for (const [file, suffix] of [['src/components/debug/MemoryEvidenceContent.tsx', './MemoryReading']]) expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'MemoryReading', suffix), file).toBe(true)
@@ -148,9 +146,10 @@ describe('UI component asset registry', () => {
     }
   })
 
-  it('保存上下文阅读组件保持纯呈现无 IPC 耦合', () => {
-    const asset = UI_COMPONENT_REGISTRY['developer.saved-context-content']
-    const source = readFileSync(asset.sourcePath, 'utf8')
+  it('请求消息阅读保持纯呈现，数据读取留在详情容器', () => {
+    const asset = UI_COMPONENT_REGISTRY['debug.llm-call-detail-view']
+    const source = readFileSync(asset.sourcePath, 'utf8').match(/function DetailMessages\([\s\S]*?\n\}/)?.[0]
+    expect(source).toBeDefined()
     expect(source).not.toContain('electronAPI')
     expect(source).not.toContain('playground/')
   })

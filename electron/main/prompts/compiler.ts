@@ -17,7 +17,7 @@ import {
   formatRoleWorldDefaultsForPrompt,
 } from '../companion/identity/profile'
 
-export type PromptSemanticModuleId =
+type PromptSemanticModuleId =
   | 'platform-rules'
   | 'character-definition'
   | 'character-growth'
@@ -25,7 +25,7 @@ export type PromptSemanticModuleId =
   | 'situational-context'
   | 'output-contract'
 
-export type PromptModuleStability = 'stable' | 'session' | 'runtime'
+type PromptModuleStability = 'stable' | 'session' | 'runtime'
 
 export interface PromptSemanticModule {
   id: PromptSemanticModuleId
@@ -45,19 +45,19 @@ export interface PromptCharacterDefinition {
   asideStyle?: string
 }
 
-export interface PromptOutputContract {
+interface PromptOutputContract {
   format?: string
   validation?: string
   fallback?: string
 }
 
-export interface PromptPlatformRules {
+interface PromptPlatformRules {
   toolNames: string[]
   executionMode?: string
   goalMode?: boolean
 }
 
-export interface PromptBehaviorDefinition {
+interface PromptBehaviorDefinition {
   key: string
   purpose: string
   policy?: string
@@ -72,7 +72,7 @@ export interface PromptBehaviorDefinition {
   customInstructions?: string
 }
 
-export interface PromptSituationContext {
+interface PromptSituationContext {
   userProfile?: { identity: string; workflow: string; voice: string }
   memories?: string
   sessionInfo?: string
@@ -481,7 +481,6 @@ export const COMPANION_COMPILER_TEMPLATE = compileCompanionBehaviorPrompt({
   behavior: { key: '{{behaviorKey}}', purpose: '{{purpose}}', characterSupplement: '{{behaviorSupplement}}' },
   facts: '{{facts}}', output: { format: '{{outputContract}}' },
 })
-
 
 const mainSlotPaths: Record<string, string> = {
   toolNames: 'platform.toolNames', protected: 'character.protected', profile: 'character.profile',

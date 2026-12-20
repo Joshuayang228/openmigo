@@ -38,5 +38,3 @@ export function prepareToolResultForModel(content: string): string {
     ? `${TOOL_RESULT_INJECTION_WARNING}\n\n${content}`
     : content
 }
-
-export const __test = { INJECTION_PATTERNS }

@@ -45,7 +45,7 @@ const log = createLogger('NightlyReflection')
 
 export const NIGHTLY_REFLECTION_COOLDOWN_MS = COMPANION_CADENCE_DEFAULTS.diary.minCooldownHours * 3600 * 1000 // 48 小时冷却，节制为 2–3 天一篇
 
-export interface NightlyReflectionResult {
+interface NightlyReflectionResult {
   title: string
   content: string
   epiphany: string

@@ -77,7 +77,6 @@ export const PROMPT_KEYS = {
 } as const
 
 export type CorePromptAssetKey = typeof PROMPT_KEYS[keyof typeof PROMPT_KEYS]
-export const ROLE_PROMPT_SUMMARY_SUFFIX = 'summary.txt' as const
 
 export type RolePromptSuffix =
   | 'protected.md'

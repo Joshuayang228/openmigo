@@ -95,7 +95,7 @@ export function buildBookOutline(input: {
   return { totalPages, chapters }
 }
 
-export function normalizeBookChapters(raw: unknown): BookChapter[] {
+function normalizeBookChapters(raw: unknown): BookChapter[] {
   if (!Array.isArray(raw)) return []
   return raw
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))

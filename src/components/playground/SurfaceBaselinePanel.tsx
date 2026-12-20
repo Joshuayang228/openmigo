@@ -8,7 +8,7 @@ import { useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNo
 import { ArrowRight, Check, ChevronDown, ChevronRight, Folder, MapPin, PanelLeftOpen, PanelRight, RotateCcw, Search, Sparkles, X } from 'lucide-react'
 import { SettingsExperienceCandidate } from './SettingsExperienceCandidate'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
-import { PlaygroundCandidateControls, PlaygroundCandidateControlsTarget, WorldCandidateControls, WorldCandidateControlsTarget, WorldCandidateRefresh } from './WorldCandidateControls'
+import { PlaygroundCandidateControls, PlaygroundCandidateControlsTarget, WorldCandidateRefresh } from './WorldCandidateControls'
 import { LAYOUT_CLASSES, layoutProfileStyle } from '../../shared/content-layout'
 import { CultureExperienceCandidate } from './CultureExperienceCandidate'
 import { JournalExperienceCandidate } from './JournalExperienceCandidate'
@@ -228,7 +228,6 @@ const MOMENTS_GALLERY_FIXTURES: MomentItem[] = [
     media: momentGallery(9, '九宫格样张'),
   },
 ]
-
 
 /**
  * 将同一组确定性动态投影到当前实验主角，保持故事结构稳定而让跨页面身份变化可见。
@@ -1151,11 +1150,11 @@ function WardrobeCandidate({ assets, personaId }: { assets: WorldAssetRecord[]; 
     { id: 'sport', name: '轻松运动', slots: { top: `${personaId}-sport-top`, bottom: `${personaId}-sport-bottom`, shoes: `${personaId}-shoes` }, imageSrc: wardrobeSportOutfit },
   ].map((outfit) => ({ ...outfit, slots: Object.fromEntries(Object.entries(outfit.slots).filter(([, id]) => id !== undefined)), imageSrc: personaId === 'lin' && scenario !== 'no-images' ? outfit.imageSrc : undefined, changeFailure: scenario === 'failure' }))
   return <div data-testid="world-wardrobe-fixture" data-persona-id={personaId}>
-    <WorldCandidateControls>
+    <PlaygroundCandidateControls>
       <PlaygroundStateSwitcher ariaLabel="衣柜状态样张" value={scenario} onChange={setScenario}
         items={[{ id: 'default', label: '完整穿搭' }, { id: 'commute', label: '外出通勤' }, { id: 'sport', label: '轻松运动' }, { id: 'partial', label: '部分穿搭' }, { id: 'pending', label: '穿搭图生成中' }, { id: 'image-failed', label: '穿搭图失败' }, { id: 'no-images', label: '无图衣柜' }, { id: 'empty', label: '空衣柜' }, { id: 'failure', label: '换上失败' }]} />
       <div className="pt-2"><WardrobeIconOptions value={iconStyle} onChange={setIconStyle} /></div>
-    </WorldCandidateControls>
+    </PlaygroundCandidateControls>
     <AssetsPanel key={`${personaId}-${scenario}`} previewAssets={samples} previewWearingId={samples.find((asset) => asset.payload.previewWearing === true)?.id} showAssetTabs={false} presentation="wardrobe-gallery"
       previewOutfits={previewOutfits}
       previewTabIcons={wardrobePreviewIcons(iconStyle)}
@@ -1195,7 +1194,7 @@ function WorldSurface({ persona, onNavigate }: { persona: PlaygroundPersona; onN
   }
   const refreshLabel = ({ moments: '刷新朋友圈', journal: '刷新日记', keepsakes: '刷新礼物', assets: '刷新衣柜', wardrobe: '刷新衣柜', culture: '刷新文化角', home: '刷新家居', cast: '刷新通讯录', footprints: '刷新足迹' } as const)[tab]
   return (
-    <WorldCandidateControlsTarget.Provider value={controlsTarget}>
+    <PlaygroundCandidateControlsTarget.Provider value={controlsTarget}>
       <div ref={setControlsTarget} className="mb-4 min-w-0" data-testid="world-candidate-controls" />
     <SurfaceViewport>
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden" style={{ background: 'var(--bg-primary)' }} data-testid="playground-world-experience" data-persona-id={persona.id}>
@@ -1240,7 +1239,7 @@ function WorldSurface({ persona, onNavigate }: { persona: PlaygroundPersona; onN
         </div>
       </div>
     </SurfaceViewport>
-    </WorldCandidateControlsTarget.Provider>
+    </PlaygroundCandidateControlsTarget.Provider>
   )
 }
 

@@ -10,8 +10,8 @@
  */
 
 export type ThemeId = 'porcelain-blue' | 'yao-stone' | 'song-smoke' | 'deep-plum'
-export type FontScaleId = 'sm' | 'md' | 'lg'
-export type DesignTokenGroup = 'structure' | 'text' | 'accent' | 'semantic' | 'motion' | 'radius'
+type FontScaleId = 'sm' | 'md' | 'lg'
+type DesignTokenGroup = 'structure' | 'text' | 'accent' | 'semantic' | 'motion' | 'radius'
 
 export interface DesignThemeAsset {
   id: ThemeId
@@ -52,10 +52,6 @@ export const FONT_SCALE_ASSETS: readonly FontScaleAsset[] = [
 export const DESIGN_THEME_REGISTRY: Readonly<Record<ThemeId, DesignThemeAsset>> = Object.fromEntries(
   DESIGN_THEME_ASSETS.map((asset) => [asset.id, asset]),
 ) as Record<ThemeId, DesignThemeAsset>
-
-export const FONT_SCALE_REGISTRY: Readonly<Record<FontScaleId, FontScaleAsset>> = Object.fromEntries(
-  FONT_SCALE_ASSETS.map((asset) => [asset.id, asset]),
-) as Record<FontScaleId, FontScaleAsset>
 
 export function isLightTheme(themeId: string): boolean {
   return DESIGN_THEME_REGISTRY[themeId as ThemeId]?.isDark === false

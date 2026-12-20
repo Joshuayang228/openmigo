@@ -12,7 +12,7 @@ import { listMomentsForRole } from './moments'
 
 const log = createLogger('MomentConsistency')
 
-export const RECENT_MOMENTS_PROMPT_LIMIT = 3
+const RECENT_MOMENTS_PROMPT_LIMIT = 3
 
 const LOCATION_HINTS = [
   '家', '工位', '路上', '咖啡馆', '附近街道', '公园', '合租', '公寓',
@@ -61,7 +61,7 @@ export function formatRecentMomentsForPrompt(
   ].join('\n')
 }
 
-export interface MomentConsistencyWarning {
+interface MomentConsistencyWarning {
   code: 'location-clash'
   detail: string
 }

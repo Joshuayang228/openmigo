@@ -175,7 +175,7 @@ function normalizeMinute(n: number): number {
 const VALID_PROJECTION_KINDS = new Set<DayScriptProjectionKind>(['footprint', 'home', 'wardrobe', 'culture', 'gift'])
 const MAX_DAILY_PROJECTIONS = 2
 
-export function normalizeDayScriptProjections(raw: unknown): DayScriptProjection[] {
+function normalizeDayScriptProjections(raw: unknown): DayScriptProjection[] {
   if (!Array.isArray(raw)) return []
   const out: DayScriptProjection[] = []
   for (const item of raw) {
@@ -417,7 +417,7 @@ export async function collectDayScriptLifeContext(
 }
 
 /** 尝试 LLM；失败返回 null（由调用方回退哈希） */
-export async function generateDayScriptViaLlm(
+async function generateDayScriptViaLlm(
   roleId: string,
   date: string,
   llmConfig: LLMConfig,

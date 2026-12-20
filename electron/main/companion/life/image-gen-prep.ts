@@ -167,7 +167,7 @@ export interface PreparedCompanionImageGen {
   directedByLlm?: boolean
 }
 
-export interface ImageDirectorResult {
+interface ImageDirectorResult {
   prompt: string
   homeRoom?: string
   aspectRatio?: ImageAspectRatio
@@ -180,7 +180,7 @@ export interface ImageDirectorResult {
  * 设计意图：仅在已配置可用辅助模型且未取消时发起一次受控 JSON 请求；任何失败或格式异常均返回 null 由上层无缝回退确定性模板。
  * 关键约束：必须通过 compileImageDirectorRequest 签发请求；不得抛异常阻断生图主流程。
  */
-export async function directCompanionImagePrompt(params: {
+async function directCompanionImagePrompt(params: {
   roleName: string
   artStyle: string
   appearanceAnchor?: string

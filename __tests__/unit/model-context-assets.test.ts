@@ -41,6 +41,15 @@ const userSkill: SkillDefinition = {
 }
 
 describe('模型可见文本统一目录', () => {
+  it('统一生产目录包含记忆策略但不混入记忆正文', () => {
+    const assets = buildModelContextAssets({ promptAssets: [], tools: [], skills: [], systemPrompt: '' })
+    const recall = assets.find((asset) => asset.key === 'memory-strategy:vector-recall')
+
+    expect(recall).toMatchObject({ category: 'memory', assetType: 'memory-strategy' })
+    expect(recall?.dependencies).toEqual(['memory-recall-context'])
+    expect(assets.some((asset) => asset.content?.includes('用户最近换工作'))).toBe(false)
+  })
+
   it('主动问候生产策略直接登记常量与指纹，目录不读取提醒正文或用户设置', async () => {
     const { getCompanionAssetCatalog } = await import('../../electron/main/companion/asset-registry')
     const { PROACTIVE_DELIVERY_POLICY } = await import('../../src/shared/proactive-evidence')

@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEventHandler, ReactNode } from 'react'
 
-export type SurfaceCardPadding = 'none' | 'sm' | 'md' | 'lg'
+type SurfaceCardPadding = 'none' | 'sm' | 'md' | 'lg'
 
 const PADDING_CLASSES: Record<SurfaceCardPadding, string> = {
   none: '',

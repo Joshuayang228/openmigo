@@ -10,7 +10,7 @@ import { readingNotesForAsset, tripStopSchema, type ReadingNoteRecord, type Trip
 
 type WorldAssetPresentation = 'home-gallery' | 'travel-gallery' | 'culture-gallery' | 'wardrobe-gallery'
 
-export const WORLD_ASSET_KINDS = ['wardrobe', 'bookshelf', 'culture', 'home', 'footprint', 'furniture'] as const
+const WORLD_ASSET_KINDS = ['wardrobe', 'bookshelf', 'culture', 'home', 'footprint', 'furniture'] as const
 export type WorldAssetKind = (typeof WORLD_ASSET_KINDS)[number]
 
 export interface WorldAssetRecord {
@@ -57,7 +57,7 @@ const VISIT_STATUSES = [
 
 const textValue = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-export function isWorldAssetKind(kind: string): kind is WorldAssetKind {
+function isWorldAssetKind(kind: string): kind is WorldAssetKind {
   return (WORLD_ASSET_KINDS as readonly string[]).includes(kind)
 }
 
@@ -209,7 +209,7 @@ export function payloadFromDraft(draft: WorldAssetDraft): Record<string, unknown
   return payload
 }
 
-export function deleteDescriptionFor(kind: string): string {
+function deleteDescriptionFor(kind: string): string {
   if (kind === 'bookshelf') return '删除后历史引用会降级为无书名。'
   if (kind === 'wardrobe') return '历史动态里的着装引用会降级为无着装。'
   if (kind === 'home') return '删除后不会自动补种住所。'

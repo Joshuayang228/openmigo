@@ -69,7 +69,7 @@ const TYPE_ICONS: Record<ToastType, typeof Check> = {
   info: Info,
 }
 
-export function ToastBubble({ item, onDismiss, staticPreview = false }: { item: ToastPreviewItem; onDismiss: (id: number) => void; staticPreview?: boolean }) {
+function ToastBubble({ item, onDismiss, staticPreview = false }: { item: ToastPreviewItem; onDismiss: (id: number) => void; staticPreview?: boolean }) {
   const [visible, setVisible] = useState(staticPreview)
   const [hovered, setHovered] = useState(false)
   const element = useRef<HTMLDivElement>(null)

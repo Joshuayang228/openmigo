@@ -10,14 +10,14 @@ import { IconButton } from '../../foundation/IconButton'
 import { TextField } from '../../foundation/TextField'
 import { LAYOUT_CLASSES } from '../../../shared/content-layout'
 
-export interface TerminalPanelPreviewSession {
+interface TerminalPanelPreviewSession {
   id: string
   label: string
   lines: readonly string[]
   status: 'idle' | 'running' | 'success' | 'error'
 }
 
-export interface TerminalPanelPreviewData {
+interface TerminalPanelPreviewData {
   projectLabel?: string
   sessions: readonly TerminalPanelPreviewSession[]
   labels?: {

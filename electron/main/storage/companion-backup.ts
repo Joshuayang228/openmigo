@@ -20,14 +20,14 @@ const isOptionalText = (v: unknown, max = 200): v is string | null | undefined =
   v === null || v === undefined || (typeof v === 'string' && v.length <= max)
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-export interface BackupMutableRecord {
+interface BackupMutableRecord {
   roleId: string
   body: string
   version: number
   updatedAt: number
 }
 
-export interface BackupMutableVersionRecord {
+interface BackupMutableVersionRecord {
   id: string
   roleId: string
   version: number
@@ -36,19 +36,19 @@ export interface BackupMutableVersionRecord {
   summary: string
 }
 
-export interface BackupReflectionStateRecord {
+interface BackupReflectionStateRecord {
   roleId: string
   lastRunAt: number
   runsJson: string
   updatedAt: number
 }
 
-export interface BackupFirstContactRecord {
+interface BackupFirstContactRecord {
   roleId: string
   shownAt: number
 }
 
-export interface BackupRuntimeStateRecord {
+interface BackupRuntimeStateRecord {
   roleId: string
   universeId: string
   mood: number
@@ -71,7 +71,7 @@ export interface BackupRuntimeStateRecord {
   lastEventId: string | null
 }
 
-export interface BackupRelationshipStateRecord {
+interface BackupRelationshipStateRecord {
   roleId: string
   subjectId: string
   phase: string
@@ -80,7 +80,7 @@ export interface BackupRelationshipStateRecord {
   updatedAt: number
 }
 
-export interface BackupRelationshipEventRecord {
+interface BackupRelationshipEventRecord {
   id: string
   roleId: string
   subjectId: string
@@ -91,7 +91,7 @@ export interface BackupRelationshipEventRecord {
   createdAt: number
 }
 
-export interface BackupEmotionEventRecord {
+interface BackupEmotionEventRecord {
   id: string
   roleId: string
   eventId: string | null
@@ -101,7 +101,7 @@ export interface BackupEmotionEventRecord {
   createdAt: number
 }
 
-export interface BackupInnerThoughtRecord {
+interface BackupInnerThoughtRecord {
   id: string
   roleId: string
   title: string
@@ -119,7 +119,7 @@ export interface BackupInnerThoughtRecord {
   traceId: string | null
 }
 
-export interface BackupKeepsakeRecord {
+interface BackupKeepsakeRecord {
   id: string
   roleId: string
   name: string
@@ -132,7 +132,7 @@ export interface BackupKeepsakeRecord {
   acquiredAt: number
 }
 
-export interface BackupReceivedGiftRecord {
+interface BackupReceivedGiftRecord {
   id: string
   roleId: string
   giftKey: string
@@ -146,7 +146,7 @@ export interface BackupReceivedGiftRecord {
   createdAt: number
 }
 
-export interface BackupVulnerabilityRecord {
+interface BackupVulnerabilityRecord {
   id: string
   roleId: string
   title: string
@@ -161,7 +161,7 @@ export interface BackupVulnerabilityRecord {
   comfortedAt: number | null
 }
 
-export interface BackupLifeResonanceRecord {
+interface BackupLifeResonanceRecord {
   id: string
   roleId: string
   sessionId: string
@@ -180,7 +180,7 @@ export interface BackupLifeResonanceRecord {
   assetId: string | null
 }
 
-export interface BackupTravelProgressionRecord {
+interface BackupTravelProgressionRecord {
   id: string
   roleId: string
   tripId: string
@@ -192,7 +192,7 @@ export interface BackupTravelProgressionRecord {
   createdAt: number
 }
 
-export interface BackupAutonomousDressingRecord {
+interface BackupAutonomousDressingRecord {
   id: string
   roleId: string
   assetId: string
@@ -202,7 +202,7 @@ export interface BackupAutonomousDressingRecord {
   createdAt: number
 }
 
-export interface BackupCoDecisionRecord {
+interface BackupCoDecisionRecord {
   id: string
   roleId: string
   title: string
@@ -217,7 +217,7 @@ export interface BackupCoDecisionRecord {
   absorbedInScript: number
 }
 
-export interface BackupMomentMediaRecord {
+interface BackupMomentMediaRecord {
   id: string
   roleId: string
   eventId: string

@@ -12,7 +12,7 @@ export function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n))
 }
 
-export function readPersistedNumber(key: string, fallback: number): number {
+function readPersistedNumber(key: string, fallback: number): number {
   try {
     const raw = localStorage.getItem(key)
     if (raw == null || raw === '') return fallback
@@ -23,7 +23,7 @@ export function readPersistedNumber(key: string, fallback: number): number {
   }
 }
 
-export function writePersistedNumber(key: string, value: number): void {
+function writePersistedNumber(key: string, value: number): void {
   try {
     localStorage.setItem(key, String(value))
   } catch { /* ignore quota */ }

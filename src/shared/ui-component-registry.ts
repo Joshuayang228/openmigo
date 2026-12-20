@@ -6,11 +6,11 @@
  * 关键约束：注册表只登记身份与证据，不复制组件实现；candidate 不得冒充已安装依赖或已落地能力。
  */
 
-export type UiComponentCategoryId = 'behavior' | 'state' | 'developer' | 'companion' | 'layout'
+type UiComponentCategoryId = 'behavior' | 'state' | 'developer' | 'companion' | 'layout'
 export type UiComponentStatus = 'candidate' | 'playground' | 'adopted' | 'deprecated' | 'archived'
-export type UiComponentImplementation = 'custom' | 'radix-candidate' | 'reference-only'
-export type UiComponentLayer = 'foundation' | 'experience'
-export type UiAccessibilityStatus = 'verified' | 'needs-review' | 'not-applicable'
+type UiComponentImplementation = 'custom' | 'radix-candidate' | 'reference-only'
+type UiComponentLayer = 'foundation' | 'experience'
+type UiAccessibilityStatus = 'verified' | 'needs-review' | 'not-applicable'
 
 export interface UiComponentCategoryDefinition {
   id: UiComponentCategoryId
@@ -159,7 +159,6 @@ export const UI_COMPONENT_ASSETS = [
   component({ key: 'developer.schedule-reading', layer: 'experience', labelZh: '日程时段阅读', labelEn: 'Schedule Reading', descriptionZh: '正式日程与候选共用时间列、活动、地点和单条详情；事实与查询由所属容器持有。', category: 'developer', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/debug/ScheduleReading.tsx', stories: ['计划时段列表', '单时段详情', '返回焦点', '异常与长文'], accessibilityNotes: ['计划不冒充执行', '原始来源可达', '返回恢复同一行焦点', '不写入或生成日剧本'] }),
   component({ key: 'developer.debug-system-content', layer: 'experience', labelZh: '系统诊断分区', labelEn: 'System Diagnostics', descriptionZh: '正式与候选共用轻摘要和来源分区，完整系统证据按需展开。', category: 'developer', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/debug/DebugSystemContent.tsx', stories: ['快照摘要', '来源分区', '未知与截断'], accessibilityNotes: ['原生 details 支持键盘', '完整证据可达', '不执行诊断或写配置'] }),
   component({ key: 'developer.debug-capabilities-content', layer: 'experience', labelZh: '技能工具证据清单', labelEn: 'Capability Evidence', descriptionZh: '正式与候选共用注册定义、Skill 与 MCP 清单及详情，来源身份稳定。', category: 'developer', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/debug/DebugCapabilitiesContent.tsx', stories: ['分源清单', '同名定义', 'Schema 与元信息', 'MCP 数量未知'], accessibilityNotes: ['筛选有标签', '详情操作有展开状态', '注册与权限和使用证据不混淆'] }),
-  component({ key: 'developer.saved-context-content', layer: 'experience', labelZh: '保存上下文阅读', labelEn: 'Saved Context Content', descriptionZh: '正式 Debug 与候选共用消息、工具、参数和来源阅读，不装配或补写历史输入。', category: 'developer', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/debug/SavedContextContent.tsx', stories: ['消息占位与保存长度', '异常结构', '工具与参数', '刷新保留阅读'], accessibilityNotes: ['复用基础 Tab 键盘切换', '原始结构按需展开', '正文占位不估算长度', '无 IPC 或写入副作用'] }),
   component({ key: 'developer.debug-evidence-summary', layer: 'experience', labelZh: 'Debug 证据摘要', labelEn: 'Debug Evidence Summary', descriptionZh: '按诊断视角提取真实证据的首屏摘要；完整记录和来源由正式容器按需展开。', category: 'developer', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/debug/EvidenceSummary.tsx', stories: ['日程摘要', '画像摘要', '来源渐进展开', '刷新失败保留'], accessibilityNotes: ['摘要不构造未保存状态', '时间、正文和来源范围分别表达', '完整证据保持可达', '摘要不承载写入或诊断副作用'] }),
   component({ key: 'developer.file-tree', labelZh: '文件树', labelEn: 'File Tree', descriptionZh: '浏览工作区文件和目录。', category: 'developer', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/FileBrowser.tsx', stories: ['目录展开', '空目录', '长文件名'], accessibilityNotes: ['树节点展开状态可读', '键盘导航可达', '路径截断保留完整提示'] }),
   component({ key: 'developer.markdown', labelZh: 'Markdown 渲染器', labelEn: 'Markdown Renderer', descriptionZh: '正文由 MarkdownRenderer 解析；CodeBlock 只消费清洗后的 Prism 主题，与 Mermaid 从所在区域读取语义主题，供基础故事、候选和正式工作区共享。', category: 'developer', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/MarkdownRenderer.tsx', reference: 'CodeBlock 主题清洗来自 src/components/foundation/syntax-highlight-theme.ts', stories: ['正文', '代码块', '原始代码与围栏', '长文 aside', '局部四主题与图表'], accessibilityNotes: ['标题层级连续', '代码块复制保留原文且操作槽固定', '原始代码不解释为链接或 Mermaid', '图表失败显示提示与原文且可恢复', '外部链接经过安全处理'] }),
@@ -200,7 +199,6 @@ export const UI_COMPONENT_ASSETS = [
   component({ key: 'layout.world-details-panel', layer: 'experience', labelZh: '人物世界生活面详情', labelEn: 'World Details Panel', descriptionZh: '读取角色资产与生活动态；文化角、家居和足迹通过 WorldLivingContent 与 Playground 共享展示，正式页走真实增改删，Playground 只改内存预览。', category: 'companion', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/WorldDetailsPanel.tsx', stories: ['文化角', '家居', '足迹', '加载与错误重试', '新增与失败保留'], accessibilityNotes: ['内容来自真实 companion IPC', '正式页提供真实 CRUD，Playground 只内存预览', '刷新失败保留内容且可重试', '不同主角响应不混合', '固定尺寸刷新与编辑操作槽', '摘要和关联笔记同时保留'] }),
   component({ key: 'layout.world-journal-panel', layer: 'experience', labelZh: '人物世界日记面板', labelEn: 'World Journal Panel', descriptionZh: '展示角色自主生成的日记封面与信件式详情，支持删除及与TA聊聊直达主会话。', category: 'companion', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/world/WorldJournalPanel.tsx', stories: ['日记清单', '单篇详情', '与TA聊聊直通会话'], accessibilityNotes: ['标题与正文具备可读语义', '删除具有固定操作槽', '直达会话动作有明确名称', '空态提示清晰友好'] }),
   component({ key: 'layout.world-keepsakes-panel', layer: 'experience', labelZh: '人物世界信物面板', labelEn: 'World Keepsakes Panel', descriptionZh: '展示与角色在重要相处时刻获得的信物与剧情寄语，支持触摸信物直达主对话。', category: 'companion', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/world/WorldKeepsakesPanel.tsx', stories: ['信物卡片流', '获赠剧情寄语', '空态提示', '触摸信物直通会话'], accessibilityNotes: ['标题与描述具备可读语义', '索取信物操作具有明确状态', '直达会话动作有清晰名称'] }),
-  component({ key: 'layout.vulnerability-card', layer: 'experience', labelZh: '伙伴心境脆弱抚慰卡片', labelEn: 'Vulnerability Moment Card', descriptionZh: '展示伙伴在夜深、疲惫或迷茫时袒露的心境自白卡，支持快捷温暖心语、自定义安慰输入与回暖回响。', category: 'companion', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/world/VulnerabilityCard.tsx', stories: ['待安抚状态', '心结释怀回响', '长自白展示', '在会话中继续陪伴'], accessibilityNotes: ['心境徽标具备可读语义', '安抚按钮与快捷词具有明确对比度', '伙伴回暖反馈引用层次清晰'] }),
   component({ key: 'layout.gift-giving-modal', layer: 'experience', labelZh: '心意赠礼模态窗口', labelEn: 'Gift Giving Modal', descriptionZh: '展示专属心意礼物网格、角色喜好标签、附带寄语输入及第一人称即时回响反馈。', category: 'companion', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/world/GiftGivingModal.tsx', stories: ['礼物选择网格', '快捷寄语与自选附言', '送礼成功回响', '体征增益展示'], accessibilityNotes: ['礼物按钮具备可读标签', '快捷词操作具有明确状态', '伙伴回响展示具有层级对比'] }),
   component({ key: 'layout.assets-panel', layer: 'experience', labelZh: '人物世界衣柜面板', labelEn: 'Assets Panel', descriptionZh: '衣柜与书架读取活跃主角资产；正式页走真实增改删，Playground 只改内存预览并显式指定穿着中。', category: 'companion', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/AssetsPanel.tsx', stories: ['穿着中', '库存', '书架', '新增与失败保留'], accessibilityNotes: ['内容来自真实 companion IPC', '正式页提供真实 CRUD，Playground 只内存预览', 'hover 不改变编辑删除槽尺寸', '处理中禁止取消和重复提交'] }),
   component({ key: 'companion.world-asset-editor', layer: 'experience', labelZh: '生活资产编辑器', labelEn: 'World Asset Editor', descriptionZh: '生活面增改删共用 Foundation 表单、确认面板和固定操作槽；不持有 IPC。', category: 'companion', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/world/WorldAssetEditor.tsx', stories: ['新增', '编辑', '删除确认', '失败保留'], accessibilityNotes: ['字段有标签', '处理中禁止取消和重复提交', '操作槽始终占位', '确认失败保留同一面板'] }),
@@ -253,15 +251,10 @@ export const UI_COMPONENT_ASSETS = [
   component({ key: 'state.app-update-modal-host', layer: 'experience', labelZh: '全局应用更新弹窗宿主', labelEn: 'App Update Modal Host', descriptionZh: '全局根部更新提醒弹窗宿主，监听主进程 updater:available / progress / downloaded 事件，以 Foundation ModalShell 承接发现新版本、下载进度与重启安装闭环。', category: 'state', status: 'adopted', implementation: 'custom', sourcePath: 'src/components/AppUpdateModalHost.tsx', stories: ['发现新版本态', '下载进度态', '下载完成重启态', '下载失败重试态'], accessibilityNotes: ['使用 Foundation ModalShell 提供 role=dialog 与 aria-modal', '更新说明清洗为纯文本防 XSS', '下载进度提供 role=progressbar'] }),
 ] as const satisfies readonly UiComponentAssetDefinition[]
 
-export type UiComponentAsset = (typeof UI_COMPONENT_ASSETS)[number]
+type UiComponentAsset = (typeof UI_COMPONENT_ASSETS)[number]
 export type UiComponentKey = UiComponentAsset['key']
-export type FoundationComponentAsset = Extract<UiComponentAsset, { layer: 'foundation' }>
+type FoundationComponentAsset = Extract<UiComponentAsset, { layer: 'foundation' }>
 export type FoundationComponentKey = FoundationComponentAsset['key']
-
-/** 将注册表联合类型收窄到可被产品体验引用的基础资产，避免调用方自行断言。 */
-export function isFoundationComponentAsset(asset: UiComponentAsset): asset is FoundationComponentAsset {
-  return asset.layer === 'foundation'
-}
 
 export const UI_COMPONENT_REGISTRY = Object.fromEntries(
   UI_COMPONENT_ASSETS.map((asset) => [asset.key, asset]),

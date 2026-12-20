@@ -24,10 +24,8 @@ export const wardrobeSlotsSchema = z.object({
   top: identity.optional(), bottom: identity.optional(),
   outerwear: identity.optional(), shoes: identity.optional(),
 }).strict().refine(slots => Object.keys(slots).length > 0, '穿搭至少包含一件衣物')
-export type WardrobeCategory = z.infer<typeof wardrobeCategorySchema>
-export type WardrobeSlots = z.infer<typeof wardrobeSlotsSchema>
 
-export const readingNoteSchema = z.object({
+const readingNoteSchema = z.object({
   id: identity,
   text: narrative.refine(value => value.trim().length > 0, '笔记不能为空'),
   source: shortText.min(1).optional(),
@@ -50,9 +48,8 @@ export const tripStopSchema = z.object({
   id: identity, name: shortText.min(1), story: narrative,
   date: date.optional(),
 }).strict()
-export const tripStatusSchema = z.enum(['planned', 'active', 'completed', 'cancelled'])
+const tripStatusSchema = z.enum(['planned', 'active', 'completed', 'cancelled'])
 export type TripStopRecord = z.infer<typeof tripStopSchema>
-export type TripStatus = z.infer<typeof tripStatusSchema>
 
 function uniqueRecords<T extends { id: string }>(schema: z.ZodType<T>) {
   return z.array(schema).max(200).refine(records => new Set(records.map(record => record.id)).size === records.length, '记录 ID 不得重复')

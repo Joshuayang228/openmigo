@@ -23,14 +23,14 @@ import {
   type ToolCallbackItem,
 } from '../components/chat/callbacks'
 
-export interface ChatConfirmItem {
+interface ChatConfirmItem {
   sessionId?: string
   requestId: string
   name: string
   args: Record<string, unknown>
 }
 
-export interface ChatQueuedMessage {
+interface ChatQueuedMessage {
   id: string
   text: string
   images?: ImageAttachment[]
@@ -39,7 +39,7 @@ export interface ChatQueuedMessage {
   annotations?: AnnotationQueueItem[]
 }
 
-export interface ChatEventLogEntry {
+interface ChatEventLogEntry {
   time: number
   type: string
   detail: string
@@ -96,7 +96,7 @@ export function createInitialChatTurnData(): ChatTurnStateData {
   }
 }
 
-export function formatStreamEventDetail(ev: AgentStreamEvent): string {
+function formatStreamEventDetail(ev: AgentStreamEvent): string {
   if (ev.type === 'text') return ev.content.slice(0, 80)
   if (ev.type === 'tool_start') return `${ev.name}(${JSON.stringify(ev.args).slice(0, 60)})`
   if (ev.type === 'tool_end') return `${ev.name} → ${ev.isError ? 'ERR' : 'OK'}`

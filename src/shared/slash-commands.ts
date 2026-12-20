@@ -1,14 +1,5 @@
 import type { SkillInfo } from './types'
 
-export type BuiltinSlashCommandId =
-  | 'goal'
-  | 'plan'
-  | 'compact'
-  | 'new'
-  | 'image'
-  | 'schedule'
-  | 'model'
-
 export interface SlashCommandItem {
   id: string
   /** 不含前导 `/` 的命令名，例如 `goal`、`compact` 或技能名 */

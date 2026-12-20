@@ -7,7 +7,7 @@
  * Word HTML 清洗必须剥离脚本、内嵌框架与事件属性。
  */
 
-export interface CellCoord {
+interface CellCoord {
   row: number
   col: number
 }
@@ -24,7 +24,7 @@ export interface NormalizedCellRange {
   maxCol: number
 }
 
-export interface SpreadsheetCellStyleData {
+interface SpreadsheetCellStyleData {
   bold?: boolean
   italic?: boolean
   color?: string
@@ -389,7 +389,7 @@ export function formatAnnotationQueueForChat(items: AnnotationQueueItem[]): stri
   return `${header}\n\n${body}`
 }
 
-export const WEBVIEW_HTML_PICKER_CONSOLE_PREFIX = '__MY_AGENT_HTML_PICKER__:'
+const WEBVIEW_HTML_PICKER_CONSOLE_PREFIX = '__MY_AGENT_HTML_PICKER__:'
 
 const HTML_PICKER_CSS = `.__ma_pick_hover { outline: 2px solid #2563eb !important; outline-offset: 1px !important; cursor: crosshair !important; }
 .__ma_pick_selected { outline: 2px solid #2563eb !important; outline-offset: 2px !important; }

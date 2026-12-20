@@ -8,8 +8,6 @@ import {
 
 const log = createLogger('GlobalShortcutService')
 
-export { DEFAULT_WAKE_SHORTCUT }
-
 let wakeHandler: (() => void) | null = null
 let activeAccelerator: string | null = null
 

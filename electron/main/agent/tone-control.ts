@@ -9,8 +9,8 @@
 import type { ReplyStance } from './reply-stance'
 import { shouldSuppressAside } from '../../../src/shared/aside'
 
-export type ToneRegister = 'tight' | 'soft' | 'neutral'
-export type AsidePolicy = 'discourage' | 'optional' | 'encourage-once'
+type ToneRegister = 'tight' | 'soft' | 'neutral'
+type AsidePolicy = 'discourage' | 'optional' | 'encourage-once'
 
 export interface ToneControlResult {
   register: ToneRegister
@@ -119,10 +119,4 @@ export function resolveToneControl(input: ResolveToneControlInput): ToneControlR
 /** 拼进 System Prompt；与 Reply stance 分节 */
 export function formatToneControlForPrompt(result: ToneControlResult): string {
   return result.guidance
-}
-
-export const __test = {
-  RE_ERROR_CLIMAX,
-  RE_STRICT_FORMAT_CONSTRAINT,
-  GUIDANCE,
 }

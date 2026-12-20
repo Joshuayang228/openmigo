@@ -94,5 +94,3 @@ export async function runPlayground(input: {
     return { ok: false, error: 'Playground 调用失败，请检查模型配置或网络后重试。' }
   }
 }
-
-export const __test = { buildPlaygroundMessages, DEFAULT_PLAYGROUND_SYSTEM }

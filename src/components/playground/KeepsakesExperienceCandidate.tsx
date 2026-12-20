@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { WorldKeepsakesPanel } from '../world/WorldKeepsakesPanel'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
-import { WorldCandidateControls } from './WorldCandidateControls'
+import { PlaygroundCandidateControls } from './WorldCandidateControls'
 import type { CompanionKeepsakeRecord } from '../../shared/types'
 
 const KEEPSAKE_SCENARIOS = [
@@ -95,14 +95,14 @@ export function KeepsakesExperienceCandidate({ personaId }: { personaId: string 
       data-testid="world-keepsakes-fixture"
       data-persona-id={personaId}
     >
-      <WorldCandidateControls>
+      <PlaygroundCandidateControls>
         <PlaygroundStateSwitcher
           items={KEEPSAKE_SCENARIOS}
           value={scenario}
           onChange={setScenario}
           ariaLabel="信物状态样张"
         />
-      </WorldCandidateControls>
+      </PlaygroundCandidateControls>
       <WorldKeepsakesPanel
         key={`${personaId}-${scenario}`}
         roleId={personaId}

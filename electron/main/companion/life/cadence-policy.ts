@@ -198,7 +198,7 @@ export function canSpendDailyAuxBudget(usedToday: number, maxPerDay = COMPANION_
   return usedToday < maxPerDay
 }
 
-export function cooldownHoursForDimension(dimension: CompanionWorldDimension, policy = COMPANION_CADENCE_DEFAULTS): number {
+function cooldownHoursForDimension(dimension: CompanionWorldDimension, policy = COMPANION_CADENCE_DEFAULTS): number {
   switch (dimension) {
     case 'moments': return policy.moments.minCooldownHours
     case 'momentAutoPhoto': return policy.moments.autoPhotoCooldownHours
@@ -212,7 +212,7 @@ export function cooldownHoursForDimension(dimension: CompanionWorldDimension, po
   }
 }
 
-export function dailyCapForDimension(dimension: CompanionWorldDimension, policy = COMPANION_CADENCE_DEFAULTS): number | null {
+function dailyCapForDimension(dimension: CompanionWorldDimension, policy = COMPANION_CADENCE_DEFAULTS): number | null {
   switch (dimension) {
     case 'moments': return policy.moments.maxPerDay
     case 'momentAutoPhoto': return policy.dailyAutoImageBudget

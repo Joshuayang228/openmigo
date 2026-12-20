@@ -1,5 +1,5 @@
 /**
- * 单条 LLM 调用详情视图（可在调用链工作台原地内嵌，也可由 LLMCallsPanel 复用）。
+ * 单条 LLM 调用详情视图（调用链工作台内嵌）。
  *
  * 背景：调用链与 LLM 调用详情原本分处两页，查看一次对话必须来回跳转。
  * 设计意图：将单条调用详情收口为独立懒加载组件，统一消费 Foundation 原语与全中文标签。
@@ -39,43 +39,19 @@ const MESSAGE_ROLE_LABELS: Record<string, string> = {
   tool: '工具',
 }
 
-export function llmMessageRoleLabel(role: string): string {
+function llmMessageRoleLabel(role: string): string {
   return Object.hasOwn(MESSAGE_ROLE_LABELS, role) ? MESSAGE_ROLE_LABELS[role] : role
 }
 
-export function llmMessageRoleColor(role: string): string {
+function llmMessageRoleColor(role: string): string {
   if (role === 'system') return 'var(--accent)'
   if (role === 'user') return 'var(--warning)'
   if (role === 'assistant') return 'var(--success)'
   return 'var(--text-muted)'
 }
 
-export function LLMStatusDot({ status }: { status: LLMCallSummary['status'] }) {
-  const color = status === 'success' ? 'var(--success)' : status === 'error' ? 'var(--danger)' : 'var(--warning)'
-  return <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-label={status} />
-}
-
-export function formatLLMTime(value: number): string {
+function formatLLMTime(value: number): string {
   return new Date(value).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
-
-export function formatLLMCallListTime(value: number): string {
-  const d = new Date(value)
-  if (!Number.isFinite(d.getTime())) return '时间未记录'
-  const now = new Date()
-  const time = formatLLMTime(value)
-  if (
-    d.getFullYear() === now.getFullYear()
-    && d.getMonth() === now.getMonth()
-    && d.getDate() === now.getDate()
-  ) {
-    return `今天 ${time}`
-  }
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return d.getFullYear() === now.getFullYear()
-    ? `${mm}-${dd} ${time}`
-    : `${d.getFullYear()}-${mm}-${dd} ${time}`
 }
 
 export function formatLLMFullDateTime(value: number): string {

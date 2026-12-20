@@ -23,7 +23,7 @@ export function toolError(content: string, errorCode: ToolErrorCode = 'execution
 
 const INVALID_ARGS_HINT = /(必须提供|无效|过长|为空|必须是|缺少必要参数|不是有效\s*JSON|无法确定目标文件)/
 
-export function inferToolErrorCode(content: string): ToolErrorCode {
+function inferToolErrorCode(content: string): ToolErrorCode {
   const trimmed = content.trim()
   if (trimmed.startsWith('[SANDBOX BLOCKED]') || trimmed.startsWith('[沙箱已阻止]')) {
     return 'sandbox_blocked'

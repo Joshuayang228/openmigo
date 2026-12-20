@@ -4,20 +4,20 @@ import { ActionButton } from './ActionButton'
 import { IconButton } from './IconButton'
 import { Tooltip } from './Tooltip'
 
-export interface WorkspaceSubtoolbarAnnotateAction {
+interface WorkspaceSubtoolbarAnnotateAction {
   active: boolean
   onToggle: () => void
   hint?: string
 }
 
-export interface WorkspaceSubtoolbarSaveAction {
+interface WorkspaceSubtoolbarSaveAction {
   dirty: boolean
   saving: boolean
   count?: number
   onSave: () => void
 }
 
-export interface WorkspaceSubtoolbarCopyAction {
+interface WorkspaceSubtoolbarCopyAction {
   copied: boolean
   label?: string
   onCopy: () => void

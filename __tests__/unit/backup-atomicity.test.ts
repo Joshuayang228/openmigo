@@ -21,7 +21,6 @@ vi.mock('../../electron/main/storage/database', async (importOriginal) => ({
 vi.mock('../../electron/main/llm/aux-config', () => ({ loadMainLLMConfig: async () => ({ apiKey: 'test-only' }) }))
 vi.mock('../../electron/main/utils/asset-usage', () => ({ recordAssetUsage: vi.fn() }))
 import { isValidExportData, registerDataExportIPC } from '../../electron/main/ipc/data-export'
-import { drainMemoryBackgroundTasks } from '../../electron/main/storage/memory-store'
 import { subscribeModelConfigurationCommitted } from '../../electron/main/storage/settings-store'
 
 let db: ReturnType<typeof openNativeSqliteDatabase>
@@ -52,7 +51,6 @@ beforeEach(() => {
   registerDataExportIPC()
 })
 afterEach(async () => {
-  await drainMemoryBackgroundTasks()
   vi.restoreAllMocks()
   db.close()
   fs.rmSync(root, { recursive: true, force: true })
@@ -104,7 +102,6 @@ it('设置写入失败时会话、记忆、生活资产和磁盘均不留下部�
   db.run("CREATE TRIGGER reject_import_setting BEFORE INSERT ON settings WHEN NEW.key = 'modelRoutes' BEGIN SELECT RAISE(ABORT, 'test failure'); END")
   const before = counts()
   expect(await invoke()).toMatchObject({ success: false })
-  await drainMemoryBackgroundTasks()
   expect(counts()).toEqual(before)
   const reopened = openNativeSqliteDatabase(databasePath, { readOnly: true })
   try { expect(counts(reopened)).toEqual(before) } finally { reopened.close() }
@@ -115,7 +112,6 @@ it('外层事务提交失败时回滚所有表且不发向量任务，随后可�
   const originalBytes = fs.readFileSync(databasePath)
   db.run("CREATE TABLE commit_probe(id TEXT REFERENCES sessions(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER reject_commit AFTER INSERT ON memories BEGIN INSERT INTO commit_probe VALUES ('missing'); END")
   expect(await invoke()).toMatchObject({ success: false })
-  await drainMemoryBackgroundTasks()
   expect(counts()).toEqual([0, 0, 0, 0, 0, 0])
   expect(state.vector).not.toHaveBeenCalled()
   expect(fs.readFileSync(databasePath)).toEqual(originalBytes)

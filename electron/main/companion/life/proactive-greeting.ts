@@ -27,13 +27,12 @@ import {
   MOMENT_TIPS_QUIET_START_KEY,
 } from './moment-tips'
 
-export const PROACTIVE_GREETING_ENABLED_KEY = PROACTIVE_DELIVERY_POLICY.enabledSettingKey
-export const PROACTIVE_GREETING_LAST_DAY_KEY = 'companionProactiveGreetingLastDay' as const
+const PROACTIVE_GREETING_ENABLED_KEY = PROACTIVE_DELIVERY_POLICY.enabledSettingKey
 
 /** 近 Moment 窗口：超过则视为无增量，不问候 */
-export const PROACTIVE_GREETING_MOMENT_MAX_AGE_MS = PROACTIVE_DELIVERY_POLICY.momentMaxAgeMs
+const PROACTIVE_GREETING_MOMENT_MAX_AGE_MS = PROACTIVE_DELIVERY_POLICY.momentMaxAgeMs
 
-export type ProactiveGreetingDenyReason =
+type ProactiveGreetingDenyReason =
   | 'disabled'
   | 'muted'
   | 'quiet-hours'
@@ -186,9 +185,4 @@ export async function maybeProactiveGreeting(
       return session.id
     },
   })
-}
-
-export const __test = {
-  decideProactiveGreeting,
-  formatProactiveGreetingToast,
 }

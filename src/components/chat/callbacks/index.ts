@@ -1,10 +1,8 @@
 export type {
-  CallbackPhase,
-  ReasoningChunk,
   ReasoningCallbackState,
   ToolCallbackItem,
 } from './types'
-export { toolItemPhase, reasoningPhase } from './types'
+export { toolItemPhase } from './types'
 
 export {
   applyReasoningEvent,
@@ -21,7 +19,6 @@ export {
   resolveHistoricTools,
   resolveToolsForAssistant,
   findLiveToolHostId,
-  collectToolResultsAfter,
 } from './resolve-tools-for-message'
 export { ContentCallbackCue, WorkingTimerBadge, StreamingTailStatus, formatWorkingElapsed, contentPhase } from './ContentCallback'
 export {
@@ -29,12 +26,9 @@ export {
   buildProcessSummaryText,
   buildStreamingProcessStatusText,
   isToolResultErrorContent,
-  type ChatDisplayEntry,
 } from './resolve-tools-for-message'
 export { FileArtifactCards } from './FileArtifactCards'
 export {
   extractWrittenFileArtifacts,
   resolveWorkspaceFilePath,
-  type WrittenFileArtifact,
-  type FileArtifactKind,
 } from './file-artifacts'

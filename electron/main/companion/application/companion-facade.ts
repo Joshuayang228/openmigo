@@ -23,14 +23,10 @@ export {
 } from '../orchestrator'
 
 export * as identity from '../identity/loader'
-export { isValidVisualSlot, resetRoleVisualOverride, saveRoleVisualOverride, type RoleVisualSlot } from '../identity/visual-overrides'
+export { isValidVisualSlot, resetRoleVisualOverride, saveRoleVisualOverride } from '../identity/visual-overrides'
 
 export { getCompanionRuntimeReadModel } from '../core/read-models/runtime-read-model'
-export {
-  COMPANION_PROJECTION_SURFACES,
-  LIFE_FACTOR_CATALOG,
-  getCompanionProjectionSurfaceSummary,
-} from '../core/projections/surface-registry'
+
 export { executeCompanionCommand } from '../core/commands/gateway'
 export { claimFirstContact, listRelationshipStates } from '../core/persistence/life-repository'
 
@@ -70,7 +66,7 @@ export { listLifeResonances } from '../life/chat-resonance'
 export { momentImageIdsForRole, readMomentImageForRole } from '../life/moment-images'
 export { getHostPresenceStatus, checkAndTriggerHostCare } from '../life/host-presence'
 export { replanRemainingSlots } from '../life/replan'
-export { listInnerThoughts, deleteInnerThought, toggleInnerThoughtFavorite, triggerInnerThought } from '../life/inner-thoughts'
+export { listInnerThoughts, deleteInnerThought } from '../life/inner-thoughts'
 export { triggerNightlyReflection } from '../life/nightly-reflection'
 export { pickNostalgicReminiscence } from '../life/nostalgia'
 export { listAvailableGifts, listReceivedGifts, sendGiftToCompanion } from '../life/gifting'

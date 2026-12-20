@@ -6,7 +6,7 @@
 import type { ProductExperienceTabId } from '../../shared/product-experience-registry'
 import { FOUNDATION_STORIES, type FoundationStoryViewId } from '../../shared/foundation-story-registry'
 
-export type PlaygroundGroupId = 'foundation' | 'experience' | 'agent-experiments'
+type PlaygroundGroupId = 'foundation' | 'experience' | 'agent-experiments'
 
 export type PlaygroundTabId =
   | 'design-tokens'
@@ -41,7 +41,7 @@ export type PlaygroundTabId =
   | 'fixtures'
   | 'debug'
 
-export type PlaygroundTabStatus = 'active' | 'archived'
+type PlaygroundTabStatus = 'active' | 'archived'
 
 export interface PlaygroundTabDef {
   id: PlaygroundTabId

@@ -300,13 +300,12 @@ describe('Foundation 布局与控件复用自动门禁', () => {
     }
   })
 
-  it('正式 Debug 页面不存在未经授权的原生交互标签（PromptManagerPanel 为已下线历史遗留文件）', () => {
+  it('正式 Debug 页面不存在未经授权的原生交互标签', () => {
     const debugDir = resolve('src/components/debug')
-    const legacyExcluded = new Set(['PromptManagerPanel.tsx'])
     const debugFiles = [
       resolve('src/components/DevPanel.tsx'),
       ...readdirSync(debugDir)
-        .filter((name) => name.endsWith('.tsx') && !legacyExcluded.has(name))
+        .filter((name) => name.endsWith('.tsx'))
         .map((name) => join(debugDir, name)),
     ]
     const { program } = createAstScanner([...foundationComponents, ...debugFiles])
@@ -746,7 +745,6 @@ describe('Foundation 布局与控件复用自动门禁', () => {
         return (
           !norm.includes('/components/foundation/')
           && !norm.includes('/components/playground/')
-          && !norm.endsWith('/PromptManagerPanel.tsx')
         )
       })
       const allowedInputTypes = new Set(['file', 'range', 'color', 'checkbox'])

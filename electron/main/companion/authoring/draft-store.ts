@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { invalidateRoleLifePresetsCache } from '../identity/life-presets'
 
-export type CharacterDraftStatus = 'draft' | 'review'
+type CharacterDraftStatus = 'draft' | 'review'
 export type CharacterDraftSection =
   | 'identity'
   | 'voice'

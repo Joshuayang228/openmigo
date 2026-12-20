@@ -33,11 +33,6 @@ export const PROFILE_EXTRACTION_MAX_CONTENT_LENGTH = 2_000
 /** 按会话记录已提取的消息数游标，避免每次重复重扫旧对话 */
 const sessionExtractionCursors = new Map<string, number>()
 
-export function resetProfileExtractionCursors(): void {
-  sessionExtractionCursors.clear()
-  lastExtractTime = 0
-}
-
 export function isSafeExtractedProfileItem(value: unknown): value is { category: MemoryCategory; content: string } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const item = value as Record<string, unknown>

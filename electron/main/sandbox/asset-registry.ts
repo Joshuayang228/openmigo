@@ -38,10 +38,8 @@ import { checkFileWriteSandbox, isPathInsideRoot } from './file-path-guard'
 import { PERMISSION_SANDBOX_ASSET_KEYS } from './asset-keys'
 import { FILE_RULE_TOOL_OPERATIONS, FILE_RULE_PRIORITY, MAX_FILE_RULE_TARGETS } from './file-tool-permission'
 import { LINUX_BWRAP_CANDIDATES, MACOS_SANDBOX_EXEC, SENSITIVE_HOME_DIRS } from './os-sandbox'
-export { PERMISSION_SANDBOX_ASSET_KEYS } from './asset-keys'
 
 const POLICY_ASSET_VERSION = '1.0.0'
-
 
 function jsonContent(value: unknown): string {
   return JSON.stringify(value, null, 2)

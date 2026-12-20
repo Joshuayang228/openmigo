@@ -1,4 +1,4 @@
-export type MomentVisibilitySetting = 'ai' | 'three_days' | 'private'
+
 
 /**
  * 计算朋友圈对用户的当前可见窗口。

@@ -1,20 +1,17 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "src/main.tsx",
     "electron/main/index.ts",
-    "electron/preload/index.ts"
+    "electron/preload/index.ts",
+    "__tests__/**/*.{test,spec}.{ts,tsx}",
+    "evals/**/*.ts",
+    "scripts/*.{ts,mjs}"
   ],
   "project": [
-    "src/**/*.{ts,tsx}",
+    "src/**/*.{ts,tsx,css}",
     "electron/**/*.ts"
   ],
-  "ignore": [
-    "_reference/**",
-    "_archive/**",
-    "dist/**",
-    "dist-electron/**",
-    "scripts/**",
-    "evals/**"
+  "ignoreBinaries": [
+    "taskkill.exe"
   ]
 }

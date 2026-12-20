@@ -95,7 +95,7 @@ export function ModalShell({
   return modal
 }
 
-export type ConfirmDialogTone = 'accent' | 'warning' | 'danger'
+type ConfirmDialogTone = 'accent' | 'warning' | 'danger'
 
 export interface ConfirmDialogProps {
   open: boolean

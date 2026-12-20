@@ -11,7 +11,7 @@ import type { ChatMessage } from '../../../src/shared/types'
 /** 产品白名单：压缩时不可当废纸的关系类信息（对照 M30§三） */
 export { RELATIONSHIP_MINSET_WHITELIST, formatMinSetWhitelistForCompactPrompt } from '../prompts/compact'
 
-export type RelationshipMinSetKind =
+type RelationshipMinSetKind =
   | 'address_pref'
   | 'joint_commitment'
   | 'emotion_anchor'
@@ -108,12 +108,4 @@ export function mergeMinSetIntoSummary(
   }
 
   return `${summary.trimEnd()}\n\n${block}`
-}
-
-export const __test = {
-  RE_ADDRESS,
-  RE_COMMIT,
-  RE_ANCHOR,
-  KIND_LABEL,
-  classifyLine,
 }

@@ -54,7 +54,6 @@ import { dispatchCompanionWindowOutbox } from '../adapters/window-outbox-dispatc
 import { markEventPublished, recordEmotionEvent, insertMoment, recordRelationshipEvent, recordEventExecution, replaceEventLinks } from '../core/persistence/life-repository'
 import { getEventById, getMomentByEventId, getMomentById, listEvents, listMoments } from '../core/persistence/life-repository'
 
-export { formatMomentText } from './moment-format'
 export type { AddMomentCommentOptions } from '../../../../src/shared/types'
 
 export interface ProjectMomentOpts {
@@ -425,7 +424,6 @@ export async function listMomentsForRole(
   await ensureStarterMoments(roleId)
   return listMoments(roleId, opts)
 }
-
 
 type MomentSocialMutationResult =
   | { ok: true; social: MomentSocialView }

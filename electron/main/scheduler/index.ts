@@ -53,11 +53,11 @@ const running = new Set<string>()
 const MAX_TIMER_DELAY = 2_147_483_647
 let stopped = false
 
-export const MAX_TASK_NAME_LENGTH = 200
-export const MAX_TASK_PROMPT_LENGTH = 100_000
-export const MAX_TASK_CRON_LENGTH = 128
-export const MIN_TASK_INTERVAL_MS = 1_000
-export const MAX_TASK_INTERVAL_MS = 365 * 24 * 60 * 60 * 1_000
+const MAX_TASK_NAME_LENGTH = 200
+const MAX_TASK_PROMPT_LENGTH = 100_000
+const MAX_TASK_CRON_LENGTH = 128
+const MIN_TASK_INTERVAL_MS = 1_000
+const MAX_TASK_INTERVAL_MS = 365 * 24 * 60 * 60 * 1_000
 
 /**
  * 计算受限五段式 Cron 的下一次本地触发时间。

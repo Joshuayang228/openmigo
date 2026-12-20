@@ -767,11 +767,6 @@ export async function getTokenUsage(sessionId: string): Promise<{ promptTokens: 
   return { promptTokens: 0, completionTokens: 0 }
 }
 
-export async function updateMessageContent(messageId: string, content: string): Promise<void> {
-  const db = await getDatabase()
-  db.run('UPDATE messages SET content = ? WHERE id = ?', [content, messageId])
-}
-
 export async function autoTitle(sessionId: string): Promise<void> {
   const db = await getDatabase()
   const check = db.prepare('SELECT title FROM sessions WHERE id = ?')

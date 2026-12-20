@@ -23,7 +23,6 @@ import { compileModelProbeRequest } from '../prompts/registered-request'
 
 const log = createLogger('PlaygroundModelTest')
 
-
 export type ModelSmokeResult =
   | {
       ok: true
@@ -38,7 +37,7 @@ export type ModelSmokeResult =
     }
   | { ok: false; error: string; model?: string; baseUrl?: string }
 
-export type ThinkingProbeDisabledSide = {
+type ThinkingProbeDisabledSide = {
   contentLen: number
   reasoningLen: number
   completionTokens: number

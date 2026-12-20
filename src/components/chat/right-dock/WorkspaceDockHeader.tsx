@@ -5,7 +5,7 @@ import { PopoverSurface } from '../../foundation/PopoverSurface'
 import { TabStrip, type TabStripItem } from '../../foundation/TabStrip'
 import { WorkspaceToolMenu, type WorkspaceToolMenuItem } from '../../foundation/WorkspaceToolMenu'
 
-export interface WorkspaceDockOverflowDoc {
+interface WorkspaceDockOverflowDoc {
   path: string
   name: string
   active: boolean

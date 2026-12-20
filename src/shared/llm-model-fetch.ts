@@ -118,22 +118,6 @@ export function parseRemoteModelCapabilities(payload: unknown): Record<string, M
   return result
 }
 
-export function connectionModelIds(connection: { model?: string; models?: Array<{ id?: string; enabled?: boolean }> }): string[] {
-  const ids: string[] = []
-  const seen = new Set<string>()
-  const push = (value: unknown) => {
-    const id = typeof value === 'string' ? value.trim() : ''
-    if (!id || seen.has(id)) return
-    seen.add(id)
-    ids.push(id)
-  }
-  if (Array.isArray(connection.models)) {
-    for (const item of connection.models) push(item?.id)
-  }
-  push(connection.model)
-  return ids
-}
-
 export function normalizeConnectionModels(
   connection: { model?: string; models?: Array<{ id?: string; enabled?: boolean; contextWindow?: number; maxOutputTokens?: number }> },
 ): Array<{ id: string; enabled: boolean; contextWindow?: number; maxOutputTokens?: number }> {

@@ -16,7 +16,7 @@ import type {
 import { PROVIDER_PRESETS } from '../../../src/shared/provider-presets'
 import { allowsKeylessConnection } from '../../../src/shared/llm-connection-test'
 import { PROVIDER_ASSET_KEYS } from './provider-asset-keys'
-export { PROVIDER_ASSET_KEYS } from './provider-asset-keys'
+
 import {
   DEFAULT_MAX_TOKENS,
   MIN_EFFECTIVE_CONTEXT_TOKENS,

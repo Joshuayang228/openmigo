@@ -8,7 +8,7 @@ export type SettingsPageId = 'appearance' | 'companion' | 'model' | 'memory' | '
 
 interface SettingsNavItem { id: SettingsPageId; label: string; icon: ReactNode }
 
-export const SETTINGS_NAV_GROUPS: readonly { group: string; items: readonly SettingsNavItem[] }[] = [
+const SETTINGS_NAV_GROUPS: readonly { group: string; items: readonly SettingsNavItem[] }[] = [
   { group: '偏好', items: [
     { id: 'appearance', label: '外观与界面', icon: <Palette size={15} /> },
     { id: 'companion', label: '伙伴与相处', icon: <Heart size={15} /> },
@@ -25,7 +25,7 @@ export const SETTINGS_NAV_GROUPS: readonly { group: string; items: readonly Sett
   ] },
 ]
 const ABOUT: SettingsNavItem = { id: 'about', label: '关于 OpenMigo', icon: <Info size={15} /> }
-export const SETTINGS_NAV_ITEMS = [...SETTINGS_NAV_GROUPS.flatMap((group) => group.items), ABOUT]
+const SETTINGS_NAV_ITEMS = [...SETTINGS_NAV_GROUPS.flatMap((group) => group.items), ABOUT]
 
 interface SettingsLayoutProps {
   activeSection: SettingsPageId

@@ -20,8 +20,8 @@ export { PERMISSION_RULE_ACTIONS, PERMISSION_RULE_TYPES } from '../../../src/sha
 
 const log = createLogger('PermissionEngine')
 
-export type RuleAction = typeof PERMISSION_RULE_ACTIONS[number]
-export type PermissionRuleType = typeof PERMISSION_RULE_TYPES[number]
+type RuleAction = typeof PERMISSION_RULE_ACTIONS[number]
+type PermissionRuleType = typeof PERMISSION_RULE_TYPES[number]
 export const FILE_RULE_PRIORITY = ['deny', 'ask', 'allow'] as const
 
 export interface PermissionRule {
@@ -34,7 +34,7 @@ export interface PermissionRule {
 }
 
 /** 决策来源类型，便于审计和 DevPanel 展示 */
-export type DecisionType =
+type DecisionType =
   | 'custom-rule'      // 用户自定义规则命中
   | 'approval-store'   // 历史审批记录
   | 'dangerous'        // 危险命令检测（bypass-immune）

@@ -3,7 +3,7 @@ import { ArrowUpRight } from 'lucide-react'
 import { getWorldSurfaceIcon } from '../../shared/icon-registry'
 import { ActionButton } from '../foundation/ActionButton'
 
-export interface ChatWelcomeLatestMoment {
+interface ChatWelcomeLatestMoment {
   id: string
   text: string
   publishedAt: number

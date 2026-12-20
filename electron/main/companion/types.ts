@@ -31,7 +31,7 @@ export interface RoleManifest {
   themeColor?: string
 }
 
-export interface RoleFirstContact {
+interface RoleFirstContact {
   openingLine: string
   quote?: string
   followUpStyle?: string
@@ -60,7 +60,7 @@ export interface RoleExpressionBaseline {
   initiative: number
 }
 
-export interface RoleAppearance {
+interface RoleAppearance {
   overall: string
   hair: string
   eyes: string
@@ -75,7 +75,7 @@ export interface RoleAppearance {
   visualReferencePaths?: string[]
 }
 
-export interface RoleFavorites {
+interface RoleFavorites {
   foods: string[]
   drinks: string[]
   music: string[]
@@ -85,7 +85,7 @@ export interface RoleFavorites {
   colors: string[]
 }
 
-export interface RoleLifeAnchor {
+interface RoleLifeAnchor {
   period: string
   title: string
   summary: string
@@ -118,7 +118,7 @@ export interface RoleProfile {
   expression: RoleExpressionBaseline
 }
 
-export interface RoleHomeScene {
+interface RoleHomeScene {
   id: string
   name: string
   day: string
@@ -127,7 +127,7 @@ export interface RoleHomeScene {
   visualPath?: string
 }
 
-export interface RoleWorldPlace {
+interface RoleWorldPlace {
   id: string
   name: string
   kind: string
@@ -137,14 +137,14 @@ export interface RoleWorldPlace {
   visualPath?: string
 }
 
-export interface RoleWorldTripStop {
+interface RoleWorldTripStop {
   id: string
   name: string
   story: string
   date?: string
 }
 
-export interface RoleWorldTrip {
+interface RoleWorldTrip {
   id: string
   title: string
   destination: string
@@ -157,7 +157,7 @@ export interface RoleWorldTrip {
   visualPath?: string
 }
 
-export interface RoleWorldPossession {
+interface RoleWorldPossession {
   id: string
   kind: string
   name: string
@@ -259,7 +259,7 @@ export interface UniverseRelations {
 }
 
 /** 换角成功时附带再认识微文案（M28-G3） */
-export interface ReacquaintCopyPayload {
+interface ReacquaintCopyPayload {
   title: string
   body: string
   toast: string
@@ -350,16 +350,6 @@ export interface CompanionWorldState {
   locationDetail: string
   currentActivity: string
   statusTags: string[]
-  updatedAt: number
-}
-
-export interface CompanionRoleState {
-  roleId: string
-  pausedAt: number | null
-  lastTickAt: number
-  catchupSummary: string
-  /** M23-G2：居所 / 时区 / 短期情境 */
-  world: CompanionWorldState
   updatedAt: number
 }
 

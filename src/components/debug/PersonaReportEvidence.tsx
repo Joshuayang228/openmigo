@@ -13,16 +13,6 @@ import { HumanReviewSection } from './PersonaEvalHumanReview'
 export const personaReviewKey = (scenarioId: string, trialId: string) => JSON.stringify([scenarioId, trialId])
 // 背景：历史审阅使用场景与轮次定位；意图：保留持久化键而不借报告内 trial.id 替换；约束：顺序来自保存报告，不能重排后再生成。
 export const personaTrialId = (scenarioId: string, index: number) => `${scenarioId}-trial-${index + 1}`
-export const personaReviewLabel = (review?: PersonaEvalHumanReview) =>
-  !review
-    ? '未审阅'
-    : review.verdict === 'pass'
-      ? '已审阅 · 通过'
-      : review.verdict === 'revise'
-        ? '已审阅 · 需要修改'
-        : review.verdict === 'uncertain'
-          ? '已审阅 · 无法判断'
-          : '已审阅 · 未下结论'
 
 export function personaReportNotices(report: DebugPersonaEvalReport): string[] {
   const notices: string[] = []

@@ -17,7 +17,7 @@ export type MilestoneKind =
   | 'vulnerability_comforted'
   | 'gift_received'
 
-export interface RelationshipMilestone {
+interface RelationshipMilestone {
   kind: MilestoneKind
   roleId: string
   at: number
@@ -159,7 +159,7 @@ export async function getMilestonePromptHint(roleId: string): Promise<string | u
   return text || undefined
 }
 
-export async function broadcastMilestone(payload: {
+async function broadcastMilestone(payload: {
   roleId: string
   kind: MilestoneKind
   toast: string

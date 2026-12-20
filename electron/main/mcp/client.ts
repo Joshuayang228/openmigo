@@ -19,7 +19,7 @@ import { formatSafeMcpError } from './error-format'
 
 const log = createLogger('MCP')
 
-export type { McpServerConfig, McpTransportType } from '../../../src/shared/types'
+export type { McpServerConfig } from '../../../src/shared/types'
 
 export interface McpTool {
   serverId: string
@@ -71,8 +71,8 @@ export function mcpReconnectDelayMs(attempt: number): number {
 }
 
 export const MCP_UNEXPECTED_DISCONNECT = '服务意外断开，正在尝试重新连接。'
-export const MAX_MCP_RECONNECT_ATTEMPTS = 5
-export const MCP_RECONNECT_EXHAUSTED = '服务意外断开，自动重连已达上限，请检查服务后手动重新连接。'
+const MAX_MCP_RECONNECT_ATTEMPTS = 5
+const MCP_RECONNECT_EXHAUSTED = '服务意外断开，自动重连已达上限，请检查服务后手动重新连接。'
 /** 单次 MCP 工具返回最大 UTF-8 字节数（32KB），防止外部服务大响应撑爆上下文窗口。 */
 export const MAX_MCP_TOOL_OUTPUT_BYTES = 32 * 1024
 

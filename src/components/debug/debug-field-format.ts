@@ -8,7 +8,7 @@ import { evidenceTime } from './EvidenceSummary'
  * 设计意图：集中维护中文字段映射与值格式化器，并自动补全未显式列出的非空载荷字段，做到「表格看全、JSON 核对」。
  * 关键约束：仅做只读展示格式化，不改写原始载荷；跳过空值与已在上方显式展示的字段，避免重复。
  */
-export const DEBUG_FIELD_LABELS: Record<string, string> = {
+const DEBUG_FIELD_LABELS: Record<string, string> = {
   // 住所 / 空间 / 家居物件
   shortName: '简称',
   residence: '住所定位',
@@ -115,7 +115,7 @@ function formatImageObject(obj: Record<string, unknown>): string {
 
 const isTimestampKey = (key: string) => /(_at|At)$/.test(key) && key !== 'depictedAt'
 
-export function formatDebugFieldValue(key: string, value: unknown, timezone: string): string {
+function formatDebugFieldValue(key: string, value: unknown, timezone: string): string {
   if (value === null || value === undefined) return ''
   if (typeof value === 'string') return value.trim()
   if (typeof value === 'boolean') return value ? '是' : '否'

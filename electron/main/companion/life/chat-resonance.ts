@@ -176,7 +176,7 @@ const VAGUE_GENERIC_CULTURE_TITLES = new Set([
 ])
 
 /** 规范化文化作品名：去掉书名号、引号、空白与常见标点并小写化，便于跨口语/标点去重 */
-export function normalizeCultureTitle(raw: string): string {
+function normalizeCultureTitle(raw: string): string {
   return raw
     .trim()
     .replace(/[《》〈〉「」『』【】[\]()（）"'“”‘’·•\-—_:：,，.。!！?？\s]/g, '')
@@ -245,7 +245,7 @@ export function matchesExistingCultureTitle(candidate: string, existingTitles: s
 const CARE_ECHO_SIGNAL_RE = /(?:汇报|面试|考试|答辩|上线|发版|加班|熬夜|失眠|感冒|发烧|头疼|胃疼|紧张|焦虑|压力大|好累|累死|难受|生病|出差|搬家)/
 
 /** 从用户自然对话中零成本提取 1 条低敏感挂念短句（跳过代码块与长链接），供 48h 内克制延迟回响最多 1 次。 */
-export function extractUserCareEchoTopic(text: string): string | null {
+function extractUserCareEchoTopic(text: string): string | null {
   const cleaned = text.replace(/```[\s\S]*?```/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim()
   if (cleaned.length < 6 || cleaned.length > 260) return null
   if (!CARE_ECHO_SIGNAL_RE.test(cleaned)) return null
@@ -474,8 +474,6 @@ export async function settleChatResonance(
     return { triggered: false }
   }
 }
-
-
 
 export interface CompleteCultureResonanceOptions {
   llmConfig?: LLMConfig

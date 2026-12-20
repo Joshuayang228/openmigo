@@ -16,9 +16,9 @@ export const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
 export const MIN_USER_MESSAGES = 5
 
 /** settings 键：JSON Record<roleId, ms> */
-export const GROWTH_STARTED_BY_ROLE_KEY = 'companionGrowthStartedAtByRole' as const
+const GROWTH_STARTED_BY_ROLE_KEY = 'companionGrowthStartedAtByRole' as const
 
-export type ReflectDenyReason =
+type ReflectDenyReason =
   | 'cold-start-72h'
   | 'cooldown'
   | 'insufficient-messages'

@@ -17,7 +17,6 @@ export type {
   MomentSocialView,
   MomentUserCommentView,
   MomentUserInteractionKind,
-  MomentUserLikeView,
 }
 
 export const MOMENT_USER_ACTOR_ID = 'user'
@@ -95,7 +94,7 @@ export function parseCastInteractions(
   return out
 }
 
-export function groupMomentUserInteractions(rows: readonly MomentUserInteraction[]): {
+function groupMomentUserInteractions(rows: readonly MomentUserInteraction[]): {
   likesByMomentId: Map<string, MomentUserLikeView>
   commentsByMomentId: Map<string, MomentUserCommentView[]>
 } {

@@ -7,7 +7,7 @@ import { getDatabase } from '../../storage/database'
 import { getExecutionSignal } from '../../utils/execution-cancellation'
 import { ensureLifeSchema } from '../core/persistence/life-schema'
 
-export type MomentMediaAttemptStatus = 'started' | 'stored' | 'failed' | 'skipped'
+type MomentMediaAttemptStatus = 'started' | 'stored' | 'failed' | 'skipped'
 export interface MomentMediaAttempt { id: string; roleId: string; eventId: string; momentId: string | null; status: MomentMediaAttemptStatus; reason: string; imageId: string | null; attemptedAt: number; completedAt: number | null }
 export interface StoredMomentMedia { id: string; roleId: string; eventId: string; momentId: string; path: string; mimeType: 'image/png'; width: number; height: number; byteLength: number; createdAt: number }
 

@@ -10,7 +10,7 @@ import { listMomentsForRole } from '../life/moments'
 import { getCompanionRuntimeReadModel } from '../core/read-models/runtime-read-model'
 import { ASSET_KIND_BOOKSHELF, latestReadingNote, listAssets } from '../life/assets'
 
-export const LIFE_SIGNAL_MOMENT_LIMIT = 12
+const LIFE_SIGNAL_MOMENT_LIMIT = 12
 
 export interface LifeSignalMoment {
   publishedAt: number

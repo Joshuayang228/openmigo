@@ -18,7 +18,7 @@ interface DiffViewerProps {
  * 设计意图：内容与开关共用缺稿回退规则，不让各页面各自判断正文真假。
  * 关键约束：空字符串是有效稿件；只有 null/undefined 缺失，原文始终交给 CodeBlock。
  */
-export function resolveDiffViewMode(mode: DiffViewMode, canSplit: boolean): DiffViewMode {
+function resolveDiffViewMode(mode: DiffViewMode, canSplit: boolean): DiffViewMode {
   return mode === 'split' && canSplit ? 'split' : 'unified'
 }
 

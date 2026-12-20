@@ -9,7 +9,7 @@
 import { loadRoleWorldDefaults } from '../identity/loader'
 import type { CompanionWorldState, RoleWorldInitialState } from '../types'
 
-export const WORLD_STATE_SCHEMA_VERSION = 1 as const
+const WORLD_STATE_SCHEMA_VERSION = 1 as const
 const DEFAULT_TZ = 'Asia/Shanghai'
 const UNSET_PLACE = '未设定'
 const INVENTED_HOMES = new Set([
@@ -150,23 +150,6 @@ export function parseWorldJson(
   }
 }
 
-export function serializeWorldState(world: CompanionWorldState): string {
-  return JSON.stringify({
-    schemaVersion: WORLD_STATE_SCHEMA_VERSION,
-    home: shortText(world.home, 40),
-    timezone: shortText(world.timezone, 64),
-    situation: shortText(world.situation, 80),
-    mood: boundedScore(world.mood, 0),
-    energy: boundedScore(world.energy, 0),
-    socialNeed: boundedScore(world.socialNeed, 0),
-    currentLocation: shortText(world.currentLocation, 40),
-    locationDetail: shortText(world.locationDetail, 80),
-    currentActivity: shortText(world.currentActivity, 80),
-    statusTags: statusTags(world.statusTags),
-    updatedAt: Number.isFinite(world.updatedAt) ? Math.max(0, Math.round(world.updatedAt)) : 0,
-  })
-}
-
 /**
  * 将世界运行态格式化为 L2 分档语义切片。
  *
@@ -196,17 +179,15 @@ export function narrativeMood(score: number): string {
   return '明显沉重，需要放慢节奏'
 }
 
-export function narrativeEnergy(score: number): string {
+function narrativeEnergy(score: number): string {
   if (score >= 75) return '精力充沛'
   if (score >= 45) return '精力正常'
   if (score >= 20) return '有点累'
   return '很困疲惫'
 }
 
-export function narrativeSocialNeed(score: number): string {
+function narrativeSocialNeed(score: number): string {
   if (score >= 70) return '很想找人聊聊'
   if (score >= 35) return '愿意聊两句'
   return '偏想静一静'
 }
-
-export const __test = { boundedScore, statusTags }

@@ -2,12 +2,11 @@
 export type { DebugEvidenceQuery, DebugEvidenceResult, DebugEvidenceRecord, DebugEvidenceScope } from './debug-evidence'
 export type {
   DebugOverviewWindow,
-  DebugTodayCallerStat,
   DebugTodayLLMStats,
   DebugTraceSpan,
   DebugTracesSnapshot,
 } from './debug-traces'
-export type { DiagnosticHistoryRecord, DiagnosticHistoryQuery, DiagnosticHistoryResult } from './debug-history'
+export type { DiagnosticHistoryQuery, DiagnosticHistoryResult } from './debug-history'
 export type { ProactiveGreetingPayload, ProactiveGreetingReceipt, ProactiveEvidenceQuery, ProactiveEvidenceResult } from './proactive-evidence'
 
 export interface ImageAttachment {
@@ -87,7 +86,7 @@ export interface MemoryCitation {
 }
 
 /** Prompt 资产目录的 IPC 数据契约；正文仍由主进程生产代码或 Role Pack 提供。 */
-export type PromptAssetKind =
+type PromptAssetKind =
   | 'system'
   | 'context'
   | 'companion'
@@ -121,9 +120,9 @@ export type ModelContextAssetType =
   | 'provider-preset'
   | 'subagent-role'
 export type ModelContextOwnership = 'builtin' | 'role-pack' | 'user' | 'external'
-export type ModelContextFingerprintKind = 'content' | 'structure'
+type ModelContextFingerprintKind = 'content' | 'structure'
 export type ModelContextContentKind = 'static' | 'template' | 'schema' | 'data' | 'runtime'
-export type AgentAssetStatus = 'active' | 'disabled' | 'deprecated' | 'experimental'
+type AgentAssetStatus = 'active' | 'disabled' | 'deprecated' | 'experimental'
 
 declare const promptAssetKeyBrand: unique symbol
 export type PromptAssetKey = string & { readonly [promptAssetKeyBrand]: true }
@@ -156,7 +155,7 @@ export interface PromptBehaviorMetadata {
   sideEffects: string[]
 }
 
-export interface PromptLocaleAsset {
+interface PromptLocaleAsset {
   /** 静态正文或动态模板骨架；最终插槽值仍以真实调用记录为准。 */
   template?: string
 }
@@ -165,7 +164,7 @@ export interface PromptLocaleAsset {
 export type PromptDomain = 'conversation' | 'character' | 'life' | 'social' | 'visual' | 'memory' | 'proactive' | 'tools' | 'platform' | 'evaluation'
 
 /** Debug 目录中的人物适配状态；仅用于解释资产覆盖，不改变模型优先级。 */
-export type PromptAdaptationStatus = 'adapted' | 'generic' | 'character-independent' | 'pending'
+type PromptAdaptationStatus = 'adapted' | 'generic' | 'character-independent' | 'pending'
 
 export interface PromptAsset {
   /** 稳定语义标识；文案改动和文件移动不得随意改变。 */
@@ -304,7 +303,7 @@ export interface DebugPromptSnapshot {
 }
 
 /** 压缩边界元数据 — 标记一次压缩发生的位置与效果 */
-export interface CompactMetadata {
+interface CompactMetadata {
   /** 触发的压缩层级 */
   level: 'L3_Collapse' | 'L4_AutoCompact'
   /** 压缩前的估算 token 数 */
@@ -368,7 +367,7 @@ export interface ToolResult extends ToolOutput {
 
 // ── 工具定义 ──
 
-export interface ToolParameter {
+interface ToolParameter {
   type: string
   description?: string
   enum?: string[]
@@ -479,7 +478,7 @@ export type LLMCallEvent =
 
 // ── Debug Persona Eval 报告 ──
 
-export interface PersonaEvalGraderResult {
+interface PersonaEvalGraderResult {
   graderName: string
   result: {
     pass: boolean
@@ -488,7 +487,7 @@ export interface PersonaEvalGraderResult {
   }
 }
 
-export interface PersonaEvalMessageSnapshot {
+interface PersonaEvalMessageSnapshot {
   role: ChatMessage['role']
   content: string
 }
@@ -503,7 +502,7 @@ export interface PersonaEvalAgentInputSnapshot {
   toolNames: string[]
 }
 
-export interface PersonaEvalJudgeCheckSnapshot {
+interface PersonaEvalJudgeCheckSnapshot {
   id: string
   question: string
 }
@@ -543,7 +542,7 @@ export type PersonaEvalHumanReviewSaveResult =
   | { ok: true; review: PersonaEvalHumanReview }
   | { ok: false; error: string }
 
-export interface PersonaEvalTrialReport {
+interface PersonaEvalTrialReport {
   id: string
   description: string
   pass: boolean
@@ -601,7 +600,7 @@ export interface DebugPersonaEvalIndex {
   skippedFiles: number
 }
 
-export interface SkillEvalInputSnapshot {
+interface SkillEvalInputSnapshot {
   userPrompt: string
   model: string
   baseUrl: string
@@ -616,7 +615,7 @@ export interface SkillEvalInputSnapshot {
   allowedTools: string[]
 }
 
-export interface SkillEvalEvidence {
+interface SkillEvalEvidence {
   activations: SkillActivationTrace[]
   toolCalls: string[]
   injectionObserved: boolean
@@ -668,7 +667,7 @@ export interface DebugSkillEvalIndex {
 }
 
 export type DebugEvalSuite = 'mock' | 'skill' | 'persona-real'
-export type DebugEvalRunState = 'idle' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+type DebugEvalRunState = 'idle' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 
 export interface DebugEvalRunPlan {
   suite: DebugEvalSuite
@@ -749,7 +748,7 @@ export interface ToolAssetUsageReport {
   metadata?: Record<string, unknown>
 }
 
-export type ToolAssetUsageReporter = (report: ToolAssetUsageReport) => void
+type ToolAssetUsageReporter = (report: ToolAssetUsageReport) => void
 
 /** 权限表单、生产加载器与资产目录共用枚举，防止可选项与执行侧漂移。 */
 export const PERMISSION_RULE_TYPES = ['command', 'tool', 'path', 'file-write', 'file-delete'] as const
@@ -849,7 +848,7 @@ export type LLMModelFetchResult =
   | { ok: true; models: string[]; capabilities?: Record<string, { contextWindow?: number; maxOutputTokens?: number }> }
   | { ok: false; error: string; reason: LLMModelFetchReason; retryable: boolean }
 
-export type McpTransportType = 'stdio' | 'sse' | 'streamable-http'
+type McpTransportType = 'stdio' | 'sse' | 'streamable-http'
 
 /** MCP 设置及连接 IPC 共用载荷；持久化加密，Renderer 中凭据仅为脱敏哨兵。 */
 export interface McpServerConfig {
@@ -997,7 +996,7 @@ export interface ModelConfigurationInput {
   routes: string
 }
 
-export interface ModelConnectionModel {
+interface ModelConnectionModel {
   id: string
   enabled: boolean
   contextWindow?: number
@@ -1037,12 +1036,6 @@ export interface FallbackModelConfig {
   modelMaxOutputTokens?: number
   thinking?: LLMConfig['thinking']
   runtimeAssetKeys?: string[]
-}
-
-/** LLM 单轮返回的结构化结果 */
-export interface LLMResponse {
-  content: string | null
-  toolCalls: ToolCall[]
 }
 
 // ── Agent Loop ──
@@ -1298,8 +1291,6 @@ export const BACKUP_LIVING_ASSET_KINDS = [
   'symbolic-item',
 ] as const
 
-export type BackupLivingAssetKind = (typeof BACKUP_LIVING_ASSET_KINDS)[number]
-
 export interface BackupLivingAsset {
   id: string
   roleId: string
@@ -1360,7 +1351,7 @@ export type TaskType =
   | 'persona-reflection' // 活跃主角 MUTABLE 低频反思（成长核）
 
 /** 后台任务五态状态机 */
-export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
 
 /** 长任务断点（M09）：重试/恢复时可续接的轻量状态 */
 export interface TaskCheckpoint {
@@ -1431,7 +1422,7 @@ export interface SkillFrontmatter {
   version?: string
 }
 
-export type SkillValidationSeverity = 'error' | 'warning'
+type SkillValidationSeverity = 'error' | 'warning'
 
 export interface SkillInfo extends SkillFrontmatter {
   source: 'builtin' | 'user'
@@ -1481,8 +1472,8 @@ export interface SkillDefinition {
   source: 'builtin' | 'user'
 }
 
-export interface CompanionContactPerson { id: string; name: string; introduction: string; city?: string; avatarSrc?: string }
-export interface CompanionContactRelation {
+interface CompanionContactPerson { id: string; name: string; introduction: string; city?: string; avatarSrc?: string }
+interface CompanionContactRelation {
   ownerRoleId: string; personId: string; relationType: string; summary: string
 }
 export interface CompanionContactExperience {
@@ -1524,11 +1515,6 @@ export interface CompanionTodayTimeline {
   theme: string
   slots: CompanionTodayTimelineSlot[]
   currentSlotIndex: number
-}
-
-export interface CompanionTimelineUpdateEvent {
-  roleId: string
-  now: number
 }
 
 export type CompanionLifeResonanceKind = 'culture_wish' | 'day_activity_wish' | 'travel_wish' | 'cuisine_wish'
@@ -1755,13 +1741,6 @@ export interface CompanionGiftEvent {
   gift: CompanionGiftRecord
 }
 
-export interface EventCausalityLink {
-  trigger: 'vitals_exhaustion' | 'vulnerability' | 'co_decision' | 'manual'
-  reason: string
-  previousActivity?: string
-  at: number
-}
-
 export type HostCareKind = 'fatigue_break' | 'late_night_sleep' | 'welcome_back'
 
 export interface HostCareEvent {
@@ -1796,9 +1775,7 @@ export interface ReplanResult {
   }>
 }
 
-export type HostCareTriggerInput = 'fatigue_break' | 'late_night_sleep' | 'welcome_back'
-
-export interface ProjectFilePreviewSheetCellStyle {
+interface ProjectFilePreviewSheetCellStyle {
   bold?: boolean
   italic?: boolean
   color?: string
@@ -1809,7 +1786,7 @@ export interface ProjectFilePreviewSheetCellStyle {
   formula?: string
 }
 
-export interface ProjectFilePreviewSheetMerge {
+interface ProjectFilePreviewSheetMerge {
   /** 0 起始起止坐标 */
   startRow: number
   startCol: number

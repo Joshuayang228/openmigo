@@ -76,14 +76,4 @@ describe('记忆策略生产资产目录', () => {
     expect(isSafeExtractedProfileItem({ category: 'identity', content: '我的家庭住址是某某路 1 号' })).toBe(false)
     expect(isSafeExtractedProfileItem({ category: 'unknown', content: '普通内容' })).toBe(false)
   })
-
-  it('统一生产目录包含记忆策略但不混入记忆正文', { timeout: 15_000 }, async () => {
-    const { buildModelContextAssets } = await import('../../electron/main/debug/model-context-assets')
-    const assets = buildModelContextAssets({ promptAssets: [], tools: [], skills: [], systemPrompt: '' })
-    const recall = assets.find((asset) => asset.key === 'memory-strategy:vector-recall')
-
-    expect(recall).toMatchObject({ category: 'memory', assetType: 'memory-strategy' })
-    expect(recall?.dependencies).toEqual(['memory-recall-context'])
-    expect(assets.some((asset) => asset.content?.includes('用户最近换工作'))).toBe(false)
-  })
 })

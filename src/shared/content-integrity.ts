@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const contentOriginSchema = z.enum(['user', 'agent', 'system', 'role-pack', 'derived'])
+const contentOriginSchema = z.enum(['user', 'agent', 'system', 'role-pack', 'derived'])
 export type ContentOrigin = z.infer<typeof contentOriginSchema>
 
 export const contentProvenanceSchema = z.object({

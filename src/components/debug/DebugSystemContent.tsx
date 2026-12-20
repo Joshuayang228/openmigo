@@ -3,7 +3,6 @@ import { Badge } from '../foundation/Badge'
 import { SurfaceCard } from '../foundation/SurfaceCard'
 
 export type DebugSystemSnapshot = Awaited<ReturnType<Window['electronAPI']['debug']['systemInfo']>>
-export interface DiagnosticSection { id: string; title: string; items: ReadonlyArray<readonly [string, ReactNode]> }
 
 const EXECUTION_MODE_LABELS: Record<string, string> = {
   auto: '自动审批',

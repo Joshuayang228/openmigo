@@ -8,10 +8,6 @@ import { withCompanionUnitOfWork } from '../core/transaction/unit-of-work'
  */
 
 import type { CompanionWorldState } from '../types'
-import {
-  defaultWorldState,
-  formatWorldSliceForPrompt,
-} from './world-codec'
 import { listEvents } from '../core/persistence/life-repository'
 import { applyVitalsDelta, deriveVitalsDelta, releaseSocialNeedAfterChat } from './world-vitals'
 import {
@@ -65,10 +61,7 @@ function worldToRuntimeState(
 }
 
 export {
-  defaultWorldState,
   formatWorldSliceForPrompt,
-  parseWorldJson,
-  serializeWorldState,
 } from './world-codec'
 
 /** 世界查询使用 Core 运行态，缺失快照由 Role Pack 初始化。 */

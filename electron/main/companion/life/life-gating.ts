@@ -11,14 +11,14 @@
 
 import type { RelationshipStage } from '../growth/relationship-stage'
 
-export type GatedLifeActionKind =
+type GatedLifeActionKind =
   | 'auto_moment'
   | 'travel_progression'
   | 'vulnerability'
   | 'spontaneous_impulse'
   | 'private_journal_visibility'
 
-export interface LifeVitalsSnapshot {
+interface LifeVitalsSnapshot {
   mood?: number | null
   energy?: number | null
   socialNeed?: number | null

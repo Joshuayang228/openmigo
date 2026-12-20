@@ -1,10 +1,10 @@
 /** Agent Host 的共享契约。业务实现位于主进程，Renderer 只读取经过筛选的结果。 */
 
-export type AgentHostCapabilityKind = 'query' | 'command' | 'workflow' | 'context' | 'lifecycle'
+type AgentHostCapabilityKind = 'query' | 'command' | 'workflow' | 'context' | 'lifecycle'
 
 export const AGENT_HOST_MANIFEST_VERSION = 1
 export type AgentHostModelPolicy = 'main' | 'auxiliary'
-export type AgentHostPermissionPolicy = 'companion-default' | 'unattended-readonly'
+type AgentHostPermissionPolicy = 'companion-default' | 'unattended-readonly'
 
 export interface AgentHostSkillMetadata {
   key: string
@@ -65,7 +65,7 @@ export interface AgentHostDomainDefinition {
   contextProviders: readonly AgentHostContextProvider[]
 }
 
-export interface AgentHostCapabilityPolicy {
+interface AgentHostCapabilityPolicy {
   allow: readonly string[]
   deny: readonly string[]
 }

@@ -8,10 +8,6 @@ import { recordAssetUsage } from '../utils/asset-usage'
 import { PROVIDER_ASSET_KEYS } from '../llm/provider-asset-keys'
 import { getEffectiveContextWindow } from '../llm/model-context-window'
 export {
-  DEFAULT_MAX_TOKENS,
-  MIN_EFFECTIVE_CONTEXT_TOKENS,
-  MODEL_CONTEXT_WINDOWS,
-  OUTPUT_RESERVE_TOKENS,
   getEffectiveContextWindow,
 } from '../llm/model-context-window'
 import {
@@ -49,7 +45,7 @@ export function applyPersistedCompactBoundary(
 const L2_THRESHOLD = 0.82
 const L3_THRESHOLD = 0.88
 const L4_THRESHOLD = 0.94
-export const AUTOCOMPACT_BUFFER_TOKENS = 13_000
+const AUTOCOMPACT_BUFFER_TOKENS = 13_000
 const RECENT_KEEP_COUNT = 6
 const HISTORICAL_TOOL_RESULT_MAX_CHARS = 12_000
 const EXPIRED_TOOL_RESULT_MIN_CHARS = 600
@@ -87,27 +83,16 @@ export function resolveAutoCompactThreshold(maxTokens: number): number {
 export type QuerySource = 'main' | 'compact' | 'memory' | 'title' | 'classifier'
 
 const querySourceStorage = new AsyncLocalStorage<{ source: QuerySource | null }>()
-let legacyQuerySource: QuerySource | null = null
 
-export function getQuerySource(): QuerySource | null {
-  return querySourceStorage.getStore()?.source ?? legacyQuerySource
-}
-
-export function setQuerySource(source: QuerySource | null): void {
-  const store = querySourceStorage.getStore()
-  if (store) store.source = source
-  else legacyQuerySource = source
-}
-
-export function isCompactGuardActive(): boolean {
-  return getQuerySource() === 'compact'
+function getQuerySource(): QuerySource | null {
+  return querySourceStorage.getStore()?.source ?? null
 }
 
 export function withQuerySource<T>(source: QuerySource, action: () => Promise<T>): Promise<T> {
   return querySourceStorage.run({ source }, action)
 }
 
-export interface CompactCallbackInfo {
+interface CompactCallbackInfo {
   level: 'L2_MicroCompact' | 'L3_Collapse' | 'L4_AutoCompact' | 'L1_Snip'
   preTokens: number
   postTokens: number
@@ -649,7 +634,7 @@ function snip(messages: ChatMessage[]): ChatMessage[] {
  * L2 MicroCompact — 对重复的同名工具调用只保留最后一次结果；
  * G2：折叠中间区连续相同的大段 tool_result 文本。
  */
-export function microCompact(messages: ChatMessage[]): ChatMessage[] {
+function microCompact(messages: ChatMessage[]): ChatMessage[] {
   const toolCallLastSeen = new Map<string, number>()
 
   for (let i = 0; i < messages.length; i++) {

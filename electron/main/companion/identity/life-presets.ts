@@ -16,13 +16,13 @@ import { fileURLToPath } from 'node:url'
 import { getUserUniversesRoot } from './loader'
 import type { CompanionGiftItem, VulnerabilityMoodState } from '../../../../src/shared/types'
 
-export interface RoleStarterAsset {
+interface RoleStarterAsset {
   key: string
   name: string
   payload: Record<string, unknown>
 }
 
-export interface RoleStarterOutfit {
+interface RoleStarterOutfit {
   idSuffix: string
   name: string
   requiredGarmentKeys: string[]
@@ -32,7 +32,7 @@ export interface RoleStarterOutfit {
   visualPath: string
 }
 
-export interface RoleStarterMoment {
+interface RoleStarterMoment {
   key: string
   hoursAgo: number
   text: string
@@ -48,7 +48,7 @@ export interface RoleStarterMoment {
   }>
 }
 
-export interface RolePresetKeepsake {
+interface RolePresetKeepsake {
   key: string
   name: string
   description: string
@@ -59,7 +59,7 @@ export interface RolePresetKeepsake {
   visualPath?: string
 }
 
-export interface RoleCoDecisionPreset {
+interface RoleCoDecisionPreset {
   key: string
   title: string
   dilemma: string
@@ -72,7 +72,7 @@ export interface RoleCoDecisionPreset {
   defaultReactions: Record<string, string>
 }
 
-export interface RoleVulnerabilityPreset {
+interface RoleVulnerabilityPreset {
   key: string
   title: string
   moodState: VulnerabilityMoodState
@@ -82,7 +82,7 @@ export interface RoleVulnerabilityPreset {
   fallbackReaction: string
 }
 
-export interface RoleStarterThought {
+interface RoleStarterThought {
   title: string
   content: string
   mood: string
@@ -95,21 +95,21 @@ export interface RoleStarterThought {
   offsetMs: number
 }
 
-export interface RoleActivitySeed {
+interface RoleActivitySeed {
   activity: string
   mood: string
   location: string
   type: 'activity' | 'moment'
 }
 
-export interface RoleReplanSlotSeed {
+interface RoleReplanSlotSeed {
   activity: string
   mood: string
   location: string
   type: 'activity' | 'moment'
 }
 
-export interface RoleStarterReceivedGift {
+interface RoleStarterReceivedGift {
   key: string
   giftName: string
   category: CompanionGiftItem['category']
@@ -120,7 +120,7 @@ export interface RoleStarterReceivedGift {
   offsetMs?: number
 }
 
-export interface RoleTravelAdventure {
+interface RoleTravelAdventure {
   id: string
   name: string
   story: string

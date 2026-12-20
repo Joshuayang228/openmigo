@@ -124,10 +124,3 @@ export function recordApproval(
 export function clearSessionApprovals(): void {
   sessionApprovals.clear()
 }
-
-export function getApprovalStats(): { session: number; persistent: number } {
-  return {
-    session: sessionApprovals.size,
-    persistent: persistentApprovals.size,
-  }
-}

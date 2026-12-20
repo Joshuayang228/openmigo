@@ -50,7 +50,7 @@ export interface CompanionEmotionEvent {
   createdAt: number
 }
 
-export type CompanionEventExecutionAction = 'published' | 'skipped' | 'deferred'
+type CompanionEventExecutionAction = 'published' | 'skipped' | 'deferred'
 export interface CompanionEventExecution {
   id: string
   roleId: string
@@ -301,26 +301,6 @@ export async function insertEvent(input: {
     payload: input.payload,
     dayScriptId: input.dayScriptId,
   }
-}
-
-/** 将到期 planned 事件标为 published，返回更新条数 */
-export async function publishDueEvents(roleId: string, now: number): Promise<number> {
-  await ensureTables()
-  const db = await getDatabase()
-  const stmt = db.prepare(
-    `SELECT id FROM companion_events
-     WHERE role_id = ? AND status = 'planned' AND scheduled_at <= ?`,
-  )
-  stmt.bind([roleId, now])
-  const ids: string[] = []
-  while (stmt.step()) {
-    ids.push((stmt.getAsObject() as { id: string }).id)
-  }
-  stmt.free()
-  for (const id of ids) {
-    db.run(`UPDATE companion_events SET status = 'published' WHERE id = ?`, [id])
-  }
-  return ids.length
 }
 
 /** 某剧本是否已有关联事件（防重复 ensure） */
@@ -607,7 +587,6 @@ export async function countMoments(roleId: string): Promise<number> {
   stmt.free()
   return c
 }
-
 
 function mapMomentUserInteraction(row: Record<string, unknown>): MomentUserInteraction {
   const kind: MomentUserInteractionKind = row.kind === 'comment' ? 'comment' : 'like'

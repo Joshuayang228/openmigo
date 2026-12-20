@@ -4,7 +4,7 @@ import { ImageViewer } from '../foundation/ImageViewer'
 import { WorldContactsGallery } from '../world/WorldContactsGallery'
 import { WorldTravelGallery } from '../world/WorldTravelGallery'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
-import { WorldCandidateControls } from './WorldCandidateControls'
+import { PlaygroundCandidateControls } from './WorldCandidateControls'
 import { TRAVEL_PREVIEWS } from './FootprintsExperienceCandidate'
 import yaoAvatar from '../../assets/playground/contact-yao-avatar.png'
 import xuAvatar from '../../assets/playground/contact-xu-avatar.png'
@@ -47,9 +47,9 @@ export function ContactsExperienceCandidate({ personaId }: { personaId: string }
     ...(scenario === 'no-avatar' ? { avatarSrc: undefined } : {}),
   }))
   return <div className="flex h-full min-h-0 flex-col" data-testid="world-cast-fixture" data-persona-id={personaId}>
-    <WorldCandidateControls><PlaygroundStateSwitcher ariaLabel="通讯录状态样张" value={scenario} onChange={value => { setScenario(value); setPreviewImage(false) }} items={[
+    <PlaygroundCandidateControls><PlaygroundStateSwitcher ariaLabel="通讯录状态样张" value={scenario} onChange={value => { setScenario(value); setPreviewImage(false) }} items={[
       { id: 'default', label: '人物清单' }, { id: 'long', label: '长姓名' }, { id: 'no-experiences', label: '无共同经历' }, { id: 'no-avatar', label: '无头像' }, { id: 'failed-avatar', label: '头像失败' }, { id: 'empty', label: '空通讯录' },
-    ]} /></WorldCandidateControls>
+    ]} /></PlaygroundCandidateControls>
     <WorldContactsGallery key={`${personaId}-${scenario}`} ownerRoleId={personaId} people={people} relations={fixtures.relations} experiences={scenario === 'no-experiences' ? [] : fixtures.experiences} resolveReference={reference => {
       const trip = resolveContactReference(reference)
       return trip ? <WorldTravelGallery key={trip.id} embedded initialSelectedId={trip.id} trips={[trip]} renderImage={() => trip.image ? <>

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 记忆策略生产资产注册表。
  *
  * 背景：Prompt 注册表只能说明“模型看到了什么”，还不能说明记忆为什么提取、去重、召回或淘汰。
@@ -18,11 +18,9 @@ import {
 } from './local-recall'
 import { DREAM_MIN_INTERVAL_MS, DREAM_MIN_NEW_MEMORIES } from './dream-consolidation'
 import { MEMORY_STRATEGY_ASSET_KEYS } from './asset-keys'
-export { MEMORY_STRATEGY_ASSET_KEYS } from './asset-keys'
 
 const STRATEGY_VERSION = '1.0.0'
 const MEMORY_STALE_THRESHOLD_DAYS = 14
-
 
 function jsonContent(value: unknown): string {
   return JSON.stringify(value, null, 2)
@@ -185,5 +183,3 @@ export function getMemoryStrategyAssetCatalog(): ModelContextAsset[] {
     }),
   ]
 }
-
-export const __test = { jsonContent, preview, correctionPlanSummary }

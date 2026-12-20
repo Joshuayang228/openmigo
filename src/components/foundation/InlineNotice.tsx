@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type InlineNoticeTone = 'danger' | 'warning' | 'success' | 'info'
+type InlineNoticeTone = 'danger' | 'warning' | 'success' | 'info'
 
 interface InlineNoticeProps {
   tone?: InlineNoticeTone
