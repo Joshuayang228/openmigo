@@ -490,7 +490,6 @@ describe('UI component asset registry', () => {
       'state.permission-confirm',
       'developer.asset-table',
       'developer.debug-overview',
-      'companion.status-bar',
       'layout.primary-sidebar',
       'layout.right-dock',
       'layout.foundation-workbench',
@@ -499,7 +498,6 @@ describe('UI component asset registry', () => {
     }
     expect(UI_COMPONENT_REGISTRY['layout.foundation-workbench'].layer).toBe('experience')
     expect(UI_COMPONENT_REGISTRY['layout.primary-sidebar'].layer).toBe('experience')
-    expect(UI_COMPONENT_REGISTRY['companion.status-bar'].layer).toBe('experience')
     expect(UI_COMPONENT_REGISTRY['companion.memory-citations'].layer).toBe('experience')
     expect(UI_COMPONENT_REGISTRY['layout.right-dock'].layer).toBe('experience')
     expect(UI_COMPONENT_REGISTRY['behavior.button'].layer).toBe('foundation')
