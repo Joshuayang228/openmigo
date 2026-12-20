@@ -2080,3 +2080,5 @@ Playground 提示词管理器 v3 候选：调整文字职责与阅读比例，�
 删除已确认孤立的 `electron/main/tools/builtins/companion-universe.ts`。世界观切换现由 Companion Facade / IPC / Agent Host 注册链提供，旧文件不再作为内置工具入口。
 
 删除 4 个无运行时引用的组件文件：`CastPanel.tsx`、`CompanionNowBanner.tsx`、`WorldStatePanel.tsx`、`WorldLifeSliceDetail.tsx`。Knip 文件告警降至 10 个，剩余项已核对为注册表、测试夹具或真实 IPC 依赖。
+
+继续清理 Knip 文件告警：删除无运行时引用的 `CompanionStatusBar.tsx` 与 `LLMCallsPanel.tsx`，同步移除伙伴状态条注册项。文件告警降至 8 个。
