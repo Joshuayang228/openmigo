@@ -90,7 +90,7 @@ npm run dev
 |------|------|
 | `npm run dev` | 启动开发模式（Vite + Electron） |
 | `npm run build` | 双进程 TypeScript 检查 + 生产构建 |
-| `npm run package` | 使用 `electron-builder` 打包当前平台安装包，并校验对应的 `sharp` 原生模块 |
+| `npm run package` | 使用 `electron-builder` 只打包当前平台和当前架构，并校验对应的 `sharp` 原生模块 |
 | `npm run package:mac-arm64` | 在 macOS Apple Silicon 原生环境安装可选依赖并打包 ARM64 安装包 |
 | `npm run package:mac-x64` | 在 macOS Intel 原生环境安装可选依赖并打包 x64 安装包 |
 | `npm test` | 运行全量单元测试（320+ 套件） |
