@@ -111,10 +111,13 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include=optional --os=darwin --cpu=arm64
 
       - name: Build renderer, main & preload
         run: npx vite build
+
+      - name: Verify macOS Apple Silicon native modules
+        run: node scripts/verify-native-runtime.mjs darwin arm64
 
       - name: Package macOS Apple Silicon installers (arm64)
         run: npx electron-builder --mac --arm64 --publish never -c.generateUpdatesFilesForAllChannels=true
@@ -153,10 +156,13 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --include=optional --os=darwin --cpu=x64
 
       - name: Build renderer, main & preload
         run: npx vite build
+
+      - name: Verify macOS Intel native modules
+        run: node scripts/verify-native-runtime.mjs darwin x64
 
       - name: Package macOS Intel installers (x64)
         run: npx electron-builder --mac --x64 --publish never -c.generateUpdatesFilesForAllChannels=true

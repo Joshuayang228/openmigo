@@ -2,6 +2,8 @@
 
 世界选择回归见 universe-switch.test.ts，覆盖默认世界优先、同名人物冲突与显式切换恢复。spontaneous-impulse.test.ts 验证零时间戳仍受冷却限制。quit-coordinator.test.ts 验证异步收尾期间重复退出与异常清理。Electron 重启用例须走正常退出，强制回收仅用于测试结束后的清理或明确的崩溃场景。
 
+发布前必须在目标平台执行 `node scripts/verify-native-runtime.mjs`。macOS ARM64 与 Intel 使用对应的 `package:mac-arm64`、`package:mac-x64` 脚本，确保 `sharp` 原生二进制和当前 Electron 安装包目标一致。
+
 记忆策略与正文隔离在 `model-context-assets.test.ts` 中复用统一目录夹具验证。运行 `npm run audit:deadcode` 检查文件、依赖、导出和重复别名。Knip 同时读取测试、评测、脚本与 CSS，仅将 Windows 自带的 `taskkill.exe` 识别为系统命令。Debug 回归检查 DevPanel 挂载 UnifiedTraceWorkbench、工作台复用 LLMCallDetailView，以及三类 Provider 资产均归入模型分组。
 
 主进程 JSON 静态门禁已覆盖事件、账本、诊断游标和角色包清单，损坏输入不泄露原始解析异常。
