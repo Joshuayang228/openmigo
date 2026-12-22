@@ -4,7 +4,7 @@ import { buildImageDraftPrompt } from '../../shared/request-draft-prompts'
  * 该展厅只提供静态 props，不创建会话、不发送模型请求，也不保存设置。
  */
 
-import { useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from 'react'
 import { ArrowRight, Check, ChevronDown, ChevronRight, Folder, MapPin, PanelLeftOpen, PanelRight, RotateCcw, Search, Sparkles, X } from 'lucide-react'
 import { useSidebarCollapseFocus } from '../../hooks/useSidebarCollapseFocus'
 import { SettingsExperienceCandidate } from './SettingsExperienceCandidate'
@@ -484,6 +484,10 @@ function ChatTaskJourney({ journey, onJourneyChange }: { journey: ChatJourney; o
 function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: PlaygroundPersona; onNavigate?: (tab: PlaygroundTabId) => void; onOpenRoleShelf?: () => void }) {
   const visuals = PERSONA_VISUALS[persona.id]
   const sessionFilterRef = useRef<HTMLInputElement>(null)
+  const chatStageRef = useRef<HTMLDivElement>(null)
+  const sidebarAutoCollapsedRef = useRef(false)
+  const manualSidebarWithDockRef = useRef(false)
+  const [stageWidth, setStageWidth] = useState(1040)
   const [viewport, setViewport] = useState<'standard' | 'split'>('standard')
   const {
     sidebarOpen,
@@ -500,6 +504,59 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
   const [previewMessage, setPreviewMessage] = useState('')
   const previewFileRef = useRef<HTMLInputElement>(null)
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
+
+  // 背景：窄视口（如 900px）同时展开 NavigationRail、PrimarySidebar 与右侧工作区会把对话主区压扁并遮挡顶部工作区开关；若自动收起不区分手动意图，会立即撤销用户手动展开侧栏并在切宽时闪烁。
+  // 设计意图：对齐正式 App.tsx 的手动优先规则（manualSidebarWithDockRef + sidebarAutoCollapsedRef）：展开工作区且剩余主区不足 220px 时自动收起侧栏，用户手动展开后保持展开，关闭工作区后仅恢复由自动避让收起的侧栏；并用 useLayoutEffect 同步初测舞台实宽避免切宽闪烁。
+  // 关键约束：仅自动避让使用 setSidebarOpenSilent 避免抢焦点；即使用户在窄屏手动同时展开侧栏与工作区，也必须为主区保留 >=88px 保证顶部「收起工作区」按钮可点击可聚焦。
+  useLayoutEffect(() => {
+    const el = chatStageRef.current
+    if (!el) return
+    const update = () => setStageWidth(el.clientWidth || 1040)
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const effectiveStageWidth = Math.min(stageWidth, viewport === 'split' ? 760 : 1040)
+
+  useEffect(() => {
+    if (!workspaceOpen) {
+      manualSidebarWithDockRef.current = false
+      if (sidebarAutoCollapsedRef.current) {
+        sidebarAutoCollapsedRef.current = false
+        setSidebarOpenSilent(true)
+      }
+      return
+    }
+    const dockWidth = Math.min(viewport === 'split' ? 320 : 420, effectiveStageWidth * 0.45)
+    const centerRemaining = effectiveStageWidth - 54 - 248 - dockWidth
+    if (sidebarOpen && !manualSidebarWithDockRef.current && centerRemaining < 220) {
+      sidebarAutoCollapsedRef.current = true
+      setSidebarOpenSilent(false)
+    } else if (!sidebarOpen && sidebarAutoCollapsedRef.current && !manualSidebarWithDockRef.current && centerRemaining >= 220) {
+      sidebarAutoCollapsedRef.current = false
+      setSidebarOpenSilent(true)
+    }
+  }, [workspaceOpen, effectiveStageWidth, viewport, sidebarOpen, setSidebarOpenSilent])
+
+  const handleCollapseSidebar = () => {
+    sidebarAutoCollapsedRef.current = false
+    manualSidebarWithDockRef.current = false
+    collapseSidebar()
+  }
+
+  const handleReopenSidebar = () => {
+    sidebarAutoCollapsedRef.current = false
+    if (workspaceOpen) manualSidebarWithDockRef.current = true
+    reopenSidebar()
+  }
+
+  const baseDockWidth = viewport === 'split' ? 320 : 420
+  const occupiedLeft = 54 + (sidebarOpen ? 248 : 0)
+  const maxWorkspaceWidth = Math.max(0, effectiveStageWidth - occupiedLeft - 88)
+  const workspaceWidth = Math.min(baseDockWidth, Math.floor(effectiveStageWidth * 0.45), maxWorkspaceWidth)
   const [selectedModel, setSelectedModel] = useState<ChatModelOption>(PLAYGROUND_CHAT_MODEL_GROUPS.primaryModels[0])
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
   const [approvalMode, setApprovalMode] = useState<ChatApprovalMode>('confirm-all')
@@ -691,7 +748,19 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
               type="button"
               onClick={() => {
                 setViewport(item.id)
-                setSidebarOpenSilent(true)
+                if (!workspaceOpen) {
+                  sidebarAutoCollapsedRef.current = false
+                  manualSidebarWithDockRef.current = false
+                  setSidebarOpenSilent(true)
+                  return
+                }
+                if (manualSidebarWithDockRef.current) return
+                const targetStageWidth = Math.min(stageWidth, item.id === 'split' ? 760 : 1040)
+                const targetDockWidth = Math.min(item.id === 'split' ? 320 : 420, targetStageWidth * 0.45)
+                if (sidebarOpen && targetStageWidth - 54 - 248 - targetDockWidth < 220) {
+                  sidebarAutoCollapsedRef.current = true
+                  setSidebarOpenSilent(false)
+                }
               }}
               aria-pressed={viewport === item.id}
             >
@@ -703,7 +772,7 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
       <div className="mx-auto w-full transition-[max-width]" style={{ maxWidth: viewport === 'split' ? 760 : 1040 }}>
         <SurfaceViewport testId="chat-surface-viewport">
           <style>{PAGE_CANDIDATE_STYLE}</style>
-          <div className="relative flex h-full min-h-[580px] overflow-hidden" style={{ background: 'var(--bg-primary)', container: journey === 'history' ? 'history-stage / inline-size' : undefined }}>
+          <div ref={chatStageRef} className="relative flex h-[580px] overflow-hidden" style={{ background: 'var(--bg-primary)', container: journey === 'history' ? 'history-stage / inline-size' : undefined }}>
             <CompanionSceneBackdrop roleId={persona.id} bannerSrc={visuals?.bannerSrc} />
             <NavigationRail
               personaName={persona.name}
@@ -756,7 +825,7 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                   onDeleteSession={noop}
                   onContextMenu={handleContextMenu}
                   onNavigate={noop}
-                  onCollapse={collapseSidebar}
+                  onCollapse={handleCollapseSidebar}
                   collapseControlPlacement="header"
                   showFooter={false}
                   showBrandAvatar={false}
@@ -765,12 +834,12 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                 />
               </div>
 
-            <div className="relative z-[1] flex min-w-0 flex-1 flex-col overflow-hidden" data-testid="chat-surface-main" data-persona-id={persona.id}>
+            <div className="relative z-[1] flex min-w-[88px] flex-1 flex-col overflow-hidden" data-testid="chat-surface-main" data-persona-id={persona.id}>
                 <IconButton
                   ref={sidebarReopenRef}
                   size={32}
                   label="展开侧栏"
-                  onClick={reopenSidebar}
+                  onClick={handleReopenSidebar}
                   className="absolute left-3 top-2 z-10 hover:bg-[var(--hover-overlay)]"
                   hidden={sidebarOpen || !sidebarReopenReady}
                   style={{ color: 'var(--accent-fg)', background: 'var(--accent-subtle)' }}
@@ -1016,7 +1085,7 @@ function ChatSurface({ persona, onNavigate, onOpenRoleShelf }: { persona: Playgr
                 </div>
               </div>
             )}
-              <div id="chat-surface-workspace-panel" className={`hidden min-w-0 self-stretch shrink-0 overflow-hidden border-l ${workspaceOpen ? 'md:flex' : ''}`} data-testid="chat-surface-workspace" style={{ width: viewport === 'split' ? 320 : 420, maxWidth: '45%', borderColor: 'var(--border-color)' }}>
+              <div id="chat-surface-workspace-panel" className={`hidden min-w-0 self-stretch shrink-0 overflow-hidden border-l ${workspaceOpen ? 'md:flex' : ''}`} data-testid="chat-surface-workspace" style={{ width: workspaceWidth, maxWidth: '45%', borderColor: 'var(--border-color)' }}>
                 <WorkspaceDock initialView="files" initialScene="Markdown" onClose={() => setWorkspaceOpen(false)} />
               </div>
           </div>

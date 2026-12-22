@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-22 清理 `688e357b` 遗留的 13 组 UI E2E 用例族（Chrome Playwright 2 workers 全量复测 62/62 通过）：修复 `SurfaceBaselinePanel` 窄屏（900px）展开工作区压扁对话区、舞台高度跳变、宽窄屏切宽零反弹闪烁与手动展开侧栏优先/窄屏可访问性、`WorkspaceExperienceCandidate` 非文件初始视图预打开 `notes.md` 两处界面缺陷，并按当前 UI 契约同步欢迎区、生图预览、模型高级参数、连接卡片下拉与操作槽、自定义规则分隔线、工作区关闭回退、主角头图及朋友圈/通讯录回归断言。
+
 世界选择回归见 universe-switch.test.ts，覆盖默认世界优先、同名人物冲突与显式切换恢复。spontaneous-impulse.test.ts 验证零时间戳仍受冷却限制。quit-coordinator.test.ts 验证异步收尾期间重复退出与异常清理。Electron 重启用例须走正常退出，强制回收仅用于测试结束后的清理或明确的崩溃场景。
 
 发布前必须在目标平台执行 `node scripts/verify-native-runtime.mjs`。macOS ARM64 与 Intel 使用对应的 `package:mac-arm64`、`package:mac-x64` 脚本，确保 `sharp` 原生二进制和当前 Electron 安装包目标一致。

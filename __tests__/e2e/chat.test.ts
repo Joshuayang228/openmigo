@@ -591,26 +591,34 @@ for (const theme of ['porcelain-blue', 'deep-plum']) {
         api.companion.getActive = async () => ({ id: 'lin', name: '很长的伙伴名称'.repeat(8), description: '这是由当前角色提供的简介，保留长文换行。'.repeat(20) })
         api.session.get = async () => ({ id: 'e2e-session', messages: [] })
         api.chat.send = async (id: string, message: unknown) => { (window as any).__welcomeSends.push({ id, message }); throw new Error('controlled-failure') }
-        api.companion.getMoments = async () => []
+        api.companion.getMoments = async () => ({
+          roleId: 'lin',
+          items: [{ id: 'welcome-m1', roleId: 'lin', eventId: 'welcome-e1', publishedAt: Date.now() - 10 * 60_000, text: '刚整理完桌面，泡了一杯热茶。', meta: {} }],
+        })
       }, theme)
       await page.goto('/')
       const welcome = page.getByTestId('chat-welcome')
-      await expect(welcome.getByRole('heading')).toContainText('很长的伙伴名称')
+      await expect(welcome.getByRole('heading')).toHaveText(/^(早上好啊|上午好啊|中午好啊|下午好啊|晚上好啊|夜深了)$/)
+      const companionPrompt = welcome.getByTestId('starter-prompt-companion-chat')
+      await expect(companionPrompt).toContainText('很长的伙伴名称')
+      const latestMoment = welcome.getByTestId('chat-welcome-latest-moment')
+      await expect(latestMoment).toContainText('很长的伙伴名称')
+      await expect(latestMoment).toContainText('刚整理完桌面，泡了一杯热茶。')
       expect(await welcome.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-      const greet = welcome.getByRole('button', { name: '打个招呼', exact: true })
-      await greet.scrollIntoViewIfNeeded()
-      const bounds = await greet.boundingBox()
-      await greet.hover()
-      expect(await greet.boundingBox()).toEqual(bounds)
+      await companionPrompt.scrollIntoViewIfNeeded()
+      const bounds = await companionPrompt.boundingBox()
+      await companionPrompt.hover()
+      expect(await companionPrompt.boundingBox()).toEqual(bounds)
       await page.screenshot({ path: testInfo.outputPath('welcome-long.png'), animations: 'disabled' })
-      await greet.click()
-      await expect(page.getByTestId('chat-messages')).toContainText('你好，介绍一下你自己')
+      await companionPrompt.click()
+      await expect(page.getByTestId('chat-messages')).toContainText('你今天都在忙些什么？跟我聊聊吧。')
       await expect(page.getByTestId('chat-messages')).toContainText('发送未完成，请稍后重试。')
       await page.reload()
-      await welcome.getByRole('button', { name: '今天想怎么过？', exact: true }).click()
-      await expect(page.getByTestId('chat-messages')).toContainText('今天打算怎么过？陪我想想。')
+      await welcome.getByTestId('starter-prompt-svg-pelican').click()
+      await expect(page.getByTestId('chat-messages')).toContainText('请帮我画一个鹈鹕骑自行车的动态 SVG HTML 页面，保存到工作区并展示预览。')
       await page.reload()
-      await welcome.getByRole('button', { name: '看看朋友圈', exact: true }).click()
+      await expect(welcome.getByTestId('chat-welcome-latest-moment')).toBeVisible()
+      await welcome.getByRole('button', { name: '前往朋友圈查看', exact: true }).click()
       await expect(page.getByRole('tab', { name: '朋友圈', exact: true })).toHaveAttribute('aria-selected', 'true')
       expect(await page.evaluate(() => (window as any).__welcomeSends.length)).toBe(0)
     })
@@ -675,37 +683,28 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
       const result = stories.getByTestId('generated-image-result').first()
       const image = result.getByRole('img', { name: '生成的图片' })
       await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth)).toBe(1200)
-      await result.getByRole('button', { name: '预览生成的图片' }).click()
+      const viewport = result.getByTestId('generated-image-viewport')
+      await viewport.scrollIntoViewIfNeeded()
+      const initial = await viewport.boundingBox()
+      const previewTrigger = result.getByRole('button', { name: '预览生成的图片' })
+      await previewTrigger.hover()
+      expect(await viewport.boundingBox()).toEqual(initial)
+      await previewTrigger.click()
       await expect(page.getByTestId('image-viewer-toolbar')).toBeVisible()
       await expect(page.getByTestId('image-viewer-copy')).toContainText('复制图片')
       await expect(page.getByTestId('image-viewer-download')).toContainText('下载图片')
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('image-viewer')).toHaveCount(0)
-      const zoom = result.getByRole('button', { name: '查看原图' })
-      await zoom.scrollIntoViewIfNeeded()
-      const before = await zoom.boundingBox()
-      await zoom.hover()
-      expect(await zoom.boundingBox()).toEqual(before)
-      const viewport = result.getByTestId('generated-image-viewport')
-      const initial = await viewport.boundingBox()
-      await zoom.click()
       expect(await viewport.boundingBox()).toEqual(initial)
-      expect(await viewport.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true)
-      await result.getByRole('button', { name: '适应窗口' }).click()
-      const reveal = result.getByRole('button', { name: '在文件夹中定位' })
-      const revealSize = await reveal.boundingBox()
-      await reveal.hover()
-      expect(await reveal.boundingBox()).toEqual(revealSize)
-      await reveal.click()
-      await expect(result.getByRole('status')).toContainText('这是隔离样张，没有本地文件')
-      expect(await reveal.boundingBox()).toEqual(revealSize)
       const retryResult = stories.getByTestId('generated-image-result').nth(1)
       await expect(retryResult.getByRole('alert')).toContainText('图片暂时无法读取')
       const retryViewport = retryResult.getByTestId('generated-image-viewport')
       await retryViewport.scrollIntoViewIfNeeded()
       const errorSize = await retryViewport.boundingBox()
       await retryResult.getByRole('button', { name: '重新读取' }).click()
-      await expect(retryResult.getByRole('button', { name: '查看原图' })).toBeEnabled()
+      const retryTrigger = retryResult.getByRole('button', { name: '预览生成的图片' })
+      await expect(retryTrigger).toBeEnabled()
+      await expect.poll(() => retryResult.getByRole('img', { name: '生成的图片' }).evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth)).toBe(1200)
       expect(await retryViewport.boundingBox()).toEqual(errorSize)
       expect(await stories.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
       await page.screenshot({ path: testInfo.outputPath(`image-${theme}-${width}.png`), animations: 'disabled' })
@@ -715,10 +714,11 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
 
 test('正式历史生图会话隔离、迟到读取与失败重试', async ({ page }) => {
   await installProductionElectronStub(page)
-  const dataUrl = `data:image/jpeg;base64,${readFileSync('src/assets/playground/moment-tea-by-window.jpg').toString('base64')}`
-  await page.addInitScript(dataUrl => {
+  const firstDataUrl = `data:image/png;base64,${readFileSync('src/assets/playground/home-overview.png').toString('base64')}`
+  const secondDataUrl = `data:image/jpeg;base64,${readFileSync('src/assets/playground/moment-tea-by-window.jpg').toString('base64')}`
+  await page.addInitScript(({ firstDataUrl, secondDataUrl }) => {
     const api = (window as any).electronAPI
-    const state = { calls: [] as string[], release: () => {}, failures: 1, reveals: [] as string[], finishReveal: (_value: any) => {} }
+    const state = { calls: [] as string[], release: () => {}, failures: 1 }
     ;(window as any).__generatedImages = state
     api.session.list = async () => ['first', 'second'].map(id => ({ id, title: `图片会话-${id}`, createdAt: 1, updatedAt: 1 }))
     api.session.get = async id => ({ id, createdAt: 1, messages: [
@@ -727,15 +727,11 @@ test('正式历史生图会话隔离、迟到读取与失败重试', async ({ pa
     ] })
     api.session.readGeneratedImage = async sessionId => {
       state.calls.push(sessionId)
-      if (sessionId === 'first') return new Promise(resolve => { state.release = () => resolve({ ok: true, dataUrl, fileName: 'first.png' }) })
+      if (sessionId === 'first') return new Promise(resolve => { state.release = () => resolve({ ok: true, dataUrl: firstDataUrl, fileName: 'first.png' }) })
       if (state.failures-- > 0) return { ok: false, error: '文件读取失败。' }
-      return { ok: true, dataUrl, fileName: 'second.png' }
+      return { ok: true, dataUrl: secondDataUrl, fileName: 'second.png' }
     }
-    api.session.revealGeneratedImage = async sessionId => {
-      state.reveals.push(sessionId)
-      return new Promise(resolve => { state.finishReveal = resolve })
-    }
-  }, dataUrl)
+  }, { firstDataUrl, secondDataUrl })
   await page.goto('/')
   await page.getByText('图片会话-first', { exact: true }).click()
   await expect.poll(() => page.evaluate(() => (window as any).__generatedImages.calls)).toEqual(['first'])
@@ -745,25 +741,19 @@ test('正式历史生图会话隔离、迟到读取与失败重试', async ({ pa
   await page.evaluate(() => (window as any).__generatedImages.release())
   await expect(page.getByTestId('generated-image-result').getByRole('img')).toHaveCount(0)
   await page.getByRole('button', { name: '重新读取', exact: true }).click()
-  await expect(page.getByRole('button', { name: '查看原图' })).toBeEnabled()
-  await expect(page.getByTestId('generated-image-result')).toContainText('second.png')
-  await expect(page.getByTestId('generated-image-result')).not.toContainText('first.png')
+  const previewTrigger = page.getByTestId('generated-image-result').getByRole('button', { name: '预览生成的图片' })
+  await expect(previewTrigger).toBeEnabled()
+  const renderedImg = page.getByTestId('generated-image-result').getByRole('img', { name: '生成的图片' })
+  await expect(renderedImg).toHaveAttribute('src', secondDataUrl)
+  await expect(renderedImg).not.toHaveAttribute('src', firstDataUrl)
   expect(await page.evaluate(() => (window as any).__generatedImages.calls)).toEqual(['first', 'second', 'second'])
-  const reveal = page.getByRole('button', { name: '在文件夹中定位' })
-  const before = await reveal.boundingBox()
-  await reveal.click()
-  await expect(reveal).toBeDisabled()
-  expect(await reveal.boundingBox()).toEqual(before)
-  await page.evaluate(() => (window as any).__generatedImages.finishReveal({ ok: false, error: '定位失败，请重试。' }))
-  await expect(page.getByTestId('generated-image-result').getByRole('status')).toContainText('定位失败')
-  await reveal.click()
-  await page.evaluate(() => (window as any).__generatedImages.finishReveal({ ok: true }))
-  await expect(page.getByTestId('generated-image-result').getByRole('status')).toContainText('已请求在文件夹中定位')
-  expect(await page.evaluate(() => (window as any).__generatedImages.reveals)).toEqual(['second', 'second'])
-  await reveal.click()
+  await previewTrigger.click()
+  await expect(page.getByTestId('image-viewer-image')).toHaveAttribute('src', secondDataUrl)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('image-viewer')).toHaveCount(0)
   await page.getByText('图片会话-first', { exact: true }).click()
-  await page.evaluate(() => (window as any).__generatedImages.finishReveal({ ok: false, error: '不应出现在新会话' }))
-  await expect(page.getByTestId('generated-image-result')).not.toContainText('不应出现在新会话')
+  await expect(page.getByTestId('generated-image-result').getByRole('status')).toContainText('正在读取')
+  await expect(page.getByTestId('generated-image-result').getByRole('img')).toHaveCount(0)
 })
 
 for (const width of [1166, 600]) {
@@ -989,11 +979,14 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
       await expect(pattern).toHaveCount(0)
       await expect(add).toBeVisible()
       // 展开表单会滚动页面，故比较容器内坐标；新增规则可推低入口，但展开和取消不能改变其位置。
+      // divide-y 会在非末项增加 1px 底部分隔线，扣除该边框后校验首行内容高度严格不变。
       const measureRuleLayout = () => rules.evaluate((node) => {
         const card = node.getBoundingClientRect()
-        const item = node.querySelector('li')!.getBoundingClientRect()
+        const li = node.querySelector('li')!
+        const item = li.getBoundingClientRect()
+        const divider = Number.parseFloat(getComputedStyle(li).borderBottomWidth) || 0
         const button = node.querySelector('[data-testid="settings-candidate-add-rule"]')!.getBoundingClientRect()
-        return { x: item.x - card.x, y: item.y - card.y, width: item.width, height: item.height, buttonWidth: button.width, buttonHeight: button.height }
+        return { x: item.x - card.x, y: item.y - card.y, width: item.width, height: item.height - divider, buttonWidth: button.width, buttonHeight: button.height }
       })
       const measureAddPosition = () => add.evaluate((node) => {
         const section = node.closest('[data-testid="settings-candidate-rules-existing"]')!.getBoundingClientRect()
@@ -1011,9 +1004,9 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
       await expect(rules).toHaveCSS('border-top-width', '0px')
       await expect(rules).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       const ruleCard = list.getByTestId('settings-candidate-rule-card').first()
-      await expect(ruleCard).toHaveCSS('border-top-width', '1px')
-      await expect(ruleCard).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      await expect(ruleCard).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+      await expect(list).toHaveCSS('border-top-width', '1px')
+      await expect(list).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+      await expect(ruleCard).toBeVisible()
       await expectAddBelowList()
       const initialLayout = await measureRuleLayout()
       const initialAddPosition = await measureAddPosition()
@@ -1033,7 +1026,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
       await pattern.fill('   ')
       await expect(save).toBeDisabled()
       await pattern.fill('cancelled-command')
-      await rules.getByRole('button', { name: '取消', exact: true }).click()
+      await pattern.press('Escape')
       await expect(pattern).toHaveCount(0)
       expect(await measureRuleLayout()).toEqual(initialLayout)
       expect(await measureAddPosition()).toEqual(initialAddPosition)
@@ -1244,9 +1237,9 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
       await expect(toggle).toHaveAttribute('aria-expanded', 'false')
       await expect(advanced.locator('input')).toHaveCount(0)
       await toggle.click()
-      await expect(advanced.locator('input')).toHaveCount(3)
-      await expect(page.getByLabel('Top P', { exact: true })).toHaveCount(0)
-      await expect(page.getByLabel('最大输出 Token', { exact: true })).toHaveCount(0)
+      await expect(advanced.locator('input')).toHaveCount(5)
+      await expect(advanced.getByLabel('Top-P', { exact: true })).toBeVisible()
+      await expect(advanced.getByLabel('最大输出（Token）', { exact: true })).toBeVisible()
       const budget = advanced.getByLabel('会话预算（Token）', { exact: true })
       const temperature = advanced.getByLabel('Temperature', { exact: true })
       await budget.fill('-1')
@@ -1478,11 +1471,16 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
       const profile = page.getByTestId('settings-model-profile-geometry')
       const header = page.getByTestId('settings-connection-header-geometry')
       await header.scrollIntoViewIfNeeded()
-      const geometry = () => header.getByRole('button').evaluateAll(nodes => nodes.map(node => { const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height } }))
+      // 窄宽点击下方「获取已有模型」会滚动页面，故按卡片顶栏内相对坐标验证操作槽几何严格不变。
+      const geometry = () => header.getByRole('button').evaluateAll(nodes => nodes.map(node => {
+        const head = node.closest('[data-testid="settings-connection-header-geometry"]')!.getBoundingClientRect()
+        const { x, y, width, height } = node.getBoundingClientRect()
+        return { x: x - head.x, y: y - head.y, width, height }
+      }))
       const before = await geometry()
       const testButton = page.getByTestId('settings-test-connection-geometry')
       const fetchButton = page.getByTestId('settings-fetch-models-geometry')
-      expect(await fetchButton.evaluate(node => Number.parseFloat(getComputedStyle(node).columnGap) / Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBe(0.25)
+      expect(await fetchButton.evaluate(node => Number.parseFloat(getComputedStyle(node).columnGap) / Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBe(0.375)
       expect(await profile.getByRole('textbox', { name: /^手动添加模型 / }).evaluate(node => getComputedStyle(node).borderTopWidth)).toBe('0px')
       await testButton.hover()
       expect(await geometry()).toEqual(before)
@@ -1504,13 +1502,15 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
       expect(await geometry()).toEqual(before)
       await fetchButton.click()
       await page.evaluate(() => { const state = (window as any).__connectionGeometry; state.fetch({ ok: true, models: [state.model, `${state.model}extra`] }) })
-      await expect(profile.getByTestId('settings-fetched-models-geometry')).toBeVisible()
+      const fetchedToggle = profile.getByTestId('settings-fetched-models-toggle-geometry')
+      await expect(fetchedToggle).toBeVisible()
+      const fetched = profile.getByTestId('settings-fetched-models-geometry')
+      await expect(fetched).toBeVisible()
       expect(await geometry()).toEqual(before)
       expect(await profile.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
       await profile.screenshot({ path: testInfo.outputPath('connection-card.png') })
-      const fetched = profile.getByTestId('settings-fetched-models-geometry')
-      await expect(fetched.locator('option').nth(1)).toBeDisabled()
-      await fetched.selectOption({ index: 2 })
+      await expect(fetched.getByRole('button').first()).toBeDisabled()
+      await fetched.getByRole('button').nth(1).click()
       await expect(profile.locator('[data-connection-model-row]')).toHaveCount(2)
       const extra = profile.locator('[data-connection-model-row]').nth(1)
       await extra.getByRole('switch').click()
@@ -1530,11 +1530,18 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
       const addBox = await add.boundingBox()
       expect(addBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width)
       expect(addBox!.y).toBe(headingBox!.y)
+      const measureAddSlot = () => add.evaluate(node => {
+        const head = node.closest('[data-testid="settings-model-connections-heading"]')!.getBoundingClientRect()
+        const box = node.getBoundingClientRect()
+        return { x: box.x - head.x, y: box.y - head.y, width: box.width, height: box.height }
+      })
+      const addSlot = await measureAddSlot()
       await add.hover()
-      expect(await add.boundingBox()).toEqual(addBox)
+      expect(await measureAddSlot()).toEqual(addSlot)
       await add.click()
       await expect(add).toBeDisabled()
-      expect(await add.boundingBox()).toEqual(addBox)
+      // 展开新增连接表单会滚动设置页以露出表单，故按标题行内相对坐标验证操作槽尺寸与位置不变。
+      expect(await measureAddSlot()).toEqual(addSlot)
       await page.getByTestId('model-connection-form').getByRole('button', { name: '取消', exact: true }).click()
       await expect(add).toBeEnabled()
       await profile.getByRole('button', { name: /^删除 / }).click()
@@ -4472,6 +4479,134 @@ test.describe('My Agent UI', () => {
     }
   }
 
+  test('Chat 工作区分隔与开关 窄屏手动展开侧栏优先与可访问性', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 731 })
+    await page.addInitScript(() => localStorage.setItem('theme', 'porcelain-blue'))
+    await page.goto('/')
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('playground-nav').getByRole('button', { name: 'Chat', exact: true }).click()
+    await page.getByRole('tab', { name: '处理中', exact: true }).click()
+    const sidebar = page.getByTestId('surface-sidebar-candidate')
+    const reopen = page.getByTestId('surface-sidebar-reopen')
+    const panel = page.getByTestId('chat-surface-workspace')
+    const toggle = page.getByTestId('chat-surface-workspace-toggle')
+    const main = page.getByTestId('chat-surface-main')
+
+    await expect(sidebar).toHaveAttribute('data-open', 'true')
+    await toggle.click()
+    await expect(panel).toBeVisible()
+    await expect(sidebar).toHaveAttribute('data-open', 'false')
+    await expect(sidebar).toHaveAttribute('aria-hidden', 'true')
+    await expect(reopen).toBeVisible()
+
+    // 自动收起态下切换样张宽度不得短暂闪烁展开侧栏。
+    await sidebar.evaluate((node) => {
+      const flips: string[] = []
+      ;(window as any).__sidebarFlips = flips
+      const observer = new MutationObserver(() => {
+        flips.push(node.getAttribute('data-open') ?? '')
+      })
+      observer.observe(node, { attributes: true, attributeFilter: ['data-open'] })
+      ;(window as any).__sidebarObserver = observer
+    })
+    await page.getByRole('button', { name: '分栏窄宽', exact: true }).click()
+    await expect(sidebar).toHaveAttribute('data-open', 'false')
+    await page.getByRole('button', { name: '标准宽度', exact: true }).click()
+    await expect(sidebar).toHaveAttribute('data-open', 'false')
+    expect(await page.evaluate(() => {
+      ;(window as any).__sidebarObserver?.disconnect()
+      return (window as any).__sidebarFlips
+    })).toEqual([])
+
+    // 手动展开侧栏后，自动收起规则不得撤销，切宽亦保持展开且工作区开关保持可点击与可聚焦。
+    await reopen.click()
+    await expect(sidebar).toHaveAttribute('data-open', 'true')
+    await expect(sidebar).toHaveAttribute('aria-hidden', 'false')
+    await expect(sidebar).toHaveCSS('width', '248px')
+    const collapseBtn = sidebar.getByRole('button', { name: '收起侧栏', exact: true })
+    await expect(collapseBtn).toBeFocused()
+    await page.getByRole('button', { name: '分栏窄宽', exact: true }).click()
+    await expect(sidebar).toHaveAttribute('data-open', 'true')
+    await page.getByRole('button', { name: '标准宽度', exact: true }).click()
+    await expect(sidebar).toHaveAttribute('data-open', 'true')
+    await expect(panel).toBeVisible()
+    const mainBox = (await main.boundingBox())!
+    const toggleBox = (await toggle.boundingBox())!
+    expect(mainBox.width).toBeGreaterThanOrEqual(88)
+    expect(toggleBox.x).toBeGreaterThanOrEqual(mainBox.x)
+    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(mainBox.x + mainBox.width)
+    await toggle.hover()
+    await toggle.focus()
+    await expect(toggle).toBeFocused()
+
+    // 手动收起侧栏后即使切换样张宽度再关闭工作区，也不得强行恢复侧栏；恢复自动避让后关闭工作区则应自动还原侧栏。
+    await collapseBtn.click()
+    await expect(sidebar).toHaveAttribute('data-open', 'false')
+    await expect(reopen).toBeFocused()
+    await page.getByRole('button', { name: '分栏窄宽', exact: true }).click()
+    await expect(sidebar).toHaveAttribute('data-open', 'false')
+    await toggle.click()
+    await expect(panel).toBeHidden()
+    await expect(sidebar).toHaveAttribute('data-open', 'false')
+    await reopen.click()
+    await expect(sidebar).toHaveAttribute('data-open', 'true')
+    await toggle.click()
+    await expect(panel).toBeVisible()
+    await expect(sidebar).toHaveAttribute('data-open', 'false')
+    await toggle.click()
+    await expect(panel).toBeHidden()
+    await expect(sidebar).toHaveAttribute('data-open', 'true')
+  })
+
+  for (const [viewportWidth, initialOpenWhenDockOpen, expectedSplitFlips] of [
+    [1440, 'true', ['false']],
+    [1200, 'false', []],
+  ] as const) {
+    test(`Chat 工作区分隔与开关 宽屏切分栏窄宽零反弹闪烁 ${viewportWidth}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewportWidth, height: 731 })
+      await page.addInitScript(() => localStorage.setItem('theme', 'porcelain-blue'))
+      await page.goto('/')
+      await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
+      await page.getByTestId('playground-nav').getByRole('button', { name: 'Chat', exact: true }).click()
+      await page.getByRole('tab', { name: '处理中', exact: true }).click()
+      const viewportEl = page.getByTestId('chat-surface-viewport')
+      const sidebar = page.getByTestId('surface-sidebar-candidate')
+      const panel = page.getByTestId('chat-surface-workspace')
+      const toggle = page.getByTestId('chat-surface-workspace-toggle')
+
+      // 确认标准宽度下实际舞台宽度超过 842px，切分栏窄宽会真实触发 max-width 收缩过渡。
+      await expect.poll(() => viewportEl.evaluate((node) => node.getBoundingClientRect().width)).toBeGreaterThan(842)
+      await toggle.click()
+      await expect(panel).toBeVisible()
+      await expect(sidebar).toHaveAttribute('data-open', initialOpenWhenDockOpen)
+
+      await sidebar.evaluate((node) => {
+        const flips: string[] = []
+        ;(window as any).__wideSidebarFlips = flips
+        const observer = new MutationObserver(() => {
+          flips.push(node.getAttribute('data-open') ?? '')
+        })
+        observer.observe(node, { attributes: true, attributeFilter: ['data-open'] })
+        ;(window as any).__wideSidebarObserver = observer
+      })
+
+      await page.getByRole('button', { name: '分栏窄宽', exact: true }).click()
+      await expect(sidebar).toHaveAttribute('data-open', 'false')
+      await expect.poll(() => viewportEl.evaluate((node) => node.getBoundingClientRect().width)).toBeLessThanOrEqual(760)
+      await page.waitForTimeout(250)
+      expect(await page.evaluate(() => {
+        ;(window as any).__wideSidebarObserver?.disconnect()
+        return (window as any).__wideSidebarFlips
+      })).toEqual([...expectedSplitFlips])
+
+      if (initialOpenWhenDockOpen === 'true') {
+        await page.getByRole('button', { name: '标准宽度', exact: true }).click()
+        await expect.poll(() => viewportEl.evaluate((node) => node.getBoundingClientRect().width)).toBeGreaterThan(942)
+        await expect(sidebar).toHaveAttribute('data-open', 'true')
+      }
+    })
+  }
+
   for (const theme of ['yao-stone', 'porcelain-blue']) {
     for (const width of [1166, 600]) {
       test(`Playground Skills 真实样张 ${theme} ${width}`, async ({ page }, testInfo) => {
@@ -4761,8 +4896,7 @@ test.describe('My Agent UI', () => {
         await panel.getByLabel('关闭文件', { exact: true }).click()
         await expect(opened.getByRole('tab')).toHaveCount(2)
         await expect(panel.getByRole('button', { name: '收起工作区' })).toHaveCount(0)
-        await expect(opened.getByRole('tab', { name: '侧边聊天 1' })).toHaveAttribute('aria-selected', 'true')
-        await opened.getByRole('tab', { name: '浏览器 1', exact: true }).click()
+        await expect(opened.getByRole('tab', { name: '浏览器 1', exact: true })).toHaveAttribute('aria-selected', 'true')
         await opened.getByRole('button', { name: '关闭浏览器 1', exact: true }).click()
         await expect(opened.getByRole('tab', { name: '侧边聊天 1' })).toHaveAttribute('aria-selected', 'true')
         await panel.getByRole('button', { name: '添加工作区内容', exact: true }).click()
@@ -5315,11 +5449,13 @@ test.describe('My Agent UI', () => {
 
     await nav.getByRole('button', { name: 'Chat', exact: true }).click()
     await expect(page.getByTestId('surface-sidebar-candidate')).toContainText('阿遥')
-    await expect(page.getByText('嗨，我是阿遥', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('chat-welcome-latest-moment')).toContainText('阿遥')
+    await expect(page.getByTestId('chat-surface-input')).toHaveAttribute('placeholder', '和阿遥说说…')
 
     await nav.getByRole('button', { name: '人物世界', exact: true }).click()
     await expect(page.getByTestId('playground-moments-profile')).toContainText('阿遥')
-    await expect(page.getByTestId('playground-moments-profile')).toContainText('敏锐松弛的同行者')
+    await expect(page.getByTestId('playground-moments-profile')).toContainText('靠在窗边翻几页随笔')
+    await expect(page.getByTestId('playground-moments-profile')).not.toContainText('小林')
     await expect(page.getByTestId('playground-moments-profile')).not.toContainText('沉稳体贴的数字伙伴')
     const moments = page.getByTestId('world-moments-fixture')
     await expect(moments).toHaveClass(/flex.*h-full.*min-h-0/)
@@ -5329,7 +5465,7 @@ test.describe('My Agent UI', () => {
     const worldTabs = page.getByTestId('world-hub').getByRole('tablist', { name: '人物世界分区' }).getByRole('tab')
     await expect(worldTabs).toHaveCount(8)
     const worldTabLabels = await worldTabs.evaluateAll((tabs) => tabs.map((tab) => tab.textContent?.trim()))
-    expect(worldTabLabels).toEqual(['朋友圈', '日记', '信物', '衣柜', '文化角', '家居', '通讯录', '足迹'])
+    expect(worldTabLabels).toEqual(['朋友圈', '日记', '礼物', '衣柜', '文化角', '家居', '通讯录', '足迹'])
     await page.getByTestId('world-tab-journal').click()
     const journal = page.getByTestId('world-journal-fixture')
     await expect(journal).toHaveAttribute('data-persona-id', 'yao')
@@ -5345,13 +5481,13 @@ test.describe('My Agent UI', () => {
     await expect(journalDetail).not.toContainText('写给此刻的你')
     await expect(journalDetail).not.toContainText('当时在做：')
     await expect(journalDetail.getByRole('button', { name: /收藏日记|取消收藏/ })).toHaveCount(0)
-    await journal.getByRole('button', { name: '返回日记册', exact: true }).click()
+    await journal.getByRole('button', { name: '返回', exact: true }).click()
     await expect(journal.getByTestId('journal-shelf')).toBeVisible()
     await page.getByTestId('world-tab-keepsakes').click()
     const keepsakes = page.getByTestId('world-keepsakes-fixture')
     await keepsakes.getByTestId('keepsake-card-fixture-keepsake-1').click()
     await expect(keepsakes.getByTestId('keepsake-detail-fixture-keepsake-1')).toContainText('这是我的生命卡')
-    await keepsakes.getByRole('button', { name: '返回信物', exact: true }).click()
+    await keepsakes.getByRole('button', { name: '返回', exact: true }).click()
     await expect(keepsakes.getByTestId('keepsake-shelf')).toBeVisible()
 
     await page.getByTestId('world-tab-wardrobe').click()
@@ -5590,6 +5726,7 @@ test.describe('My Agent UI', () => {
     })
     await page.goto('/')
     await page.getByTestId('navigation-rail').getByRole('button', { name: '朋友圈', exact: true }).click()
+    await expect(page.getByTestId('sidebar-transition-shell')).toHaveCSS('width', '0px')
     const post = page.getByTestId('moment-post').first()
     await expect(post).toContainText('今天把书桌收拾出来了。')
     await expect(post).not.toContainText('同框')
@@ -5625,7 +5762,11 @@ test.describe('My Agent UI', () => {
     await expect.poll(() => page.evaluate(() => (window as any).__momentSocial.commentCalls.length)).toBe(2)
     await page.evaluate(() => (window as any).__momentSocial.release())
     await expect(post.getByTestId('moment-comment')).toHaveText(['陈晨：这桌面终于能看见了', '我：先把窗帘拉开'])
+    await expect(composer).toHaveCount(0)
+    await post.getByTestId('moment-comment-button').click()
     await expect(input).toHaveValue('')
+    await post.getByTestId('moment-comment-button').click()
+    await expect(composer).toHaveCount(0)
     await post.getByTestId('moment-like-button').click()
     await expect(post.getByTestId('moment-like-button')).toHaveAttribute('aria-label', '取消赞')
     await post.getByTestId('moment-like-button').click()
@@ -7212,7 +7353,12 @@ test.describe('My Agent UI', () => {
         const panel = page.getByTestId('world-contacts-panel')
         await expect(panel.getByRole('alert')).toContainText('通讯录暂时未能读取')
         await expect(panel.getByRole('alert')).not.toContainText('内部错误')
-        await page.evaluate(() => { (window as any).__contactsRead.fail = false })
+        await page.evaluate(() => {
+          const state = (window as any).__contactsRead
+          // 排除进入 Chat 欢迎页时首屏最新动态缩略图的正常读取，只检验通讯录页内调用。
+          state.calls = state.calls.filter((entry: string) => !entry.startsWith('image:'))
+          state.fail = false
+        })
         await panel.getByRole('button', { name: '重新读取通讯录', exact: true }).click()
         const card = panel.getByTestId('contact-card-yao')
         await expect(card).toContainText('真实介绍')
@@ -7721,9 +7867,11 @@ test.describe('My Agent UI', () => {
         await expect(add).toBeVisible()
         const measureRuleLayout = () => rules.evaluate((node) => {
           const card = node.getBoundingClientRect()
-          const item = node.querySelector('li')!.getBoundingClientRect()
+          const li = node.querySelector('li')!
+          const item = li.getBoundingClientRect()
+          const divider = Number.parseFloat(getComputedStyle(li).borderBottomWidth) || 0
           const button = node.querySelector('[data-testid="settings-add-rule"]')!.getBoundingClientRect()
-          return { x: item.x - card.x, y: item.y - card.y, width: item.width, height: item.height, buttonWidth: button.width, buttonHeight: button.height }
+          return { x: item.x - card.x, y: item.y - card.y, width: item.width, height: item.height - divider, buttonWidth: button.width, buttonHeight: button.height }
         })
         const measureAddPosition = () => add.evaluate((node) => {
           const section = node.closest('[data-testid="settings-rules-existing"]')!.getBoundingClientRect()
@@ -7741,8 +7889,9 @@ test.describe('My Agent UI', () => {
         await expect(rules).toHaveCSS('border-top-width', '0px')
         await expect(rules).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
         const ruleCard = list.getByTestId('settings-rule-card').first()
-        await expect(ruleCard).toHaveCSS('border-top-width', '1px')
-        await expect(ruleCard).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+        await expect(list).toHaveCSS('border-top-width', '1px')
+        await expect(list).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+        await expect(ruleCard).toBeVisible()
         await expectAddBelowList()
         const initialLayout = await measureRuleLayout()
         const initialAddPosition = await measureAddPosition()
@@ -7764,7 +7913,7 @@ test.describe('My Agent UI', () => {
         await pattern.fill('   ')
         await expect(save).toBeDisabled()
         await pattern.fill('cancelled-command')
-        await rules.getByRole('button', { name: '取消', exact: true }).click()
+        await pattern.press('Escape')
         await expect(pattern).toHaveCount(0)
         expect(await page.evaluate(() => (window as any).__permissionSettings.writes)).toEqual([])
         expect(await measureRuleLayout()).toEqual(initialLayout)

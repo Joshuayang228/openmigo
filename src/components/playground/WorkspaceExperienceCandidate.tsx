@@ -232,7 +232,7 @@ const SCENE_INITIAL_PATH: Record<string, string> = {
   无法预览: 'archive.zip',
 }
 
-function buildFilePreviewData(scene: string): FileBrowserPreviewData {
+function buildFilePreviewData(scene: string, autoOpenInitialFile = true): FileBrowserPreviewData {
   if (scene === '空目录') {
     return { projectLabel: 'my-agent', tree: [], files: {} }
   }
@@ -251,7 +251,7 @@ function buildFilePreviewData(scene: string): FileBrowserPreviewData {
     projectLabel: 'my-agent',
     tree,
     files: ALL_PREVIEW_FILES,
-    initialPath: SCENE_INITIAL_PATH[scene],
+    initialPath: autoOpenInitialFile ? SCENE_INITIAL_PATH[scene] : undefined,
     onOpenExternal: () => {},
   }
 }
@@ -343,8 +343,11 @@ export function WorkspaceDock({
   const [lastDispatched, setLastDispatched] = useState<string | null>(null)
   const nextId = useRef(2)
 
+  // 背景：非文件初始视图（如浏览器/审阅）下，用户点「+ -> 文件」应进入空文件浏览器再由用户挑文件打开。
+  // 设计意图：仅在 initialView === 'files' 时自动预打开样张初始文件，避免非文件视图静默预挂 notes.md 导致预览态提前出现。
+  // 关键约束：ChatSurface 以 initialView="files" + initialScene="Markdown" 挂载时仍保持 notes.md 预打开契约。
   const previewFileData = useMemo(
-    () => buildFilePreviewData(initialView === 'files' ? initialScene : 'Markdown'),
+    () => buildFilePreviewData(initialView === 'files' ? initialScene : 'Markdown', initialView === 'files'),
     [initialView, initialScene],
   )
 
