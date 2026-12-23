@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import fc from 'fast-check'
+import { createRequire } from 'node:module'
 import { shouldAcknowledgeRecoveryOnCompletion } from '../../electron/main/storage/agent-turn-ledger'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
@@ -21,6 +22,18 @@ import { applyPatchTool } from '../../electron/main/tools/builtins/apply-patch'
 import { checkFileReadSandbox, checkFileWriteSandbox, resolveToolFilePath } from '../../electron/main/sandbox/file-path-guard'
 import { isBypassImmuneDeleteTarget } from '../../electron/main/tools/builtins/file-delete'
 import { decideSpontaneousImpulse, SPONTANEOUS_IMPULSE_COOLDOWN_MS } from '../../electron/main/companion/life/spontaneous-impulse'
+
+it('Mac 打包只产出命令指定架构的 DMG 和 ZIP', () => {
+  // 配置里的 arch 会叠加到命令行架构。直接检查构建器的目标映射，避免两个任务上传同名异构包。
+  const localRequire = createRequire(import.meta.url)
+  const { Arch, Platform } = localRequire('electron-builder')
+  const { computeArchToTargetNamesMap } = localRequire('app-builder-lib/out/targets/targetFactory')
+  const mac = localRequire('../../electron-builder.json').mac
+  fc.assert(fc.property(fc.constantFrom(Arch.arm64, Arch.x64), arch => {
+    const targets = computeArchToTargetNamesMap(new Map([[arch, []]]), { platformSpecificBuildOptions: mac }, Platform.MAC)
+    expect([...targets]).toEqual([[arch, ['dmg', 'zip']]])
+  }), { examples: [[Arch.arm64], [Arch.x64]] })
+})
 
 const dummyConfig: LLMConfig = {
   apiKey: 'fuzz-key',

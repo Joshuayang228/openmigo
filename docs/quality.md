@@ -1,5 +1,7 @@
 # 质量总控
 
+Mac 发布时，property-invariants.test.ts 用 electron-builder 的实际目标映射检查 arm64 和 x64 各自只生成一组 DMG 与 ZIP。scripts/check-mac-package.sh 在上传前核对文件数量、架构和包内 Electron 的 PNG 编码结果。
+
 2026-12-22 清理 `688e357b` 遗留的 13 组 UI E2E 用例族（Chrome Playwright 2 workers 全量复测 62/62 通过）：修复 `SurfaceBaselinePanel` 窄屏（900px）展开工作区压扁对话区、舞台高度跳变、宽窄屏切宽零反弹闪烁与手动展开侧栏优先/窄屏可访问性、`WorkspaceExperienceCandidate` 非文件初始视图预打开 `notes.md` 两处界面缺陷，并按当前 UI 契约同步欢迎区、生图预览、模型高级参数、连接卡片下拉与操作槽、自定义规则分隔线、工作区关闭回退、主角头图及朋友圈/通讯录回归断言。
 
 世界选择回归见 universe-switch.test.ts，覆盖默认世界优先、同名人物冲突与显式切换恢复。spontaneous-impulse.test.ts 验证零时间戳仍受冷却限制。quit-coordinator.test.ts 验证异步收尾期间重复退出与异常清理。Electron 重启用例须走正常退出，强制回收仅用于测试结束后的清理或明确的崩溃场景。

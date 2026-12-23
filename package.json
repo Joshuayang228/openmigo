@@ -1,6 +1,6 @@
 {
   "name": "openmigo",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "description": "OpenMigo — An open-source, local-first desktop AI companion & personal agent that gets real work done and lives a life of its own.",
   "license": "MIT",

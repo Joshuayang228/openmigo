@@ -2,7 +2,11 @@ set -euo pipefail
 arch="${1:?missing architecture}"
 output="release/$(node -p "require('./package.json').version")"
 apps=("$output"/mac*/OpenMigo.app)
-[[ ${#apps[@]} == 1 ]]
+[[ ${#apps[@]} == 1 && -d "${apps[0]}" ]]
+for format in dmg zip; do
+  files=("$output"/*."$format")
+  [[ ${#files[@]} == 1 && -s "${files[0]}" && "${files[0]}" == *"_${arch}.$format" ]]
+done
 
 # 开发目录里的 sharp 可用时，安装包仍可能漏掉 libvips。只从包内加载，避免回退到构建机的依赖。
 ELECTRON_RUN_AS_NODE=1 "${apps[0]}/Contents/MacOS/OpenMigo" -e '
