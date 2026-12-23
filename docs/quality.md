@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-23 **本地 HTML 离线预览与视觉自检回归**：新增 `__tests__/unit/preview-engine-tools.test.ts`（五工具注册、Agent Host 双端与 Headless 策略、路径/符号链接/敏感目录隔离、禁任意脚本、`fast-check` 跨源/外网/扩展名与 Electron 隔离配置不变量）、`__tests__/unit/preview-vision-and-e2e-loop.test.ts`（OpenAI/Anthropic/Gemini 三协议连续 tool 图像载荷、`stripImages=true` 时 `role='tool'` 原位纯事实去图说明、视觉被拒同模型重试与诊断日志零图像正文、有意裁切 SVG 发现→修改→`handle_stale`→重开复验闭环）、`__tests__/unit/preview-engine-electron.test.ts` + `__tests__/fixtures/preview-electron-entry.ts`（真实 Electron 42 离屏渲染、SVG 裁切/交互/截图/动画帧差、越界/链接/外网/下载/权限拦截、并发/取消/崩溃与零残留窗口清理）、`__tests__/unit/html-preview-candidate-utils.test.ts`（单全屏 SVG 识别、510×1323 画幅计算、双向缩放坐标换算与离线 CSP），以及 `__tests__/e2e/design-language.test.ts` 定向 `Playground 工作区 HTML 适应画幅候选`（`porcelain-blue` / `yao-stone` 双主题 2/2 通过，验证 1200×675 四角可见、源码保留、实际尺寸滚动、设备切换、缩放点击标注与同版本绑定、四态、普通网页响应式滚动与快速换文件，候选截图存证于 `var/verification/html-preview-candidate-*.png`）。
+
 Windows 构建后运行 `npx playwright test --config=playwright.electron.config.ts native-theme.test.ts`，检查四款皮肤的页面与原生明暗模式、非法参数拒绝和刷新恢复。
 
 在 Playground 设置样张用 `npm run test:e2e -- --grep 对话显示候选` 检查瓷青宽屏、曜石窄屏、显示预设、审批与失败提示、会话强度覆盖、能力回退和参数草稿。样张使用模拟数据，不能证明真实模型支持对应档位。

@@ -22,6 +22,13 @@ import { companionSetAppIconTool } from './companion-app-icon'
 import { officeDocTool } from './office-doc'
 import { reminderManageTool } from './reminder-manage'
 import { mcpSearchToolsTool } from './mcp-search'
+import {
+  previewOpenTool,
+  previewInspectTool,
+  previewInteractTool,
+  previewScreenshotTool,
+  previewFramesTool,
+} from './preview-tools'
 
 const BUILTIN_TOOL_ENTRIES: Array<{ tool: ToolDefinition; source: string }> = [
   { tool: getCurrentTimeTool, source: 'electron/main/tools/builtins/get-current-time.ts' },
@@ -61,6 +68,11 @@ const BUILTIN_TOOL_ENTRIES: Array<{ tool: ToolDefinition; source: string }> = [
   { tool: officeDocTool, source: 'electron/main/tools/builtins/office-doc.ts' },
   { tool: reminderManageTool, source: 'electron/main/tools/builtins/reminder-manage.ts' },
   { tool: mcpSearchToolsTool, source: 'electron/main/tools/builtins/mcp-search.ts' },
+  { tool: previewOpenTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
+  { tool: previewInspectTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
+  { tool: previewInteractTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
+  { tool: previewScreenshotTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
+  { tool: previewFramesTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
 ]
 
 export const builtinTools: ToolDefinition[] = BUILTIN_TOOL_ENTRIES.map((entry) => entry.tool)

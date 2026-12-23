@@ -1,6 +1,7 @@
 import { registerSecureIpcHandler, listenForSecureIpcResponse, isTrustedIpcSender, watchIpcDocument } from './ipc-security'
 import { randomUUID } from 'node:crypto'
 import { runtime } from '../agent/runtime'
+import { releasePreviewSession } from '../tools/preview-engine-port'
 import { ToolRegistry } from '../tools/registry'
 import { createLogger } from '../utils/logger'
 import { MAX_DOCUMENT_ATTACHMENT_BYTES, parseDocumentAttachment } from '../utils/document-parser'
@@ -41,6 +42,9 @@ export function deleteChatSession(sessionId: string, senderId: number, remove: (
   const completed = Promise.resolve().then(async () => {
     active?.cancel()
     await active?.completed
+    await releasePreviewSession(sessionId).catch((err) => {
+      log.warn('Failed to release preview session on session delete', { sessionId, errorType: err instanceof Error ? err.name : 'unknown' })
+    })
     await remove()
   }).finally(() => { deletingSessions.delete(sessionId) })
   deletingSessions.set(sessionId, { senderId, completed })

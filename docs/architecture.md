@@ -16,6 +16,8 @@ Windows 标题栏由系统绘制。App 从本机主题对应的设计资产读�
 
 > OpenMigo（原 My Agent）是一个基于 **Electron 42 + React 19 + Node 24 原生 `node:sqlite`（WAL）** 的本地优先桌面 AI 伙伴与个人 Agent。本文档是跨层依赖方向、数据流边界与架构不变量的唯一事实源；配套深度设计理念与代码走读见 [`methodology/README.md`](../methodology/README.md)（M01–M32）。
 >
+> 2026-12-23 复核（十八）：新增离线 HTML 预览与视觉自检模块（`electron/main/preview/`）与五个内置工具（`tools/builtins/preview-tools.ts`），经依赖反转端口 `tools/preview-engine-port.ts` 解耦主进程入口与运行时生命周期（严守 `tools/builtins/` 零反向依赖 `agent/`/`ipc/`），全量纳入 Agent Host `DOMAIN_TOOL_POLICIES` 与 `HEADLESS_BLOCKED_TOOLS`；视觉预览沿用 `previewImages` → `loop.ts` → `request-builders.ts`（`stripImages=true` 时在 `role='tool'` 原位补充纯事实去图占位，零行为指令内联，诊断日志零图像正文）；零新增数据库表与第三方浏览器依赖。
+>
 > 2026-12-14 复核（二）：新增 `companion/application/asset-image-generation.ts`（经 `companion-facade.ts` 供 `ipc/companion.ts` 转发，零反向依赖）与四处同步 IPC `companion:generate-asset-image`，不新增 SQLite 表，保持既有架构分层与备份恢复链不变。
 >
 > 2026-12-19 复核（十七）：`debug/unified-eval-service.ts#resolveUnifiedReportsDir` 在打包态切至 `userData/eval-reports/unified` 消除 `app.asar` `ENOTDIR`；`file-path-guard.ts#resolveToolWorkspaceRoot` 收口显式 `workspaceRoot` 语义并接入 4 个文件写入工具防止未选项目时回退写入 `process.cwd()`；前端工具回调补齐拒绝/阻断状态还原、分态动词及流式进度展示，分层依赖方向不变。

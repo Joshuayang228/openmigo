@@ -2,6 +2,8 @@
 
 工具策略常量保留在所属模块内。工作区权限、确认与沙箱判断继续由现有执行入口调用。
 
+2026-12-23 复核（九）：新增离线 HTML 预览自检五工具（`preview_open`/`preview_inspect`/`preview_interact`/`preview_screenshot`/`preview_frames`），全部纳入 Agent Host `DOMAIN_TOOL_POLICIES`（`workspace` / `workspace.read`）双端门禁、`HEADLESS_BLOCKED_TOOLS` 阻断清单与 `FILE_RULE_TOOL_OPERATIONS.preview_open = 'read'`；强制单源 `resolveToolSandboxMode(ctx)` 与工作区 realpath + 符号链接/敏感路径守卫（即便 `full-access` 也不放开预览越界），渲染层使用非持久化隔离 Session、纯离线 CSP 及外网/跨源/导航/弹窗/下载/设备权限全拦截，并补充属性不变量自动化检查。
+
 2026-12-19 复核（八）：`sandbox/file-path-guard.ts` 新增 `resolveToolWorkspaceRoot` 并在 `file_write`/`file_edit`/`file_delete`/`apply_patch` 统一接入，当 `ctx` 显式携带 `workspaceRoot: undefined`（未选择项目）时不再把 `runtime.ts` 回退的 `workdir`（`process.cwd()` 安装目录）误认成合法工作区，并明确提示先选择项目目录；`file_write` 在无工作区时同步拦截相对路径写入。
 
 2026-12-18 复核（七）：`sandbox/os-sandbox.ts` 新增 `getOsSandboxCapability()` 并经 `settings:get-runtime-summary` + `useOsSandboxCapability` 透出至 `ChatApprovalControl` 底部，诚实展示「系统级沙箱（macOS Seatbelt / Linux Bubblewrap）」与「应用层护栏（无 OS 沙箱）」真实状态；`electron/main/index.ts` 与 `HtmlAnnotatePreview.tsx` 将 HTML 预览协议及 `srcDoc` 降级双路径默认 CSP 收紧为纯离线安全预览；`agent/loop.ts` 在 Turn/Step 账本任一失败时均阻断写入工具并确保 `tool_end` 与 `needs_recovery` 一致性。
@@ -126,7 +128,8 @@ image_generate 按文件写入接受现有审批，不能因为是模型调用�
 | 权限与沙箱生产资产目录 | 已落地 | `sandbox/asset-registry.ts` · Debug「提示词管理器 → 权限与沙箱」 |
 | 安全日志元数据化 | 已落地 | `logger.ts` · 命令 / 路径 / 记忆内容只留长度或短指纹 |
 | 子进程环境凭据隔离 | 已落地 | `safe-process-env.ts` · Terminal / shell_exec / Git / MCP stdio / Eval Runner |
-| Headless 安全批准 | 已落地 | `tools/headless-policy.ts` · 宿主目录和实际执行共用只读限制，拒绝动态权限类型、Shell、子 Agent 与继续任务 |
+| Headless 安全批准 | 已落地 | `tools/headless-policy.ts` · 宿主目录和实际执行共用只读限制，拒绝动态权限类型、Shell、子 Agent、继续任务与 `preview_*` |
+| 本地 HTML 离线预览隔离权限 | 已落地 | `agent-host/host.ts` + `sandbox/file-tool-permission.ts` + `preview/{csp,electron-preview-engine}.ts` · 五个 `preview_*` 工具受 `workspace.read` 双端纳管、路径/符号链接工作区硬边界、离线 CSP、非持久化 Session 及会话句柄所有权隔离保护 |
 
 ## 文件规则执行范围
 

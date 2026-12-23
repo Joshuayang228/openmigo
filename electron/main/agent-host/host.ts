@@ -72,6 +72,11 @@ const DOMAIN_TOOL_POLICIES: Readonly<Record<string, { domainKey: string; capabil
   recall: { domainKey: 'memory', capabilityKey: 'memory.recall', requiredPermissions: ['memory.read'] },
   remember: { domainKey: 'memory', capabilityKey: 'memory.remember', requiredPermissions: ['memory.write'] },
   forget: { domainKey: 'memory', capabilityKey: 'memory.forget', requiredPermissions: ['memory.write'] },
+  preview_open: { domainKey: 'workspace', capabilityKey: 'workspace.preview.open', requiredPermissions: ['workspace.read'] },
+  preview_inspect: { domainKey: 'workspace', capabilityKey: 'workspace.preview.inspect', requiredPermissions: ['workspace.read'] },
+  preview_interact: { domainKey: 'workspace', capabilityKey: 'workspace.preview.interact', requiredPermissions: ['workspace.read'] },
+  preview_screenshot: { domainKey: 'workspace', capabilityKey: 'workspace.preview.screenshot', requiredPermissions: ['workspace.read'] },
+  preview_frames: { domainKey: 'workspace', capabilityKey: 'workspace.preview.frames', requiredPermissions: ['workspace.read'] },
 }
 
 /**

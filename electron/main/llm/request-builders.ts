@@ -89,16 +89,27 @@ export function buildOpenAICompatibleMessages(
       }
       result.push(apiMsg)
     } else if (msg.role === 'tool') {
+      // 背景：当当前模型不支持视觉识别或触发去图重试（stripImages=true）时，工具返回的 previewImages 不会发往模型。
+      // 设计意图：在对应 role='tool' 原位追加纯事实占位说明而非静默丢弃，确保 OpenAI/Anthropic/Gemini 三协议
+      //           都能准确表达工具图片已移除，且不内联行为指令、不破坏连续 tool 消息的邻接协议。
+      // 关键约束：绝不能在此处插入额外 role='user' 消息或内联行为指令；行为约束统一由已注册的 Prompt 资产定义。
+      let toolContent = msg.content
+      if (msg.images && msg.images.length > 0) {
+        if (stripImages) {
+          const labels = msg.images.map(img => img.fileName || '预览图').join('、')
+          const degradeNotice = `[工具图片已移除: ${labels}（共 ${msg.images.length} 张，当前模型不支持视觉识别或已去图，未附带画面内容）]`
+          toolContent = toolContent ? `${toolContent}\n\n${degradeNotice}` : degradeNotice
+        } else {
+          for (const img of msg.images) {
+            pendingToolPreviewImages.push({ dataUrl: img.dataUrl, fileName: img.fileName })
+          }
+        }
+      }
       result.push({
         role: 'tool',
         tool_call_id: msg.toolCallId,
-        content: msg.content,
+        content: toolContent,
       })
-      if (msg.images && msg.images.length > 0) {
-        for (const img of msg.images) {
-          pendingToolPreviewImages.push({ dataUrl: img.dataUrl, fileName: img.fileName })
-        }
-      }
     }
   }
   flushToolPreviewImages()

@@ -20,6 +20,8 @@
 
 ## 进行中
 
+[本地 HTML 预览与视觉自检](./html-preview-self-check.md)（进行中 · 已确认，待正式界面回流）
+
 [对话显示与模型自定义](./chat-display-options.md)
 
 [人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)

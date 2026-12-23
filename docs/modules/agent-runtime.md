@@ -4,6 +4,8 @@ Debug 单工具运行使用当前主角。主角为空时从已配置世界读�
 
 Debug 的调用链与运行记录由 DevPanel 挂载 UnifiedTraceWorkbench，单次请求详情复用 LLMCallDetailView。Provider 资产由 registered-asset-review 负责分类。查询来源沿 AsyncLocalStorage 传递，缺省为 null。
 
+2026-12-23 复核：新增离线 HTML 预览与视觉自检五工具（`tools/builtins/preview-tools.ts` 经依赖反转端口 `tools/preview-engine-port.ts` 调用主进程 `preview/electron-preview-engine.ts`），主进程启动装配并在 Runtime 结束/中断、SubAgent 收尾、会话删除与 `will-quit` 全链路回收句柄；`prompts/compiler.ts#PREVIEW_SELF_CHECK_POLICY_PROMPT` 登记至 `prompts/registry.ts` 约束结构检查/单帧/多帧区分与无图禁宣称；`llm/request-builders.ts` 在 `stripImages=true` 时于对应 `role='tool'` 原位注入纯事实去图说明（不内联行为指令）且三协议一致；Playground `WorkspaceExperienceCandidate` 新增「HTML 适应画幅」隔离候选（待确认后另行回流正式界面）。
+
 2026-12-19 复核（二）：`debug/unified-eval-service.ts#resolveUnifiedReportsDir` 在打包态或 `.asar` 路径下切至 `userData/eval-reports/unified` 避免 `ENOTDIR`；`tools/builtins/{file-write,file-edit,file-delete,apply-patch}.ts` 改用 `resolveToolWorkspaceRoot` 防止未选项目时落盘至安装目录；前端 `callbacks/resolve-tools-for-message.ts` 与 `ToolCallbackList.tsx` 修复拒绝/阻断工具状态还原与动词展示并补充流式进度文案，运行时分层与 IPC 边界不变。
 
 2026-12-19 复核：`electron/main/index.ts` 修复 `updater:check` 吞错伪装「已是最新版」问题并改用语义版本比较，`.github/workflows/release.yml` 补齐 `latest.yml` 与合并后的 `latest-mac.yml` 更新清单上传，`ipc/settings.ts#settings:get-runtime-summary` 补充返回脱敏家目录前缀的 `dataDir` 供关于页直接展示真实数据位置，运行时分层与 IPC 边界不变。
@@ -727,6 +729,8 @@ MCP 工具注册、发现与卸载统一使用双下划线格式（如 mcp__note
 | 全局 Debug 诊断 | 已落地 | `DevPanel` 全页工作区；七组 26 入口，默认提示词管理器；运行概览融入系统状态，Skill 与人格验收分别进入；Chat 不再叠加 Debug 半屏 |
 | 项目文件预览 | 已落地 | `FileBrowser` + `chat/right-dock/preview/*` · text/image/spreadsheet/docx/pdf/pptx/unsupported；Excel/CSV（`exceljs` 还原合并单元格/列宽/样式 + 双击/Enter 轻编辑 + 公式保护 + 原地原子写回 + 框选批注）、Word（`docx-preview` 秒开高保真 + 可选本机原版 PDF 视图 + 划词批注）、PDF（`pdfjs-dist` Canvas 高清渲染 + 透明文字层划词/按页批注）、PPT（优先本机静默转 PDF 高保真 + 降级大纲卡片与备注）、HTML 沙箱零刷新选元素批注与蓝色编号图钉，并配 Codex 风格就地轻胶囊评论、底部深色悬浮批注胶囊（编号 Popover 预览/编辑/引用/直发）、左侧 Chat `N 条注释` 自动引用芯片与全场景未保存三态防丢保护 |
 | Chat 右侧能力坞 | 部分 | `ChatRightDock` · 五入口顺序为审阅/浏览器/文件/终端/侧边聊天；五工具已有真实 IPC；侧聊支持受控上下文、确认隔离、创建/发送失败重试及父会话切换清理；四主题/Mermaid 与 Foundation 全量复用仍待验收，浏览器受限只读、终端非 PTY |
+| 本地 HTML 离线预览与视觉自检 | 已落地 | `preview/{csp,types,probe-scripts,electron-preview-engine}.ts` + `tools/preview-engine-port.ts` + `tools/builtins/preview-tools.ts` · 独立离线离屏 Electron 渲染实例提供 `preview_open`/`preview_inspect`/`preview_interact`/`preview_screenshot`/`preview_frames`，文件修改旧句柄立即失效，复用 `previewImages` 三协议入模与 `role='tool'` 原位纯事实去图降级，取消/超时/崩溃/任务结束/退出自动回收 |
+| Playground HTML 适应画幅与设备预览候选 | 部分 | `playground/WorkspaceExperienceCandidate.tsx` + `HtmlPreviewViewportCandidate.tsx` + `html-preview-candidate-utils.ts` · 仅单全屏有效 viewBox SVG 默认适应画幅、普通网页保持响应式、支持实际尺寸/设备预览/源码保留/离线缩放坐标标注及同版本绑定，双主题 510×1323 候选已验收，待确认后回流正式页面 |
 | Agent 生产资产目录与运行证据链 | 已落地 | Debug「提示词管理器」聚合 Prompt / 伙伴人格 / 记忆策略 / 权限与沙箱 / Tool schema / Skill / Eval Case 与 Grader / Eval Judge / 模型 Provider / MCP；真实 LLM / Tool / Memory / Permission 运行通过稳定 key 写入脱敏证据，支持调用级分组、资产最近使用、跨面板跳转与 JSON / JSONL 导出；前端按 桌面 Agent 实践 参考收口为生产证据页头、资产摘要、分类计数和左右分栏详情 |
 | GitHub Actions 质量门禁 | 已落地 | Docs / Asset 工作流；Unit 在无界面 Runner 使用 Electron external 占位路径，不下载桌面二进制；官方 Actions 使用 v7 |
 | Skills 管理 | 已落地 | 正式 Settings 与 Playground 共用 `settings/SkillViews.tsx` 的列表 / 独立详情 / 限高全文；内置正文只读，用户正文校验保存、取消与页内确认删除，失败可重试，离页迟到响应不覆盖新页面。`skills:set-enabled` 经 registry 串行持久化到 `skill-state-store`；停用从新摘要和工具注册移除，旧工具引用执行前再次校验。版本 / 回滚 / 隔离试跑后端仍供其既有调用者使用，不再是正式 Skills 页入口 |

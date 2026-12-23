@@ -25,6 +25,7 @@ import { AGENT_ROLES, getSubAgentRoleAsset } from './subagent-asset-registry'
 import type { AgentRole } from './subagent-asset-registry'
 import { recordAssetUsage } from '../utils/asset-usage'
 import { recordDailyUsage } from './token-budget'
+import { releasePreviewSession } from '../tools/preview-engine-port'
 import type {
   ChatMessage,
   LLMConfig,
@@ -314,6 +315,14 @@ export async function runSubAgent(
     }
     subSpan.end('error', err instanceof Error ? err.name : 'unknown')
     return { success: false, content: '子 Agent 执行失败，请检查配置或稍后重试。', toolsUsed, iterations, agentId: '' }
+  } finally {
+    if (debugSessionId) {
+      await releasePreviewSession(debugSessionId).catch((err) => {
+        log.warn('Failed to release subagent preview session', {
+          errorType: err instanceof Error ? err.name : 'unknown',
+        })
+      })
+    }
   }
 }
 

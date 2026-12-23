@@ -1,5 +1,7 @@
 # 项目进度
 
+2026-12-23 落地「本地 HTML 预览与视觉自检」后端离线渲染自检与 Playground P0 适应画幅候选（合同 [html-preview-self-check.md](./requirements/html-preview-self-check.md) 保持进行中已确认、待候选验收后另行回流正式界面）：完成主进程隔离离屏 Electron 渲染引擎与五个 `preview_*` 内置工具（工作区 realpath/离线 CSP/会话与运行生命周期自动回收）、`PREVIEW_SELF_CHECK_POLICY_PROMPT` 注册与 `role='tool'` 原位纯事实去图降级、真实 Electron 42 夹具与多协议闭环单测，以及 Playground 工作区「HTML 适应画幅」候选（适应窗口/实际尺寸/设备预览/缩放标注/四态/快速换文件）双主题定向 E2E 与 `var/verification` 截图存证。
+
 Windows 原生标题栏已跟随皮肤明暗切换，四款皮肤及重新加载均通过 Electron 验收。
 
 Playground 设置的外观页已加入对话显示与模型高级选项联动样张。正式页和真实模型请求保持原状，等待候选验收。

@@ -1,6 +1,15 @@
 import type { ToolMetadata } from '../../../src/shared/types'
 
-const HEADLESS_BLOCKED_TOOLS = new Set(['shell_exec', 'delegate_task', 'continue_task'])
+const HEADLESS_BLOCKED_TOOLS = new Set([
+  'shell_exec',
+  'delegate_task',
+  'continue_task',
+  'preview_open',
+  'preview_inspect',
+  'preview_interact',
+  'preview_screenshot',
+  'preview_frames',
+])
 
 /**
  * 判断后台定时任务是否可以自动批准工具。

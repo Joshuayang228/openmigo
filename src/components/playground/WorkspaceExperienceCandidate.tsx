@@ -15,11 +15,12 @@ import type { PptxSlideData, SpreadsheetSheetData } from '../chat/right-dock/pre
 import teaImage from '../../assets/playground/moment-tea-by-window.jpg'
 import { LAYOUT_CLASSES, layoutProfileStyle } from '../../shared/content-layout'
 import { MessageCircle } from 'lucide-react'
+import { HtmlPreviewViewportCandidate } from './HtmlPreviewViewportCandidate'
 
 const VIEWS = [
   { id: 'review', label: '审阅', icon: GitCompare, scenes: ['行内差异', '并排差异', '多文件', '无变更'] },
   { id: 'browser', label: '浏览器', icon: Globe, scenes: ['本地开发', '网页', '窄屏网页', '加载中', '加载失败'] },
-  { id: 'files', label: '文件', icon: FileText, scenes: ['Excel 表格', 'HTML 批注', 'Word 文档', 'PDF 文档', 'PPT 幻灯片', 'Markdown', '代码', '图片', '空目录', '无法预览'] },
+  { id: 'files', label: '文件', icon: FileText, scenes: ['Excel 表格', 'HTML 批注', 'HTML 适应画幅', 'Word 文档', 'PDF 文档', 'PPT 幻灯片', 'Markdown', '代码', '图片', '空目录', '无法预览'] },
   { id: 'terminal', label: '终端', icon: TerminalSquare, scenes: ['输出', '运行中', '报错', '多终端'] },
   { id: 'chat', label: '侧边聊天', icon: MessageCircle, scenes: ['空态', '对话', '生成中', '发送失败'] },
 ] as const
@@ -801,18 +802,25 @@ export function WorkspaceExperienceCandidate() {
   const [view, setView] = useState<View>('review')
   const [scene, setScene] = useState<string>('行内差异')
   const [narrow, setNarrow] = useState(false)
+  const isHtmlViewportCandidate = view === 'files' && scene === 'HTML 适应画幅'
   return <div className={LAYOUT_CLASSES.section} data-testid="workspace-experience-candidate" data-layout-profile="workspace" style={layoutProfileStyle('workspace')}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div data-playground-switcher role="tablist" aria-label="工作区功能">
         {VIEWS.map(({ id, label, icon: Icon, scenes }) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setScene(scenes[0]) }}>{<Icon size={14} />}{label}</button>)}
       </div>
-      <div data-playground-switcher role="group" aria-label="工作区宽度">{[false, true].map((value) => <button key={String(value)} type="button" aria-pressed={narrow === value} onClick={() => setNarrow(value)}>{value ? '窄栏' : '展开'}</button>)}</div>
+      {!isHtmlViewportCandidate && (
+        <div data-playground-switcher role="group" aria-label="工作区宽度">{[false, true].map((value) => <button key={String(value)} type="button" aria-pressed={narrow === value} onClick={() => setNarrow(value)}>{value ? '窄栏' : '展开'}</button>)}</div>
+      )}
     </div>
     <div data-playground-switcher role="tablist" aria-label="工作区形态样张">
       {VIEWS.find((item) => item.id === view)!.scenes.map((label) => <button key={label} type="button" role="tab" aria-selected={scene === label} onClick={() => setScene(label)}>{label}</button>)}
     </div>
-    <div className="h-[clamp(440px,calc(100vh-260px),620px)] min-w-0 overflow-hidden rounded-[var(--radius-card)] border shadow-[var(--shadow-sm)]" style={{ borderColor: 'var(--border-color)' }}>
-      <WorkspaceDock key={`${view}-${scene}-${narrow ? 'narrow' : 'wide'}`} initialView={view} initialScene={scene} showChat compact={narrow} />
-    </div>
+    {isHtmlViewportCandidate ? (
+      <HtmlPreviewViewportCandidate />
+    ) : (
+      <div className="h-[clamp(440px,calc(100vh-260px),620px)] min-w-0 overflow-hidden rounded-[var(--radius-card)] border shadow-[var(--shadow-sm)]" style={{ borderColor: 'var(--border-color)' }}>
+        <WorkspaceDock key={`${view}-${scene}-${narrow ? 'narrow' : 'wide'}`} initialView={view} initialScene={scene} showChat compact={narrow} />
+      </div>
+    )}
   </div>
 }

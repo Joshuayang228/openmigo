@@ -59,6 +59,7 @@ import { buildSkillSummaryForPrompt, getActiveSkill, getActiveSkillTrace, clearA
 import { clearSessionSubAgents, continueSubAgent } from './subagent-registry'
 import { runSubAgent } from './subagent'
 import { configureSubAgentExecutor } from '../tools/subagent-executor'
+import { disposePreviewEngine, releasePreviewRun, releasePreviewSession } from '../tools/preview-engine-port'
 import { detectReplyStance, formatReplyStanceForPrompt } from './reply-stance'
 import { formatToneControlForPrompt, resolveToneControl } from './tone-control'
 import { getWorkspaceRoot } from '../workspace/workspace-root'
@@ -130,9 +131,15 @@ class AgentRuntime {
         log.info('Session aborted', { sessionId })
         ctrl.abort()
       }
+      void releasePreviewSession(sessionId).catch((err) => {
+        log.warn('Failed to release preview session on abort', { sessionId, errorType: err instanceof Error ? err.name : 'unknown' })
+      })
     } else {
       log.info('All sessions aborted', { count: this.activeControllers.size })
       for (const ctrl of this.activeControllers.values()) ctrl.abort()
+      void disposePreviewEngine().catch((err) => {
+        log.warn('Failed to dispose preview engine on global abort', { errorType: err instanceof Error ? err.name : 'unknown' })
+      })
     }
   }
 
@@ -846,6 +853,10 @@ class AgentRuntime {
       clearActiveSkill(skillState)
       // 清理本会话的子 Agent 实例（continue 机制的实例生命周期绑定会话）
       try { clearSessionSubAgents(sessionId) } catch { /* ok */ }
+      // 释放本轮创建的隔离 HTML 预览渲染实例，防止句柄滞留内存
+      await releasePreviewRun(sessionId, errorSpan?.id).catch((err) => {
+        log.warn('Failed to release preview run on turn completion', { sessionId, errorType: err instanceof Error ? err.name : 'unknown' })
+      })
 
       if (terminalReason === 'completed') this.sendDesktopNotification(assistantContent)
       if (turnStarted) {
@@ -1283,6 +1294,9 @@ class AgentRuntime {
   async shutdown(): Promise<void> {
     log.info('Runtime shutting down')
     this.abort()
+    await disposePreviewEngine().catch((err) => {
+      log.warn('Failed to dispose preview engine on runtime shutdown', { errorType: err instanceof Error ? err.name : 'unknown' })
+    })
     await taskQueue.shutdown()
     log.info('Runtime shutdown complete')
   }

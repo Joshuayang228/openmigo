@@ -17,6 +17,7 @@ import { ToolRegistry } from '../tools/registry'
 import { createLogger, hashForLog } from '../utils/logger'
 import { startSpan } from '../utils/tracer'
 import { recordDailyUsage } from './token-budget'
+import { releasePreviewSession } from '../tools/preview-engine-port'
 import type { ChatMessage, LLMConfig, ExecutionMode, ToolContext } from '../../../src/shared/types'
 
 const log = createLogger('SubAgentRegistry')
@@ -249,6 +250,14 @@ export async function continueSubAgent(
     return { success: false, content: '子 Agent 继续执行失败，请检查配置或稍后重试。', toolsUsed, iterations }
   } finally {
     runningAgentIds.delete(agentId)
+    if (inst.debugSessionId) {
+      await releasePreviewSession(inst.debugSessionId).catch((err) => {
+        log.warn('Failed to release continued subagent preview session', {
+          agentId,
+          errorType: err instanceof Error ? err.name : 'unknown',
+        })
+      })
+    }
   }
 }
 

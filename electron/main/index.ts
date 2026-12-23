@@ -7,6 +7,8 @@ import path from 'node:path'
 import { config } from 'dotenv'
 import { ToolRegistry } from './tools/registry'
 import { builtinTools } from './tools/builtins/index'
+import { configurePreviewEngine, disposePreviewEngine } from './tools/preview-engine-port'
+import { ElectronPreviewEngine } from './preview/electron-preview-engine'
 import { createLogger, hashForLog } from './utils/logger'
 import { mark, setLLMTraceSink } from './utils/tracer'
 import { setAssetUsageResolver, setAssetUsageSink } from './utils/asset-usage'
@@ -202,6 +204,7 @@ async function createWindow() {
 // ── 工具注册 ──
 
 initializeAgentHost()
+configurePreviewEngine(new ElectronPreviewEngine())
 
 const toolRegistry = new ToolRegistry()
 for (const tool of builtinTools) {
@@ -519,6 +522,9 @@ const quitCoordinator = createQuitCoordinator({
   },
   async runAsyncCleanup() {
     await shutdownAllTerminalRuns().catch(() => {})
+    await disposePreviewEngine().catch((err) => {
+      log.warn('Failed to dispose preview engine on quit', { errorType: err instanceof Error ? err.name : 'unknown' })
+    })
     await runtime.shutdown().catch(() => {})
     await mcpManager.disconnectAll().catch(() => {})
   },
