@@ -1,5 +1,7 @@
 # 质量总控
 
+在 Playground 设置样张用 `npm run test:e2e -- --grep 对话显示候选` 检查瓷青宽屏、曜石窄屏、显示预设、审批与失败提示、会话强度覆盖、能力回退和参数草稿。样张使用模拟数据，不能证明真实模型支持对应档位。
+
 Mac 发布时，property-invariants.test.ts 用 electron-builder 的实际目标映射检查 arm64 和 x64 各自只生成一组 DMG 与 ZIP。scripts/check-mac-package.sh 在上传前核对文件数量、架构和包内 Electron 的 PNG 编码结果。
 
 2026-12-22 清理 `688e357b` 遗留的 13 组 UI E2E 用例族（Chrome Playwright 2 workers 全量复测 62/62 通过）：修复 `SurfaceBaselinePanel` 窄屏（900px）展开工作区压扁对话区、舞台高度跳变、宽窄屏切宽零反弹闪烁与手动展开侧栏优先/窄屏可访问性、`WorkspaceExperienceCandidate` 非文件初始视图预打开 `notes.md` 两处界面缺陷，并按当前 UI 契约同步欢迎区、生图预览、模型高级参数、连接卡片下拉与操作槽、自定义规则分隔线、工作区关闭回退、主角头图及朋友圈/通讯录回归断言。
