@@ -1,5 +1,7 @@
 # 系统架构
 
+Windows 标题栏由系统绘制。App 从本机主题对应的设计资产读取明暗模式，经 preload 调用 `settings:sync-native-theme`。主进程校验来源和模式后更新 Electron 的 `nativeTheme.themeSource`，不写系统设置。
+
 主进程在 will-quit 阶段阻止重复退出，等待终端、运行时和 MCP 清理完成后关闭数据库。QuitCoordinator 在下一轮事件循环请求最终退出，避免重复清理和同步重入。
 
 世界观切换由 Companion IPC 调用 Facade，再进入 orchestrator。Host 的权限声明不代表该工具已进入模型目录。Prompt IPC 使用共享 types 中的类型。

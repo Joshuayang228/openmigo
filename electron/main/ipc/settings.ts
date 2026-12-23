@@ -2,7 +2,7 @@ import { registerSecureIpcHandler } from './ipc-security'
 import { requestInAppConfirm } from './in-app-confirm'
 import { compileConnectionRequest } from '../prompts/registered-request'
 import os from 'node:os'
-import { app, BrowserWindow, dialog, shell } from 'electron'
+import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron'
 import * as settings from '../storage/settings-store'
 import type { AppSettings } from '../storage/settings-store'
 import { applyAppIconChange, getAppIconStatus, syncAppIcon } from '../services/app-icon-service'
@@ -163,6 +163,11 @@ async function confirmHighRiskSettingChange(
 
 export function registerSettingsIPC(): void {
   registerSecureIpcHandler('settings:get', async () => getRendererSettings())
+  registerSecureIpcHandler('settings:sync-native-theme', (_event, mode: unknown) => {
+    if (mode !== 'light' && mode !== 'dark') throw new Error('无效的窗口主题')
+    // Windows 原生标题栏读不到页面样式。只同步明暗，避免另存一份偏好或改变其他平台的原生外观。
+    if (process.platform === 'win32' && nativeTheme.themeSource !== mode) nativeTheme.themeSource = mode
+  })
 
   registerSecureIpcHandler('settings:save-model-configuration', async (_event, input: unknown) => {
     const parsed = modelConfigurationSchema.safeParse(input)

@@ -63,6 +63,7 @@ import type {
   ModelContextAsset,
   SkillValidationResult,
   SkillVersionInfo,
+  NativeThemeMode,
   RendererSettings,
   LLMConnectionTestInput,
   LLMConnectionTestResult,
@@ -154,6 +155,7 @@ declare global {
       settings: {
         /** 包含主连接就绪状态、生效模型 / 地址，与 preload 共用安全视图。 */
         get: () => Promise<RendererSettings>
+        syncNativeTheme: (mode: NativeThemeMode) => Promise<void>
         set: (key: string, value: string) => Promise<void>
         saveModelConfiguration: (input: import('./shared/types').ModelConfigurationInput) => Promise<void>
         /** 连接测试包含显式 provider；协议与生产配置使用同一共享类型。 */

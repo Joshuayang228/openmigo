@@ -1,5 +1,7 @@
 # 质量总控
 
+Windows 构建后运行 `npx playwright test --config=playwright.electron.config.ts native-theme.test.ts`，检查四款皮肤的页面与原生明暗模式、非法参数拒绝和刷新恢复。
+
 在 Playground 设置样张用 `npm run test:e2e -- --grep 对话显示候选` 检查瓷青宽屏、曜石窄屏、显示预设、审批与失败提示、会话强度覆盖、能力回退和参数草稿。样张使用模拟数据，不能证明真实模型支持对应档位。
 
 Mac 发布时，property-invariants.test.ts 用 electron-builder 的实际目标映射检查 arm64 和 x64 各自只生成一组 DMG 与 ZIP。scripts/check-mac-package.sh 在上传前核对文件数量、架构和包内 Electron 的 PNG 编码结果。

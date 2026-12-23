@@ -63,6 +63,7 @@ import type {
   ModelContextAsset,
   SkillValidationResult,
   SkillVersionInfo,
+  NativeThemeMode,
   RendererSettings,
   LLMConnectionTestInput,
   LLMConnectionTestResult,
@@ -143,6 +144,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   settings: {
     // 共享安全视图包含主连接就绪状态与生效模型 / 地址；不传凭据。
     get: (): Promise<RendererSettings> => ipcRenderer.invoke('settings:get'),
+    syncNativeTheme: (mode: NativeThemeMode): Promise<void> => ipcRenderer.invoke('settings:sync-native-theme', mode),
     set: (key: string, value: string): Promise<void> => ipcRenderer.invoke('settings:set', key, value),
     saveModelConfiguration: (input: import('../../src/shared/types').ModelConfigurationInput): Promise<void> =>
       ipcRenderer.invoke('settings:save-model-configuration', input),

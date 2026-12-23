@@ -986,6 +986,8 @@ function App() {
     if (normalizedTheme !== theme) setTheme(normalizedTheme)
     document.documentElement.setAttribute('data-theme', normalizedTheme)
     localStorage.setItem('theme', normalizedTheme)
+    void window.electronAPI?.settings?.syncNativeTheme?.(DESIGN_THEME_REGISTRY[normalizedTheme].isDark ? 'dark' : 'light')
+      .catch(() => console.warn('窗口标题栏主题同步失败'))
     const scale = localStorage.getItem('uiFontScale') || 'md'
     document.documentElement.dataset.fontScale = scale
   }, [theme])

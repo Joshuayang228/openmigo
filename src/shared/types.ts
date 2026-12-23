@@ -905,6 +905,8 @@ export type WebSearchTestResult =
   | { ok: true; provider: WebSearchProvider; resultCount: number; ms: number; keyless?: boolean }
   | { ok: false; error: string }
 
+export type NativeThemeMode = 'light' | 'dark'
+
 export interface RendererSettings extends Record<string, string> {
   llmApiKey: ''
   llmApiKeyConfigured: 'true' | 'false'
