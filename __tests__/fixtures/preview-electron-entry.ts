@@ -454,7 +454,14 @@ async function runSuite(workspaceDir: string, outsideDir: string): Promise<Fixtu
         clearTimeout(timer)
         resolve()
       })
-      contents.forcefullyCrashRenderer()
+      if (process.platform === 'linux') {
+        // Xvfb CI 中模拟崩溃超时。仅终止本夹具唯一窗口的独立渲染进程，仍须收到 Electron 的真实退出事件。
+        const pid = contents.getOSProcessId()
+        assert(Number.isSafeInteger(pid) && pid > 1 && pid !== process.pid, 'invalid fixture renderer PID')
+        process.kill(pid, 'SIGKILL')
+      } else {
+        contents.forcefullyCrashRenderer()
+      }
     })
     assert(engine.getActiveHandleCount() === 0, 'crashed renderer handle must be auto-disposed')
 

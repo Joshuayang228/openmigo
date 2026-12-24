@@ -1,5 +1,7 @@
 # 质量总控
 
+Linux 崩溃回归仅向独立测试窗口的渲染进程发送 SIGKILL，仍需在 5 秒内收到 render-process-gone，确认旧句柄失效、窗口和资源清空。
+
 Linux 资产与发版工作流通过 xvfb-run -a npm test 提供虚拟显示器。全量测试会启动真实 Electron 检查 HTML 预览，不能设置指向占位目录的 ELECTRON_OVERRIDE_DIST_PATH。
 
 2026-12-24 **正式右坞 HTML 画幅适配 P1 回流回归**：纯函数单测 `__tests__/unit/html-preview-candidate-utils.test.ts` 已切换至正式 `src/components/chat/right-dock/preview/html-viewport-utils.ts`；`__tests__/unit/ui-component-registry.test.ts` 新增 AST 单源绑定校验，确认正式 `FileBrowser.tsx` 与 Playground `WorkspaceExperienceCandidate.tsx` 真实渲染同一 `HtmlAnnotatePreview` 且已清理临时 `layout.html-preview-viewport-candidate`；定向双主题 UI E2E 覆盖正式右坞路径（`__tests__/e2e/chat.test.ts` 的 `正式右坞 HTML 适应画幅与批注` + `工作区保存期间保留后续编辑 html`）与 Playground 单源复用（`__tests__/e2e/design-language.test.ts` 的 `Playground 工作区 HTML 适应画幅`），存证截图位于 `var/verification/html-preview-formal-*.png` 与 `var/verification/html-preview-playground-*.png`。
