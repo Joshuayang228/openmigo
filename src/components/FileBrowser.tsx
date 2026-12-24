@@ -343,16 +343,18 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                 )}
 
                 {(() => {
+                  const isHtmlPreview = preview.kind === 'text' && (preview.languageHint === 'html' || /\.(?:html|htm)$/i.test(preview.path))
                   const isRichPreview = preview.kind === 'spreadsheet'
                     || preview.kind === 'docx'
                     || preview.kind === 'pdf'
                     || preview.kind === 'pptx'
-                    || (preview.kind === 'text' && preview.languageHint === 'html')
+                    || isHtmlPreview
                   if (isRichPreview) {
                     return (
                       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                        {preview.kind === 'text' && preview.languageHint === 'html' && (
+                        {isHtmlPreview && (
                           <HtmlAnnotatePreview
+                            key={preview.path}
                             filePath={preview.path}
                             htmlContent={preview.content}
                             mtimeMs={preview.mtimeMs}

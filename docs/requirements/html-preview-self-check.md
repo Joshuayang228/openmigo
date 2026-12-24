@@ -1,6 +1,9 @@
 # 本地 HTML 预览与视觉自检
 
-状态：进行中（已确认，后端隔离预览引擎/工具与 Playground 适应画幅候选已落地，待确认候选后回流正式界面）。
+> 生命周期：已完成施工快照（冻结）
+> 日期：2026-12-24
+
+后端离线渲染引擎与五个 `preview_*` 自检工具、Playground P0 候选验收及经用户确认后的 P1 正式右坞 `FileBrowser -> HtmlAnnotatePreview` 单源回流已全部验收收口，重复候选项已清理；可选的独立辅助视觉模型分支未在本次主线启用（无视觉能力时保持原位去图并明确说明检查依据），如后续启用另立合同。当前事实以模块卡、[`docs/architecture.md`](../architecture.md) 与 [`docs/quality.md`](../quality.md) 为准。
 
 ## 背景与目标
 

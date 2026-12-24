@@ -5,6 +5,11 @@
  * IPC/LLM 相关功能在 electron.test.ts 中测试。
  */
 import { test, expect } from '@playwright/test'
+import {
+  HERO_SVG_SLICE_HTML,
+  MULTI_SVG_PAGE_HTML,
+  RESPONSIVE_LANDING_HTML,
+} from '../../src/components/playground/html-preview-fixtures'
 import { readFileSync } from 'node:fs'
 import { expectSharedCodeSurface } from './shared-code-surface'
 
@@ -8222,5 +8227,203 @@ for (const [theme, width] of [['porcelain-blue', 1280], ['yao-stone', 960]] as c
     await page.screenshot({ path: info.outputPath('resize.png') })
     for (let i = 0; i < 5; i++) await handle.press('ArrowLeft')
     await expect(sidebar).toHaveCSS('width', '217px')
+  })
+}
+
+for (const theme of ['porcelain-blue', 'yao-stone'] as const) {
+  test(`正式右坞 HTML 适应画幅与批注 ${theme}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1280, height: 960 })
+    await installProductionElectronStub(page)
+    await page.addInitScript(({ selectedTheme, heroHtml, landingHtml, multiSvgHtml }) => {
+      if (window.top === window) {
+        localStorage.setItem('theme', selectedTheme)
+        localStorage.setItem('layout.rightDockWidth', selectedTheme === 'yao-stone' ? '280' : '510')
+      }
+      const files: Record<string, { content: string; mtimeMs: number }> = {
+        'C:\\e2e-project\\hero-svg.html': { content: heroHtml, mtimeMs: 100 },
+        'C:\\e2e-project\\landing.html': { content: landingHtml, mtimeMs: 101 },
+        'C:\\e2e-project\\multi-svg.html': { content: multiSvgHtml, mtimeMs: 102 },
+        'C:\\e2e-project\\empty.html': { content: '', mtimeMs: 103 },
+      }
+      const writes: Array<{ filePath: string; content: string }> = []
+      ;(window as any).__htmlFormalWrites = writes
+      const project = (window as any).electronAPI.project
+      project.listFiles = async () => [
+        { name: 'hero-svg.html', path: 'C:\\e2e-project\\hero-svg.html', isDir: false },
+        { name: 'landing.html', path: 'C:\\e2e-project\\landing.html', isDir: false },
+        { name: 'multi-svg.html', path: 'C:\\e2e-project\\multi-svg.html', isDir: false },
+        { name: 'empty.html', path: 'C:\\e2e-project\\empty.html', isDir: false },
+      ]
+      project.readFile = async (filePath: string) => {
+        const entry = files[filePath]
+        if (!entry) return { error: '文件不存在' }
+        return { kind: 'text', content: entry.content, languageHint: 'html', size: entry.content.length, mtimeMs: entry.mtimeMs }
+      }
+      project.writeFile = async (input: { filePath: string; content: string }) => {
+        writes.push({ filePath: input.filePath, content: input.content })
+        if (files[input.filePath]) {
+          files[input.filePath] = { content: input.content, mtimeMs: files[input.filePath].mtimeMs + 1 }
+          return { ok: true, mtimeMs: files[input.filePath].mtimeMs }
+        }
+        return { ok: false, error: '写入失败' }
+      }
+    }, {
+      selectedTheme: theme,
+      heroHtml: HERO_SVG_SLICE_HTML,
+      landingHtml: RESPONSIVE_LANDING_HTML,
+      multiSvgHtml: MULTI_SVG_PAGE_HTML,
+    })
+
+    await page.goto('/')
+    await page.getByRole('button', { name: '打开工作区', exact: true }).click()
+    const dock = page.getByTestId('chat-right-dock')
+    await expect(dock).toBeVisible()
+
+    // 1. 正式文件树打开 1200×675 全屏 slice SVG，窄右栏默认适应窗口完整看全四角，且无 Playground 实验控件泄漏
+    await dock.getByTestId('file-browser-tree').getByRole('button', { name: 'hero-svg.html', exact: true }).click()
+    const preview = dock.getByTestId('html-annotate-preview')
+    const stage = preview.getByTestId('html-annotate-stage')
+    await expect(stage).toHaveAttribute('data-matched-svg', 'true')
+    await expect(stage).toHaveAttribute('data-virtual-width', '1200')
+    await expect(stage).toHaveAttribute('data-virtual-height', '675')
+    await expect(preview.getByText('隔离样张')).toHaveCount(0)
+    await expect(preview.getByText('510×1323 窄栏')).toHaveCount(0)
+
+    const iframeEl = preview.getByTestId('html-annotate-iframe')
+    await expect(iframeEl).toHaveAttribute('sandbox', 'allow-scripts')
+    const svgFrame = page.frameLocator('[data-testid="html-annotate-iframe"]')
+    const stageBox = (await stage.boundingBox())!
+    const iframeBox = (await iframeEl.boundingBox())!
+    expect(iframeBox.x).toBeGreaterThanOrEqual(stageBox.x - 1)
+    expect(iframeBox.x + iframeBox.width).toBeLessThanOrEqual(stageBox.x + stageBox.width + 1)
+    expect(iframeBox.y).toBeGreaterThanOrEqual(stageBox.y - 1)
+    expect(iframeBox.y + iframeBox.height).toBeLessThanOrEqual(stageBox.y + stageBox.height + 1)
+    expect(iframeBox.width / iframeBox.height).toBeCloseTo(1200 / 675, 1)
+
+    for (const cornerId of ['#corner-top-left', '#corner-top-right', '#corner-bottom-left', '#corner-bottom-right']) {
+      const corner = svgFrame.locator(cornerId)
+      await expect(corner).toBeVisible()
+      const innerRect = await corner.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      })
+      expect(innerRect.left).toBeGreaterThanOrEqual(0)
+      expect(innerRect.right).toBeLessThanOrEqual(1200)
+      expect(innerRect.top).toBeGreaterThanOrEqual(0)
+      expect(innerRect.bottom).toBeLessThanOrEqual(675)
+    }
+
+    await dock.screenshot({ path: `var/verification/html-preview-formal-${theme}.png` })
+    await dock.screenshot({ path: info.outputPath(`html-formal-right-dock-${theme}.png`) })
+
+    // 2. 实际尺寸（1:1 可横向滚动）与设备预览（桌面/平板/手机）
+    const modeGroup = preview.getByRole('group', { name: 'HTML 画幅模式' })
+    await modeGroup.getByRole('button', { name: '实际尺寸', exact: true }).click()
+    await expect(stage).toHaveAttribute('data-scale', '1')
+    expect(await stage.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    await preview.getByTestId('workspace-annotate-toggle').click()
+    await stage.click({ position: { x: 120, y: 120 } })
+    await preview.getByTestId('html-annotation-bar-trigger').click()
+    const draft = preview.getByTestId('html-annotation-bar').getByLabel('批注内容')
+    await draft.fill('滚动中的批注')
+    await stage.evaluate(el => { el.scrollLeft = 45 })
+    await expect.poll(() => stage.evaluate(el => el.scrollLeft)).toBe(45)
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await expect(draft).toBeVisible()
+    await expect(draft).toHaveValue('滚动中的批注')
+    await draft.press('Escape')
+    await preview.getByTestId('workspace-annotate-toggle').click()
+
+    await modeGroup.getByRole('button', { name: '设备预览', exact: true }).click()
+    const deviceBar = preview.getByTestId('html-annotate-device-bar')
+    await expect(deviceBar).toBeVisible()
+    const compact = theme === 'yao-stone'
+    await expect.poll(() => deviceBar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await deviceBar.getByRole('button', { name: compact ? '桌面' : '桌面 1280×720', exact: true }).click()
+    await expect(stage).toHaveAttribute('data-virtual-width', '1280')
+    await deviceBar.getByRole('button', { name: compact ? '平板' : '平板 768×1024', exact: true }).click()
+    await expect(stage).toHaveAttribute('data-virtual-width', '768')
+    await deviceBar.getByRole('button', { name: compact ? '手机' : '手机 390×844', exact: true }).click()
+    await expect(stage).toHaveAttribute('data-virtual-width', '390')
+    await expect(deviceBar).toContainText('390×844')
+
+    // 3. 切回适应窗口，缩放画布开启批注并点击右下角角标，验证悬浮胶囊定位与加入正式批注队列
+    await modeGroup.getByRole('button', { name: '适应窗口', exact: true }).click()
+    await expect(stage).toHaveAttribute('data-matched-svg', 'true')
+    await preview.getByTestId('workspace-annotate-toggle').click()
+    const fitIframeBox = (await iframeEl.boundingBox())!
+    const brInner = await svgFrame.locator('#corner-bottom-right').evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    })
+    const brHost = {
+      x: fitIframeBox.x + (((brInner.left + brInner.right) / 2) / 1200) * fitIframeBox.width,
+      y: fitIframeBox.y + (((brInner.top + brInner.bottom) / 2) / 675) * fitIframeBox.height,
+    }
+    await page.mouse.click(brHost.x, brHost.y)
+    const annBar = preview.getByTestId('html-annotation-bar')
+    await expect(annBar).toBeVisible()
+    await expect(annBar).toHaveAttribute('data-placement', 'anchored')
+    await preview.getByTestId('html-annotation-bar-trigger').click()
+    await annBar.getByLabel('批注内容').fill('检查右下角间距')
+    await preview.getByTestId('html-annotation-bar-queue').click()
+    const queueBar = dock.getByTestId('workspace-annotation-queue')
+    await expect(queueBar).toBeVisible()
+    await expect(queueBar).toContainText('1')
+
+    // 4. 源码编辑保存保留且不破坏原 slice
+    const viewGroup = preview.getByRole('group', { name: 'HTML 视图切换' })
+    await viewGroup.getByRole('button', { name: '源码', exact: true }).click()
+    const editor = preview.locator('.cm-content')
+    await expect(editor).toContainText('preserveAspectRatio="xMidYMid slice"')
+    await editor.click()
+    await page.keyboard.press('End')
+    await page.keyboard.insertText('\n<!-- ok -->')
+    await preview.getByRole('button', { name: /^保存/ }).click()
+    await expect.poll(() => page.evaluate(() => (window as any).__htmlFormalWrites.length)).toBe(1)
+    expect(await page.evaluate(() => (window as any).__htmlFormalWrites[0].content)).toContain('preserveAspectRatio="xMidYMid slice"')
+
+    const openFromDrawer = async (name: string) => {
+      await dock.getByTestId('workspace-directory-toggle').click()
+      const drawer = dock.getByTestId('workspace-file-tree-drawer')
+      await expect(drawer).toBeVisible()
+      await drawer.getByTestId('file-browser-tree').getByRole('button', { name, exact: true }).click()
+    }
+    const activePreview = () => dock.locator('[data-testid="html-annotate-preview"]:visible')
+
+    // 5. 切到普通响应式网页：保持响应式布局、原生交互与内部滚动正常
+    await openFromDrawer('landing.html')
+    const landingPreview = activePreview()
+    await expect(landingPreview).toHaveAttribute('data-file-path', 'C:\\e2e-project\\landing.html')
+    const landingStage = landingPreview.getByTestId('html-annotate-stage')
+    await expect(landingStage).toHaveAttribute('data-matched-svg', 'false')
+    await expect(landingStage).toHaveAttribute('data-responsive-fill', 'true')
+    await expect(landingStage).toHaveAttribute('data-scale', '1')
+    const landingFrame = landingPreview.frameLocator('[data-testid="html-annotate-iframe"]')
+    await landingFrame.locator('#interactive-summary').click()
+    await expect(landingFrame.locator('#interactive-detail-body')).toBeVisible()
+    const scrolledY = await landingFrame.locator('html').evaluate((el) => {
+      window.scrollTo(0, 180)
+      return window.scrollY || el.scrollTop
+    })
+    expect(scrolledY).toBeGreaterThan(0)
+
+    // 6. 空白 HTML 文件展示友好空态并可切到源码
+    await openFromDrawer('empty.html')
+    const emptyPreview = activePreview()
+    await expect(emptyPreview).toHaveAttribute('data-file-path', 'C:\\e2e-project\\empty.html')
+    await expect(emptyPreview.getByTestId('html-annotate-empty')).toContainText('HTML 文件为空')
+    await emptyPreview.getByRole('button', { name: '切换到源码', exact: true }).click()
+    await expect(emptyPreview.locator('.cm-content')).toBeVisible()
+
+    // 7. 打开多 SVG 页并快速连续切换文件，验证当前文件与内容同版本一致、无跨文件串扰
+    await openFromDrawer('multi-svg.html')
+    await openFromDrawer('hero-svg.html')
+    await openFromDrawer('landing.html')
+    await openFromDrawer('multi-svg.html')
+    const multiPreview = activePreview()
+    await expect(multiPreview).toHaveAttribute('data-file-path', 'C:\\e2e-project\\multi-svg.html')
+    await expect(multiPreview.getByTestId('html-annotate-stage')).toHaveAttribute('data-matched-svg', 'false')
+    await expect(multiPreview.frameLocator('[data-testid="html-annotate-iframe"]').locator('#multi-svg-title')).toHaveText('多 SVG 组合页（保持响应式）')
   })
 }

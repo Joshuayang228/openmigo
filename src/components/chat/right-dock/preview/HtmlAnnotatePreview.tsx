@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SlidersHorizontal, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { FileCode2, Monitor, SlidersHorizontal, Smartphone, Tablet, X } from 'lucide-react'
 import { ActionButton } from '../../../foundation/ActionButton'
+import { EmptyState } from '../../../foundation/EmptyState'
 import { IconButton } from '../../../foundation/IconButton'
 import { SegmentedControl } from '../../../foundation/SegmentedControl'
 import { WorkspaceSubtoolbar } from '../../../foundation/WorkspaceSubtoolbar'
@@ -30,6 +31,17 @@ import {
   useFileAnnotateMode,
   useWorkspaceAnnotationState,
 } from './annotation-store'
+import {
+  PREVIEW_DEVICE_PRESETS,
+  computePreviewStageLayout,
+  computePreviewVersionTag,
+  detectSingleFullscreenSvgCanvas,
+  injectOfflinePreviewCsp,
+  mapHostPointToLogicalViewport,
+  mapIframeRectToHostRect,
+  type HtmlPreviewDevicePresetId,
+  type HtmlPreviewViewportMode,
+} from './html-viewport-utils'
 
 interface HtmlAnnotatePreviewProps {
   filePath: string
@@ -46,9 +58,14 @@ interface HtmlAnnotatePreviewProps {
 }
 
 /**
- * 背景：用户在右侧预览 HTML 页面时，需要直接点选页面中的某个按钮、卡片或标题并写批注发给 AI 修改，同时也希望能在源码模式直接微调并实时预览。
- * 设计意图：保留「预览 / 源码」视图切换，在 Electron 中优先通过主进程隔离的 `myagent-preview://` 协议承载页面（附带独立脚本与样式 CSP，防止 `srcDoc` 继承宿主 `script-src 'self'` 导致白屏/黑屏）；非 Electron 或超限场景回退到 `srcDoc`。
- * 关键约束：iframe 严格保持 sandbox="allow-scripts"（绝不加 allow-same-origin）；切回源码或关闭模式立即停止拾取。
+ * 背景：用户在右侧工作区预览 HTML 页面时，需要直接点选页面中的元素并写批注发给 AI，或在源码模式微调保存；
+ *       同时在窄侧栏中预览 1200×675 全屏 slice SVG 时不能裁切四角，而普通响应式网页仍需保持自然流式布局。
+ * 设计意图：在「预览 / 源码」之上引入「适应窗口 / 实际尺寸 / 设备预览」三种画幅模式：
+ *           仅当 HTML 主体为单个全屏 SVG 且具备有效 viewBox 时默认匹配画幅等比居中容纳，普通网页维持响应式铺满；
+ *           缩放后的 DOM 拾取、编号图钉点击与离线 srcDoc 降级拾取统一经由 `mapIframeRectToHostRect` 换算为宿主坐标；
+ *           Electron 中优先走主进程隔离协议 `myagent-preview://`，非 Electron 或超限场景回退到带离线 CSP 的 `srcDoc`。
+ * 关键约束：iframe 严格保持 `sandbox="allow-scripts"`（绝不放开 `allow-same-origin`）与离线 CSP；
+ *           绝不改写原文件源码；切换文件或尺寸变化时立即清理旧选区与旧通道，防止跨文件串扰。
  */
 export function HtmlAnnotatePreview({
   filePath,
@@ -63,21 +80,29 @@ export function HtmlAnnotatePreview({
   onQueueAnnotation,
 }: HtmlAnnotatePreviewProps) {
   const [viewMode, setViewMode] = useState<'preview' | 'source'>('preview')
+  const [viewportMode, setViewportMode] = useState<HtmlPreviewViewportMode>('fit')
+  const [devicePresetId, setDevicePresetId] = useState<HtmlPreviewDevicePresetId>('desktop')
   const [picked, setPicked] = useState<HtmlPickedElement | null>(null)
   const [styleOpen, setStyleOpen] = useState(false)
   const [styleDraft, setStyleDraft] = useState<HtmlInlineStyleSnapshot | null>(null)
   const [draftHtml, setDraftHtml] = useState(htmlContent)
+  const isEmptyHtml = !draftHtml.trim()
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [conflictMtime, setConflictMtime] = useState<number | null>(null)
   const [stagedPreview, setStagedPreview] = useState<{ key: string; url: string } | null>(null)
   const [fallbackSrcDoc, setFallbackSrcDoc] = useState(false)
+  const [stageBox, setStageBox] = useState<{ width: number; height: number }>({ width: 760, height: 480 })
+  const [anchorTick, setAnchorTick] = useState(0)
 
+  const stageRef = useRef<HTMLDivElement>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const savedHtmlRef = useRef(htmlContent)
   const draftHtmlRef = useRef(htmlContent)
   const mtimeRef = useRef(mtimeMs)
+  const prevFilePathRef = useRef(filePath)
+  const prevStageBoxRef = useRef<{ width: number; height: number } | null>(null)
   const savingRef = useRef(false)
   const onDirtyChangeRef = useRef(onDirtyChange)
   onDirtyChangeRef.current = onDirtyChange
@@ -85,14 +110,51 @@ export function HtmlAnnotatePreview({
   const canSave = !readOnly && typeof window !== 'undefined' && Boolean(window.electronAPI?.project.writeFile)
   const stageHtmlPreview = typeof window !== 'undefined' ? window.electronAPI?.browser?.stageHtmlPreview : undefined
 
-  // 预览切换时重新分配通道，旧页面的迟到消息不能进入新页面。仅把随机标识传给页面。
-  const { channelToken } = useMemo(
-    () => ({ filePath, channelToken: (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pick-${Math.random().toString(36).slice(2)}`) }),
-    [filePath],
+  const versionTag = useMemo(
+    () => computePreviewVersionTag(filePath, draftHtml),
+    [filePath, draftHtml],
   )
+  const svgDetection = useMemo(
+    () => detectSingleFullscreenSvgCanvas(draftHtml),
+    [draftHtml],
+  )
+  const layout = useMemo(
+    () => computePreviewStageLayout({
+      mode: viewportMode,
+      devicePresetId,
+      availableWidth: stageBox.width,
+      availableHeight: stageBox.height,
+      svgDetection,
+    }),
+    [viewportMode, devicePresetId, stageBox.width, stageBox.height, svgDetection],
+  )
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
+
+  // 预览文件或内容版本切换时重新分配通道，确保旧页面的迟到 postMessage 不能进入新页面。
+  const channelToken = useMemo(() => {
+    const rand = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2)
+    return `pick-${versionTag}-${rand}`
+  }, [versionTag])
+
+  const clearPickedSelection = useCallback(() => {
+    setPicked(null)
+    setStyleOpen(false)
+    setStyleDraft(null)
+  }, [])
 
   useEffect(() => {
-    setPicked(null)
+    const switchedFile = prevFilePathRef.current !== filePath
+    prevFilePathRef.current = filePath
+    clearPickedSelection()
+    if (switchedFile) {
+      setViewMode('preview')
+      setViewportMode('fit')
+      setStagedPreview(null)
+      setFallbackSrcDoc(false)
+    }
     savedHtmlRef.current = htmlContent
     draftHtmlRef.current = htmlContent
     mtimeRef.current = mtimeMs
@@ -101,7 +163,33 @@ export function HtmlAnnotatePreview({
     setSaveError(null)
     setConflictMtime(null)
     onDirtyChangeRef.current?.(false)
-  }, [filePath, htmlContent, mtimeMs])
+  }, [filePath, htmlContent, mtimeMs, clearPickedSelection])
+
+  // 实时跟踪预览舞台尺寸；舞台尺寸真实变化时清除旧选区，防止缩放后批注胶囊错位
+  useEffect(() => {
+    if (viewMode !== 'preview' || isEmptyHtml) return
+    const node = stageRef.current
+    if (!node) return
+    const updateSize = () => {
+      const rect = node.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const next = {
+        width: Math.max(120, Math.floor(rect.width - 24)),
+        height: Math.max(120, Math.floor(rect.height - 24)),
+      }
+      const prev = prevStageBoxRef.current
+      if (prev && (prev.width !== next.width || prev.height !== next.height)) {
+        clearPickedSelection()
+      }
+      prevStageBoxRef.current = next
+      setStageBox((curr) => (curr.width === next.width && curr.height === next.height ? curr : next))
+    }
+    updateSize()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(updateSize)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [viewMode, viewportMode, isEmptyHtml, clearPickedSelection])
 
   const performSave = useCallback(async (force = false): Promise<{ ok: boolean; error?: string }> => {
     if (!canSave) return { ok: true }
@@ -171,14 +259,14 @@ export function HtmlAnnotatePreview({
   const annotateMode = useFileAnnotateMode(filePath)
 
   // 与当前文件批注开关双向同步：点击工具栏批注开关或按 Ctrl+Shift+. 时零刷新开关 HTML 选元素
-  const effectivePickerActive = viewMode === 'preview' && annotateMode
+  const effectivePickerActive = viewMode === 'preview' && !isEmptyHtml && annotateMode
 
   useEffect(() => {
     if (defaultPickerActive) setFileAnnotateMode(filePath, true)
   }, [defaultPickerActive, filePath])
 
   useEffect(() => {
-    if (viewMode !== 'preview') return
+    if (viewMode !== 'preview' || isEmptyHtml) return
     const handleMessage = (event: MessageEvent) => {
       if (iframeRef.current && event.source !== iframeRef.current.contentWindow) return
       const raw = event.data as Record<string, unknown> | null
@@ -193,14 +281,19 @@ export function HtmlAnnotatePreview({
           && typeof rawRect.width === 'number'
           && typeof rawRect.height === 'number'
         )
-          ? {
-              top: iframeRect.top + rawRect.top,
-              left: iframeRect.left + rawRect.left,
-              bottom: iframeRect.top + (typeof rawRect.bottom === 'number' ? rawRect.bottom : rawRect.top + rawRect.height),
-              right: iframeRect.left + (typeof rawRect.right === 'number' ? rawRect.right : rawRect.left + rawRect.width),
-              width: rawRect.width,
-              height: rawRect.height,
-            }
+          ? mapIframeRectToHostRect(
+              iframeRect,
+              {
+                top: rawRect.top,
+                left: rawRect.left,
+                width: rawRect.width,
+                height: rawRect.height,
+                bottom: typeof rawRect.bottom === 'number' ? rawRect.bottom : undefined,
+                right: typeof rawRect.right === 'number' ? rawRect.right : undefined,
+              },
+              layoutRef.current.virtualWidth,
+              layoutRef.current.virtualHeight,
+            )
           : null
         setFileAnnotateMode(filePath, true)
         setActiveWorkspaceAnnotationId(raw.id, anchorRect)
@@ -216,7 +309,7 @@ export function HtmlAnnotatePreview({
     }
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
-  }, [viewMode, effectivePickerActive, channelToken, filePath])
+  }, [viewMode, isEmptyHtml, effectivePickerActive, channelToken, filePath])
 
   const sendStyleToIframe = useCallback((selector: string, draft: HtmlInlineStyleSnapshot | null) => {
     const win = iframeRef.current?.contentWindow
@@ -238,41 +331,42 @@ export function HtmlAnnotatePreview({
   }, [channelToken])
 
   useEffect(() => {
-    if (viewMode !== 'preview') return
+    if (viewMode !== 'preview' || isEmptyHtml) return
     return subscribeHtmlStylePreview((event) => {
       if (event.filePath !== filePath) return
       sendStyleToIframe(event.selector, event.draft)
     })
-  }, [filePath, viewMode, sendStyleToIframe])
+  }, [filePath, viewMode, isEmptyHtml, sendStyleToIframe])
 
   const srcDoc = useMemo(
-    () => buildHtmlPickerSrcDoc(draftHtml, false, channelToken, { standby: true }),
-    [draftHtml, channelToken],
+    () => (isEmptyHtml ? '' : buildHtmlPickerSrcDoc(draftHtml, false, channelToken, { standby: true })),
+    [draftHtml, channelToken, isEmptyHtml],
   )
   // 降级到 srcDoc 预览时注入与隔离协议一致的离线安全 CSP，阻断外部资源外传
-  const offlineSafeSrcDoc = useMemo(() => {
-    const cspMeta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none';">`
-    if (/<head[^>]*>/i.test(srcDoc)) {
-      return srcDoc.replace(/<head[^>]*>/i, (match) => `${match}\n${cspMeta}`)
-    }
-    return `${cspMeta}\n${srcDoc}`
-  }, [srcDoc])
+  const offlineSafeSrcDoc = useMemo(
+    () => (srcDoc ? injectOfflinePreviewCsp(srcDoc) : ''),
+    [srcDoc],
+  )
 
   const pickedAnchorRect = useMemo<AnnotationAnchorRect | null>(() => {
+    void anchorTick
     if (!picked?.rect || picked.rect.top === undefined || picked.rect.left === undefined) return null
     const iframeRect = iframeRef.current?.getBoundingClientRect()
     if (!iframeRect) return null
-    const top = iframeRect.top + picked.rect.top
-    const left = iframeRect.left + picked.rect.left
-    return {
-      top,
-      left,
-      bottom: iframeRect.top + (picked.rect.bottom ?? (picked.rect.top + picked.rect.height)),
-      right: iframeRect.left + (picked.rect.right ?? (picked.rect.left + picked.rect.width)),
-      width: picked.rect.width,
-      height: picked.rect.height,
-    }
-  }, [picked])
+    return mapIframeRectToHostRect(
+      iframeRect,
+      {
+        top: picked.rect.top,
+        left: picked.rect.left,
+        width: picked.rect.width,
+        height: picked.rect.height,
+        bottom: picked.rect.bottom,
+        right: picked.rect.right,
+      },
+      layout.virtualWidth,
+      layout.virtualHeight,
+    )
+  }, [picked, layout.virtualWidth, layout.virtualHeight, anchorTick])
 
   const htmlPins = useMemo<HtmlPickerPinItem[]>(() => {
     const list: HtmlPickerPinItem[] = []
@@ -306,12 +400,12 @@ export function HtmlAnnotatePreview({
   }, [channelToken, effectivePickerActive, htmlPins, pinsVisible])
 
   useEffect(() => {
-    if (viewMode !== 'preview') return
+    if (viewMode !== 'preview' || isEmptyHtml) return
     syncPickerMode()
-  }, [viewMode, syncPickerMode])
+  }, [viewMode, isEmptyHtml, syncPickerMode])
 
   useEffect(() => {
-    if (viewMode !== 'preview' || !stageHtmlPreview) {
+    if (viewMode !== 'preview' || isEmptyHtml || !stageHtmlPreview || !srcDoc) {
       setFallbackSrcDoc(false)
       return
     }
@@ -330,14 +424,100 @@ export function HtmlAnnotatePreview({
     return () => {
       cancelled = true
     }
-  }, [viewMode, srcDoc, stageHtmlPreview])
+  }, [viewMode, isEmptyHtml, srcDoc, stageHtmlPreview])
 
   const stagedUrl = stageHtmlPreview && stagedPreview?.key === srcDoc ? stagedPreview.url : null
   const useSrcDocFallback = !stageHtmlPreview || fallbackSrcDoc
 
+  // 离线 srcDoc 降级（非 Electron 浏览器或主进程 stage 失败）下宿主 CSP 会阻断 iframe 内联拾取脚本；
+  // 仅在批注模式开启且处于 srcDoc 降级态启用逆变换点击层，保证缩放画布仍可精准锚定逻辑视口坐标。
+  const handleFallbackOverlayPick = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    if (!effectivePickerActive || !useSrcDocFallback) return
+    const iframeRect = iframeRef.current?.getBoundingClientRect()
+    if (!iframeRect || iframeRect.width <= 0 || iframeRect.height <= 0) return
+    const logical = mapHostPointToLogicalViewport(
+      iframeRect,
+      { x: event.clientX, y: event.clientY },
+      layout.virtualWidth,
+      layout.virtualHeight,
+    )
+    const exactLogicalX = Math.max(0, Math.min(layout.virtualWidth, ((event.clientX - iframeRect.left) / iframeRect.width) * layout.virtualWidth))
+    const exactLogicalY = Math.max(0, Math.min(layout.virtualHeight, ((event.clientY - iframeRect.top) / iframeRect.height) * layout.virtualHeight))
+    const halfW = Math.max(6, (10 / iframeRect.width) * layout.virtualWidth)
+    const halfH = Math.max(6, (10 / iframeRect.height) * layout.virtualHeight)
+    setPicked({
+      tagName: layout.matchedSvgCanvas ? 'svg' : 'viewport',
+      selector: `viewport(${logical.x},${logical.y})`,
+      textSnippet: `逻辑视口坐标 (${logical.x}, ${logical.y}) / ${layout.virtualWidth}×${layout.virtualHeight}`,
+      htmlSnippet: '',
+      rect: {
+        left: exactLogicalX - halfW,
+        top: exactLogicalY - halfH,
+        right: exactLogicalX + halfW,
+        bottom: exactLogicalY + halfH,
+        width: halfW * 2,
+        height: halfH * 2,
+      },
+    })
+    setStyleOpen(false)
+    setStyleDraft(null)
+  }, [effectivePickerActive, useSrcDocFallback, layout.matchedSvgCanvas, layout.virtualWidth, layout.virtualHeight])
+
+  const scalePercent = Math.round(layout.scale * 100)
+
+  const iframeElement = useSrcDocFallback ? (
+    <iframe
+      ref={iframeRef}
+      title={filePath}
+      sandbox="allow-scripts"
+      srcDoc={offlineSafeSrcDoc}
+      onLoad={syncPickerMode}
+      className={layout.responsiveFill ? 'h-full min-h-[220px] w-full border-0 bg-white' : 'block border-0 bg-white'}
+      style={layout.responsiveFill
+        ? undefined
+        : {
+            width: layout.virtualWidth,
+            height: layout.virtualHeight,
+            transform: layout.scale < 1 ? `scale(${layout.scale})` : undefined,
+            transformOrigin: 'top left',
+          }}
+      data-testid="html-annotate-iframe"
+    />
+  ) : stagedUrl ? (
+    <iframe
+      key={stagedUrl}
+      ref={iframeRef}
+      title={filePath}
+      sandbox="allow-scripts"
+      src={stagedUrl}
+      onLoad={syncPickerMode}
+      className={layout.responsiveFill ? 'h-full min-h-[220px] w-full border-0 bg-white' : 'block border-0 bg-white'}
+      style={layout.responsiveFill
+        ? undefined
+        : {
+            width: layout.virtualWidth,
+            height: layout.virtualHeight,
+            transform: layout.scale < 1 ? `scale(${layout.scale})` : undefined,
+            transformOrigin: 'top left',
+          }}
+      data-testid="html-annotate-iframe"
+    />
+  ) : (
+    <div
+      className={layout.responsiveFill ? 'h-full min-h-[220px] w-full bg-white' : 'bg-white'}
+      style={layout.responsiveFill ? undefined : { width: layout.displayWidth, height: layout.displayHeight }}
+    />
+  )
+
   return (
-    <div className="relative flex h-full min-h-0 flex-col" data-testid="html-annotate-preview">
+    <div
+      className="relative flex h-full min-h-0 flex-col"
+      data-testid="html-annotate-preview"
+      data-file-path={filePath}
+      data-file-version={versionTag}
+    >
       <WorkspaceSubtoolbar
+        className="!h-auto min-h-10 flex-wrap gap-y-1.5 py-1.5"
         leading={
           <SegmentedControl
             ariaLabel="HTML 视图切换"
@@ -345,7 +525,7 @@ export function HtmlAnnotatePreview({
             onChange={(id) => {
               const next = id as 'preview' | 'source'
               setViewMode(next)
-              if (next === 'source') setPicked(null)
+              if (next === 'source') clearPickedSelection()
             }}
             items={[
               { id: 'preview', label: '预览' },
@@ -353,45 +533,129 @@ export function HtmlAnnotatePreview({
             ]}
           />
         }
-        annotateAction={viewMode === 'preview' && (onSendToChat || onQueueAnnotation)
+        annotateAction={viewMode === 'preview' && !isEmptyHtml && (onSendToChat || onQueueAnnotation)
           ? {
               active: effectivePickerActive,
-              onToggle: () => toggleFileAnnotateMode(filePath),
+              onToggle: () => {
+                clearPickedSelection()
+                toggleFileAnnotateMode(filePath)
+              },
             }
           : undefined}
         saveAction={canSave ? { dirty, saving, onSave: () => { void performSave(false) } } : undefined}
+        trailing={viewMode === 'preview' && !isEmptyHtml ? (
+          <SegmentedControl
+            ariaLabel="HTML 画幅模式"
+            value={viewportMode}
+            onChange={(id) => {
+              setViewportMode(id as HtmlPreviewViewportMode)
+              clearPickedSelection()
+            }}
+            items={[
+              { id: 'fit', label: '适应窗口' },
+              { id: 'actual', label: '实际尺寸' },
+              { id: 'device', label: '设备预览' },
+            ]}
+          />
+        ) : undefined}
         onOpenExternal={onOpenExternal}
       />
 
+      {viewMode === 'preview' && !isEmptyHtml && viewportMode === 'device' && (
+        <div
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
+          style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-secondary)' }}
+          data-testid="html-annotate-device-bar"
+        >
+          <SegmentedControl
+            ariaLabel="设备尺寸预设"
+            value={devicePresetId}
+            onChange={(id) => {
+              setDevicePresetId(id as HtmlPreviewDevicePresetId)
+              clearPickedSelection()
+            }}
+            items={PREVIEW_DEVICE_PRESETS.map((preset) => ({
+              id: preset.id,
+              // 窄栏容不下三组尺寸，保留设备名，当前分辨率由下方随视口更新的读数提供。
+              label: stageBox.width < 375 ? preset.label.split(' ')[0] : preset.label,
+              icon: preset.id === 'desktop'
+                ? <Monitor size={12} aria-hidden="true" />
+                : preset.id === 'tablet'
+                  ? <Tablet size={12} aria-hidden="true" />
+                  : <Smartphone size={12} aria-hidden="true" />,
+            }))}
+          />
+          <span className="shrink-0 font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {layout.virtualWidth}×{layout.virtualHeight} · {scalePercent}%
+          </span>
+        </div>
+      )}
+
       {viewMode === 'preview' ? (
-        <div className="workspace-surface-stage min-h-0 flex-1 overflow-hidden px-3 pb-3 pt-1.5">
-          <div className="workspace-surface-paper h-full overflow-hidden rounded-[var(--radius-card)] border">
-            {useSrcDocFallback ? (
-              <iframe
-                ref={iframeRef}
-                title={filePath}
-                sandbox="allow-scripts"
-                srcDoc={offlineSafeSrcDoc}
-                onLoad={syncPickerMode}
-                className="h-full min-h-[220px] w-full border-0 bg-white"
-                data-testid="html-annotate-iframe"
-              />
-            ) : stagedUrl ? (
-              <iframe
-                key={stagedUrl}
-                ref={iframeRef}
-                title={filePath}
-                sandbox="allow-scripts"
-                src={stagedUrl}
-                onLoad={syncPickerMode}
-                className="h-full min-h-[220px] w-full border-0 bg-white"
-                data-testid="html-annotate-iframe"
-              />
+        isEmptyHtml ? (
+          <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col" data-testid="html-annotate-empty">
+            <EmptyState
+              variant="minimal"
+              icon={<FileCode2 size={18} />}
+              title="HTML 文件为空"
+              description="当前文件暂无可渲染内容，可切换到源码视图编辑。"
+              action={
+                <ActionButton size="sm" onClick={() => setViewMode('source')}>
+                  切换到源码
+                </ActionButton>
+              }
+            />
+          </div>
+        ) : (
+          <div
+            ref={stageRef}
+            onScroll={() => {
+              if (picked) setAnchorTick((t) => t + 1)
+            }}
+            className={`workspace-surface-stage flex min-h-0 flex-1 p-3 ${layout.scrollable ? 'overflow-auto scrollbar-hover' : 'overflow-hidden'}`}
+            data-testid="html-annotate-stage"
+            data-viewport-mode={viewportMode}
+            data-matched-svg={String(layout.matchedSvgCanvas)}
+            data-responsive-fill={String(layout.responsiveFill)}
+            data-scale={String(Math.round(layout.scale * 1000) / 1000)}
+            data-virtual-width={String(layout.virtualWidth)}
+            data-virtual-height={String(layout.virtualHeight)}
+          >
+            {layout.responsiveFill ? (
+              <div className="workspace-surface-paper relative h-full w-full overflow-hidden rounded-[var(--radius-card)] border">
+                {iframeElement}
+                {effectivePickerActive && useSrcDocFallback && (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="在预览画布上点击以定位批注坐标"
+                    data-testid="html-annotate-pick-overlay"
+                    className="absolute inset-0 cursor-crosshair bg-transparent"
+                    onClick={handleFallbackOverlayPick}
+                  />
+                )}
+              </div>
             ) : (
-              <div className="h-full min-h-[220px] w-full bg-white" />
+              <div
+                className="workspace-surface-paper relative m-auto shrink-0 overflow-hidden rounded-[var(--radius-card)] border shadow-[var(--shadow-sm)]"
+                style={{ width: layout.displayWidth, height: layout.displayHeight }}
+                data-testid="html-annotate-canvas-shell"
+              >
+                {iframeElement}
+                {effectivePickerActive && useSrcDocFallback && (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="在缩放画布上点击以定位批注坐标"
+                    data-testid="html-annotate-pick-overlay"
+                    className="absolute inset-0 cursor-crosshair bg-transparent"
+                    onClick={handleFallbackOverlayPick}
+                  />
+                )}
+              </div>
             )}
           </div>
-        </div>
+        )
       ) : (
         <div className="min-h-0 flex-1 overflow-hidden">
           <CodeMirrorEditor
@@ -433,7 +697,7 @@ export function HtmlAnnotatePreview({
         </div>
       )}
 
-      {viewMode === 'preview' && (onSendToChat || onQueueAnnotation) && (() => {
+      {viewMode === 'preview' && !isEmptyHtml && (onSendToChat || onQueueAnnotation) && (() => {
         const pickedStyleDiffs = picked?.styles && styleDraft
           ? diffHtmlInlineStyles(picked.styles, styleDraft)
           : []
@@ -483,9 +747,7 @@ export function HtmlAnnotatePreview({
             ) : undefined}
             onClearAnchor={() => {
               if (picked?.selector) sendStyleToIframe(picked.selector, null)
-              setPicked(null)
-              setStyleOpen(false)
-              setStyleDraft(null)
+              clearPickedSelection()
             }}
             onAddToQueue={onQueueAnnotation ? (comment) => {
               if (!picked) return

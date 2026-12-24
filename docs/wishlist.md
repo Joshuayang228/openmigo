@@ -6,6 +6,8 @@
 
 ## 待办缺口
 
+- WISH-056 · HTML 预览可选辅助视觉模型。主模型无法接收截图时，目前仅提供结构信息。用户能明确选择辅助模型并授权额外图片传输及费用后，再评估启用。来源见 [HTML 预览施工合同](./requirements/html-preview-self-check.md)。
+
 ### 暂缓与外部环境验证边界
 
 - **零向量个人资料库（Agentic 文件检索）** — 2026-12-16 已下线旧 `vectra` + `/embeddings` 无 UI RAG 外壳，并已落地 MCP OAuth 令牌安全持久化与静默刷新；未来个人资料库直接走托管文件夹 + 本地全文/BM25 + `file_read`/`office_doc` 按需读原文路线，详见 [`deferred/rag-mcp-oauth.md`](./deferred/rag-mcp-oauth.md)。

@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
-  HERO_SVG_SLICE_HTML,
-  MULTI_SVG_PAGE_HTML,
   OFFLINE_PREVIEW_CSP,
-  RESPONSIVE_LANDING_HTML,
+  PREVIEW_DEVICE_PRESETS,
   computePreviewStageLayout,
   computePreviewVersionTag,
   detectSingleFullscreenSvgCanvas,
   injectOfflinePreviewCsp,
   mapHostPointToLogicalViewport,
   mapIframeRectToHostRect,
-} from '../../src/components/playground/html-preview-candidate-utils'
+} from '../../src/components/chat/right-dock/preview/html-viewport-utils'
+import {
+  HERO_SVG_SLICE_HTML,
+  MULTI_SVG_PAGE_HTML,
+  RESPONSIVE_LANDING_HTML,
+} from '../../src/components/playground/html-preview-fixtures'
 
-describe('Playground HTML 适应画幅与视口换算纯函数单测', () => {
+describe('工作区 HTML 预览画幅适配与视口换算纯函数单测', () => {
   it('仅当主体为单个全屏 SVG 且 viewBox 有效时识别为画幅匹配，普通网页与多 SVG 页不误判', () => {
     const hero = detectSingleFullscreenSvgCanvas(HERO_SVG_SLICE_HTML)
     expect(hero).toEqual({
@@ -34,7 +37,7 @@ describe('Playground HTML 适应画幅与视口换算纯函数单测', () => {
     const svg = detectSingleFullscreenSvgCanvas(HERO_SVG_SLICE_HTML)
     const fitLayout = computePreviewStageLayout({
       mode: 'fit',
-      devicePresetId: 'mobile',
+      devicePresetId: 'desktop',
       availableWidth: 486,
       availableHeight: 1299,
       svgDetection: svg,
@@ -51,7 +54,7 @@ describe('Playground HTML 适应画幅与视口换算纯函数单测', () => {
     // 实际尺寸保持 1:1 并允许滚动
     const actualLayout = computePreviewStageLayout({
       mode: 'actual',
-      devicePresetId: 'mobile',
+      devicePresetId: 'desktop',
       availableWidth: 486,
       availableHeight: 1299,
       svgDetection: svg,
@@ -65,15 +68,30 @@ describe('Playground HTML 适应画幅与视口换算纯函数单测', () => {
       scrollable: true,
     })
 
-    // 设备预览按选中预设等比容纳
-    const deviceLayout = computePreviewStageLayout({
+    // 设备预览依次覆盖桌面 / 平板 / 手机
+    expect(PREVIEW_DEVICE_PRESETS.map((p) => p.id)).toEqual(['desktop', 'tablet', 'mobile'])
+    const tabletLayout = computePreviewStageLayout({
+      mode: 'device',
+      devicePresetId: 'tablet',
+      availableWidth: 486,
+      availableHeight: 1299,
+      svgDetection: svg,
+    })
+    expect(tabletLayout).toMatchObject({
+      virtualWidth: 768,
+      virtualHeight: 1024,
+      matchedSvgCanvas: false,
+    })
+    expect(tabletLayout.displayWidth).toBeLessThanOrEqual(486)
+
+    const mobileLayout = computePreviewStageLayout({
       mode: 'device',
       devicePresetId: 'mobile',
       availableWidth: 486,
       availableHeight: 1299,
       svgDetection: svg,
     })
-    expect(deviceLayout).toMatchObject({
+    expect(mobileLayout).toMatchObject({
       virtualWidth: 390,
       virtualHeight: 844,
       scale: 1,

@@ -511,7 +511,7 @@ for (const [theme, width] of [['porcelain-blue', 1200], ['yao-stone', 746]] as c
 }
 
 for (const theme of ['porcelain-blue', 'yao-stone']) {
-  test(`Playground 工作区 HTML 适应画幅候选 ${theme}`, async ({ page }, info) => {
+  test(`Playground 工作区 HTML 适应画幅 ${theme}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 1280, height: 1500 })
     await page.addInitScript((selectedTheme) => {
       if (window.top === window) localStorage.setItem('theme', selectedTheme)
@@ -523,37 +523,37 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
     await page.getByRole('tablist', { name: '工作区功能' }).getByRole('tab', { name: '文件', exact: true }).click()
     await page.getByRole('tablist', { name: '工作区形态样张' }).getByRole('tab', { name: 'HTML 适应画幅', exact: true }).click()
 
-    const candidate = page.getByTestId('html-preview-viewport-candidate')
-    await expect(candidate).toBeVisible()
+    const sample = page.getByTestId('html-preview-playground-sample')
+    await expect(sample).toBeVisible()
 
-    // 切至 510×1323 窄栏舞台，验证 1200×675 全屏 slice SVG 四角完整可见
-    await candidate.getByTestId('html-candidate-stage-narrow-510').click()
-    const frame = candidate.getByTestId('html-candidate-frame')
+    // 切至 510×1323 窄栏舞台，验证单源复用的正式 HtmlAnnotatePreview 渲染 1200×675 全屏 slice SVG 四角完整可见
+    await sample.getByTestId('html-sample-stage-narrow-510').click()
+    const frame = sample.getByTestId('html-sample-frame')
     const frameBox = (await frame.boundingBox())!
     expect(Math.round(frameBox.width)).toBe(510)
     expect(Math.round(frameBox.height)).toBe(1323)
 
-    const stage = candidate.getByTestId('html-candidate-stage')
+    const preview = sample.getByTestId('html-annotate-preview')
+    const stage = preview.getByTestId('html-annotate-stage')
     await expect(stage).toHaveAttribute('data-matched-svg', 'true')
     await expect(stage).toHaveAttribute('data-virtual-width', '1200')
     await expect(stage).toHaveAttribute('data-virtual-height', '675')
+    await expect.poll(async () => Number(await stage.getAttribute('data-scale'))).toBeLessThan(0.5)
     const scaleValue = Number(await stage.getAttribute('data-scale'))
     expect(scaleValue).toBeGreaterThan(0.3)
     expect(scaleValue).toBeLessThan(0.5)
 
-    const iframeEl = candidate.getByTestId('html-candidate-iframe')
+    const iframeEl = preview.getByTestId('html-annotate-iframe')
     await expect(iframeEl).toHaveAttribute('sandbox', 'allow-scripts')
-    const svgFrame = page.frameLocator('[data-testid="html-candidate-iframe"]')
+    const svgFrame = page.frameLocator('[data-testid="html-annotate-iframe"]')
     const stageBox = (await stage.boundingBox())!
     const iframeBox = (await iframeEl.boundingBox())!
-    // 校验缩放后的 iframe 渲染框完整居中容纳在 510×1323 舞台内且严格保持 16:9 画幅
     expect(iframeBox.x).toBeGreaterThanOrEqual(stageBox.x - 1)
     expect(iframeBox.x + iframeBox.width).toBeLessThanOrEqual(stageBox.x + stageBox.width + 1)
     expect(iframeBox.y).toBeGreaterThanOrEqual(stageBox.y - 1)
     expect(iframeBox.y + iframeBox.height).toBeLessThanOrEqual(stageBox.y + stageBox.height + 1)
     expect(iframeBox.width / iframeBox.height).toBeCloseTo(1200 / 675, 1)
 
-    let brHostCenter = { x: 0, y: 0 }
     for (const cornerId of ['#corner-top-left', '#corner-top-right', '#corner-bottom-left', '#corner-bottom-right']) {
       const corner = svgFrame.locator(cornerId)
       await expect(corner).toBeVisible()
@@ -561,14 +561,12 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
         const r = el.getBoundingClientRect()
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
       })
-      // 逻辑视口 1200×675 内四角零裁切
       expect(innerRect.width).toBeGreaterThan(80)
       expect(innerRect.height).toBeGreaterThan(30)
       expect(innerRect.left).toBeGreaterThanOrEqual(0)
       expect(innerRect.right).toBeLessThanOrEqual(1200)
       expect(innerRect.top).toBeGreaterThanOrEqual(0)
       expect(innerRect.bottom).toBeLessThanOrEqual(675)
-      // 映射到宿主缩放视口坐标后完全落在舞台可见区域内
       const mappedLeft = iframeBox.x + (innerRect.left / 1200) * iframeBox.width
       const mappedRight = iframeBox.x + (innerRect.right / 1200) * iframeBox.width
       const mappedTop = iframeBox.y + (innerRect.top / 675) * iframeBox.height
@@ -577,22 +575,19 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
       expect(mappedRight).toBeLessThanOrEqual(stageBox.x + stageBox.width + 1)
       expect(mappedTop).toBeGreaterThanOrEqual(stageBox.y - 1)
       expect(mappedBottom).toBeLessThanOrEqual(stageBox.y + stageBox.height + 1)
-      if (cornerId === '#corner-bottom-right') {
-        brHostCenter = { x: (mappedLeft + mappedRight) / 2, y: (mappedTop + mappedBottom) / 2 }
-      }
     }
-    await frame.screenshot({ path: `var/verification/html-preview-candidate-${theme}.png` })
+    await frame.screenshot({ path: `var/verification/html-preview-playground-${theme}.png` })
     await frame.screenshot({ path: info.outputPath(`html-fit-510x1323-${theme}.png`) })
 
     // 切源码视图验证原文件 preserveAspectRatio="xMidYMid slice" 未被篡改
-    const viewGroup = candidate.getByRole('group', { name: 'HTML 视图切换' })
+    const viewGroup = preview.getByRole('group', { name: 'HTML 视图切换' })
     await viewGroup.getByRole('button', { name: '源码', exact: true }).click()
-    await expect(candidate.getByTestId('html-candidate-source')).toContainText('preserveAspectRatio="xMidYMid slice"')
-    await expect(candidate.getByTestId('html-candidate-source')).toContainText('viewBox="0 0 1200 675"')
+    await expect(preview.locator('.cm-content')).toContainText('preserveAspectRatio="xMidYMid slice"')
+    await expect(preview.locator('.cm-content')).toContainText('viewBox="0 0 1200 675"')
     await viewGroup.getByRole('button', { name: '预览', exact: true }).click()
 
     // 实际尺寸模式：1:1 渲染且舞台可横向滚动
-    const modeGroup = candidate.getByRole('group', { name: 'HTML 画幅模式' })
+    const modeGroup = preview.getByRole('group', { name: 'HTML 画幅模式' })
     await modeGroup.getByRole('button', { name: '实际尺寸', exact: true }).click()
     await expect(stage).toHaveAttribute('data-scale', '1')
     await expect(stage).toHaveAttribute('data-virtual-width', '1200')
@@ -600,7 +595,7 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
 
     // 设备预览模式：切换桌面/平板/手机
     await modeGroup.getByRole('button', { name: '设备预览', exact: true }).click()
-    const deviceBar = candidate.getByTestId('html-candidate-device-bar')
+    const deviceBar = preview.getByTestId('html-annotate-device-bar')
     await expect(deviceBar).toBeVisible()
     await deviceBar.getByRole('button', { name: '平板 768×1024', exact: true }).click()
     await expect(stage).toHaveAttribute('data-virtual-width', '768')
@@ -609,39 +604,39 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
     await expect(stage).toHaveAttribute('data-virtual-width', '390')
     await expect(stage).toHaveAttribute('data-virtual-height', '844')
 
-    // 切回适应窗口，使用真实宿主屏幕坐标点击缩放画布右下角角标，验证缩放拾取与同版本标注回传
+    // 切回适应窗口，点击缩放画布右下角角标验证标注定位、尺寸变更清选区与同版本记录
     await modeGroup.getByRole('button', { name: '适应窗口', exact: true }).click()
     await expect(stage).toHaveAttribute('data-matched-svg', 'true')
     const heroVersion = (await frame.getAttribute('data-file-version'))!
-    await candidate.getByTestId('workspace-annotate-toggle').click()
+    await preview.getByTestId('workspace-annotate-toggle').click()
     const refreshedIframeBox = (await iframeEl.boundingBox())!
     const refreshedBrInner = await svgFrame.locator('#corner-bottom-right').evaluate((el) => {
       const r = el.getBoundingClientRect()
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
     })
-    brHostCenter = {
+    const brHostCenter = {
       x: refreshedIframeBox.x + (((refreshedBrInner.left + refreshedBrInner.right) / 2) / 1200) * refreshedIframeBox.width,
       y: refreshedIframeBox.y + (((refreshedBrInner.top + refreshedBrInner.bottom) / 2) / 675) * refreshedIframeBox.height,
     }
     await page.mouse.click(brHostCenter.x, brHostCenter.y)
-    const annBar = candidate.getByTestId('html-candidate-annotation-bar')
+    const annBar = preview.getByTestId('html-annotation-bar')
     await expect(annBar).toBeVisible()
     await expect(annBar).toHaveAttribute('data-placement', 'anchored')
     const annPromptBox = (await annBar.boundingBox())!
-    // 校验悬浮轻胶囊按缩放后实际宿主坐标定位在右下角标附近，且记录的逻辑视口坐标落在 1200×675 右下角区间
     expect(Math.abs(annPromptBox.y + annPromptBox.height - brHostCenter.y)).toBeLessThan(80)
-    await candidate.getByTestId('html-candidate-stage-standard').click()
+    // 切换舞台尺寸应立即清除旧选区，防止锚点错位
+    await sample.getByTestId('html-sample-stage-standard').click()
     await expect(annBar).toHaveCount(0)
-    await candidate.getByTestId('html-candidate-stage-narrow-510').click()
+    await sample.getByTestId('html-sample-stage-narrow-510').click()
     await expect.poll(async () => (await iframeEl.boundingBox())?.width).toEqual(refreshedIframeBox.width)
     await iframeEl.scrollIntoViewIfNeeded()
     const restored = (await iframeEl.boundingBox())!
     await page.mouse.click(brHostCenter.x + restored.x - refreshedIframeBox.x, brHostCenter.y + restored.y - refreshedIframeBox.y)
     await expect(annBar).toHaveAttribute('data-placement', 'anchored')
-    await candidate.getByTestId('html-candidate-annotation-bar-trigger').click()
+    await preview.getByTestId('html-annotation-bar-trigger').click()
     await annBar.getByLabel('批注内容').fill('确认右下角角标完整可见')
-    await candidate.getByTestId('html-candidate-annotation-bar-queue').click()
-    const annList = candidate.getByTestId('html-candidate-annotation-list')
+    await preview.getByTestId('html-annotation-bar-queue').click()
+    const annList = sample.getByTestId('html-sample-annotation-list')
     await expect(annList).toContainText(heroVersion)
     const annText = (await annList.textContent()) ?? ''
     const coordMatch = /viewport\((\d+),(\d+)\)/.exec(annText)
@@ -650,44 +645,46 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
     expect(Number(coordMatch![2])).toBeGreaterThan(580)
 
     // 验证加载、空白、失败及失败恢复边缘态
-    await candidate.getByTestId('html-candidate-state-loading').click()
-    await expect(candidate.getByTestId('html-candidate-loading')).toBeVisible()
-    await candidate.getByTestId('html-candidate-state-empty').click()
-    await expect(candidate.getByTestId('html-candidate-empty')).toContainText('HTML 文件为空')
-    await candidate.getByTestId('html-candidate-state-error').click()
-    await expect(candidate.getByTestId('html-candidate-error')).toContainText('离线预览渲染失败')
-    await candidate.getByRole('button', { name: '重试渲染', exact: true }).click()
+    await sample.getByTestId('html-sample-state-loading').click()
+    await expect(sample.getByTestId('html-sample-loading')).toBeVisible()
+    await sample.getByTestId('html-sample-state-empty').click()
+    await expect(preview.getByTestId('html-annotate-empty')).toContainText('HTML 文件为空')
+    await sample.getByTestId('html-sample-state-ready').click()
+    await expect(stage).toBeVisible()
+    await sample.getByTestId('html-sample-stage-standard').click()
+    await expect.poll(async () => (await iframeEl.boundingBox())?.width).not.toBe(refreshedIframeBox.width)
+    await sample.getByTestId('html-sample-stage-narrow-510').click()
+    await expect.poll(async () => (await iframeEl.boundingBox())?.width).toBe(refreshedIframeBox.width)
+    await sample.getByTestId('html-sample-state-error').click()
+    await expect(sample.getByTestId('html-sample-error')).toContainText('无法读取文件')
+    await sample.getByRole('button', { name: '重试渲染', exact: true }).click()
     await expect(stage).toBeVisible()
 
-    // 切到普通响应式网页：不强制画幅匹配，关闭批注后可正常点击和滚动，旧文件标注提示不串扰
-    await candidate.getByTestId('html-candidate-file-preview-landing-page-html').click()
+    // 切到普通响应式网页：不强制画幅匹配，原生交互与纵向滚动直通，旧文件批注不串扰
+    await sample.getByTestId('html-sample-file-preview-landing-page-html').click()
     await expect(frame).toHaveAttribute('data-file-path', 'preview/landing-page.html')
-    await expect(candidate.getByTestId('html-candidate-annotation-list')).toHaveCount(0)
+    await expect(sample.getByTestId('html-sample-annotation-list')).toHaveCount(0)
     await expect(stage).toHaveAttribute('data-matched-svg', 'false')
     await expect(stage).toHaveAttribute('data-responsive-fill', 'true')
     await expect(stage).toHaveAttribute('data-scale', '1')
-    await candidate.getByTestId('workspace-annotate-toggle').click()
-    const landingFrame = page.frameLocator('[data-testid="html-candidate-iframe"]')
+    const landingFrame = page.frameLocator('[data-testid="html-annotate-iframe"]')
     await landingFrame.locator('#interactive-summary').click()
     await expect(landingFrame.locator('#interactive-detail-body')).toBeVisible()
-    // 验证普通响应式网页内部可自然纵向滚动
     const scrolledY = await landingFrame.locator('html').evaluate((el) => {
       window.scrollTo(0, 180)
       return window.scrollY || el.scrollTop
     })
     expect(scrolledY).toBeGreaterThan(0)
 
-    // 快速连续换文件：多 SVG -> 全屏 SVG -> 普通网页 -> 多 SVG，核对标题、版本、证据与内容同版本一致
-    await candidate.getByTestId('html-candidate-file-preview-multi-svg-html').click()
-    await candidate.getByTestId('html-candidate-file-preview-hero-svg-html').click()
-    await candidate.getByTestId('html-candidate-file-preview-landing-page-html').click()
-    await candidate.getByTestId('html-candidate-file-preview-multi-svg-html').click()
+    // 快速连续换文件：多 SVG -> 全屏 SVG -> 普通网页 -> 多 SVG，核对文件与内容同版本一致
+    await sample.getByTestId('html-sample-file-preview-multi-svg-html').click()
+    await sample.getByTestId('html-sample-file-preview-hero-svg-html').click()
+    await sample.getByTestId('html-sample-file-preview-landing-page-html').click()
+    await sample.getByTestId('html-sample-file-preview-multi-svg-html').click()
 
     await expect(frame).toHaveAttribute('data-file-path', 'preview/multi-svg.html')
-    await expect(candidate.getByTestId('html-candidate-title')).toHaveText('双图表多 SVG 网页样张')
-    await expect(candidate.getByTestId('html-candidate-tool-evidence')).toContainText('含 2 个 SVG')
     await expect(stage).toHaveAttribute('data-matched-svg', 'false')
     await expect(stage).toHaveAttribute('data-responsive-fill', 'true')
-    await expect(page.frameLocator('[data-testid="html-candidate-iframe"]').locator('#multi-svg-title')).toHaveText('多 SVG 组合页（保持响应式）')
+    await expect(page.frameLocator('[data-testid="html-annotate-iframe"]').locator('#multi-svg-title')).toHaveText('多 SVG 组合页（保持响应式）')
   })
 }

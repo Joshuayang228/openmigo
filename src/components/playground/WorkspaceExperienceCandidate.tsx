@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
-import { ArrowUp, FileText, FolderOpen, Globe, GitCompare, PanelRight, TerminalSquare } from 'lucide-react'
+import { ArrowUp, FileText, FolderOpen, Globe, GitCompare, Loader2, MessageCircle, PanelRight, RotateCcw, TerminalSquare } from 'lucide-react'
 import { type FileBrowserPreviewData, type FileBrowserPreviewFile } from '../FileBrowser'
 import { useWorkspaceFilesState, WorkspaceFilesPanel } from '../chat/right-dock/WorkspaceFilesPanel'
 import { ReviewPanel } from '../chat/right-dock/ReviewPanel'
@@ -7,15 +7,18 @@ import { BrowserPanel, type BrowserPanelPreviewResolution } from '../chat/right-
 import { TerminalPanel } from '../chat/right-dock/TerminalPanel'
 import { SideChatPanel } from '../chat/right-dock/SideChatPanel'
 import { WorkspaceDockHeader } from '../chat/right-dock/WorkspaceDockHeader'
+import { HtmlAnnotatePreview } from '../chat/right-dock/preview/HtmlAnnotatePreview'
+import { computePreviewVersionTag } from '../chat/right-dock/preview/html-viewport-utils'
 import { MarkdownRenderer } from '../MarkdownRenderer'
+import { ActionButton } from '../foundation/ActionButton'
+import { ErrorState } from '../foundation/ErrorState'
 import { type TabStripItem } from '../foundation/TabStrip'
 import { IconButton } from '../foundation/IconButton'
 import { TextField } from '../foundation/TextField'
-import type { PptxSlideData, SpreadsheetSheetData } from '../chat/right-dock/preview/annotation-format'
+import type { AnnotationQueueItem, PptxSlideData, SpreadsheetSheetData } from '../chat/right-dock/preview/annotation-format'
 import teaImage from '../../assets/playground/moment-tea-by-window.jpg'
 import { LAYOUT_CLASSES, layoutProfileStyle } from '../../shared/content-layout'
-import { MessageCircle } from 'lucide-react'
-import { HtmlPreviewViewportCandidate } from './HtmlPreviewViewportCandidate'
+import { HTML_PREVIEW_FIXTURES } from './html-preview-fixtures'
 
 const VIEWS = [
   { id: 'review', label: '审阅', icon: GitCompare, scenes: ['行内差异', '并排差异', '多文件', '无变更'] },
@@ -798,25 +801,199 @@ function SideChatSample({ scene }: { scene: string }) {
   )
 }
 
+type HtmlPlaygroundState = 'ready' | 'loading' | 'empty' | 'error'
+type HtmlPlaygroundStagePreset = 'standard' | 'narrow-510'
+
+interface HtmlPlaygroundQueuedNote {
+  id: string
+  filePath: string
+  versionTag: string
+  selector: string
+  comment: string
+}
+
+/**
+ * Playground HTML 适应画幅样张外壳：单源直接复用正式 `HtmlAnnotatePreview`，
+ * 仅在展厅框外保留隔离样张文件切换、加载/空白/失败四态与 510×1323 窄栏尺寸对照。
+ */
+function HtmlViewportPlaygroundSample() {
+  const [selectedFilePath, setSelectedFilePath] = useState<string>(HTML_PREVIEW_FIXTURES[0].filePath)
+  const [pageState, setPageState] = useState<HtmlPlaygroundState>('ready')
+  const [stagePreset, setStagePreset] = useState<HtmlPlaygroundStagePreset>('standard')
+  const [queuedNotes, setQueuedNotes] = useState<HtmlPlaygroundQueuedNote[]>([])
+
+  const currentFixture = useMemo(
+    () => HTML_PREVIEW_FIXTURES.find((f) => f.filePath === selectedFilePath) ?? HTML_PREVIEW_FIXTURES[0],
+    [selectedFilePath],
+  )
+  const effectiveHtml = pageState === 'empty' ? '' : currentFixture.html
+  const versionTag = useMemo(
+    () => computePreviewVersionTag(currentFixture.filePath, effectiveHtml),
+    [currentFixture.filePath, effectiveHtml],
+  )
+  const currentNotes = useMemo(
+    () => queuedNotes.filter((n) => n.filePath === currentFixture.filePath && n.versionTag === versionTag),
+    [queuedNotes, currentFixture.filePath, versionTag],
+  )
+
+  const handleQueue = useCallback((item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => {
+    setQueuedNotes((prev) => [
+      ...prev,
+      {
+        id: `pg-note-${Date.now()}-${prev.length + 1}`,
+        filePath: item.filePath,
+        versionTag,
+        selector: item.selector || item.anchorLabel,
+        comment: item.comment,
+      },
+    ])
+  }, [versionTag])
+
+  return (
+    <div className="space-y-3" data-testid="html-preview-playground-sample">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div data-playground-switcher role="tablist" aria-label="预览样张文件">
+          {HTML_PREVIEW_FIXTURES.map((fixture) => (
+            <button
+              key={fixture.filePath}
+              type="button"
+              role="tab"
+              aria-selected={currentFixture.filePath === fixture.filePath}
+              data-testid={`html-sample-file-${fixture.filePath.replace(/[^a-z0-9]/gi, '-')}`}
+              onClick={() => {
+                setSelectedFilePath(fixture.filePath)
+                if (pageState === 'error') setPageState('ready')
+              }}
+            >
+              {fixture.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div data-playground-switcher role="tablist" aria-label="预览页面状态">
+            {([
+              { id: 'ready', label: '默认' },
+              { id: 'loading', label: '加载中' },
+              { id: 'empty', label: '空白' },
+              { id: 'error', label: '失败' },
+            ] as const).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={pageState === item.id}
+                data-testid={`html-sample-state-${item.id}`}
+                onClick={() => setPageState(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div data-playground-switcher role="group" aria-label="验证舞台尺寸">
+            <button
+              type="button"
+              aria-pressed={stagePreset === 'standard'}
+              data-testid="html-sample-stage-standard"
+              onClick={() => setStagePreset('standard')}
+            >
+              标准舞台
+            </button>
+            <button
+              type="button"
+              aria-pressed={stagePreset === 'narrow-510'}
+              data-testid="html-sample-stage-narrow-510"
+              onClick={() => setStagePreset('narrow-510')}
+            >
+              510×1323 窄栏
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        className="relative flex flex-col overflow-hidden rounded-[var(--radius-card)] border shadow-[var(--shadow-sm)]"
+        style={{
+          width: stagePreset === 'narrow-510' ? 510 : '100%',
+          height: stagePreset === 'narrow-510' ? 1323 : 'clamp(480px, calc(100vh - 280px), 640px)',
+          borderColor: 'var(--border-color)',
+          background: 'var(--card-bg)',
+        }}
+        data-testid="html-sample-frame"
+        data-file-path={currentFixture.filePath}
+        data-file-version={versionTag}
+      >
+        {pageState === 'loading' ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2.5 p-6 text-center" data-testid="html-sample-loading" role="status">
+            <Loader2 size={20} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
+            <p className="text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>正在读取文件…</p>
+          </div>
+        ) : pageState === 'error' ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6" data-testid="html-sample-error">
+            <ErrorState
+              className="w-full max-w-md"
+              title="无法读取文件"
+              description="当前为隔离样张模拟的读取失败态，点击重试即可恢复正常预览。"
+              action={
+                <ActionButton size="sm" tone="accent" onClick={() => setPageState('ready')}>
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>重试渲染</span>
+                </ActionButton>
+              }
+            />
+          </div>
+        ) : (
+          <HtmlAnnotatePreview
+            key={currentFixture.filePath}
+            filePath={currentFixture.filePath}
+            htmlContent={effectiveHtml}
+            readOnly
+            onQueueAnnotation={handleQueue}
+            onSendToChat={() => {}}
+          />
+        )}
+
+        {currentNotes.length > 0 && (
+          <div
+            className="shrink-0 space-y-1 border-t px-3 py-2 text-[11.5px]"
+            style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}
+            data-testid="html-sample-annotation-list"
+          >
+            {currentNotes.map((item, idx) => (
+              <div key={item.id} className="flex items-center justify-between gap-2">
+                <span className="truncate font-mono" style={{ color: 'var(--text-primary)' }}>
+                  #{idx + 1} {item.selector} · {item.comment}
+                </span>
+                <span className="shrink-0 font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                  {item.versionTag}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function WorkspaceExperienceCandidate() {
   const [view, setView] = useState<View>('review')
   const [scene, setScene] = useState<string>('行内差异')
   const [narrow, setNarrow] = useState(false)
-  const isHtmlViewportCandidate = view === 'files' && scene === 'HTML 适应画幅'
+  const isHtmlViewportSample = view === 'files' && scene === 'HTML 适应画幅'
   return <div className={LAYOUT_CLASSES.section} data-testid="workspace-experience-candidate" data-layout-profile="workspace" style={layoutProfileStyle('workspace')}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div data-playground-switcher role="tablist" aria-label="工作区功能">
         {VIEWS.map(({ id, label, icon: Icon, scenes }) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => { setView(id); setScene(scenes[0]) }}>{<Icon size={14} />}{label}</button>)}
       </div>
-      {!isHtmlViewportCandidate && (
+      {!isHtmlViewportSample && (
         <div data-playground-switcher role="group" aria-label="工作区宽度">{[false, true].map((value) => <button key={String(value)} type="button" aria-pressed={narrow === value} onClick={() => setNarrow(value)}>{value ? '窄栏' : '展开'}</button>)}</div>
       )}
     </div>
     <div data-playground-switcher role="tablist" aria-label="工作区形态样张">
       {VIEWS.find((item) => item.id === view)!.scenes.map((label) => <button key={label} type="button" role="tab" aria-selected={scene === label} onClick={() => setScene(label)}>{label}</button>)}
     </div>
-    {isHtmlViewportCandidate ? (
-      <HtmlPreviewViewportCandidate />
+    {isHtmlViewportSample ? (
+      <HtmlViewportPlaygroundSample />
     ) : (
       <div className="h-[clamp(440px,calc(100vh-260px),620px)] min-w-0 overflow-hidden rounded-[var(--radius-card)] border shadow-[var(--shadow-sm)]" style={{ borderColor: 'var(--border-color)' }}>
         <WorkspaceDock key={`${view}-${scene}-${narrow ? 'narrow' : 'wide'}`} initialView={view} initialScene={scene} showChat compact={narrow} />

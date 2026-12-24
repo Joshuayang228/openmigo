@@ -422,6 +422,19 @@ describe('UI component asset registry', () => {
     expect(rendersSharedTabs("const TabStrip = () => <div />; const x = <TabStrip />")).toBe(false)
     expect(rendersSharedTabs("import { TabStrip as Tabs } from '../foundation/TabStrip'; const x = <Tabs />")).toBe(true)
   })
+  it('工作区 HTML 预览正式与 Playground 单源复用，不再保留重复候选项', () => {
+    for (const [file, suffix] of [
+      ['src/components/FileBrowser.tsx', '/chat/right-dock/preview/HtmlAnnotatePreview'],
+      ['src/components/playground/WorkspaceExperienceCandidate.tsx', '/chat/right-dock/preview/HtmlAnnotatePreview'],
+    ]) {
+      expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'HtmlAnnotatePreview', suffix), file).toBe(true)
+    }
+    expect(UI_COMPONENT_REGISTRY).not.toHaveProperty(['layout.html-preview-viewport-candidate'])
+    expect(UI_COMPONENT_REGISTRY['layout.workspace-html-annotate-preview']).toMatchObject({
+      status: 'adopted',
+      sourcePath: 'src/components/chat/right-dock/preview/HtmlAnnotatePreview.tsx',
+    })
+  })
   it('按钮、空态和错误态从 Foundation 进入正式消费者', () => {
     expect(UI_COMPONENT_REGISTRY['behavior.button']).toMatchObject({ status: 'adopted', sourcePath: 'src/components/foundation/Button.tsx' })
     expect(UI_COMPONENT_REGISTRY['state.empty']).toMatchObject({ status: 'adopted', sourcePath: 'src/components/foundation/EmptyState.tsx' })

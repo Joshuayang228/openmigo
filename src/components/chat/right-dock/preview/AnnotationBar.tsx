@@ -156,15 +156,15 @@ export function AnnotationBar({
   const isEditing = !collapsible || manualOpen || composerOpen
   const canSubmit = Boolean(anchorLabel && (comment.trim() || allowEmptyComment))
 
-  // 选区变化时先回到「轻提示胶囊」状态，并立即冻结捕获选区坐标
+  // 滚动会改变锚点坐标。只有切换选区才收起编辑框，位置更新须保留正在输入的批注。
+  useLayoutEffect(() => {
+    if (!isVisible || !hasSelection || (collapsible && !manualOpen)) setComposerOpen(false)
+  }, [isVisible, hasSelection, anchorLabel, excerpt, collapsible, manualOpen])
+
   useLayoutEffect(() => {
     if (!isVisible || !hasSelection) {
       setCapturedRect(null)
-      setComposerOpen(false)
       return
-    }
-    if (collapsible && !manualOpen) {
-      setComposerOpen(false)
     }
     if (anchorRect) {
       setCapturedRect(anchorRect)
@@ -172,7 +172,7 @@ export function AnnotationBar({
     }
     const selRect = readSelectionViewportRect()
     if (selRect) setCapturedRect(selRect)
-  }, [isVisible, hasSelection, anchorLabel, excerpt, anchorRect, collapsible, manualOpen])
+  }, [isVisible, hasSelection, anchorLabel, excerpt, anchorRect])
 
   // 处于轻提示态时，支持按自定义快捷键（默认 Ctrl+Shift+X）展开评论框，或按 Esc 关闭提示
   useEffect(() => {
