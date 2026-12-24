@@ -23,6 +23,12 @@ import { checkFileReadSandbox, checkFileWriteSandbox, resolveToolFilePath } from
 import { isBypassImmuneDeleteTarget } from '../../electron/main/tools/builtins/file-delete'
 import { decideSpontaneousImpulse, SPONTANEOUS_IMPULSE_COOLDOWN_MS } from '../../electron/main/companion/life/spontaneous-impulse'
 
+it.each(['asset-quality', 'release'])('%s 的全量测试提供真实 Electron 与虚拟显示器', async name => {
+  const workflow = await fs.readFile(path.resolve('.github/workflows', name + '.yml'), 'utf8')
+  expect(workflow).not.toContain('ELECTRON_OVERRIDE_DIST_PATH: /tmp/electron-placeholder')
+  expect(workflow).toMatch(/run: xvfb-run -a npm test/)
+})
+
 it('Mac 打包只产出命令指定架构的 DMG 和 ZIP', () => {
   // 配置里的 arch 会叠加到命令行架构。直接检查构建器的目标映射，避免两个任务上传同名异构包。
   const localRequire = createRequire(import.meta.url)

@@ -1,5 +1,7 @@
 # 项目进度
 
+v0.1.11 发布范围包括 HTML 画幅与批注、离线视觉自检、Windows 原生标题栏主题同步。Linux 全量测试启用虚拟显示器。
+
 2026-12-24 完成「本地 HTML 预览与视觉自检」P1 正式右坞回流并冻结施工合同 [html-preview-self-check.md](./requirements/html-preview-self-check.md)：纯几何/画幅/离线 CSP 与缩放坐标换算收口至 `src/components/chat/right-dock/preview/html-viewport-utils.ts`，正式 `FileBrowser -> HtmlAnnotatePreview` 落地适应窗口（仅单全屏有效 viewBox SVG 默认匹配画幅、普通网页保持响应式）、实际尺寸 1:1、桌面/平板/手机设备预览、缩放画布批注与图钉坐标换算、空白态与快速换文件隔离，并保留源码编辑保存及严格离线沙箱/CSP；删除重复的 Playground 候选实现并改由 `WorkspaceExperienceCandidate.tsx` 单源复用正式 `HtmlAnnotatePreview`，同步 `ui-component-registry.ts`、模块卡、架构、质量与双主题正式/Playground 定向 E2E 存证。
 
 2026-12-23 落地「本地 HTML 预览与视觉自检」后端离线渲染自检与 Playground P0 适应画幅候选（合同 [html-preview-self-check.md](./requirements/html-preview-self-check.md) 保持进行中已确认、待候选验收后另行回流正式界面）：完成主进程隔离离屏 Electron 渲染引擎与五个 `preview_*` 内置工具（工作区 realpath/离线 CSP/会话与运行生命周期自动回收）、`PREVIEW_SELF_CHECK_POLICY_PROMPT` 注册与 `role='tool'` 原位纯事实去图降级、真实 Electron 42 夹具与多协议闭环单测，以及 Playground 工作区「HTML 适应画幅」候选（适应窗口/实际尺寸/设备预览/缩放标注/四态/快速换文件）双主题定向 E2E 与 `var/verification` 截图存证。
