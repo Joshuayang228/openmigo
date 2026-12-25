@@ -5,6 +5,14 @@
 
 ---
 
+## v0.1.12 (2026-12-26)
+
+- 修复部分共创角色首次切换世界观时失败的问题。已有角色无需重新创建。
+- 切换世界时刷新角色头像和头图，避免同名角色沿用旧图。
+- 减少启动时的图片加载和数据库写入，按需加载非首屏面板，减少聊天界面的模糊图层。
+
+Mac 用户如果无法在应用内完成安装，请退出 OpenMigo，下载对应的安装包并替换应用。Apple 芯片选 [arm64](https://github.com/Joshuayang228/openmigo/releases/download/v0.1.12/OpenMigo_0.1.12_arm64.dmg)，Intel 芯片选 [x64](https://github.com/Joshuayang228/openmigo/releases/download/v0.1.12/OpenMigo_0.1.12_x64.dmg)。
+
 ## v0.1.11 (2026-12-24)
 
 - 右侧 HTML 预览支持适应窗口、实际尺寸和设备预览。窄栏也能看全横向 SVG 画面，缩放后可以直接点选元素添加批注。
