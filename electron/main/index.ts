@@ -134,7 +134,8 @@ async function createWindow() {
     getTray: () => tray,
     fallbackIconPath: path.join(process.env.VITE_PUBLIC, 'favicon.ico'),
   })
-  void syncAppIcon()
+  // 首次启动时紧随其后的 createTray() 会统一执行一次 syncAppIcon()；仅在重建窗口时补同步，避免启动期双次解码头像。
+  if (tray) void syncAppIcon()
   // 模型草稿可取消退出；恢复托盘关闭语义并显示已有留页提示，不能强制放行卸载。
   // 后台停止必须等 will-quit，before-quit 并不表示应用最终会退出。
   currentWindow.webContents.on('will-prevent-unload', () => {

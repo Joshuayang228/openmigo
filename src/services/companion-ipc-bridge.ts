@@ -31,30 +31,66 @@ export interface CompanionIpcBridgeDeps {
   }) => void
 }
 
+let visualGeneration = 0
+const attemptedRoleVisuals = new Set<string>()
+
 /**
- * 启动期或关设置后水合伙伴基础态（当前主角、主角名册、配角头像预热）。
+ * 按需加载单个非当前主角的头像与头图（如召唤子会话历史消息头像），并做请求去重。
+ *
+ * 背景：此前启动期在 hydrateCompanionState 中并发拉取全部 9 位配角的 getRoleVisuals（约 20MB Base64 PNG）
+ * 并触发十余次 Zustand 重渲染，显著拖慢冷启动首屏与首次输入响应。
+ * 设计意图：启动期只拉取配角名称映射，配角视觉资产推迟到真正需要渲染对应角色消息时再按需拉取一次。
+ * 关键约束：依赖 attemptedRoleVisuals 去重，避免无头像角色在每次重渲染时重复打 IPC；切换世界/重启水合时重置。
+ */
+export function ensureRoleVisualsLoaded(roleId: string): void {
+  const normalized = roleId.trim()
+  if (!normalized || typeof window === 'undefined' || !window.electronAPI?.companion?.getRoleVisuals) return
+  const state = useCompanionStore.getState()
+  if (state.roleAvatars[normalized] || attemptedRoleVisuals.has(normalized)) return
+  const generation = visualGeneration
+  attemptedRoleVisuals.add(normalized)
+  void window.electronAPI.companion.getRoleVisuals(normalized).then((visuals) => {
+    if (generation !== visualGeneration) return
+    const store = useCompanionStore.getState()
+    if (visuals?.avatarDataUrl) store.setRoleAvatar(normalized, visuals.avatarDataUrl)
+    if (visuals?.bannerDataUrl) store.setRoleBanner(normalized, visuals.bannerDataUrl)
+  }).catch(() => {
+    if (generation === visualGeneration) attemptedRoleVisuals.delete(normalized)
+  })
+}
+
+export function resetRoleVisualsPrefetchForTesting(): void {
+  attemptedRoleVisuals.clear()
+}
+
+/**
+ * 启动期或关设置后水合伙伴基础态（当前主角、主角名册、配角姓名映射）。
  */
 export function hydrateCompanionState(): void {
   if (typeof window === 'undefined' || !window.electronAPI?.companion) return
   const companionApi = window.electronAPI.companion
   const store = useCompanionStore.getState()
+  const generation = visualGeneration
+  attemptedRoleVisuals.clear()
 
   void companionApi.getActive().then((p) => {
-    store.applyActiveRole(p)
+    if (generation === visualGeneration) store.applyActiveRole(p)
   }).catch(() => {})
 
-  void companionApi.listProtagonists().then((list) => {
-    store.applyProtagonists(list)
+  refreshRoster(generation)
+}
+
+function refreshRoster(generation: number): void {
+  const companionApi = window.electronAPI.companion
+  void companionApi.listProtagonists?.().then((list) => {
+    if (generation === visualGeneration) useCompanionStore.getState().applyProtagonists(list)
   }).catch(() => {})
 
   void companionApi.getRoster?.().then((data) => {
+    if (generation !== visualGeneration) return
     const map: Record<string, string> = {}
     for (const c of data.cast) {
       map[c.id] = c.name
-      void companionApi.getRoleVisuals?.(c.id).then((visuals) => {
-        if (visuals?.avatarDataUrl) useCompanionStore.getState().setRoleAvatar(c.id, visuals.avatarDataUrl)
-        if (visuals?.bannerDataUrl) useCompanionStore.getState().setRoleBanner(c.id, visuals.bannerDataUrl)
-      }).catch(() => {})
     }
     useCompanionStore.getState().mergeRoleNames(map)
   }).catch(() => { /* 旧 preload 无 getRoster */ })
@@ -71,7 +107,16 @@ export function mountCompanionIpcBridge(deps: CompanionIpcBridgeDeps): () => voi
   const sessionApi = window.electronAPI.session
 
   const unsubRoleChanged = companionApi.onRoleChanged?.((payload) => {
+    // 不同世界可复用角色 ID。先使旧请求失效，再清空已加载图片和请求标记，否则迟到的图片会覆盖新世界。
+    const generation = ++visualGeneration
+    attemptedRoleVisuals.clear()
+    useCompanionStore.setState({
+      roleAvatars: {}, roleBanners: {}, companionAvatar: null, companionBanner: null,
+      protagonistNames: {}, protagonistList: [],
+    })
+    refreshRoster(generation)
     void companionApi.getActive().then((p) => {
+      if (generation !== visualGeneration) return
       useCompanionStore.getState().applyActiveRole(p)
       const sid = useSessionStore.getState().activeSessionId
       if (sid && sessionApi?.get) {

@@ -9,11 +9,18 @@ import { build } from 'vite'
 
 const require = createRequire(import.meta.url)
 
+interface ProcessRunResult {
+  code: number | null
+  signal: NodeJS.Signals | null
+  stdout: string
+  stderr: string
+}
+
 function runProcess(
   command: string,
   args: string[],
   opts: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs?: number },
-): Promise<{ code: number | null; stdout: string; stderr: string }> {
+): Promise<ProcessRunResult> {
   const timeoutMs = opts.timeoutMs ?? 45_000
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -34,11 +41,41 @@ function runProcess(
       clearTimeout(timer)
       reject(err)
     })
-    child.on('exit', (code) => {
+    child.on('close', (code, signal) => {
       clearTimeout(timer)
-      resolve({ code, stdout, stderr })
+      resolve({ code, signal, stdout, stderr })
     })
   })
+}
+
+/**
+ * 背景：Linux CI 环境中 Electron 可能在进入夹具入口写结果文件前因沙箱或显示异常退出（非零退出码或 SIGTRAP/SIGABRT），
+ * 直接 `fs.readFile(resultPath)` 会抛出原始 `ENOENT`，完全掩盖子进程真实退出原因。
+ * 设计意图：把进程退出码、终止信号、stderr 与 stdout 尾部统一拼进诊断错误并保留原始 cause，确保首眼即可定位启动故障。
+ * 关键约束：必须在 `child.on('close')` 之后调用，避免管道未刷完就截断 stderr。
+ */
+async function readFixtureReport(resultPath: string, run: ProcessRunResult): Promise<Record<string, unknown>> {
+  let rawReport: string
+  try {
+    rawReport = await fs.readFile(resultPath, 'utf8')
+  } catch (cause) {
+    const exitDesc = `code=${run.code ?? 'null'} signal=${run.signal ?? 'none'}`
+    const stderrTail = run.stderr.trim().slice(-1600) || '(empty)'
+    const stdoutTail = run.stdout.trim().slice(-800) || '(empty)'
+    throw new Error(
+      `Electron exited before writing report (${exitDesc})\nstderr: ${stderrTail}\nstdout: ${stdoutTail}`,
+      { cause },
+    )
+  }
+  try {
+    return JSON.parse(rawReport) as Record<string, unknown>
+  } catch (cause) {
+    const exitDesc = `code=${run.code ?? 'null'} signal=${run.signal ?? 'none'}`
+    throw new Error(
+      `Electron wrote invalid JSON report (${exitDesc}): ${rawReport.slice(0, 400)}\nstderr: ${run.stderr.trim().slice(-800)}`,
+      { cause },
+    )
+  }
 }
 
 describe('真实 Electron + 只读 app.asar 首次世界观切换回归', () => {
@@ -185,13 +222,14 @@ describe('真实 Electron + 只读 app.asar 首次世界观切换回归', () => 
         }
         delete env.ELECTRON_RUN_AS_NODE
 
+        // 与 preview-engine-electron.test.ts 一致附加 --no-sandbox，避免 Linux CI 容器因 SUID sandbox 权限缺失在入口前退出。
         const run = await runProcess(
           electronBinary,
-          [asarPath, `--user-data-dir=${userDataDir}`],
+          [asarPath, `--user-data-dir=${userDataDir}`, '--no-sandbox'],
           { cwd: isolatedCwd, env },
         )
-        const report = JSON.parse(await fs.readFile(resultPath, 'utf8'))
-        expect(run.code, `Electron exited with ${run.code}: ${JSON.stringify(report.error)}\nstderr=${run.stderr}`).toBe(0)
+        const report = await readFixtureReport(resultPath, run)
+        expect(run.code, `Electron exited with code=${run.code} signal=${run.signal}: ${JSON.stringify(report.error)}\nstderr=${run.stderr}`).toBe(0)
         expect(report.ok).toBe(true)
         expect(report.appPath).toContain('app.asar')
         expect(report.universesRoot).toContain('app.asar')
@@ -235,4 +273,22 @@ describe('真实 Electron + 只读 app.asar 首次世界观切换回归', () => 
     },
     60_000,
   )
+
+  it('缺少结果文件时保留 Electron 真实退出码、终止信号与 stderr/stdout，不被 ENOENT 掩盖', async () => {
+    const missingPath = path.join(os.tmpdir(), `openmigo-missing-report-${Date.now()}.json`)
+
+    await expect(readFixtureReport(missingPath, {
+      code: 1,
+      signal: null,
+      stdout: 'starting electron',
+      stderr: 'FATAL:zygote_host_impl_linux.cc failed',
+    })).rejects.toThrow(/code=1 signal=none[\s\S]*FATAL:zygote_host_impl_linux\.cc failed[\s\S]*starting electron/)
+
+    await expect(readFixtureReport(missingPath, {
+      code: null,
+      signal: 'SIGTRAP',
+      stdout: '',
+      stderr: 'The SUID sandbox helper binary was found, but is not configured correctly.',
+    })).rejects.toThrow(/code=null signal=SIGTRAP[\s\S]*SUID sandbox helper/)
+  })
 })

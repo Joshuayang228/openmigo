@@ -227,14 +227,23 @@ export async function getDatabase(): Promise<SqlJsDatabase> {
   }
 }
 
+/**
+ * 背景：冷启动建表与 30 步顺序迁移原本以自动提交逐条执行（80+ 次 DDL/版本写入），在 macOS APFS + synchronous=FULL 下
+ * 会触发数十次硬件级 F_FULLFSYNC 落盘，导致首启阻塞数秒。
+ * 设计意图：在不放松 synchronous=FULL 持久性基线的前提下，把建表与迁移整体包入单个原子事务，
+ * 将冷启动落盘合并为一次 COMMIT，且中途失败自动 ROLLBACK 不留半迁移状态。
+ * 关键约束：仅在 getDatabase() 首次打开连接且尚未暴露全局句柄前调用，外层绝无活跃事务。
+ */
 function initSchema(database: SqlJsDatabase): void {
-  // meta：schema 版本账本（G3）
-  database.run(`
-    CREATE TABLE IF NOT EXISTS meta (
-      key   TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )
-  `)
+  database.run('BEGIN')
+  try {
+    // meta：schema 版本账本（G3）
+    database.run(`
+      CREATE TABLE IF NOT EXISTS meta (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    `)
 
   database.run(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -351,7 +360,12 @@ function initSchema(database: SqlJsDatabase): void {
   `)
   database.run(`CREATE INDEX IF NOT EXISTS idx_agent_turn_steps_turn ON agent_turn_steps(turn_id, step_index)`)
 
-  runMigrations(database)
+    runMigrations(database)
+    database.run('COMMIT')
+  } catch (err) {
+    try { database.run('ROLLBACK') } catch { /* ignore */ }
+    throw err
+  }
 }
 
 /**

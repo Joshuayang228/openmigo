@@ -1,5 +1,7 @@
 # 系统架构
 
+SQLite 首次打开连接时，基础建表与顺序迁移在同一事务中提交。伙伴表和初始资产分组使用可嵌套的保存点，保持原有同步写入设置。
+
 Windows 标题栏由系统绘制。App 从本机主题对应的设计资产读取明暗模式，经 preload 调用 `settings:sync-native-theme`。主进程校验来源和模式后更新 Electron 的 `nativeTheme.themeSource`，不写系统设置。
 
 主进程在 will-quit 阶段阻止重复退出，等待终端、运行时和 MCP 清理完成后关闭数据库。QuitCoordinator 在下一轮事件循环请求最终退出，避免重复清理和同步重入。

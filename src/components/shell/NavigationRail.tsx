@@ -23,8 +23,7 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react'
-import type { ShellView } from './shell-view'
-import { isWorldView, type WorldTab } from './WorldHub'
+import { isWorldView, type ShellView, type WorldTab } from './shell-view'
 import { CompanionAvatar } from '../CompanionAvatar'
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
@@ -305,10 +304,8 @@ export function NavigationRail({
       className={`relative z-[var(--z-floating)] flex w-[54px] shrink-0 flex-col items-center py-3.5 ${showRightBorder ? 'border-r' : ''}`}
       style={{
         background: frosted
-          ? 'color-mix(in srgb, var(--card-bg) 22%, transparent)'
+          ? 'color-mix(in srgb, var(--card-bg) 78%, var(--bg-primary))'
           : 'color-mix(in srgb, var(--bg-primary) 42%, var(--card-bg))',
-        backdropFilter: frosted ? 'blur(20px) saturate(1.45)' : undefined,
-        WebkitBackdropFilter: frosted ? 'blur(20px) saturate(1.45)' : undefined,
         borderColor: 'var(--border-subtle)',
       }}
     >

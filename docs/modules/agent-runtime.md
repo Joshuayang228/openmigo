@@ -1,5 +1,7 @@
 # Agent 运行时
 
+主窗口首次启动由托盘创建流程同步一次应用图标。重建窗口时复用现有托盘，图标服务只取头像，不读取头图。
+
 Debug 单工具运行使用当前主角。主角为空时从已配置世界读取默认主角，世界配置也为空时优先选择已安装的 default 世界。
 
 Debug 的调用链与运行记录由 DevPanel 挂载 UnifiedTraceWorkbench，单次请求详情复用 LLMCallDetailView。Provider 资产由 registered-asset-review 负责分类。查询来源沿 AsyncLocalStorage 传递，缺省为 null。

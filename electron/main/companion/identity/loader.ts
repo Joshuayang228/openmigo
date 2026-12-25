@@ -381,6 +381,31 @@ export function getRoleVisualDataUrl(
   }
 }
 
+/**
+ * 仅读取角色头像来源（自定义覆盖 Data URL 或内置头像磁盘路径），避免在只需要小图标时同步编码数 MB 背景头图。
+ *
+ * 背景：应用窗口与托盘图标同步此前调用 getRoleVisuals()，会顺带同步读取并 Base64 编码未使用的 2.8MB banner PNG。
+ * 设计意图：仅解析 manifest 中的 avatarVisualPath 及自定义头像覆盖，供原生图标服务按文件路径直接解码。
+ * 关键约束：路径解析继续复用 resolveRoleAssetFilePath 防止路径穿越，返回字段缺失时由调用方回退默认图标。
+ */
+export function getRoleAvatarAsset(roleId: string, universeId: string = DEFAULT_UNIVERSE): {
+  roleId: string
+  roleName: string
+  customAvatarDataUrl: string | null
+  avatarFilePath: string | null
+} {
+  const pack = loadRolePack(roleId, universeId)
+  const avatarPath = pack.avatarVisualPath || 'visual/avatar-v1.png'
+  const customAvatarDataUrl = readRoleVisualOverrideDataUrl(roleId, 'avatar', { universeId })
+  const avatarFilePath = customAvatarDataUrl ? null : resolveRoleAssetFilePath(roleId, avatarPath, universeId)
+  return {
+    roleId: pack.id,
+    roleName: pack.name,
+    customAvatarDataUrl,
+    avatarFilePath,
+  }
+}
+
 export function getRoleVisuals(roleId: string, universeId: string = DEFAULT_UNIVERSE) {
   const pack = loadRolePack(roleId, universeId)
   const avatarPath = pack.avatarVisualPath || 'visual/avatar-v1.png'

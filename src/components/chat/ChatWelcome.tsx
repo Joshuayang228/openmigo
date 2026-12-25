@@ -170,7 +170,7 @@ export function ChatWelcome({
               latestMoment.onTalkAbout()
             }
           }}
-          className="group mt-7 w-[92%] max-w-[92%] cursor-pointer select-none rounded-[var(--radius-lg)] border border-[color-mix(in_srgb,var(--border-color)_48%,transparent)] bg-[color-mix(in_srgb,var(--card-bg)_48%,transparent)] px-3.5 py-2.5 text-left backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--border-color)_68%,transparent)] hover:bg-[color-mix(in_srgb,var(--card-bg)_68%,transparent)] hover:shadow-md"
+          className="group mt-7 w-[92%] max-w-[92%] cursor-pointer select-none rounded-[var(--radius-lg)] border border-[color-mix(in_srgb,var(--border-color)_48%,transparent)] bg-[color-mix(in_srgb,var(--card-bg)_82%,transparent)] px-3.5 py-2.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--border-color)_68%,transparent)] hover:bg-[color-mix(in_srgb,var(--card-bg)_92%,transparent)] hover:shadow-md"
           data-testid="chat-welcome-latest-moment"
           aria-label="聊聊这条动态"
         >
@@ -184,6 +184,7 @@ export function ChatWelcome({
                 <img
                   src={latestMoment.thumbSrc}
                   alt="最新动态配图"
+                  decoding="async"
                   className="block h-full w-full object-cover"
                 />
                 {(latestMoment.imageCount ?? 1) > 1 && (

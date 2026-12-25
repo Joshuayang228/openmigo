@@ -15,6 +15,9 @@ export async function ensureCompanionCoreSchema(): Promise<void> {
     const sentinel = db.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_projection_receipts' LIMIT 1")
     if (sentinel.length > 0 && sentinel[0].values.length > 0) return
   }
+  // 使用嵌套安全 SAVEPOINT 合并冷启动多条 DDL，避免 synchronous=FULL 在 macOS APFS 上逐条触发 F_FULLFSYNC。
+  db.run('SAVEPOINT ensure_companion_core_schema')
+  try {
   db.run(`
     CREATE TABLE IF NOT EXISTS companion_runtime_state (
       role_id TEXT PRIMARY KEY,
@@ -133,6 +136,12 @@ export async function ensureCompanionCoreSchema(): Promise<void> {
     )
   `)
   db.run('CREATE INDEX IF NOT EXISTS idx_companion_projection_receipts_event ON companion_projection_receipts(event_id)')
+  db.run('RELEASE SAVEPOINT ensure_companion_core_schema')
+  } catch (err) {
+    try { db.run('ROLLBACK TO SAVEPOINT ensure_companion_core_schema') } catch { /* ignore */ }
+    try { db.run('RELEASE SAVEPOINT ensure_companion_core_schema') } catch { /* ignore */ }
+    throw err
+  }
   initializedCoreDbs.add(db)
 }
 

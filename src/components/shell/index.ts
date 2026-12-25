@@ -6,11 +6,10 @@ export {
   saveRailWorldShortcuts,
 } from './NavigationRail'
 
-export type { ShellView } from './shell-view'
 export {
-  WorldHub,
   isWorldView,
   worldTabFromView,
+  type ShellView,
   type WorldTab,
-} from './WorldHub'
+} from './shell-view'
 export { formatSessionPreview } from './session-format'

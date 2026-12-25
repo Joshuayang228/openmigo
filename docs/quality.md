@@ -1,6 +1,10 @@
 # 质量总控
 
-世界观切换回归覆盖共创发布、缺省初态与零值、首次切换及切回默认角色。universe-switch-asar-electron.test.ts 使用只读 app.asar 和隔离数据目录验证真实 Electron 下的角色读取、运行态与物品播种。
+Mac input timing（`scripts/mac-input-timing.mjs` + `.github/workflows/mac-input-timing.yml`）在 Apple Silicon 上校验 v0.1.11 发布包摘要，对比该包与当前提交的 arm64 构建，并在本地/CI 隔离目录连续两次启动记录 `windowMs`、`readyMs`、`firstPaintMs`、`blurLayers`、`inlineImageKB`、`layoutCount`、`recalcStyleCount`、点击/输入耗时与 LongTasks，退出前显式清理临时 profile 并触发正常退出。点击耗时包含 Playwright 等待及焦点确认，输入耗时包含两次动画帧回调；结果用于排查，不代表用户设备的实际延迟。
+
+启动性能与渲染合成回归见 `__tests__/unit/startup-performance-invariants.test.ts`：覆盖 `hydrateCompanionState` 启动期不批量预拉全部配角 Base64 图而改为 `ensureRoleVisualsLoaded` 按需去重、Chat 输入卡/侧栏/模态框/氛围光晕移除高成本 `backdrop-blur` 与 `filter: blur(48px)`、`pointermove` 帧合并跳过表单控件、重型非首屏面板 `React.lazy` 拆包、`app-icon-service` 仅读头像路径不解码头图，以及在保持 `PRAGMA synchronous = FULL` 不变的前提下将冷启动建表迁移与出厂播种合并为事务/`SAVEPOINT` 并对并发 `ensureStarterMoments` 去重。
+
+世界观切换回归覆盖共创发布、缺省初态与零值、首次切换及切回默认角色。`__tests__/unit/universe-switch-asar-electron.test.ts` 使用只读 `app.asar`、隔离数据目录与 `--no-sandbox` 验证真实 Electron 下的角色读取、运行态与物品播种，并校验结果文件缺失时输出完整 `code`、`signal` 与 `stderr`/`stdout` 尾部，避免 `ENOENT` 掩盖 Linux CI 进程启动退出原因。
 
 Linux 崩溃回归仅向独立测试窗口的渲染进程发送 SIGKILL，仍需在 5 秒内收到 render-process-gone，确认旧句柄失效、窗口和资源清空。
 

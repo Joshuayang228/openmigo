@@ -586,12 +586,16 @@ html[data-font-scale="lg"] {
   --scene-wash: transparent;
   --scene-glow: transparent;
   z-index: 0;
+  contain: strict;
   transition: opacity 0.35s ease;
 }
 .companion-scene-wash {
   background: var(--scene-wash);
   transition: background 0.45s ease;
 }
+/* 背景：此前使用大面积 filter: blur(48px)，在 macOS Retina/Metal 上触发高成本离屏高斯模糊合成。
+   设计意图：改用纯 CSS radial-gradient 表达柔和光晕，保留氛围色彩且零滤镜合成开销。
+   关键约束：继续复用 --scene-glow 变量与 55% 透明度，避免各场景主题色漂移。 */
 .companion-scene-glow {
   width: min(72%, 36rem);
   height: min(48%, 22rem);
@@ -599,8 +603,7 @@ html[data-font-scale="lg"] {
   top: 18%;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: var(--scene-glow);
-  filter: blur(48px);
+  background: radial-gradient(ellipse at center, var(--scene-glow) 0%, transparent 72%);
   opacity: 0.55;
   transition: background 0.45s ease;
 }

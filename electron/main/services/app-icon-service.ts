@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { nativeImage, type BrowserWindow, type NativeImage, type Tray } from 'electron'
 import {
+  getRoleAvatarAsset,
   getRoleVisualDataUrl,
-  getRoleVisuals,
   resolveRoleAssetFilePath,
 } from '../companion/identity/loader'
 
@@ -41,8 +41,12 @@ export interface AppIconChangeResult {
   error?: string
 }
 
+type SyncAppIconResult = { applied: boolean; sourceLabel: string; tooltip: string }
+
 let boundTargets: AppIconTargets | null = null
 let subscribed = false
+let activeSyncAppIcon: Promise<SyncAppIconResult> | null = null
+let queuedSyncAppIcon: Promise<SyncAppIconResult> | null = null
 
 function isSupportedImageFile(filePath: string): boolean {
   const ext = path.extname(filePath).toLowerCase()
@@ -140,7 +144,7 @@ export async function listCompanionVisualAssets(): Promise<{ roleId: string; rol
   const { roleId, universeId } = await getActiveCompanionIds()
   let roleName = roleId
   try {
-    roleName = getRoleVisuals(roleId, universeId).roleName || roleId
+    roleName = getRoleAvatarAsset(roleId, universeId).roleName || roleId
   } catch { /* fallback to roleId */ }
 
   const avatarAbs = resolveRoleAssetFilePath(roleId, 'visual/avatar-v1.png', universeId)
@@ -199,10 +203,12 @@ async function resolveAppIconState(): Promise<{
   const { roleId, universeId } = await getActiveCompanionIds()
   let roleName = 'OpenMigo'
   let companionAvatarDataUrl: string | null = null
+  let companionAvatarFilePath: string | null = null
   try {
-    const visuals = getRoleVisuals(roleId, universeId)
-    roleName = visuals.roleName || 'OpenMigo'
-    companionAvatarDataUrl = visuals.avatarDataUrl
+    const avatarAsset = getRoleAvatarAsset(roleId, universeId)
+    roleName = avatarAsset.roleName || 'OpenMigo'
+    companionAvatarDataUrl = avatarAsset.customAvatarDataUrl
+    companionAvatarFilePath = avatarAsset.avatarFilePath
   } catch (err) {
     log.warn('Failed to load active companion visuals for app icon', { error: err instanceof Error ? err.message : String(err) })
   }
@@ -239,9 +245,13 @@ async function resolveAppIconState(): Promise<{
     }
   }
 
-  // 默认或覆盖失效时，自动使用当前激活伙伴的高清头像（路飞等）
+  // 默认或覆盖失效时，自动使用当前激活伙伴的高清头像（优先直接读文件，避免无谓 Base64 编解码）
   if (!resolvedImage && companionAvatarDataUrl) {
     resolvedImage = loadNativeImageFromDataUrl(companionAvatarDataUrl)
+    sourceLabel = `${roleName} 头像`
+  }
+  if (!resolvedImage && companionAvatarFilePath) {
+    resolvedImage = loadNativeImageFromFile(companionAvatarFilePath)
     sourceLabel = `${roleName} 头像`
   }
 
@@ -267,7 +277,7 @@ export async function getAppIconStatus(): Promise<{
   return { dataUrl, sourceLabel, tooltip, isCustom }
 }
 
-export async function syncAppIcon(): Promise<{ applied: boolean; sourceLabel: string; tooltip: string }> {
+async function runSyncAppIconOnce(): Promise<SyncAppIconResult> {
   const { resolvedImage, sourceLabel, tooltip } = await resolveAppIconState()
 
   if (!resolvedImage || !boundTargets) {
@@ -275,7 +285,7 @@ export async function syncAppIcon(): Promise<{ applied: boolean; sourceLabel: st
   }
 
   const win = boundTargets.getWindow()
-  if (win && !win.isDestroyed()) {
+  if (win && !win.isDestroyed() && typeof win.setIcon === 'function') {
     try {
       const winIcon = buildCircularIcon(resolvedImage, 64)
       win.setIcon(winIcon)
@@ -296,6 +306,40 @@ export async function syncAppIcon(): Promise<{ applied: boolean; sourceLabel: st
   }
 
   return { applied: true, sourceLabel, tooltip }
+}
+
+/**
+ * 同步窗口与托盘应用图标（串行单槽尾队列）。
+ *
+ * 背景：此前直接复用在途 Promise 会静默丢弃运行期间触发的角色切换或 appIconOverride 修改；
+ * 若完全不串行化，又会导致先发起的旧图标在慢路径返回后覆盖新图标。
+ * 设计意图：保留单槽尾随队列——在途执行期间新到达的同步请求统一排入尚未开始的尾随任务，
+ * 该尾随任务在开始读取最新设置前清空队列槽，确保每个调用 await 的结果都反映调用前已提交的最新设置。
+ * 关键约束：前序任务抛错不得阻断尾随任务继续同步最新状态。
+ */
+export function syncAppIcon(): Promise<SyncAppIconResult> {
+  if (!activeSyncAppIcon) {
+    const run = runSyncAppIconOnce().finally(() => {
+      if (activeSyncAppIcon === run) activeSyncAppIcon = null
+    })
+    activeSyncAppIcon = run
+    return run
+  }
+  if (!queuedSyncAppIcon) {
+    const waitFor = activeSyncAppIcon
+    const queued = waitFor
+      .catch(() => undefined)
+      .then(() => {
+        if (queuedSyncAppIcon === queued) queuedSyncAppIcon = null
+        activeSyncAppIcon = queued
+        return runSyncAppIconOnce()
+      })
+      .finally(() => {
+        if (activeSyncAppIcon === queued) activeSyncAppIcon = null
+      })
+    queuedSyncAppIcon = queued
+  }
+  return queuedSyncAppIcon
 }
 
 /**

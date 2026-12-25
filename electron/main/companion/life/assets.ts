@@ -15,7 +15,7 @@ import type { CompanionAsset, GrantAssetSpec } from '../types'
 import type { GeneratedImageReference } from '../../../../src/shared/types'
 import { BACKUP_LIVING_ASSET_KINDS } from '../../../../src/shared/types'
 import { loadRoleLifePresets } from '../identity/life-presets'
-import { loadRoleWorldDefaults } from '../identity/loader'
+import { loadRoleWorldDefaults, resolveRoleUniverseId } from '../identity/loader'
 import { materializeRoleVisualImage } from '../adapters/starter-visual-media'
 import { storeMomentMedia } from '../adapters/moment-media-store'
 import { normalizeGrantAsset } from './grant-asset'
@@ -95,23 +95,23 @@ export type AssetMutationResult =
 
 class InvalidInternalAssetError extends Error {}
 
-export async function addAsset(input: {
-  roleId: string
-  kind: string
-  name: string
-  payload?: Record<string, unknown>
-  acquiredAt?: number
-  sourceEventId?: string | null
-  /** 可选固定 id（starter 种子用，幂等） */
-  id?: string
-}): Promise<CompanionAsset> {
-  await ensureTables()
-  const db = await getDatabase()
+function insertNormalizedAssetSync(
+  db: Awaited<ReturnType<typeof getDatabase>>,
+  input: {
+    roleId: string
+    kind: string
+    name: string
+    payload?: Record<string, unknown>
+    acquiredAt?: number
+    sourceEventId?: string | null
+    id?: string
+  },
+): CompanionAsset {
   const id = input.id || randomUUID()
   const acquiredAt = input.acquiredAt ?? Date.now()
   // 内部播种和事件发放也会进入六面；只规范新登记字段，保留旧正文而不套用短标签截断。
   // 引用校验与 INSERT 同步执行；非法发放可被明确跳过，真实数据库失败不得被吞掉。
-  const payload = { ...input.payload }
+  const payload = { ...(input.payload ?? {}) }
   for (const [key, value] of Object.entries(payload)) {
     const field = normalizeWorldRecordField(input.kind, key, value)
     if (!field.handled) continue
@@ -152,6 +152,21 @@ export async function addAsset(input: {
     acquiredAt,
     sourceEventId: input.sourceEventId ?? null,
   }
+}
+
+export async function addAsset(input: {
+  roleId: string
+  kind: string
+  name: string
+  payload?: Record<string, unknown>
+  acquiredAt?: number
+  sourceEventId?: string | null
+  /** 可选固定 id（starter 种子用，幂等） */
+  id?: string
+}): Promise<CompanionAsset> {
+  await ensureTables()
+  const db = await getDatabase()
+  return insertNormalizedAssetSync(db, input)
 }
 
 export const ASSET_KIND_WARDROBE = 'wardrobe'
@@ -548,27 +563,36 @@ async function ensureStarterForKind(
   if (existing.length > 0) return { created: 0 }
 
   const starter = startersFor(kind, roleId, universeId)
+  if (!starter.length) return { created: 0 }
+  const db = await getDatabase()
   let created = 0
   const base = Date.now()
-  for (let i = 0; i < starter.length; i++) {
-    const item = starter[i]
-    const id = `${kind}:${roleId}:${item.key}`
-    const db = await getDatabase()
-    const check = db.prepare('SELECT 1 AS x FROM companion_assets WHERE id = ?')
-    check.bind([id])
-    const exists = check.step()
-    check.free()
-    if (exists) continue
-    await addAsset({
-      id,
-      roleId,
-      kind,
-      name: item.name,
-      payload: withMaterializedStarterImage(roleId, item.payload),
-      acquiredAt: base + i,
-      sourceEventId: null,
-    })
-    created += 1
+  db.run('SAVEPOINT ensure_starter_for_kind')
+  try {
+    for (let i = 0; i < starter.length; i++) {
+      const item = starter[i]
+      const id = `${kind}:${roleId}:${item.key}`
+      const check = db.prepare('SELECT 1 AS x FROM companion_assets WHERE id = ?')
+      check.bind([id])
+      const exists = check.step()
+      check.free()
+      if (exists) continue
+      insertNormalizedAssetSync(db, {
+        id,
+        roleId,
+        kind,
+        name: item.name,
+        payload: withMaterializedStarterImage(roleId, item.payload),
+        acquiredAt: base + i,
+        sourceEventId: null,
+      })
+      created += 1
+    }
+    db.run('RELEASE SAVEPOINT ensure_starter_for_kind')
+  } catch (error) {
+    try { db.run('ROLLBACK TO SAVEPOINT ensure_starter_for_kind') } catch { /* ignore */ }
+    try { db.run('RELEASE SAVEPOINT ensure_starter_for_kind') } catch { /* ignore */ }
+    throw error
   }
   return { created }
 }
@@ -751,32 +775,40 @@ async function ensureStarterCulture(roleId: string, universeId?: string): Promis
   const seedKind = `${ASSET_KIND_CULTURE}:starter`
   const seeded = db.exec('SELECT 1 FROM companion_asset_seeds WHERE role_id = ? AND kind = ?', [roleId, seedKind])
   let created = 0
-  if (!seeded.length) {
-    const base = Date.now()
-    for (let i = 0; i < starter.length; i++) {
-      const item = starter[i]
-      const id = `${ASSET_KIND_CULTURE}:${roleId}:${item.key}`
-      const check = db.prepare('SELECT 1 AS x FROM companion_assets WHERE id = ?')
-      check.bind([id])
-      const exists = check.step()
-      check.free()
-      if (exists) continue
-      await addAsset({
-        id,
-        roleId,
-        kind: ASSET_KIND_CULTURE,
-        name: item.name,
-        payload: withMaterializedStarterImage(roleId, item.payload),
-        acquiredAt: base + i,
-        sourceEventId: null,
-      })
-      created += 1
+  db.run('SAVEPOINT ensure_starter_culture')
+  try {
+    if (!seeded.length) {
+      const base = Date.now()
+      for (let i = 0; i < starter.length; i++) {
+        const item = starter[i]
+        const id = `${ASSET_KIND_CULTURE}:${roleId}:${item.key}`
+        const check = db.prepare('SELECT 1 AS x FROM companion_assets WHERE id = ?')
+        check.bind([id])
+        const exists = check.step()
+        check.free()
+        if (exists) continue
+        insertNormalizedAssetSync(db, {
+          id,
+          roleId,
+          kind: ASSET_KIND_CULTURE,
+          name: item.name,
+          payload: withMaterializedStarterImage(roleId, item.payload),
+          acquiredAt: base + i,
+          sourceEventId: null,
+        })
+        created += 1
+      }
+      db.run('INSERT OR IGNORE INTO companion_asset_seeds (role_id, kind) VALUES (?, ?)', [roleId, seedKind])
     }
-    db.run('INSERT OR IGNORE INTO companion_asset_seeds (role_id, kind) VALUES (?, ?)', [roleId, seedKind])
-  }
-  for (const item of starter) {
-    const id = `${ASSET_KIND_CULTURE}:${roleId}:${item.key}`
-    backfillRowStarterImage(db, roleId, id, item.payload.visualPath)
+    for (const item of starter) {
+      const id = `${ASSET_KIND_CULTURE}:${roleId}:${item.key}`
+      backfillRowStarterImage(db, roleId, id, item.payload.visualPath)
+    }
+    db.run('RELEASE SAVEPOINT ensure_starter_culture')
+  } catch (error) {
+    try { db.run('ROLLBACK TO SAVEPOINT ensure_starter_culture') } catch { /* ignore */ }
+    try { db.run('RELEASE SAVEPOINT ensure_starter_culture') } catch { /* ignore */ }
+    throw error
   }
   return { created }
 }
@@ -883,42 +915,66 @@ export async function ensureWorldDefaultPossessions(roleId: string, universeId?:
   }
   let created = 0
   const base = Date.now()
-  for (let index = 0; index < defaults.possessions.length; index++) {
-    const item = defaults.possessions[index]
-    if (!item || typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string' || !item.name.trim()) continue
-    const id = `world:${roleId}:${item.id}`
-    const stmt = db.prepare('SELECT 1 AS x FROM companion_assets WHERE id = ?')
-    stmt.bind([id])
-    const exists = stmt.step()
-    stmt.free()
-    if (exists) continue
-    const itemKind = typeof item.kind === 'string' && item.kind.trim() ? item.kind.trim() : 'symbolic-item'
-    await addAsset({
-      id,
-      roleId,
-      kind: itemKind,
-      name: item.name,
-      payload: withMaterializedStarterImage(roleId, {
-        description: item.description,
-        condition: item.condition,
-        ...(item.spaceId ? { spaceId: item.spaceId } : {}),
-        ...(item.visualPath ? { visualPath: item.visualPath } : {}),
-        seededFrom: 'world.default',
-      }),
-      acquiredAt: base + index,
-      sourceEventId: null,
-    })
-    created += 1
+  db.run('SAVEPOINT ensure_world_default_possessions')
+  try {
+    for (let index = 0; index < defaults.possessions.length; index++) {
+      const item = defaults.possessions[index]
+      if (!item || typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string' || !item.name.trim()) continue
+      const id = `world:${roleId}:${item.id}`
+      const stmt = db.prepare('SELECT 1 AS x FROM companion_assets WHERE id = ?')
+      stmt.bind([id])
+      const exists = stmt.step()
+      stmt.free()
+      if (exists) continue
+      const itemKind = typeof item.kind === 'string' && item.kind.trim() ? item.kind.trim() : 'symbolic-item'
+      insertNormalizedAssetSync(db, {
+        id,
+        roleId,
+        kind: itemKind,
+        name: item.name,
+        payload: withMaterializedStarterImage(roleId, {
+          description: item.description,
+          condition: item.condition,
+          ...(item.spaceId ? { spaceId: item.spaceId } : {}),
+          ...(item.visualPath ? { visualPath: item.visualPath } : {}),
+          seededFrom: 'world.default',
+        }),
+        acquiredAt: base + index,
+        sourceEventId: null,
+      })
+      created += 1
+    }
+    db.run('RELEASE SAVEPOINT ensure_world_default_possessions')
+  } catch (error) {
+    try { db.run('ROLLBACK TO SAVEPOINT ensure_world_default_possessions') } catch { /* ignore */ }
+    try { db.run('RELEASE SAVEPOINT ensure_world_default_possessions') } catch { /* ignore */ }
+    throw error
   }
   return { created }
 }
 
+const inFlightStarterMoments = new Map<string, Promise<{ created: number }>>()
+
 /**
- * 背景：角色首次打开「人物世界 · 朋友圈」时，若 Role Pack 提供了 starterMoments 预设，则自动播种出厂动态、配图与卡司互动。
- * 设计意图：仅在当前角色尚无任何动态且未写入 moments:starter 标记时，在单事务中写入确定性 ID 的 published 事件、动态与关联边（含配图与卡司同框），并把发布时间设为昨日以避免消耗今日自动发帖配额或触发 4 小时冷却。
+ * 背景：角色首次打开「人物世界 · 朋友圈」或首屏 App.tsx 与 CompanionSceneBackdrop 并发拉取 getMoments 时，
+ * 若 Role Pack 提供了 starterMoments 预设，容易并发撞入同一批出厂播种（重复写盘与争抢事务）。
+ * 设计意图：按 (roleId, universeId) 合并并发在途播种，并在单事务中写入确定性 ID 的 published 事件、动态与关联边（含配图与卡司同框），把发布时间设为昨日以避免消耗今日自动发帖配额或触发 4 小时冷却。
  * 关键约束：底层 store.listMoments 不自动触发，以免污染单测空库断言；若已有动态（如先导入了备份）则只记标记不补种。
  */
 export async function ensureStarterMoments(roleId: string, universeId?: string): Promise<{ created: number }> {
+  const dedupeKey = `${universeId?.trim() || resolveRoleUniverseId(roleId)}:${roleId}`
+  const existingRun = inFlightStarterMoments.get(dedupeKey)
+  if (existingRun) return existingRun
+  const run = ensureStarterMomentsInner(roleId, universeId).finally(() => {
+    if (inFlightStarterMoments.get(dedupeKey) === run) {
+      inFlightStarterMoments.delete(dedupeKey)
+    }
+  })
+  inFlightStarterMoments.set(dedupeKey, run)
+  return run
+}
+
+async function ensureStarterMomentsInner(roleId: string, universeId?: string): Promise<{ created: number }> {
   const starterDefs = loadRoleLifePresets(roleId, universeId).starterMoments ?? []
   if (starterDefs.length === 0) return { created: 0 }
   await ensureTables()

@@ -57,7 +57,7 @@ export function ModalShell({
 
   const modal = (
     <div
-      className={`fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4 backdrop-blur-sm ${className}`}
+      className={`fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4 ${className}`}
       style={backdropStyle}
       data-testid={testId}
       onMouseDown={(event) => {

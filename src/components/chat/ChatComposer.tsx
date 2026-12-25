@@ -44,9 +44,18 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
   const plusMenuRef = useRef<HTMLDivElement>(null)
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
 
+  // 背景：此前每次按键都会在 onInput 与 useLayoutEffect 两次重置 height='auto' 并同步读取 scrollHeight，
+  // 且空输入态也会触发强制回流；输入卡内外还嵌套了两层 backdrop-blur-md，在 macOS Metal/Retina 上放大点击与按键延迟。
+  // 设计意图：统一收口到受控值变更后的 useLayoutEffect 单次测量，空文本直接清空内联高度避免强制回流，
+  // 并移除输入卡双重 backdrop-blur 改用高可读半透明表面。
+  // 关键约束：输入最大高度维持 120px；外观仍继承 `.chat-composer-card` 的边框与 focus-within 交互。
   const resizeInput = () => {
     const node = textareaRef.current
     if (!node) return
+    if (!node.value) {
+      if (node.style.height) node.style.height = ''
+      return
+    }
     node.style.height = 'auto'
     node.style.height = Math.min(node.scrollHeight, 120) + 'px'
   }
@@ -62,7 +71,6 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
         {...inputProps}
         appearance="embedded"
         ref={textareaRef}
-        onInput={resizeInput}
         className={`min-h-[56px] w-full resize-none px-1 py-1.5 !text-[14px] leading-relaxed ${inputFocusRing === 'card' ? 'chat-composer-input-no-ring' : ''}`}
         style={{ maxHeight: 120 }}
       />
@@ -164,17 +172,17 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
     return (
       <div
         data-testid="chat-composer"
-        className="relative rounded-[var(--radius-xl)] border backdrop-blur-md"
+        className="relative rounded-[var(--radius-xl)] border"
         style={{
           borderColor: 'color-mix(in srgb, var(--border-color) 70%, transparent)',
-          background: 'color-mix(in srgb, var(--bg-secondary) 72%, transparent)',
+          background: 'color-mix(in srgb, var(--bg-secondary) 88%, transparent)',
         }}
       >
         {floatingOverlay}
         <div className="flex select-none items-center justify-between gap-2 px-3 py-1.5">
           {projectControl}
         </div>
-        <div className="chat-composer-card relative rounded-t-[var(--radius-xl)] rounded-b-[calc(var(--radius-xl)-1px)] border-t px-3.5 py-2.5 backdrop-blur-md">
+        <div className="chat-composer-card relative rounded-t-[var(--radius-xl)] rounded-b-[calc(var(--radius-xl)-1px)] border-t px-3.5 py-2.5">
           {cardBody}
         </div>
       </div>
@@ -184,7 +192,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
   return (
     <div
       data-testid="chat-composer"
-      className="chat-composer-card relative rounded-[var(--radius-xl)] border px-3.5 py-2.5 backdrop-blur-md"
+      className="chat-composer-card relative rounded-[var(--radius-xl)] border px-3.5 py-2.5"
     >
       {floatingOverlay}
       {cardBody}

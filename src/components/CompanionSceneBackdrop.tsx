@@ -79,6 +79,7 @@ export function CompanionSceneBackdrop({ roleId, bannerSrc, opacity = 12 }: Comp
           <img
             src={bannerSrc}
             alt=""
+            decoding="async"
             className="h-full w-full object-cover object-center transition-opacity duration-500 select-none"
             style={{ opacity: clampedOpacity }}
           />

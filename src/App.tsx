@@ -3,8 +3,8 @@ import { useChatTurnStore } from './stores/chat-turn-store'
 import { useSessionStore } from './stores/session-store'
 import { useCompanionStore } from './stores/companion-store'
 import { buildUserMessageContent, cancelMidTurnSteer, dispatchMidTurnSteer, executeChatTurn, prepareAttachmentFiles } from './services/chat-send-service'
-import { hydrateCompanionState, mountCompanionIpcBridge } from './services/companion-ipc-bridge'
-import { useState, useRef, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo } from 'react'
+import { ensureRoleVisualsLoaded, hydrateCompanionState, mountCompanionIpcBridge } from './services/companion-ipc-bridge'
+import { lazy, Suspense, useState, useRef, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import type {
   ChatMessage,
@@ -34,18 +34,20 @@ import {
 } from './shared/shortcuts'
 import { ChatModelSwitcherMenu } from './components/chat/ChatModelSwitcherMenu'
 import { MarkdownRenderer } from './components/MarkdownRenderer'
-import { SettingsPanel } from './components/SettingsPanel'
 import type { ThemeTransitionOrigin } from './components/settings/AppearanceSettingsContent'
-import { DevPanel } from './components/DevPanel'
-import { PlaygroundPage } from './components/PlaygroundPage'
-import { MemoryPanel } from './components/MemoryPanel'
 import { CompanionSceneBackdrop } from './components/CompanionSceneBackdrop'
 import { ToastProvider, useToast } from './components/Toast'
 import { InAppConfirmHost } from './components/InAppConfirmHost'
-import { SkillsPanel } from './components/SkillsPanel'
-import { SchedulerPanel } from './components/SchedulerPanel'
-import { ChatRightDock } from './components/chat/right-dock/ChatRightDock'
 import MentionPopup from './components/MentionPopup'
+// 非首屏重型视图按需拆包，避免冷启动主包预先解析 TipTap / CodeMirror / Mermaid / Office / Eval 工作台。
+const SettingsPanel = lazy(() => import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel })))
+const DevPanel = lazy(() => import('./components/DevPanel').then((m) => ({ default: m.DevPanel })))
+const PlaygroundPage = lazy(() => import('./components/PlaygroundPage').then((m) => ({ default: m.PlaygroundPage })))
+const MemoryPanel = lazy(() => import('./components/MemoryPanel').then((m) => ({ default: m.MemoryPanel })))
+const SkillsPanel = lazy(() => import('./components/SkillsPanel').then((m) => ({ default: m.SkillsPanel })))
+const SchedulerPanel = lazy(() => import('./components/SchedulerPanel').then((m) => ({ default: m.SchedulerPanel })))
+const ChatRightDock = lazy(() => import('./components/chat/right-dock/ChatRightDock').then((m) => ({ default: m.ChatRightDock })))
+const WorldHub = lazy(() => import('./components/shell/WorldHub').then((m) => ({ default: m.WorldHub })))
 import { SlashCommandPopup } from './components/chat/SlashCommandPopup'
 import { ConversationDebugAside } from './components/chat/ConversationDebugAside'
 import { PermissionConfirmCard } from './components/chat/PermissionConfirmCard'
@@ -100,7 +102,6 @@ import {
   loadRailWorldShortcuts,
   saveRailWorldShortcuts,
   type RailShortcutId,
-  WorldHub,
   isWorldView,
   worldTabFromView,
   formatSessionPreview,
@@ -1381,6 +1382,9 @@ function App() {
   )
 
   const messageRoleId = sessions.find(session => session.id === activeSessionId)?.roleId
+  useEffect(() => {
+    if (messageRoleId && messageRoleId !== activeRoleId) ensureRoleVisualsLoaded(messageRoleId)
+  }, [messageRoleId, activeRoleId, roleAvatars])
   const messagePersonaName = messageRoleId && messageRoleId !== activeRoleId
     ? protagonistNames[messageRoleId] || '伙伴'
     : currentPersonaName || '伙伴'
@@ -2060,6 +2064,7 @@ function App() {
 
         {activeView !== 'chat' && (
           <div className="view-transition flex flex-1 flex-col overflow-hidden" style={{ background: 'var(--bg-primary)' }}>
+            <Suspense fallback={null}>
             {isWorldView(activeView) ? (
               <WorldHub
                 onOpenQuickSetup={!llmReady ? () => setOnboardingStep('setup') : undefined}
@@ -2129,6 +2134,7 @@ function App() {
                 )}
               </div>
             )}
+            </Suspense>
           </div>
         )}
 
@@ -2557,7 +2563,7 @@ function App() {
             const maxDockForCenter = Math.max(LAYOUT_BOUNDS.rightDockWidth.min, viewportWidth - occupiedLeft - 360)
             const effectiveRightDockWidth = Math.max(LAYOUT_BOUNDS.rightDockWidth.min, Math.min(rightDockWidth, maxDockForCenter))
             return (
-              <ChatRightDock
+              <Suspense fallback={null}><ChatRightDock
                 key={currentProject?.path || 'no-project'}
                 projectPath={currentProject?.path || null}
                 sessionId={activeSessionId}
@@ -2586,7 +2592,7 @@ function App() {
                     el.setSelectionRange(end, end)
                   })
                 }}
-              />
+              /></Suspense>
             )
           })()}
         </>
@@ -2624,7 +2630,7 @@ function App() {
       {/* Memory / Skills / Debug / Playground 均为主区域全页视图 */}
     </div>
 
-      {standaloneView && <div className="app-shell view-transition flex h-screen min-w-0" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+      {standaloneView && <div className="app-shell view-transition flex h-screen min-w-0" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }}><Suspense fallback={null}>
         {activeView === 'debug' ? <DevPanel eventLog={eventLog} initialPage={debugInitialPage} initialCallId={debugInitialCallId} onClose={() => { setDebugInitialPage('overview'); setDebugInitialCallId(undefined); setActiveView('chat') }} /> : activeView === 'settings' ? <div className="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col">
           <SettingsPanel
             initialEntry={settingsEntry}
@@ -2637,7 +2643,7 @@ function App() {
             onThemeChange={handleThemeChange}
           />
         </div> : <PlaygroundPage onClose={() => setActiveView('chat')} />}
-      </div>}
+      </Suspense></div>}
 
       <ColdStartOnboardingModal open={onboardingStep !== null} initialStep={onboardingStep ?? 'intro'} avatarSrc={roleAvatars[activeRoleId] ?? companionAvatar} roleName={currentPersonaName}
         onExploreWorld={() => { setOnboardingStep(null); setWorldTab('moments'); setActiveView('world') }}

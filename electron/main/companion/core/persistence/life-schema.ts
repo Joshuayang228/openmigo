@@ -18,6 +18,9 @@ export async function ensureLifeSchema(): Promise<void> {
     if (sentinel.length > 0 && sentinel[0].values.length > 0) return
   }
 
+  // 使用嵌套安全 SAVEPOINT 合并 20+ 张生活与成长表建表语句，减少 macOS APFS + synchronous=FULL 下的启动期同步落盘次数。
+  db.run('SAVEPOINT ensure_life_schema')
+  try {
   // 1. 核心生活时间线、事件、动态、互动与关系情绪表
   db.run('CREATE TABLE IF NOT EXISTS companion_first_contact (role_id TEXT PRIMARY KEY, shown_at INTEGER NOT NULL)')
   db.run(`
@@ -455,6 +458,12 @@ export async function ensureLifeSchema(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_companion_keepsakes_role_time
       ON companion_keepsakes(role_id, acquired_at DESC)
   `)
+  db.run('RELEASE SAVEPOINT ensure_life_schema')
+  } catch (err) {
+    try { db.run('ROLLBACK TO SAVEPOINT ensure_life_schema') } catch { /* ignore */ }
+    try { db.run('RELEASE SAVEPOINT ensure_life_schema') } catch { /* ignore */ }
+    throw err
+  }
 
   initializedLifeDbs.add(db)
 }

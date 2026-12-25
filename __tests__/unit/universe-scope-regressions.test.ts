@@ -295,7 +295,8 @@ describe('settings 空字符串与同名角色跨世界作用域回归', () => {
     db.run("UPDATE settings SET value = 'luffy' WHERE key = 'activeRoleId'")
     await expect(getVisuals({}, 'luffy')).rejects.toThrow('世界观冲突')
     await expect(getMutable({}, 'luffy')).rejects.toThrow('世界观冲突')
-  })
+  // 本用例包含两次完整 luffy 角色包 ZIP 导出（空闲态即耗时 ~4.3s），并发全量单测下需放宽超时避免 5s 默认阈值误报。
+  }, 15_000)
 
   it('回归 2：显式选定 default 后，重名角色在工具、IPC 评论回复、信物、赠礼与生活子模块全链路不抛 UniverseConflictError', async () => {
     await createConflictingOtherWorld()

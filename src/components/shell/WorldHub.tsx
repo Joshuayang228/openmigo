@@ -16,12 +16,12 @@ import { AssetsPanel } from '../AssetsPanel'
 import { WorldContactsPanel } from '../world/WorldContactsPanel'
 import { WorldDetailsPanel } from '../WorldDetailsPanel'
 import { WorldProfileHeader, type WorldProfile } from '../world/WorldProfileHeader'
-import type { ShellView } from './shell-view'
+import { isWorldView, worldTabFromView, type ShellView, type WorldTab } from './shell-view'
 import type { WorldAssetRecord } from '../world/WorldAssetEditor'
 import type { CompanionTodayTimeline } from '../../shared/types'
 import { layoutProfileStyle } from '../../shared/content-layout'
 
-export type WorldTab = 'moments' | 'journal' | 'keepsakes' | 'assets' | 'cast' | 'wardrobe' | 'culture' | 'home' | 'footprints'
+export { isWorldView, worldTabFromView, type WorldTab }
 
 export type WorldTabDefinition = { id: WorldTab; label: string; icon: ReactNode }
 
@@ -35,16 +35,6 @@ const WORLD_TABS: WorldTabDefinition[] = [
   { id: 'cast', label: '通讯录', icon: createElement(getWorldSurfaceIcon('cast'), { size: 15, strokeWidth: 1.65 }) },
   { id: 'footprints', label: '足迹', icon: createElement(getWorldSurfaceIcon('footprints'), { size: 15, strokeWidth: 1.65 }) },
 ]
-
-export function isWorldView(view: ShellView): boolean {
-  return view === 'world' || view === 'moments' || view === 'journal' || view === 'keepsakes' || view === 'assets' || view === 'cast' || view === 'wardrobe' || view === 'culture' || view === 'home' || view === 'footprints'
-}
-
-export function worldTabFromView(view: ShellView): WorldTab {
-  if (view === 'assets') return 'wardrobe'
-  if (view === 'cast' || view === 'moments' || view === 'journal' || view === 'keepsakes' || view === 'wardrobe' || view === 'culture' || view === 'home' || view === 'footprints') return view
-  return 'moments'
-}
 
 export function WorldHub({
   tab,

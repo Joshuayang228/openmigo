@@ -1,0 +1,40 @@
+name: Mac input timing
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mac-input-timing.yml'
+      - 'scripts/mac-input-timing.mjs'
+permissions:
+  contents: read
+jobs:
+  timing:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=optional --os=darwin --cpu=arm64
+      - name: Verify released Apple Silicon app
+        run: |
+          test "$(uname -m)" = arm64
+          curl --fail --location --retry 3 -o app.zip https://github.com/Joshuayang228/openmigo/releases/download/v0.1.11/OpenMigo_0.1.11_arm64.zip
+          echo '793ef76ca7a235fd7f89b8d02a2fecf5b062ea00265935fc65fac06905cdd64c  app.zip' | shasum -a 256 -c -
+          ditto -xk app.zip "$RUNNER_TEMP/release"
+      - name: Measure v0.1.11 input
+        run: node scripts/mac-input-timing.mjs "$RUNNER_TEMP/release/OpenMigo.app/Contents/MacOS/OpenMigo"
+      - name: Build and measure current Apple Silicon app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npx vite build
+          npx electron-builder --mac --arm64 --dir --publish never
+          apps=(release/*/mac*/OpenMigo.app)
+          test "${#apps[@]}" = 1
+          node scripts/mac-input-timing.mjs "${apps[0]}/Contents/MacOS/OpenMigo"
