@@ -674,13 +674,13 @@ export async function ensureStarterBookshelf(roleId: string, universeId?: string
 
 function worldHomeStarters(roleId: string, universeId?: string): StarterItem[] {
   const world = loadRoleWorldDefaults(roleId, universeId)
-  if (!world || !world.home.shortName.trim() || world.home.shortName === '未设定') return []
+  if (!world?.home?.shortName?.trim() || world.home.shortName === '未设定') return []
   return [{ key: 'residence', name: world.home.shortName, payload: { ...world.home, seededFrom: 'world.default' } }]
 }
 
 function worldHomeRoomStarters(roleId: string, universeId?: string): StarterItem[] {
   const world = loadRoleWorldDefaults(roleId, universeId)
-  if (!world || !world.home.shortName.trim() || world.home.shortName === '未设定' || !Array.isArray(world.rooms)) return []
+  if (!world?.home?.shortName?.trim() || world.home.shortName === '未设定' || !Array.isArray(world.rooms)) return []
   const residenceId = `${ASSET_KIND_HOME}:${roleId}:residence`
   return world.rooms
     .filter((room) => room && typeof room.id === 'string' && room.id.trim() && typeof room.name === 'string' && room.name.trim())
@@ -699,19 +699,21 @@ function worldHomeRoomStarters(roleId: string, universeId?: string): StarterItem
 
 function worldFootprintStarters(roleId: string, universeId?: string): StarterItem[] {
   const world = loadRoleWorldDefaults(roleId, universeId)
-  if (!world) return []
-  return world.favoritePlaces.map((place) => ({
-    key: place.id,
-    name: place.name,
-    payload: {
-      placeKind: place.kind,
-      description: place.description,
-      travelMinutes: place.travelMinutes,
-      city: world.city.name,
-      ...(place.visualPath ? { visualPath: place.visualPath } : {}),
-      seededFrom: 'world.default',
-    },
-  }))
+  if (!world || !Array.isArray(world.favoritePlaces)) return []
+  return world.favoritePlaces
+    .filter((place) => place && typeof place.id === 'string' && place.id.trim() && typeof place.name === 'string' && place.name.trim())
+    .map((place) => ({
+      key: place.id,
+      name: place.name,
+      payload: {
+        placeKind: place.kind,
+        description: place.description,
+        travelMinutes: place.travelMinutes ?? (place as { distanceMinutes?: number }).distanceMinutes ?? 10,
+        city: world.city?.name ?? '',
+        ...(place.visualPath ? { visualPath: place.visualPath } : {}),
+        seededFrom: 'world.default',
+      },
+    }))
 }
 
 function worldTripStarters(roleId: string, universeId?: string): StarterItem[] {
@@ -867,12 +869,13 @@ export async function ensureStarterFootprints(roleId: string, universeId?: strin
  */
 export async function ensureWorldDefaultPossessions(roleId: string, universeId?: string): Promise<{ created: number }> {
   const defaults = loadRoleWorldDefaults(roleId, universeId)
-  if (!defaults?.possessions.length) return { created: 0 }
+  if (!Array.isArray(defaults?.possessions) || !defaults.possessions.length) return { created: 0 }
   await ensureTables()
   const db = await getDatabase()
   const existing = await listAssets(roleId)
   if (existing.some((asset) => asset.id.startsWith(`world:${roleId}:`) && asset.payload.seededFrom === 'world.default')) {
     for (const item of defaults.possessions) {
+      if (!item?.id) continue
       const id = `world:${roleId}:${item.id}`
       backfillRowStarterImage(db, roleId, id, item.visualPath, item.spaceId ? { spaceId: item.spaceId } : undefined)
     }
@@ -882,16 +885,18 @@ export async function ensureWorldDefaultPossessions(roleId: string, universeId?:
   const base = Date.now()
   for (let index = 0; index < defaults.possessions.length; index++) {
     const item = defaults.possessions[index]
+    if (!item || typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string' || !item.name.trim()) continue
     const id = `world:${roleId}:${item.id}`
     const stmt = db.prepare('SELECT 1 AS x FROM companion_assets WHERE id = ?')
     stmt.bind([id])
     const exists = stmt.step()
     stmt.free()
     if (exists) continue
+    const itemKind = typeof item.kind === 'string' && item.kind.trim() ? item.kind.trim() : 'symbolic-item'
     await addAsset({
       id,
       roleId,
-      kind: item.kind,
+      kind: itemKind,
       name: item.name,
       payload: withMaterializedStarterImage(roleId, {
         description: item.description,

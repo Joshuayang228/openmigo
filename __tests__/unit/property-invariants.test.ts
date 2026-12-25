@@ -404,3 +404,17 @@ it('主动搭话冷却对任意有限时间戳（含 0）保持单调拦截', ()
     { numRuns: 100 },
   )
 })
+
+it('共创世界缺省、部分初态和零分均能安全初始化', async () => {
+  const { normalizeWorldInitialState } = await import('../../electron/main/companion/life/world-codec')
+  fc.assert(fc.property(fc.option(fc.record({
+    mood: fc.integer({ min: -100, max: 200 }),
+    statusTags: fc.array(fc.jsonValue()),
+  }, { requiredKeys: [] }), { nil: undefined }), input => {
+    const state = normalizeWorldInitialState(input, '书房')
+    expect(state.mood).toBe(Math.max(0, Math.min(100, input?.mood ?? 60)))
+    expect(state.currentLocation).toBe('书房')
+    expect(state.statusTags.length).toBeLessThanOrEqual(8)
+    expect(normalizeWorldInitialState(state, '其他')).toEqual(state)
+  }))
+})

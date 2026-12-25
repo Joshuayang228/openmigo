@@ -5,6 +5,8 @@ import path from 'node:path'
 import { publishCharacterDraft, saveCharacterDraft } from '../../electron/main/companion/authoring/draft-store'
 import { getCompanionAssetCatalog } from '../../electron/main/companion/asset-registry'
 import { loadRolePack, resolveRoleUniverseId } from '../../electron/main/companion/identity/loader'
+import { formatRoleProfileForPrompt, formatRoleWorldDefaultsForPrompt } from '../../electron/main/companion/identity/profile'
+import { ensureStarterAssets, listAssets } from '../../electron/main/companion/life/assets'
 import { _resetDatabaseForTests, getDatabase } from '../../electron/main/storage/database'
 import { getAllSettings, getAllSettingsReadOnly, getSetting, setSetting } from '../../electron/main/storage/settings-store'
 
@@ -254,5 +256,94 @@ describe('用户世界观切换', () => {
     })
     expect(impulse.triggered).toBe(true)
     expect(impulse.event?.toastMessage).toContain('路飞')
+  })
+
+  it('首次切换至缺少 initialState / routines 的共创或历史落盘世界观不崩溃且完整可用', async () => {
+    // 1. 复现 v0.1.11 历史落盘：world.default.json 含 schemaVersion=1 但缺 initialState/routines/standingFacts，possessions 缺 kind
+    const legacyWorldId = `legacy-advisor-${process.pid}-${Date.now()}`
+    const legacyRoleId = `${legacyWorldId}-advisor`
+    const legacyRoleDir = path.join(fixture.directory, 'universes', legacyWorldId, 'roles', legacyRoleId)
+    await mkdir(legacyRoleDir, { recursive: true })
+    await writeFile(path.join(fixture.directory, 'universes', legacyWorldId, 'manifest.json'), JSON.stringify({
+      id: legacyWorldId,
+      title: '清醒参谋',
+      version: 1,
+      protagonistIds: [legacyRoleId],
+      castIds: [],
+      defaultProtagonistId: legacyRoleId,
+    }))
+    await writeFile(path.join(legacyRoleDir, 'manifest.json'), JSON.stringify({
+      id: legacyRoleId,
+      name: '清醒参谋',
+      description: '冷静务实的决策伙伴',
+      canBeProtagonist: true,
+    }))
+    await writeFile(path.join(legacyRoleDir, 'protected.md'), '你是清醒参谋。')
+    await writeFile(path.join(legacyRoleDir, 'mutable.default.md'), '保持客观清晰。')
+    await writeFile(path.join(legacyRoleDir, 'profile.json'), JSON.stringify({
+      schemaVersion: 1,
+      origin: '上海 · 静安',
+      occupation: '策略顾问',
+      appearance: { overall: '利落沉稳', artStyle: '清透写实插画' },
+    }))
+    await writeFile(path.join(legacyRoleDir, 'world.default.json'), JSON.stringify({
+      schemaVersion: 1,
+      city: { id: 'shanghai', name: '上海', fictional: false, description: '现代都市', climate: '四季分明' },
+      timezone: 'Asia/Shanghai',
+      district: '静安',
+      districtDescription: '安静街区',
+      home: { shortName: '书房公寓', residence: '书房公寓', surroundings: '街区', interior: '书房', layout: '开间', view: '街景', sensoryDetails: [] },
+      initialLocation: '书房公寓',
+      mobility: { primary: '步行', alternatives: ['地铁'] },
+      favoritePlaces: [{ id: 'place-1', name: '巷口咖啡馆', kind: 'cafe', distanceMinutes: 5, description: '安静' }],
+      possessions: [{ id: 'item-1', name: '笔记本', category: 'tool', description: '随身笔记' }],
+    }))
+
+    const firstSwitch = await requestUniverseSwitch(legacyWorldId)
+    expect(firstSwitch).toEqual({ ok: true, universeId: legacyWorldId, roleId: legacyRoleId, name: '清醒参谋' })
+    expect(await getSetting('universeId')).toBe(legacyWorldId)
+    expect(await getSetting('activeRoleId')).toBe(legacyRoleId)
+
+    const runtime = await getCompanionRuntimeReadModel(legacyRoleId)
+    expect(runtime).toMatchObject({ roleId: legacyRoleId, universeId: legacyWorldId, home: '书房公寓', currentLocation: '书房公寓', pausedAt: null })
+    expect(runtime!.mood).toBeGreaterThan(0)
+    expect(runtime!.energy).toBeGreaterThan(0)
+
+    const active = await getActiveRole()
+    expect(active.id).toBe(legacyRoleId)
+    const assemble = await loadActiveAssembleInput()
+    expect(assemble.pack.profile).toBeDefined()
+    expect(formatRoleProfileForPrompt(assemble.pack.profile!)).toContain('策略顾问')
+    expect(formatRoleWorldDefaultsForPrompt(assemble.pack.worldDefaults!)).toContain('书房公寓')
+    expect(formatRoleWorldDefaultsForPrompt(assemble.pack.worldDefaults!)).toContain('约 5 分钟')
+    await ensureStarterAssets(legacyRoleId, legacyWorldId)
+    expect((await listAssets(legacyRoleId)).some(a => a.name === '笔记本')).toBe(true)
+
+    // 2. 通过 publishCharacterDraft 新发布的草稿（按 SKILL.md 省略 initialState）自动补齐契约并可首次切换
+    const publishedWorldId = `draft-advisor-${process.pid}-${Date.now()}`
+    const draft = await saveCharacterDraft({
+      action: 'create',
+      universeId: publishedWorldId,
+      title: '共创清醒参谋',
+      roleId: 'advisor',
+      roleName: '参谋',
+      sections: {
+        identity: '直指核心的策略伙伴。',
+        worldDefaultsJson: JSON.stringify({
+          city: { id: 'hangzhou', name: '杭州', fictional: false, description: '城市', climate: '湿润' },
+          home: { shortName: '顶楼书房', residence: '顶楼书房' },
+          favoritePlaces: [{ id: 'p1', name: '茶室', kind: 'cafe', distanceMinutes: 8, description: '喝茶' }],
+          possessions: [{ id: 'k1', name: '钢笔', category: 'tool', description: '手写笔' }],
+        }),
+      },
+    })
+    await saveCharacterDraft({ action: 'submit_for_review', draftId: draft.id })
+    const published = await publishCharacterDraft(draft.id)
+    const secondSwitch = await requestUniverseSwitch(published.universeId)
+    expect(secondSwitch).toMatchObject({ ok: true, universeId: published.universeId, roleId: published.roleId, name: '参谋' })
+    const publishedWorld = loadRolePack(published.roleId, published.universeId).worldDefaults
+    expect(publishedWorld?.initialState?.mood).toBeGreaterThan(0)
+    expect(publishedWorld?.favoritePlaces?.[0]?.travelMinutes).toBe(8)
+    expect(publishedWorld?.possessions?.[0]?.kind).toBe('symbolic-item')
   })
 })

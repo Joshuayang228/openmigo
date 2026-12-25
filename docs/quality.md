@@ -1,5 +1,7 @@
 # 质量总控
 
+世界观切换回归覆盖共创发布、缺省初态与零值、首次切换及切回默认角色。universe-switch-asar-electron.test.ts 使用只读 app.asar 和隔离数据目录验证真实 Electron 下的角色读取、运行态与物品播种。
+
 Linux 崩溃回归仅向独立测试窗口的渲染进程发送 SIGKILL，仍需在 5 秒内收到 render-process-gone，确认旧句柄失效、窗口和资源清空。
 
 Linux 资产与发版工作流通过 xvfb-run -a npm test 提供虚拟显示器。全量测试会启动真实 Electron 检查 HTML 预览，不能设置指向占位目录的 ELECTRON_OVERRIDE_DIST_PATH。

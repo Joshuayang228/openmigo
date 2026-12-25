@@ -1,3 +1,4 @@
+import { normalizeWorldInitialState } from '../life/world-codec'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
@@ -214,15 +215,31 @@ function normalizeWorldDefaultsForPublish(raw: Record<string, unknown>, roleName
   const roomsText = Array.isArray(raw.rooms)
     ? raw.rooms.map((r) => (typeof r === 'string' ? r : r && typeof r === 'object' ? String((r as Record<string, unknown>).name || '') : '')).filter(Boolean).join('、')
     : ''
-  const home = existingHome ?? {
-    shortName: residenceText.slice(0, 24) || `${roleName}的住所`,
-    residence: residenceText || `${roleName}的日常居所`,
-    surroundings: typeof raw.surroundings === 'string' ? raw.surroundings : '日常生活的熟悉街区',
-    interior: roomsText ? `包含${roomsText}等空间` : (residenceText || `${roleName}的起居空间`),
-    layout: roomsText || '起居与工作区相连',
-    view: typeof raw.view === 'string' ? raw.view : '窗外的日常街景',
-    sensoryDetails: Array.isArray(raw.sensoryDetails) ? raw.sensoryDetails.map(String).filter(Boolean) : [],
-  }
+  const fallbackHomeName = residenceText.slice(0, 24) || `${roleName}的住所`
+  const home = existingHome
+    ? {
+        ...existingHome,
+        shortName: typeof existingHome.shortName === 'string' && existingHome.shortName.trim()
+          ? existingHome.shortName.trim()
+          : fallbackHomeName,
+        residence: typeof existingHome.residence === 'string' && existingHome.residence.trim()
+          ? existingHome.residence.trim()
+          : (residenceText || `${roleName}的日常居所`),
+        surroundings: typeof existingHome.surroundings === 'string' ? existingHome.surroundings : '日常生活的熟悉街区',
+        interior: typeof existingHome.interior === 'string' ? existingHome.interior : (roomsText ? `包含${roomsText}等空间` : `${roleName}的起居空间`),
+        layout: typeof existingHome.layout === 'string' ? existingHome.layout : (roomsText || '起居与工作区相连'),
+        view: typeof existingHome.view === 'string' ? existingHome.view : '窗外的日常街景',
+        sensoryDetails: Array.isArray(existingHome.sensoryDetails) ? existingHome.sensoryDetails.map(String).filter(Boolean) : [],
+      }
+    : {
+        shortName: fallbackHomeName,
+        residence: residenceText || `${roleName}的日常居所`,
+        surroundings: typeof raw.surroundings === 'string' ? raw.surroundings : '日常生活的熟悉街区',
+        interior: roomsText ? `包含${roomsText}等空间` : (residenceText || `${roleName}的起居空间`),
+        layout: roomsText || '起居与工作区相连',
+        view: typeof raw.view === 'string' ? raw.view : '窗外的日常街景',
+        sensoryDetails: Array.isArray(raw.sensoryDetails) ? raw.sensoryDetails.map(String).filter(Boolean) : [],
+      }
   const existingCity = raw.city && typeof raw.city === 'object' && !Array.isArray(raw.city)
     ? raw.city as Record<string, unknown>
     : null
@@ -241,18 +258,54 @@ function normalizeWorldDefaultsForPublish(raw: Record<string, unknown>, roleName
       : []
   const favoritePlaces = rawPlaces.slice(0, 8).map((p, idx) => {
     if (typeof p === 'string') {
-      return { id: `place-${idx + 1}`, name: p, kind: 'neighborhood', distanceMinutes: 10, description: p }
+      return { id: `place-${idx + 1}`, name: p, kind: 'neighborhood', travelMinutes: 10, description: p }
     }
     const rec = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>
     const name = String(rec.name || rec.title || `常去地点 ${idx + 1}`).trim()
+    const travelMinutes = typeof rec.travelMinutes === 'number' && Number.isFinite(rec.travelMinutes)
+      ? rec.travelMinutes
+      : typeof rec.distanceMinutes === 'number' && Number.isFinite(rec.distanceMinutes)
+        ? rec.distanceMinutes
+        : 10
     return {
       id: typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : `place-${idx + 1}`,
       name,
       kind: typeof rec.kind === 'string' && rec.kind.trim() ? rec.kind.trim() : 'neighborhood',
-      distanceMinutes: typeof rec.distanceMinutes === 'number' ? rec.distanceMinutes : 10,
+      travelMinutes,
       description: String(rec.description || rec.summary || name).trim(),
     }
   })
+  const initialLocation = typeof raw.initialLocation === 'string' && raw.initialLocation.trim()
+    ? raw.initialLocation.trim()
+    : String(home.shortName || `${roleName}的住所`)
+  const initialState = normalizeWorldInitialState(raw.initialState, initialLocation)
+  const rawRoutines = raw.routines && typeof raw.routines === 'object' && !Array.isArray(raw.routines)
+    ? raw.routines as Record<string, unknown>
+    : {}
+  const routines = {
+    weekday: Array.isArray(rawRoutines.weekday) ? rawRoutines.weekday.map(String).filter(Boolean) : [],
+    weekend: Array.isArray(rawRoutines.weekend) ? rawRoutines.weekend.map(String).filter(Boolean) : [],
+  }
+  const standingFacts = Array.isArray(raw.standingFacts)
+    ? raw.standingFacts.map(String).filter(Boolean)
+    : []
+  const possessions = Array.isArray(raw.possessions)
+    ? raw.possessions.map((item, idx) => {
+        if (!item || typeof item !== 'object') return null
+        const rec = item as Record<string, unknown>
+        const name = typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim() : ''
+        if (!name) return null
+        const kind = typeof rec.kind === 'string' && rec.kind.trim() ? rec.kind.trim() : 'symbolic-item'
+        return {
+          ...rec,
+          id: typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : `item-${idx + 1}`,
+          kind,
+          name,
+          description: typeof rec.description === 'string' && rec.description.trim() ? rec.description.trim() : name,
+          condition: typeof rec.condition === 'string' && rec.condition.trim() ? rec.condition.trim() : '日常使用中',
+        }
+      }).filter(Boolean)
+    : []
   return {
     schemaVersion: 1,
     ...raw,
@@ -261,12 +314,13 @@ function normalizeWorldDefaultsForPublish(raw: Record<string, unknown>, roleName
     district: typeof raw.district === 'string' && raw.district.trim() ? raw.district.trim() : String(home.shortName || ''),
     districtDescription: typeof raw.districtDescription === 'string' && raw.districtDescription.trim() ? raw.districtDescription.trim() : String(home.surroundings || ''),
     home,
-    initialLocation: typeof raw.initialLocation === 'string' && raw.initialLocation.trim()
-      ? raw.initialLocation.trim()
-      : String(home.shortName || `${roleName}的住所`),
+    initialLocation,
     mobility: raw.mobility && typeof raw.mobility === 'object' ? raw.mobility : { primary: '步行', alternatives: ['地铁', '骑行'] },
     favoritePlaces,
-    possessions: Array.isArray(raw.possessions) ? raw.possessions : [],
+    possessions,
+    routines,
+    standingFacts,
+    initialState,
   }
 }
 

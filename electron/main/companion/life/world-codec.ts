@@ -95,6 +95,21 @@ function isCurrentWorldState(value: unknown): value is CompanionWorldState {
     && Number.isFinite(world.updatedAt)
 }
 
+// 共创发布与已安装世界首次激活都可能只有部分初态。共用运行时边界，保留显式的零值和地点。
+export function normalizeWorldInitialState(value: unknown, initialLocation: string): RoleWorldInitialState {
+  const initialState = value && typeof value === 'object' ? value as Partial<RoleWorldInitialState> : {}
+  const currentLocation = shortText(initialState.currentLocation, 40) || shortText(initialLocation, 40) || UNSET_PLACE
+  return {
+    mood: boundedScore(initialState.mood, DEFAULT_RUNTIME.mood),
+    energy: boundedScore(initialState.energy, DEFAULT_RUNTIME.energy),
+    socialNeed: boundedScore(initialState.socialNeed, DEFAULT_RUNTIME.socialNeed),
+    currentLocation,
+    locationDetail: shortText(initialState.locationDetail, 80),
+    currentActivity: shortText(initialState.currentActivity, 80),
+    statusTags: statusTags(initialState.statusTags),
+  }
+}
+
 export function defaultWorldState(roleId: string, universeId?: string): CompanionWorldState {
   const defaults = loadRoleWorldDefaults(roleId, universeId)
   if (!defaults) {
@@ -107,18 +122,18 @@ export function defaultWorldState(roleId: string, universeId?: string): Companio
       updatedAt: 0,
     }
   }
+  // 背景：用户共创发布或手工导入的 world.default.json 可能省略 initialState / home.shortName / timezone，
+  // 首次切换世界观时 resumeRole 会触发 defaultWorldState，若直接解引用会抛 TypeError 导致整笔切换事务回滚。
+  // 设计意图：对缺省或部分字段平滑回退到 DEFAULT_RUNTIME 与安全默认值，完整资产原样保留。
+  // 关键约束：绝不编造虚构住所名；缺失 home.shortName 时统一回退 UNSET_PLACE。
+  const home = shortText(defaults.home?.shortName, 40) || UNSET_PLACE
+  const timezone = shortText(defaults.timezone, 64) || DEFAULT_TZ
   return {
     schemaVersion: WORLD_STATE_SCHEMA_VERSION,
-    home: defaults.home.shortName,
-    timezone: defaults.timezone,
+    home,
+    timezone,
     situation: '',
-    mood: boundedScore(defaults.initialState.mood, 0),
-    energy: boundedScore(defaults.initialState.energy, 0),
-    socialNeed: boundedScore(defaults.initialState.socialNeed, 0),
-    currentLocation: defaults.initialState.currentLocation || defaults.initialLocation,
-    locationDetail: defaults.initialState.locationDetail,
-    currentActivity: defaults.initialState.currentActivity,
-    statusTags: statusTags(defaults.initialState.statusTags),
+    ...normalizeWorldInitialState(defaults.initialState, shortText(defaults.initialLocation, 40) || home),
     updatedAt: 0,
   }
 }

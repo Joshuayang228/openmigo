@@ -20,8 +20,12 @@ function score(value: number): number {
   return Math.max(0, Math.min(10, Math.round(value)))
 }
 
-function listLine(label: string, items: string[]): string | null {
-  const values = items.map((item) => item.trim()).filter(Boolean)
+function listLine(label: string, items?: readonly string[] | null): string | null {
+  if (!Array.isArray(items)) return null
+  const values = items
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean)
   return values.length > 0 ? `${label}：${values.join('；')}` : null
 }
 
@@ -36,22 +40,27 @@ export function formatExpressionBaseline(baseline: RoleExpressionBaseline): stri
 }
 
 export function formatRoleProfileForPrompt(profile: RoleProfile): string {
-  const appearance = [
-    profile.appearance.overall,
-    profile.appearance.hair,
-    profile.appearance.eyes,
-    profile.appearance.build,
-    profile.appearance.clothingStyle,
-    ...profile.appearance.distinguishingFeatures,
-  ].filter(Boolean).join('；')
+  const appearanceObj = profile.appearance
+  const appearance = appearanceObj
+    ? [
+        appearanceObj.overall,
+        appearanceObj.hair,
+        appearanceObj.eyes,
+        appearanceObj.build,
+        appearanceObj.clothingStyle,
+        ...(Array.isArray(appearanceObj.distinguishingFeatures) ? appearanceObj.distinguishingFeatures : []),
+      ].filter(Boolean).join('；')
+    : ''
   const lines = [
-    profile.agePresentation.trim() ? `年龄感：${profile.agePresentation.trim()}` : null,
+    profile.agePresentation?.trim() ? `年龄感：${profile.agePresentation.trim()}` : null,
     profile.birthday?.trim() ? `生日设定：${profile.birthday.trim()}` : null,
     profile.genderPresentation?.trim() ? `性别气质：${profile.genderPresentation.trim()}` : null,
     profile.pronouns?.trim() ? `代词：${profile.pronouns.trim()}` : null,
-    profile.origin.trim() ? `成长背景：${profile.origin.trim()}` : null,
-    profile.occupation.trim() ? `当前身份：${profile.occupation.trim()}` : null,
-    `表达基线：${formatExpressionBaseline(profile.expression)}（人格默认值；本轮仍由场景与关系阶段收放）`,
+    profile.origin?.trim() ? `成长背景：${profile.origin.trim()}` : null,
+    profile.occupation?.trim() ? `当前身份：${profile.occupation.trim()}` : null,
+    profile.expression
+      ? `表达基线：${formatExpressionBaseline(profile.expression)}（人格默认值；本轮仍由场景与关系阶段收放）`
+      : null,
     listLine('经历', profile.background),
     listLine('教育', profile.education),
     listLine('职业经历', profile.careerHistory),
@@ -63,10 +72,12 @@ export function formatRoleProfileForPrompt(profile: RoleProfile): string {
     listLine('可控缺点', profile.flaws),
     listLine('社交方式', profile.socialStyle),
     listLine('价值观如何落到行动', profile.valuesInPractice),
-    listLine(
-      '人生锚点',
-      profile.lifeAnchors.map((anchor) => `${anchor.period}·${anchor.title}：${anchor.summary}`),
-    ),
+    Array.isArray(profile.lifeAnchors)
+      ? listLine(
+          '人生锚点',
+          profile.lifeAnchors.map((anchor) => `${anchor.period}·${anchor.title}：${anchor.summary}`),
+        )
+      : null,
     appearance ? `外观：${appearance}` : null,
     profile.favorites
       ? [
@@ -79,7 +90,7 @@ export function formatRoleProfileForPrompt(profile: RoleProfile): string {
           listLine('偏爱颜色', profile.favorites.colors),
         ].filter(Boolean).join('\n')
       : null,
-    profile.selfAwareness.trim() ? `身份边界：${profile.selfAwareness.trim()}` : null,
+    profile.selfAwareness?.trim() ? `身份边界：${profile.selfAwareness.trim()}` : null,
   ].filter((line): line is string => Boolean(line))
 
   return lines.join('\n').slice(0, PROFILE_PROMPT_MAX)
@@ -87,7 +98,17 @@ export function formatRoleProfileForPrompt(profile: RoleProfile): string {
 
 /** 生图只取经用户确认的人物外观字段，不把职业、经历或运行时状态带入视觉请求。 */
 export function formatRoleAppearanceForImagePrompt(profile: RoleProfile): string {
-  return [profile.appearance.overall, profile.appearance.hair, profile.appearance.eyes, profile.appearance.build, profile.appearance.clothingStyle, ...profile.appearance.distinguishingFeatures]
+  const appearanceObj = profile.appearance
+  if (!appearanceObj) return ''
+  return [
+    appearanceObj.overall,
+    appearanceObj.hair,
+    appearanceObj.eyes,
+    appearanceObj.build,
+    appearanceObj.clothingStyle,
+    ...(Array.isArray(appearanceObj.distinguishingFeatures) ? appearanceObj.distinguishingFeatures : []),
+  ]
+    .filter((value): value is string => typeof value === 'string')
     .map(value => value.trim()).filter(Boolean).join('；').slice(0, 800)
 }
 
@@ -99,18 +120,23 @@ export function formatRoleAppearanceForImagePrompt(profile: RoleProfile): string
  * 关键约束：明确虚构城市；不得把默认地点冒充当前地点或已发生事件。
  */
 export function formatRoleWorldDefaultsForPrompt(world: RoleWorldDefaults): string {
-  const places = world.favoritePlaces
-    .map((place) => `${place.name}（${place.kind}，约 ${place.travelMinutes} 分钟：${place.description}）`)
+  const places = Array.isArray(world.favoritePlaces)
+    ? world.favoritePlaces.map((place) => {
+        const minutes = place.travelMinutes ?? (place as { distanceMinutes?: number }).distanceMinutes ?? 10
+        return `${place.name}（${place.kind}，约 ${minutes} 分钟：${place.description}）`
+      })
+    : []
+  const alternatives = Array.isArray(world.mobility?.alternatives) ? world.mobility.alternatives : []
   const lines = [
-    `常住城市：${world.city.name}${world.city.fictional ? '（虚构城市）' : ''}；${world.city.description}；气候：${world.city.climate}`,
-    `片区：${world.district}；${world.districtDescription}`,
-    `默认居所：${world.home.shortName}；${world.home.residence}`,
-    `日常交通：${world.mobility.primary}${world.mobility.alternatives.length ? `；备选：${world.mobility.alternatives.join('、')}` : ''}`,
-    listLine('工作日节奏', world.routines.weekday),
-    listLine('周末节奏', world.routines.weekend),
-    `住所周边：${world.home.surroundings}`,
-    `室内：${world.home.interior}；户型：${world.home.layout}；窗外：${world.home.view}`,
-    listLine('空间感官细节', world.home.sensoryDetails),
+    world.city?.name ? `常住城市：${world.city.name}${world.city.fictional ? '（虚构城市）' : ''}；${world.city.description ?? ''}；气候：${world.city.climate ?? ''}` : null,
+    world.district ? `片区：${world.district}；${world.districtDescription ?? ''}` : null,
+    world.home?.shortName ? `默认居所：${world.home.shortName}；${world.home.residence ?? ''}` : null,
+    world.mobility?.primary ? `日常交通：${world.mobility.primary}${alternatives.length ? `；备选：${alternatives.join('、')}` : ''}` : null,
+    listLine('工作日节奏', world.routines?.weekday),
+    listLine('周末节奏', world.routines?.weekend),
+    world.home?.surroundings ? `住所周边：${world.home.surroundings}` : null,
+    world.home?.interior ? `室内：${world.home.interior}；户型：${world.home.layout ?? ''}；窗外：${world.home.view ?? ''}` : null,
+    listLine('空间感官细节', world.home?.sensoryDetails),
     listLine('常去地点', places),
     listLine('长期世界事实', world.standingFacts),
   ].filter((line): line is string => Boolean(line))
