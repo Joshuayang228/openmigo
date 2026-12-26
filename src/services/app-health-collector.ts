@@ -1,0 +1,325 @@
+/**
+ * 渲染进程轻量性能遥测采集器（可见窗口长任务、输入延迟与后续绘制近似值）。
+ *
+ * 背景：主进程无法直接感知渲染线程的 LongTask、首次点击延迟与输入后绘制耗时，需要在渲染侧做
+ *       严格脱敏的按秒聚合上报，用于还原本机卡顿窗口。
+ * 设计意图：仅挂载标准 `PerformanceObserver`（支持即采集、缺失即标记 `capabilityAvailable: false`），
+ *           不运行常驻 `requestAnimationFrame` 循环（仅在较慢输入事件后借单次 rAF 估算后续绘制延迟），
+ *           按 1 秒桶聚合后向主进程推送；切后台、隐藏或卸载时自动暂停并解绑。
+ * 关键约束：
+ * - 严禁记录按键内容、输入值、DOM 文本、窗口标题、文件路径或截图；输入状态仅保留 `userTyping: boolean`。
+ * - 幂等启动：重复调用 `start()` 不会挂载多个 observer 或定时器。
+ * - 不反向 import `App.tsx` 或任何页面级 UI 组件（遵守 `architecture-boundaries.test.ts`）。
+ */
+
+import { APP_HEALTH_LIMITS, type RendererHealthBucket } from '../shared/app-health'
+
+export interface RendererHealthReporter {
+  report: (bucket: RendererHealthBucket) => void | Promise<unknown>
+}
+
+export interface AppHealthCollectorOptions {
+  reporter?: RendererHealthReporter
+  bucketIntervalMs?: number
+  now?: () => number
+  typingIdleTimeoutMs?: number
+}
+
+export interface AppHealthCollectorHandle {
+  start: () => void
+  stop: () => void
+  isRunning: () => boolean
+  flushNow: () => void
+}
+
+const PAINT_PROBE_MIN_INPUT_DELAY_MS = 50
+const DEFAULT_TYPING_IDLE_MS = 1_500
+
+export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppHealthCollectorHandle {
+  const intervalMs = Math.max(APP_HEALTH_LIMITS.rendererBucketIntervalMs, opts?.bucketIntervalMs ?? APP_HEALTH_LIMITS.rendererBucketIntervalMs)
+  const now = opts?.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()))
+  const typingIdleMs = opts?.typingIdleTimeoutMs ?? DEFAULT_TYPING_IDLE_MS
+
+  let running = false
+  let longTaskObserver: PerformanceObserver | null = null
+  let eventObserver: PerformanceObserver | null = null
+  let firstInputObserver: PerformanceObserver | null = null
+  let flushTimer: ReturnType<typeof setInterval> | null = null
+  let typingTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingRafId: number | null = null
+
+  let capabilityAvailable = false
+  let longTaskCount = 0
+  let longTaskMaxMs = 0
+  let longTaskTotalMs = 0
+  let inputDelaySamplesMs: number[] = []
+  let paintDelaySamplesMs: number[] = []
+  let firstClickRecorded = false
+  let pendingFirstClickMs: number | null = null
+  let userTyping = false
+  let lastBucketStartMs = 0
+
+  const sendBucket = (bucket: RendererHealthBucket) => {
+    try {
+      const target = opts?.reporter?.report
+        ?? (typeof window !== 'undefined' && window.electronAPI?.health?.reportRendererMetrics
+          ? (payload: RendererHealthBucket) => window.electronAPI.health.reportRendererMetrics(payload)
+          : null)
+      if (!target) return
+      void Promise.resolve(target(bucket)).catch(() => {
+        // 遥测上报失败静默降级，绝不影响用户交互
+      })
+    } catch {
+      // 忽略同步桥接异常
+    }
+  }
+
+  const resetBucket = (tsMs: number) => {
+    longTaskCount = 0
+    longTaskMaxMs = 0
+    longTaskTotalMs = 0
+    inputDelaySamplesMs = []
+    paintDelaySamplesMs = []
+    pendingFirstClickMs = null
+    lastBucketStartMs = tsMs
+  }
+
+  const isDocumentVisible = (): boolean => {
+    if (typeof document === 'undefined') return true
+    return document.visibilityState !== 'hidden'
+  }
+
+  const flushNow = () => {
+    if (!running) return
+    const tsMs = Math.max(0, Math.round(now()))
+    const visible = isDocumentVisible()
+    const durationMs = Math.min(10_000, Math.max(200, Math.round(tsMs - lastBucketStartMs) || intervalMs))
+    const hasActivity = longTaskCount > 0 || inputDelaySamplesMs.length > 0 || paintDelaySamplesMs.length > 0 || pendingFirstClickMs !== null
+
+    // 不可见时不主动推空桶，避免后台唤醒与无效 IPC
+    if (!visible && !hasActivity) {
+      resetBucket(tsMs)
+      return
+    }
+
+    const bucket: RendererHealthBucket = {
+      bucketTsMs: tsMs,
+      durationMs,
+      longTaskCount: Math.min(500, longTaskCount),
+      longTaskMaxMs: Math.min(APP_HEALTH_LIMITS.maxDurationMs, Math.round(longTaskMaxMs * 100) / 100),
+      longTaskTotalMs: Math.min(APP_HEALTH_LIMITS.maxDurationMs, Math.round(longTaskTotalMs * 100) / 100),
+      inputDelaySamplesMs: inputDelaySamplesMs.slice(0, APP_HEALTH_LIMITS.rendererMaxSamplesPerBucket),
+      paintDelaySamplesMs: paintDelaySamplesMs.slice(0, APP_HEALTH_LIMITS.rendererMaxSamplesPerBucket),
+      firstClickAfterReadyMs: pendingFirstClickMs,
+      userTyping,
+      capabilityAvailable,
+      visible,
+    }
+    resetBucket(tsMs)
+    sendBucket(bucket)
+  }
+
+  const recordInputSample = (delayMs: number, isPointerClick: boolean) => {
+    if (!running || !isDocumentVisible()) return
+    const clamped = Math.min(APP_HEALTH_LIMITS.maxDurationMs, Math.max(0, Math.round(delayMs * 100) / 100))
+    if (inputDelaySamplesMs.length < APP_HEALTH_LIMITS.rendererMaxSamplesPerBucket) {
+      inputDelaySamplesMs.push(clamped)
+    }
+    if (isPointerClick && !firstClickRecorded) {
+      firstClickRecorded = true
+      pendingFirstClickMs = clamped
+    }
+    if (clamped >= PAINT_PROBE_MIN_INPUT_DELAY_MS && pendingRafId === null && typeof requestAnimationFrame === 'function') {
+      const start = now()
+      pendingRafId = requestAnimationFrame(() => {
+        pendingRafId = null
+        if (!running || !isDocumentVisible()) return
+        const paintDelta = Math.min(APP_HEALTH_LIMITS.maxDurationMs, Math.max(0, Math.round((now() - start) * 100) / 100))
+        if (paintDelaySamplesMs.length < APP_HEALTH_LIMITS.rendererMaxSamplesPerBucket) {
+          paintDelaySamplesMs.push(paintDelta)
+        }
+      })
+    }
+  }
+
+  const onKeyDown = () => {
+    // 绝不读取 event.key / event.code / target.value，仅标记用户输入活跃态用于避免打断主动提醒
+    userTyping = true
+    if (typingTimer) clearTimeout(typingTimer)
+    typingTimer = setTimeout(() => {
+      typingTimer = null
+      userTyping = false
+    }, typingIdleMs)
+  }
+
+  const onVisibilityChange = () => {
+    if (!isDocumentVisible()) {
+      userTyping = false
+      if (typingTimer) {
+        clearTimeout(typingTimer)
+        typingTimer = null
+      }
+      resetBucket(Math.max(0, Math.round(now())))
+    }
+  }
+
+  const onPageHide = () => {
+    stop()
+  }
+
+  const attachObservers = () => {
+    capabilityAvailable = false
+    if (typeof PerformanceObserver === 'undefined') return
+    const supported = Array.isArray(PerformanceObserver.supportedEntryTypes)
+      ? PerformanceObserver.supportedEntryTypes
+      : []
+
+    if (supported.includes('longtask')) {
+      try {
+        longTaskObserver = new PerformanceObserver((list) => {
+          if (!running || !isDocumentVisible()) return
+          for (const entry of list.getEntries()) {
+            const dur = Math.max(0, entry.duration)
+            if (dur < APP_HEALTH_LIMITS.longTaskThresholdMs) continue
+            longTaskCount += 1
+            longTaskTotalMs += dur
+            if (dur > longTaskMaxMs) longTaskMaxMs = dur
+          }
+        })
+        longTaskObserver.observe({ type: 'longtask', buffered: false } as PerformanceObserverInit)
+        capabilityAvailable = true
+      } catch {
+        longTaskObserver = null
+      }
+    }
+
+    if (supported.includes('event')) {
+      try {
+        eventObserver = new PerformanceObserver((list) => {
+          if (!running || !isDocumentVisible()) return
+          for (const rawEntry of list.getEntries()) {
+            const entry = rawEntry as PerformanceEntry & { processingStart?: number }
+            const delay = typeof entry.processingStart === 'number'
+              ? Math.max(0, entry.processingStart - entry.startTime)
+              : Math.max(0, entry.duration)
+            const isClick = entry.name === 'pointerdown' || entry.name === 'mousedown' || entry.name === 'click'
+            recordInputSample(delay, isClick)
+          }
+        })
+        eventObserver.observe({ type: 'event', buffered: false, durationThreshold: 16 } as PerformanceObserverInit & { durationThreshold?: number })
+        capabilityAvailable = true
+      } catch {
+        eventObserver = null
+      }
+    }
+
+    if (supported.includes('first-input')) {
+      try {
+        firstInputObserver = new PerformanceObserver((list) => {
+          if (!running || !isDocumentVisible()) return
+          for (const rawEntry of list.getEntries()) {
+            const entry = rawEntry as PerformanceEntry & { processingStart?: number }
+            const delay = typeof entry.processingStart === 'number'
+              ? Math.max(0, entry.processingStart - entry.startTime)
+              : Math.max(0, entry.duration)
+            recordInputSample(delay, true)
+          }
+        })
+        firstInputObserver.observe({ type: 'first-input', buffered: true } as PerformanceObserverInit)
+        capabilityAvailable = true
+      } catch {
+        firstInputObserver = null
+      }
+    }
+  }
+
+  const start = () => {
+    if (running) return
+    running = true
+    resetBucket(Math.max(0, Math.round(now())))
+    attachObservers()
+    if (typeof document !== 'undefined') {
+      document.addEventListener('keydown', onKeyDown, { passive: true, capture: true })
+      document.addEventListener('visibilitychange', onVisibilityChange, { passive: true })
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', onPageHide, { passive: true })
+    }
+    flushTimer = setInterval(flushNow, intervalMs)
+  }
+
+  const stop = () => {
+    if (!running) return
+    running = false
+    if (flushTimer) {
+      clearInterval(flushTimer)
+      flushTimer = null
+    }
+    if (typingTimer) {
+      clearTimeout(typingTimer)
+      typingTimer = null
+    }
+    if (pendingRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(pendingRafId)
+      pendingRafId = null
+    }
+    try { longTaskObserver?.disconnect() } catch { /* ignore */ }
+    try { eventObserver?.disconnect() } catch { /* ignore */ }
+    try { firstInputObserver?.disconnect() } catch { /* ignore */ }
+    longTaskObserver = null
+    eventObserver = null
+    firstInputObserver = null
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', onPageHide)
+    }
+    userTyping = false
+    resetBucket(0)
+  }
+
+  return {
+    start,
+    stop,
+    isRunning: () => running,
+    flushNow,
+  }
+}
+
+export const appHealthCollector = createAppHealthCollector()
+
+/**
+ * 按主进程真实监测开关同步渲染采集器启停。
+ *
+ * 背景：正式 UI 回流前监测默认关闭，渲染进程不得默认挂载任何 PerformanceObserver 或定时器；
+ *       而在隔离基准测试（OPENMIGO_APP_HEALTH_MONITOR=1）或用户显式开启监测时，必须真实挂载采集并上报。
+ * 设计意图：仅在存在受信任 `window.electronAPI.health.getSummary` 时查询一次状态；
+ *           `monitoringStatus === 'disabled'` 时保持零挂载并立即停止，非关闭态才幂等启动。
+ * 关键约束：任何查询异常均按关闭态 fail-closed 处理，绝不影响首屏渲染。
+ */
+export async function syncAppHealthCollectorWithMain(
+  collector: AppHealthCollectorHandle = appHealthCollector,
+  getSummary?: () => Promise<{ monitoringStatus?: string } | null | undefined>,
+): Promise<boolean> {
+  const fetcher = getSummary
+    ?? (typeof window !== 'undefined' && window.electronAPI?.health?.getSummary
+      ? () => window.electronAPI.health.getSummary('last_2m')
+      : null)
+  if (!fetcher) {
+    collector.stop()
+    return false
+  }
+  try {
+    const summary = await fetcher()
+    if (summary && summary.monitoringStatus !== 'disabled') {
+      collector.start()
+      return true
+    }
+  } catch {
+    // 查询失败默认不启用，避免产生额外监听与定时器开销
+  }
+  collector.stop()
+  return false
+}

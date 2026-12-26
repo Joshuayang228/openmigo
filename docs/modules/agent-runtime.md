@@ -6,6 +6,8 @@ Debug 单工具运行使用当前主角。主角为空时从已配置世界读�
 
 Debug 的调用链与运行记录由 DevPanel 挂载 UnifiedTraceWorkbench，单次请求详情复用 LLMCallDetailView。Provider 资产由 registered-asset-review 负责分类。查询来源沿 AsyncLocalStorage 传递，缺省为 null。
 
+2026-12-26 复核：新增只读工具 `app_diagnostics`（`tools/builtins/app-diagnostics.ts` 经 `tools/app-health-port.ts` 调用主进程纯内存监测服务 `services/app-health/`），仅在监测开启时由 `runtime.ts` + `tools/context-filter.ts` 按卡顿提问意图会话单调解锁，`prompts/compiler.ts#APP_DIAGNOSTICS_POLICY_PROMPT` 登记至 `prompts/registry.ts`；四处同步 `health:*` IPC，`ipc/ipc-security.ts` 仅对白名单 IPC 计耗时并排除流式通道，`src/main.tsx` 首屏后调用 `syncAppHealthCollectorWithMain` 按主进程开关按需挂载渲染采集；正式 UI 未回流前监测/提醒/工具暴露/外发均默认关闭；Playground `SettingsExperienceCandidate`「关于」区挂载四态隔离候选 `AppHealthDiagnosticsCandidate.tsx`（待确认后回流正式 UI）。
+
 2026-12-23 复核：新增离线 HTML 预览与视觉自检五工具（`tools/builtins/preview-tools.ts` 经依赖反转端口 `tools/preview-engine-port.ts` 调用主进程 `preview/electron-preview-engine.ts`），主进程启动装配并在 Runtime 结束/中断、SubAgent 收尾、会话删除与 `will-quit` 全链路回收句柄；`prompts/compiler.ts#PREVIEW_SELF_CHECK_POLICY_PROMPT` 登记至 `prompts/registry.ts` 约束结构检查/单帧/多帧区分与无图禁宣称；`llm/request-builders.ts` 在 `stripImages=true` 时于对应 `role='tool'` 原位注入纯事实去图说明（不内联行为指令）且三协议一致；Playground `WorkspaceExperienceCandidate` 新增「HTML 适应画幅」隔离候选（待确认后另行回流正式界面）。
 
 2026-12-19 复核（二）：`debug/unified-eval-service.ts#resolveUnifiedReportsDir` 在打包态或 `.asar` 路径下切至 `userData/eval-reports/unified` 避免 `ENOTDIR`；`tools/builtins/{file-write,file-edit,file-delete,apply-patch}.ts` 改用 `resolveToolWorkspaceRoot` 防止未选项目时落盘至安装目录；前端 `callbacks/resolve-tools-for-message.ts` 与 `ToolCallbackList.tsx` 修复拒绝/阻断工具状态还原与动词展示并补充流式进度文案，运行时分层与 IPC 边界不变。

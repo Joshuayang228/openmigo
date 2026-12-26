@@ -41,6 +41,27 @@ async function reserveProactiveBudget(input: { id: string; roleId: string; now: 
 }
 
 /**
+ * 在既有伙伴主动预算表内为单次非生活类系统轻提示预留每日名额。
+ *
+ * 背景：应用卡顿恢复后的伙伴轻提示必须与既有伙伴每日提醒上限及最短间隔共享同一预算账本。
+ * 设计意图：复用 `companion_proactive_budget` 单一事实源，避免另建第二套额度统计导致口径漂移。
+ * 关键约束：仅在当前角色当日计数未超限且距离上次提醒超过最短间隔时落账返回 true。
+ */
+export async function tryReserveCompanionProactiveBudget(
+  roleId: string,
+  now: number,
+  maxPerDay: number,
+): Promise<boolean> {
+  return withCompanionUnitOfWork(() => reserveProactiveBudget({
+    id: randomUUID(),
+    roleId,
+    now,
+    maxPerDay,
+    status: 'delivered',
+  }))
+}
+
+/**
  * 背景：生活事实可以在静音和勿扰时照常生成，随附通知仍需消耗同一个角色预算。
  * 设计意图：预算扣除和通知入队共同提交，回滚时保留原预算。
  * 关键约束：回调只写本地 Outbox，外部投递须在事务提交后执行。

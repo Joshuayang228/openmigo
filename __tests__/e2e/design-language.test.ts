@@ -688,3 +688,81 @@ for (const theme of ['porcelain-blue', 'yao-stone']) {
     await expect(page.frameLocator('[data-testid="html-annotate-iframe"]').locator('#multi-svg-title')).toHaveText('多 SVG 组合页（保持响应式）')
   })
 }
+
+for (const [theme, width] of [['porcelain-blue', 1200], ['yao-stone', 746]] as const) {
+  test(`应用卡顿诊断候选 ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 960 })
+    await page.addInitScript(() => {
+      const calls: string[] = []
+      ;(window as unknown as { __interceptedHealthUrls?: string[] }).__interceptedHealthUrls = calls
+      ;(window as unknown as { __appHealthOpenExternalInterceptor?: (url: string) => Promise<{ ok: boolean }> }).__appHealthOpenExternalInterceptor = async (url: string) => {
+        calls.push(url)
+        return { ok: true }
+      }
+    })
+    await page.goto('/')
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('playground-nav').getByRole('button', { name: '设置', exact: true }).click()
+    const candidate = page.getByTestId('settings-candidate')
+    await candidate.getByTestId(`settings-candidate-theme-${theme}`).click()
+    await (width >= 768
+      ? candidate.getByTestId('settings-candidate-nav-about')
+      : candidate.getByTestId('settings-candidate-mobile-nav').getByRole('tab').last()
+    ).click()
+
+    const healthCard = page.getByTestId('app-health-candidate')
+    await expect(healthCard).toBeVisible()
+    expect(await healthCard.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+
+    // 1. 正常态
+    await expect(healthCard.getByTestId('app-health-scene-normal')).toHaveAttribute('aria-selected', 'true')
+    await expect(healthCard.getByTestId('app-health-diagnosis-grid')).toContainText('未观察到 1 秒以上的界面交互阻塞')
+
+    // 2. 证据不足态
+    await healthCard.getByTestId('app-health-scene-insufficient').click()
+    await expect(healthCard.getByTestId('app-health-diagnosis-grid')).toContainText('当前可核实证据不足')
+
+    // 3. 严重卡顿态：展示伙伴轻提示与首次审批说明
+    await healthCard.getByTestId('app-health-scene-severe_lag').click()
+    await expect(healthCard.getByTestId('app-health-proactive-banner')).toBeVisible()
+    await healthCard.getByTestId('app-health-toggle-consent-preview').click()
+    await expect(healthCard.getByTestId('app-health-consent-notice')).toContainText('随本次对话历史保存在本地')
+
+    // 打开预览弹窗 → 键盘 Escape 取消不触发拦截器
+    await healthCard.getByTestId('app-health-banner-open-preview').click()
+    const modal = page.getByTestId('app-health-preview-modal')
+    await expect(modal).toBeVisible()
+    await expect(modal.getByTestId('app-health-preview-markdown')).toContainText('OpenMigo 性能诊断报告')
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { __interceptedHealthUrls: string[] }).__interceptedHealthUrls.length)).toBe(0)
+
+    // 再次打开 → 取消按钮不触发拦截器
+    await healthCard.getByTestId('app-health-open-preview').click()
+    await expect(modal).toBeVisible()
+    await modal.getByTestId('app-health-preview-cancel').click()
+    await expect(modal).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { __interceptedHealthUrls: string[] }).__interceptedHealthUrls.length)).toBe(0)
+
+    // 再次打开 → 过期预览阻止外发 → 重新生成后通过拦截器打开草稿（不声称已提交）
+    await healthCard.getByTestId('app-health-open-preview').click()
+    await modal.getByTestId('app-health-preview-expire-toggle').click()
+    await expect(modal.getByTestId('app-health-preview-open-github')).toBeDisabled()
+    await modal.getByTestId('app-health-preview-expire-toggle').click()
+    await expect(modal.getByTestId('app-health-preview-open-github')).toBeEnabled()
+    await modal.getByTestId('app-health-preview-open-github').click()
+    const intercepted = await page.evaluate(() => (window as unknown as { __interceptedHealthUrls: string[] }).__interceptedHealthUrls)
+    expect(intercepted).toHaveLength(1)
+    expect(intercepted[0]).toMatch(/^https:\/\/github\.com\/Joshuayang228\/openmigo\/issues\/new\?/)
+    await expect(healthCard.getByTestId('app-health-feedback-notice')).toContainText('尚未提交')
+
+    // 4. 打开失败态：展示错误与手动复制兜底，不声称已提交
+    await modal.getByTestId('app-health-preview-cancel').click()
+    await healthCard.getByTestId('app-health-scene-open_failed').click()
+    await expect(modal).toBeVisible()
+    await expect(modal.getByTestId('app-health-open-failed-notice')).toContainText('未提交')
+    await modal.getByTestId('app-health-preview-open-github').click()
+    await expect(healthCard.getByTestId('app-health-feedback-notice')).toContainText('尚未提交')
+    await modal.getByTestId('app-health-preview-cancel').click()
+  })
+}

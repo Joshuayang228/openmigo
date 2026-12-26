@@ -29,6 +29,7 @@ import {
   previewScreenshotTool,
   previewFramesTool,
 } from './preview-tools'
+import { appDiagnosticsTool } from './app-diagnostics'
 
 const BUILTIN_TOOL_ENTRIES: Array<{ tool: ToolDefinition; source: string }> = [
   { tool: getCurrentTimeTool, source: 'electron/main/tools/builtins/get-current-time.ts' },
@@ -73,6 +74,7 @@ const BUILTIN_TOOL_ENTRIES: Array<{ tool: ToolDefinition; source: string }> = [
   { tool: previewInteractTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
   { tool: previewScreenshotTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
   { tool: previewFramesTool, source: 'electron/main/tools/builtins/preview-tools.ts' },
+  { tool: appDiagnosticsTool, source: 'electron/main/tools/builtins/app-diagnostics.ts' },
 ]
 
 export const builtinTools: ToolDefinition[] = BUILTIN_TOOL_ENTRIES.map((entry) => entry.tool)

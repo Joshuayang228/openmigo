@@ -77,6 +77,7 @@ const DOMAIN_TOOL_POLICIES: Readonly<Record<string, { domainKey: string; capabil
   preview_interact: { domainKey: 'workspace', capabilityKey: 'workspace.preview.interact', requiredPermissions: ['workspace.read'] },
   preview_screenshot: { domainKey: 'workspace', capabilityKey: 'workspace.preview.screenshot', requiredPermissions: ['workspace.read'] },
   preview_frames: { domainKey: 'workspace', capabilityKey: 'workspace.preview.frames', requiredPermissions: ['workspace.read'] },
+  app_diagnostics: { domainKey: 'companion', capabilityKey: 'companion.diagnostics.read', requiredPermissions: ['companion.read'] },
 }
 
 /**

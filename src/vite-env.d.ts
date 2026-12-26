@@ -952,6 +952,15 @@ declare global {
         onRequest: (callback: (request: import('./shared/types').InAppConfirmRequest) => void) => () => void
         respond: (requestId: string, confirmed: boolean) => Promise<{ ok: boolean }>
       }
+      health: {
+        reportRendererMetrics: (payload: import('./shared/types').RendererHealthBucket) => Promise<{ accepted: boolean; reason?: string }>
+        getSummary: (scope?: import('./shared/types').AppHealthScope) => Promise<import('./shared/types').AppHealthSummary>
+        prepareFeedbackPreview: (scope?: import('./shared/types').AppHealthScope) => Promise<import('./shared/types').FrozenFeedbackPreview>
+        openFeedbackDraft: (input: import('./shared/types').OpenFeedbackDraftInput) => Promise<import('./shared/types').OpenFeedbackDraftResult>
+        clearSamples: () => Promise<{ ok: boolean }>
+        acknowledgeReminder: (receipt: import('./shared/types').HealthReminderReceipt) => Promise<{ accepted: boolean }>
+        onProactiveReminder: (callback: (payload: import('./shared/types').AppHealthProactiveReminderPayload) => void) => () => void
+      }
     }
   }
 }

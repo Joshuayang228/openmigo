@@ -20,6 +20,8 @@
 
 ## 进行中
 
+[应用卡顿诊断与伙伴反馈](./app-health-diagnostics.md)（已确认）
+
 [对话显示与模型自定义](./chat-display-options.md)
 
 [人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)

@@ -7,6 +7,7 @@ import * as settings from '../storage/settings-store'
 import type { AppSettings } from '../storage/settings-store'
 import { applyAppIconChange, getAppIconStatus, syncAppIcon } from '../services/app-icon-service'
 import { applyGlobalWakeShortcut } from '../services/global-shortcut-service'
+import { applyAppHealthMonitoringSetting } from '../services/app-health'
 import { isValidCustomShortcutsJson, isValidShortcutAccelerator } from '../../../src/shared/shortcuts'
 import { getDailyUsage } from '../agent/token-budget'
 import { loadRules, validatePermissionRules } from '../sandbox/permission-engine'
@@ -274,6 +275,12 @@ export function registerSettingsIPC(): void {
         throw new Error('每日辅助模型调用上限需为 0–50 之间的整数')
       }
     }
+    if (key === 'appHealthMonitoringEnabled' && value !== 'true' && value !== 'false') {
+      throw new Error('本地性能监测开关设置值无效')
+    }
+    if (key === 'appHealthProactiveTipsEnabled' && value !== 'true' && value !== 'false') {
+      throw new Error('卡顿主动提醒开关设置值无效')
+    }
 
     // API Key/MCP secret 只在主进程处理；Renderer 永远只能收到安全视图或脱敏哨兵。
     await settings.setSetting(key as keyof AppSettings, value)
@@ -286,6 +293,9 @@ export function registerSettingsIPC(): void {
     }
     if (key === 'globalWakeShortcut') {
       applyGlobalWakeShortcut(value)
+    }
+    if (key === 'appHealthMonitoringEnabled') {
+      applyAppHealthMonitoringSetting(value === 'true')
     }
     if (key === 'autoStartOnLogin' && app.isPackaged) {
       try {

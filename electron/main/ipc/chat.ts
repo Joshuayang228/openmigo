@@ -28,6 +28,10 @@ export function isChatSessionBusy(sessionId: string): boolean {
   return activeChatSenders.has(sessionId) || deletingSessions.has(sessionId)
 }
 
+export function hasAnyActiveChatSession(): boolean {
+  return activeChatSenders.size > 0
+}
+
 /**
  * 关闭侧聊时仍可能存在 Runtime 写盘与待确认工具。由主进程串行取消、等待、删除，
  * 不把 abort 回执或 done 事件误作收尾完成；删除期间拒绝新发送，失败后释放门禁以便重试。

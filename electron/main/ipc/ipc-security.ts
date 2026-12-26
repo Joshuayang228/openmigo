@@ -1,7 +1,14 @@
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { resolveWhitelistedIpcCategory } from '../../../src/shared/app-health'
 
 type IpcSender = Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>
 const trustedWindows = new WeakMap<WebContents, { window: BrowserWindow; url: string }>()
+let ipcTimingObserver: ((channel: string, durationMs: number) => void) | null = null
+
+/** 注入白名单 IPC 耗时观察者；非白名单频道与流式推送频道零打点、零额外分配。 */
+export function setIpcTimingObserver(observer: ((channel: string, durationMs: number) => void) | null): void {
+  ipcTimingObserver = observer
+}
 
 function documentUrl(value: string): string {
   const url = new URL(value)
@@ -37,9 +44,25 @@ export function registerSecureIpcHandler(
   channel: string,
   listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown,
 ): void {
+  const trackable = resolveWhitelistedIpcCategory(channel) !== null
   ipcMain.handle(channel, (event, ...args) => {
     if (!isTrustedIpcSender(event)) throw new Error('无效的请求来源。')
-    return listener(event, ...args)
+    const observer = trackable ? ipcTimingObserver : null
+    if (!observer) return listener(event, ...args)
+    const start = performance.now()
+    try {
+      const result = listener(event, ...args)
+      if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+        return Promise.resolve(result).finally(() => {
+          observer(channel, performance.now() - start)
+        })
+      }
+      observer(channel, performance.now() - start)
+      return result
+    } catch (error) {
+      observer(channel, performance.now() - start)
+      throw error
+    }
   })
 }
 

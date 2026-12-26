@@ -9,7 +9,7 @@ import type {
 } from '../../../src/shared/types'
 import { isContextLengthLLMError, streamChat as defaultStreamChat, LLMError } from '../llm/index'
 import { ToolRegistry } from '../tools/registry'
-import { checkToolPermission } from '../sandbox/permission-engine'
+import { APP_DIAGNOSTICS_APPROVAL_KEY, checkToolPermission } from '../sandbox/permission-engine'
 import { checkFileToolPermission, combineFilePermission, createFilePermissionApproval } from '../sandbox/file-tool-permission'
 import { recordApproval } from '../sandbox/approval-store'
 import { createLogger, hashForLog } from '../utils/logger'
@@ -762,10 +762,16 @@ export async function* agentLoop(
           status: 'blocked',
           metadata: { toolName: call.name, executionMode: effectiveExecutionMode },
         })
-        yield { type: 'tool_confirm', callId: call.id, name: call.name, args }
-        const approved = await confirmTool(call.name, args)
+        const confirmDisplayArgs = permResult.chain === 'first-use-privacy-consent'
+          ? { ...args, _privacyNotice: permResult.reason }
+          : args
+        yield { type: 'tool_confirm', callId: call.id, name: call.name, args: confirmDisplayArgs }
+        const approved = await confirmTool(call.name, confirmDisplayArgs)
         if (approved && filePermission?.allowed === 'needs_approval') {
           filePermissionApprovals[call.id] = createFilePermissionApproval(filePermission)
+        }
+        if (approved && canonical === 'app_diagnostics' && permResult.chain === 'first-use-privacy-consent') {
+          recordApproval(APP_DIAGNOSTICS_APPROVAL_KEY, true, 'persistent')
         }
         blockedSpan.setAttribute('decision', approved ? 'approved' : 'denied')
         void recordAssetUsage({

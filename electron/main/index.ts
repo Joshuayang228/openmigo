@@ -20,9 +20,19 @@ import { recoverPendingBackupMedia } from './storage/backup-recovery'
 import { llmDebugStore } from './storage/llm-debug-store'
 import { assetUsageStore } from './storage/asset-usage-store'
 import { createModelContextAssetResolver } from './debug/model-context-assets'
-import { registerSecureIpcHandler, registerTrustedIpcWindow } from './ipc/ipc-security'
+import { registerSecureIpcHandler, registerTrustedIpcWindow, setIpcTimingObserver } from './ipc/ipc-security'
 import { getStagedHtmlPreview } from './ipc/browser'
+import { hasAnyActiveChatSession } from './ipc/chat'
+import { isCompanionRoleSwitching } from './ipc/companion'
 import { registerAllIPC } from './ipc/index'
+import {
+  bindAppHealthWindow,
+  bindHealthActivityCheckers,
+  markAppHealthStartupStage,
+  recordAppHealthIpcTiming,
+  startAppHealthService,
+  stopAppHealthService,
+} from './services/app-health'
 import { shutdownAllTerminalRuns } from './ipc/terminal'
 import { closeAllProjectWatchers } from './ipc/project'
 import { shutdownDebugEvalRunner } from './ipc/debug'
@@ -45,6 +55,7 @@ import { startExternalEvalController } from './debug/external-controller'
 
 const log = createLogger('Main')
 mark('imports_done')
+markAppHealthStartupStage('imports_done')
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -129,6 +140,7 @@ async function createWindow() {
   const currentWindow = win
   registerTrustedIpcWindow(currentWindow, VITE_DEV_SERVER_URL ?? pathToFileURL(indexHtml).href)
   registerProactiveGreetingWindow(currentWindow)
+  bindAppHealthWindow(currentWindow)
   bindAppIconTargets({
     getWindow: () => win,
     getTray: () => tray,
@@ -147,6 +159,7 @@ async function createWindow() {
     windowReady = true
     currentWindow.show()
     mark('window_shown')
+    markAppHealthStartupStage('window_shown')
     if (VITE_DEV_SERVER_URL) currentWindow.webContents.openDevTools()
   })
 
@@ -214,6 +227,7 @@ for (const tool of builtinTools) {
 }
 registerAgentHostTools(toolRegistry)
 mark('tools_ready')
+markAppHealthStartupStage('tools_ready')
 
 // 注入 registry 给 delegate_task 工具（子 Agent 需要访问父注册表）
 const delegateTool = toolRegistry.get('delegate_task')
@@ -447,9 +461,16 @@ app.whenReady().then(async () => {
   catch { log.warn('Backup media startup reconciliation deferred') }
   try { await pruneEmptyDraftSessions() }
   catch (err) { log.warn('Failed to prune empty draft sessions', { errorType: err instanceof Error ? err.name : 'unknown' }) }
+  bindHealthActivityCheckers({
+    isChatGenerating: hasAnyActiveChatSession,
+    isRoleSwitching: isCompanionRoleSwitching,
+  })
+  setIpcTimingObserver(recordAppHealthIpcTiming)
+  await startAppHealthService().catch(err => log.warn('App health service startup deferred', { errorType: err instanceof Error ? err.name : 'unknown' }))
   await createWindow()
   createTray()
   setupAutoUpdater()
+  markAppHealthStartupStage('ready')
 
   bindWakeShortcutHandler(() => showWindow())
   void syncGlobalWakeShortcut()
@@ -513,6 +534,8 @@ app.on('before-quit', () => {
 
 const quitCoordinator = createQuitCoordinator({
   runSyncCleanup() {
+    setIpcTimingObserver(null)
+    stopAppHealthService()
     stopDiagnosticHistory()
     stopProactiveEvidence()
     globalShortcut.unregisterAll()

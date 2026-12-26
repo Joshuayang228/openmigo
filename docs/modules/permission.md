@@ -2,6 +2,8 @@
 
 工具策略常量保留在所属模块内。工作区权限、确认与沙箱判断继续由现有执行入口调用。
 
+2026-12-26 复核：内置工具 `app_diagnostics` 纳入 Agent Host `DOMAIN_TOOL_POLICIES`（`companion.diagnostics.read` / `companion.read`）与 `HEADLESS_BLOCKED_TOOLS`；`sandbox/permission-engine.ts#checkToolPermission` 为其配置首次使用隐私审批门（`first-use-privacy-consent`），在 `agent/loop.ts` 弹窗确认前明确披露摘要将进入模型请求与对话历史并提供本地查看途径，无交互时拒绝执行，通用工具放行规则不能代替首次授权。子任务不继承此工具，Skill 不能覆盖诊断开关；冻结性能反馈外发严格校验 `previewId`、指纹、5 分钟有效期与固定 GitHub 仓库前缀。
+
 2026-12-23 复核（九）：新增离线 HTML 预览自检五工具（`preview_open`/`preview_inspect`/`preview_interact`/`preview_screenshot`/`preview_frames`），全部纳入 Agent Host `DOMAIN_TOOL_POLICIES`（`workspace` / `workspace.read`）双端门禁、`HEADLESS_BLOCKED_TOOLS` 阻断清单与 `FILE_RULE_TOOL_OPERATIONS.preview_open = 'read'`；强制单源 `resolveToolSandboxMode(ctx)` 与工作区 realpath + 符号链接/敏感路径守卫（即便 `full-access` 也不放开预览越界），渲染层使用非持久化隔离 Session、纯离线 CSP 及外网/跨源/导航/弹窗/下载/设备权限全拦截，并补充属性不变量自动化检查。
 
 2026-12-19 复核（八）：`sandbox/file-path-guard.ts` 新增 `resolveToolWorkspaceRoot` 并在 `file_write`/`file_edit`/`file_delete`/`apply_patch` 统一接入，当 `ctx` 显式携带 `workspaceRoot: undefined`（未选择项目）时不再把 `runtime.ts` 回退的 `workdir`（`process.cwd()` 安装目录）误认成合法工作区，并明确提示先选择项目目录；`file_write` 在无工作区时同步拦截相对路径写入。

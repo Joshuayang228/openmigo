@@ -1911,3 +1911,13 @@ export interface InAppConfirmRequest {
 }
 
 export * from './eval-types'
+export type {
+  AppHealthProactiveReminderPayload,
+  AppHealthScope,
+  AppHealthSummary,
+  FrozenFeedbackPreview,
+  HealthReminderReceipt,
+  OpenFeedbackDraftInput,
+  OpenFeedbackDraftResult,
+  RendererHealthBucket,
+} from './app-health'

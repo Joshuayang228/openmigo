@@ -18,6 +18,8 @@ Windows 标题栏由系统绘制。App 从本机主题对应的设计资产读�
 
 > OpenMigo（原 My Agent）是一个基于 **Electron 42 + React 19 + Node 24 原生 `node:sqlite`（WAL）** 的本地优先桌面 AI 伙伴与个人 Agent。本文档是跨层依赖方向、数据流边界与架构不变量的唯一事实源；配套深度设计理念与代码走读见 [`methodology/README.md`](../methodology/README.md)（M01–M32）。
 >
+> 2026-12-26 复核（二十）：新增应用卡顿诊断与伙伴反馈后端链路与 P0 Playground 候选——`src/shared/app-health.ts` 统一隐私白名单、有界阈值与固定中文模板；主进程 `services/app-health/{ring-buffer,analyzer,monitor,feedback-preview,proactive-reminder,index}.ts` 提供 1 MiB / 10 分钟纯内存环形缓冲、>=2 秒采样与过载降频/熔断、去抖归因、可比空闲窗口内存趋势、冻结预览过期校验与零 LLM 伙伴轻提示，经依赖反转端口 `tools/app-health-port.ts` 向 `tools/builtins/app-diagnostics.ts`（纳入 `DOMAIN_TOOL_POLICIES`、`HEADLESS_BLOCKED_TOOLS`、首次隐私审批与 `APP_DIAGNOSTICS_POLICY_PROMPT`）提供只读摘要；`ipc/ipc-security.ts` 仅对白名单 IPC 计耗时（排除流式通道），四处同步 `health:*` IPC，`src/main.tsx` 首屏后调用 `src/services/app-health-collector.ts#syncAppHealthCollectorWithMain` 按主进程开关按需挂载渲染采集（正式 UI 回流前采集、提醒、模型工具暴露与外发默认全部关闭，零新增数据库表），分层依赖方向不变。
+>
 > 2026-12-24 复核（十九）：正式工作区 HTML 预览画幅适配完成 P1 单源回流——纯画幅几何、单全屏 SVG 检测、离线 CSP 与缩放坐标正逆换算收口至 `src/components/chat/right-dock/preview/html-viewport-utils.ts`，直接接入正式 `FileBrowser -> HtmlAnnotatePreview`（保持 `sandbox="allow-scripts"` 与离线 CSP 不放宽、不改写原文件源码）；移除重复的 Playground 候选实现并改由 `WorkspaceExperienceCandidate.tsx` 直接复用正式 `HtmlAnnotatePreview`，隔离 HTML 样张留在 `src/components/playground/html-preview-fixtures.ts`，前端与主进程分层依赖方向不变。
 >
 > 2026-12-23 复核（十八）：新增离线 HTML 预览与视觉自检模块（`electron/main/preview/`）与五个内置工具（`tools/builtins/preview-tools.ts`），经依赖反转端口 `tools/preview-engine-port.ts` 解耦主进程入口与运行时生命周期（严守 `tools/builtins/` 零反向依赖 `agent/`/`ipc/`），全量纳入 Agent Host `DOMAIN_TOOL_POLICIES` 与 `HEADLESS_BLOCKED_TOOLS`；视觉预览沿用 `previewImages` → `loop.ts` → `request-builders.ts`（`stripImages=true` 时在 `role='tool'` 原位补充纯事实去图占位，零行为指令内联，诊断日志零图像正文）；零新增数据库表与第三方浏览器依赖。

@@ -15,6 +15,7 @@ import { registerSessionChangesIPC } from './session-changes'
 import { registerTerminalIPC } from './terminal'
 import { registerBrowserIPC } from './browser'
 import { registerInAppConfirmIPC } from './in-app-confirm'
+import { registerHealthIPC } from './health'
 
 export function registerAllIPC(toolRegistry: ToolRegistry): void {
   registerInAppConfirmIPC()
@@ -33,4 +34,5 @@ export function registerAllIPC(toolRegistry: ToolRegistry): void {
   registerSessionChangesIPC()
   registerTerminalIPC()
   registerBrowserIPC()
+  registerHealthIPC()
 }

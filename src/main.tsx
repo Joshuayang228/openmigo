@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import { AppUpdateModalHost } from './components/AppUpdateModalHost'
 import { RootErrorBoundary } from './RootErrorBoundary'
+import { syncAppHealthCollectorWithMain } from './services/app-health-collector'
 import './index.css'
 
 // 全局滚动条显隐控制：滚动或指针移至可滚动容器右侧滚动条热区时挂 data-scrolling="true"（淡入），
@@ -78,3 +79,8 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     </RootErrorBoundary>
   </React.StrictMode>,
 )
+
+// 首屏挂载后按主进程真实监测开关按需启用渲染遥测（默认关闭时零 observer、零定时器）
+queueMicrotask(() => {
+  void syncAppHealthCollectorWithMain()
+})

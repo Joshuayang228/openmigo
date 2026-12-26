@@ -7,6 +7,8 @@ export interface TurnToolFilterContext {
   allowCharacterAuthoring: boolean
   /** 当前回合用户是否明确提及应用图标调整 */
   allowAppIconChange: boolean
+  /** 当前回合用户是否询问应用卡顿/性能诊断 */
+  allowAppDiagnostics?: boolean
   /** 当前激活 Skill 显式声明的 allowed_tools（若存在，对应工具免于默认收敛过滤） */
   skillAllowedTools?: readonly string[]
   /** 当前会话通过 mcp_search_tools 单调解锁的 MCP 工具全名集合 */
@@ -20,6 +22,7 @@ const DEFAULT_CONVERGED_OUT_TOOLS = new Set(['think', 'apply_patch'])
 
 const CHARACTER_AUTHORING_RE = /捏人|role\s*pack|(?:创建|新建|定制|设计|共创|打造|做个|做一个|捏一个|捏个).*(?:角色|伙伴|人物|人设)/i
 const APP_ICON_RE = /应用图标|桌面图标|托盘图标|换.*图标|app\s*icon/i
+const APP_DIAGNOSTICS_RE = /卡顿|卡死|卡住|好卡|变慢|掉帧|响应慢|点不动|点不开|延迟|内存占用|内存涨|内存泄漏|性能诊断|诊断报告|app_diagnostics/i
 
 const MAX_TRACKED_SESSIONS = 200
 const sessionUnlockedTools = new Map<string, Set<string>>()
@@ -34,14 +37,24 @@ export function shouldAllowAppIconChange(userText: string): boolean {
   return APP_ICON_RE.test(userText)
 }
 
+export function shouldAllowAppDiagnostics(userText: string): boolean {
+  return APP_DIAGNOSTICS_RE.test(userText)
+}
+
 /**
  * 会话级单调解锁低频工具（只增不减），避免按单句正则来回开关工具导致 KV-Cache 前缀每轮全量击穿。
  */
 export function resolveSessionToolUnlocks(
   sessionId: string | undefined,
-  turnFlags: { allowCharacterAuthoring: boolean; allowAppIconChange: boolean },
-): { allowCharacterAuthoring: boolean; allowAppIconChange: boolean } {
-  if (!sessionId) return turnFlags
+  turnFlags: { allowCharacterAuthoring: boolean; allowAppIconChange: boolean; allowAppDiagnostics?: boolean },
+): { allowCharacterAuthoring: boolean; allowAppIconChange: boolean; allowAppDiagnostics: boolean } {
+  if (!sessionId) {
+    return {
+      allowCharacterAuthoring: turnFlags.allowCharacterAuthoring,
+      allowAppIconChange: turnFlags.allowAppIconChange,
+      allowAppDiagnostics: Boolean(turnFlags.allowAppDiagnostics),
+    }
+  }
   let unlocked = sessionUnlockedTools.get(sessionId)
   if (!unlocked) {
     if (sessionUnlockedTools.size >= MAX_TRACKED_SESSIONS) {
@@ -53,9 +66,11 @@ export function resolveSessionToolUnlocks(
   }
   if (turnFlags.allowCharacterAuthoring) unlocked.add('companion_character_draft')
   if (turnFlags.allowAppIconChange) unlocked.add('companion_set_app_icon')
+  if (turnFlags.allowAppDiagnostics) unlocked.add('app_diagnostics')
   return {
     allowCharacterAuthoring: unlocked.has('companion_character_draft'),
     allowAppIconChange: unlocked.has('companion_set_app_icon'),
+    allowAppDiagnostics: unlocked.has('app_diagnostics'),
   }
 }
 
@@ -103,6 +118,7 @@ export function filterToolsForTurn(
   ), 0)
   const useLazyMcp = mcpToolCount > MCP_LAZY_TOOL_THRESHOLD
   return tools.filter((tool) => {
+    if (!ctx.allowAppDiagnostics && tool.name === 'app_diagnostics') return false
     if (explicitAllowed.has(tool.name)) return true
     if (DEFAULT_CONVERGED_OUT_TOOLS.has(tool.name)) return false
     if (!ctx.hasGitRepo && GIT_TOOLS.has(tool.name)) return false

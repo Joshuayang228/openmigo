@@ -1072,4 +1072,24 @@ contextBridge.exposeInMainWorld('electronAPI', {
     respond: (requestId: string, confirmed: boolean) =>
       ipcRenderer.invoke('app:confirm-response', { requestId, confirmed }),
   },
+
+  health: {
+    reportRendererMetrics: (payload: import('../../src/shared/types').RendererHealthBucket): Promise<{ accepted: boolean; reason?: string }> =>
+      ipcRenderer.invoke('health:report-renderer-metrics', payload),
+    getSummary: (scope?: import('../../src/shared/types').AppHealthScope): Promise<import('../../src/shared/types').AppHealthSummary> =>
+      ipcRenderer.invoke('health:get-summary', scope),
+    prepareFeedbackPreview: (scope?: import('../../src/shared/types').AppHealthScope): Promise<import('../../src/shared/types').FrozenFeedbackPreview> =>
+      ipcRenderer.invoke('health:prepare-feedback-preview', scope),
+    openFeedbackDraft: (input: import('../../src/shared/types').OpenFeedbackDraftInput): Promise<import('../../src/shared/types').OpenFeedbackDraftResult> =>
+      ipcRenderer.invoke('health:open-feedback-draft', input),
+    clearSamples: (): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('health:clear-samples'),
+    acknowledgeReminder: (receipt: import('../../src/shared/types').HealthReminderReceipt): Promise<{ accepted: boolean }> =>
+      ipcRenderer.invoke('health:acknowledge-reminder', receipt),
+    onProactiveReminder: (callback: (payload: import('../../src/shared/types').AppHealthProactiveReminderPayload) => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, payload: import('../../src/shared/types').AppHealthProactiveReminderPayload) => callback(payload)
+      ipcRenderer.on('health:proactive-reminder', handler)
+      return () => ipcRenderer.removeListener('health:proactive-reminder', handler)
+    },
+  },
 })

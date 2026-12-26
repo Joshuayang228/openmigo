@@ -9,6 +9,7 @@ const HEADLESS_BLOCKED_TOOLS = new Set([
   'preview_interact',
   'preview_screenshot',
   'preview_frames',
+  'app_diagnostics',
 ])
 
 /**

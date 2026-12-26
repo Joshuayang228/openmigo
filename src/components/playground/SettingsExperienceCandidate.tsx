@@ -37,6 +37,7 @@ import { CONNECTION_ADAPTERS, CONNECTION_PRESETS, CONNECTION_SOURCE_OPTIONS, con
 import { SkillDetail, SkillFilePreview, SkillListCard } from '../settings/SkillViews'
 import type { SkillInfo, ModelConnectionSource as ConnectionSource } from '../../shared/types'
 import { McpConnectionPreview } from './McpConnectionPreview'
+import { AppHealthDiagnosticsCandidate } from './AppHealthDiagnosticsCandidate'
 import { PlaygroundCandidateControls } from './WorldCandidateControls'
 import { THEME_STUDIES, getThemeStudyStyle, type ThemeStudyId } from './foundation-themes'
 import { JSON_SCHEMA, load } from 'js-yaml'
@@ -602,9 +603,10 @@ function CapabilityPage({ mode }: { mode: 'skills' | 'mcp' }) {
     {mode === 'mcp' && <McpScenePreview />}
   </div>
 }
-function AboutPage({ developerMode, onDeveloperModeChange }: { developerMode: boolean; onDeveloperModeChange: (enabled: boolean) => void }) {
+function AboutPage({ activeTheme, developerMode, onDeveloperModeChange }: { activeTheme: ThemeStudyId; developerMode: boolean; onDeveloperModeChange: (enabled: boolean) => void }) {
   return <div className={LAYOUT_CLASSES.section} data-testid="settings-candidate-section-about">
     <AboutSettingsContent developerMode={developerMode} onDeveloperModeChange={onDeveloperModeChange} showHeader={false} testIdPrefix="settings-candidate-" />
+    <AppHealthDiagnosticsCandidate panelStyle={getThemeStudyStyle(THEME_STUDIES.find(theme => theme.id === activeTheme)!)} />
   </div>
 }
 
@@ -631,7 +633,7 @@ export function SettingsExperienceCandidate({ companionDetail, memoryDetail, ini
   return <div aria-label="设置候选版" className="flex min-h-[620px] w-full min-w-0 overflow-hidden rounded-[var(--radius-lg)] border" style={{ ...layoutProfileStyle('settings'), ...getThemeStudyStyle(THEME_STUDIES.find((theme) => theme.id === activeTheme)!), borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }} data-layout-profile="settings" data-playground-theme={activeTheme} data-testid={testId}>
     <SettingsLayout activeSection={activeSection} onSelect={setActiveSection} onClose={onClose} showNavigationTitle={false} prefix="settings-candidate">
       <SettingsPageHeader {...SETTINGS_PAGE_HEADERS[activeSection]} spacing="layout" />
-      {activeSection === 'appearance' && <AppearancePage activeTheme={activeTheme} fontScale={fontScale} onFontScaleChange={setFontScale} onThemeChange={setActiveTheme} chatBackdropEnabled={chatBackdropEnabled} onChatBackdropEnabledChange={setChatBackdropEnabled} chatBackdropOpacity={chatBackdropOpacity} onChatBackdropOpacityChange={setChatBackdropOpacity} />}{activeSection === 'memory' && <MemoryPage detail={memoryDetail} />}{activeSection === 'companion' && (companionDetail ?? <CompanionPage expertise={expertise} momentTips={momentTips} onExpertiseChange={setExpertise} onOpenRoleShelf={onOpenRoleShelf} onMomentTipsChange={setMomentTips} onProactiveGreetingChange={setProactiveGreeting} proactiveGreeting={proactiveGreeting} />)}{activeSection === 'model' && <ModelPage selectedProvider={selectedProvider} onProviderChange={setSelectedProvider} />}{activeSection === 'data' && <DataPage />}{activeSection === 'permissions' && <PermissionsPage mode={permissionMode} onModeChange={setPermissionMode} />}{activeSection === 'skills' && <CapabilityPage mode="skills" />}{activeSection === 'mcp' && <CapabilityPage mode="mcp" />}{activeSection === 'about' && <AboutPage developerMode={developerMode} onDeveloperModeChange={setDeveloperMode} />}
+      {activeSection === 'appearance' && <AppearancePage activeTheme={activeTheme} fontScale={fontScale} onFontScaleChange={setFontScale} onThemeChange={setActiveTheme} chatBackdropEnabled={chatBackdropEnabled} onChatBackdropEnabledChange={setChatBackdropEnabled} chatBackdropOpacity={chatBackdropOpacity} onChatBackdropOpacityChange={setChatBackdropOpacity} />}{activeSection === 'memory' && <MemoryPage detail={memoryDetail} />}{activeSection === 'companion' && (companionDetail ?? <CompanionPage expertise={expertise} momentTips={momentTips} onExpertiseChange={setExpertise} onOpenRoleShelf={onOpenRoleShelf} onMomentTipsChange={setMomentTips} onProactiveGreetingChange={setProactiveGreeting} proactiveGreeting={proactiveGreeting} />)}{activeSection === 'model' && <ModelPage selectedProvider={selectedProvider} onProviderChange={setSelectedProvider} />}{activeSection === 'data' && <DataPage />}{activeSection === 'permissions' && <PermissionsPage mode={permissionMode} onModeChange={setPermissionMode} />}{activeSection === 'skills' && <CapabilityPage mode="skills" />}{activeSection === 'mcp' && <CapabilityPage mode="mcp" />}{activeSection === 'about' && <AboutPage activeTheme={activeTheme} developerMode={developerMode} onDeveloperModeChange={setDeveloperMode} />}
     </SettingsLayout>
   </div>
 }

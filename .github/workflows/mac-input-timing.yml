@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/mac-input-timing.yml'
       - 'scripts/mac-input-timing.mjs'
+      - 'scripts/app-health-overhead-bench.mjs'
+      - 'electron/main/services/app-health/**'
+      - 'src/services/app-health-collector.ts'
 permissions:
   contents: read
 jobs:
@@ -38,3 +41,8 @@ jobs:
           apps=(release/*/mac*/OpenMigo.app)
           test "${#apps[@]}" = 1
           node scripts/mac-input-timing.mjs "${apps[0]}/Contents/MacOS/OpenMigo"
+      - name: Check diagnostic overhead on Apple Silicon
+        run: |
+          apps=(release/*/mac*/OpenMigo.app)
+          test "${#apps[@]}" = 1
+          node scripts/app-health-overhead-bench.mjs "${apps[0]}/Contents/MacOS/OpenMigo"

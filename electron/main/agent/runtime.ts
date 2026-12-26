@@ -33,7 +33,8 @@ import { maybeExtractProfile } from './profile-extractor'
 import { applyPersistedCompactBoundary, compressContext, estimateTokens, withQuerySource } from './context-manager'
 import { checkBudget, recordDailyUsage } from './token-budget'
 import { ToolRegistry } from '../tools/registry'
-import { filterToolsForTurn, getSessionUnlockedMcpTools, resolveSessionToolUnlocks, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
+import { filterToolsForTurn, getSessionUnlockedMcpTools, resolveSessionToolUnlocks, shouldAllowAppDiagnostics, shouldAllowAppIconChange, shouldAllowCharacterAuthoring } from '../tools/context-filter'
+import { getAppHealthPort } from '../tools/app-health-port'
 import * as store from '../storage/session-store'
 import * as settings from '../storage/settings-store'
 import * as memory from '../storage/memory-store'
@@ -526,9 +527,11 @@ class AgentRuntime {
       const isolatedWorkspaceRoot = headless?.workspaceRoot?.trim() || undefined
       const effectiveWorkspaceRoot = isolatedWorkspaceRoot || getWorkspaceRoot() || process.cwd()
       const hasGitRepo = existsSync(path.join(effectiveWorkspaceRoot, '.git'))
+      const healthMonitoringActive = getAppHealthPort()?.isMonitoringEnabled() === true
       const turnUnlocks = resolveSessionToolUnlocks(sessionId, {
         allowCharacterAuthoring: shouldAllowCharacterAuthoring(userMessage.content, getActiveSkill(skillState)?.meta.name),
         allowAppIconChange: shouldAllowAppIconChange(userMessage.content),
+        allowAppDiagnostics: healthMonitoringActive && shouldAllowAppDiagnostics(userMessage.content),
       })
       const selectTurnTools = (allTools: ReturnType<ToolRegistry['getAll']>) => {
         const active = getActiveSkill(skillState)
@@ -538,6 +541,7 @@ class AgentRuntime {
           hasGitRepo,
           allowCharacterAuthoring: turnUnlocks.allowCharacterAuthoring || active?.meta.name === 'character-system-builder',
           allowAppIconChange: turnUnlocks.allowAppIconChange,
+          allowAppDiagnostics: healthMonitoringActive && turnUnlocks.allowAppDiagnostics,
           skillAllowedTools: active?.meta.allowed_tools,
           unlockedMcpTools: getSessionUnlockedMcpTools(sessionId),
         })

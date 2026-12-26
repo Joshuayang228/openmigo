@@ -328,6 +328,7 @@ export async function runSubAgent(
 
 /** 子 Agent 不允许使用的工具 — 防止递归和越权 */
 const SUBAGENT_TOOL_BLACKLIST = new Set([
+  'app_diagnostics', // 主对话的本地信息授权不随只读工具集传递给子任务
   'delegate_task',  // 防止无限递归
   'continue_task',  // 子 Agent 不能 continue 别的子 Agent（防递归）
   'remember',       // 不应修改主 Agent 记忆

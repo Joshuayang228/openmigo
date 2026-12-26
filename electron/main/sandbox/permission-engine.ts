@@ -16,7 +16,10 @@ import { guardCommand, type GuardDecision } from './command-guard'
 import { checkApproval } from './approval-store'
 import { createLogger, hashForLog } from '../utils/logger'
 import { PERMISSION_RULE_ACTIONS, PERMISSION_RULE_TYPES } from '../../../src/shared/types'
+import { APP_DIAGNOSTICS_FIRST_USE_CONSENT_NOTICE } from '../../../src/shared/app-health'
 export { PERMISSION_RULE_ACTIONS, PERMISSION_RULE_TYPES } from '../../../src/shared/types'
+
+export const APP_DIAGNOSTICS_APPROVAL_KEY = 'tool:app_diagnostics' as const
 
 const log = createLogger('PermissionEngine')
 
@@ -166,7 +169,35 @@ export function checkCommandPermission(
  */
 export function checkToolPermission(toolName: string): PermissionCheckResult {
   const customResult = matchCustomRules(toolName, 'tool')
-  if (customResult) return customResult
+  // 本地性能摘要会进入模型上下文。通用放行不能代替首次披露，明确拒绝优先，授权后仍尊重逐次询问。
+  if (customResult && (toolName !== 'app_diagnostics' || customResult.allowed === false)) return customResult
+
+  if (toolName === 'app_diagnostics') {
+    const approved = checkApproval(APP_DIAGNOSTICS_APPROVAL_KEY)
+    if (approved === true) {
+      if (customResult) return customResult
+      return {
+        allowed: true,
+        reason: '已授权读取脱敏应用性能摘要',
+        decisionType: 'approval-store',
+        chain: 'approval-store',
+      }
+    }
+    if (approved === false) {
+      return {
+        allowed: false,
+        reason: '历史审批：已拒绝读取应用性能摘要',
+        decisionType: 'approval-store',
+        chain: 'approval-store',
+      }
+    }
+    return {
+      allowed: 'needs_approval',
+      reason: APP_DIAGNOSTICS_FIRST_USE_CONSENT_NOTICE,
+      decisionType: 'sandbox-policy',
+      chain: 'first-use-privacy-consent',
+    }
+  }
 
   return { allowed: true, reason: '默认允许', decisionType: 'default-allow', chain: 'fallback' }
 }

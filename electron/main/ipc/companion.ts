@@ -91,6 +91,11 @@ import { readGeneratedImageReference, loadGeneratedImageReference } from '../sto
 
 const log = createLogger('CompanionIPC')
 const boundedLimit = (value: unknown, fallback = 50, maximum = 200): number => Number.isSafeInteger(value) ? Math.max(1, Math.min(maximum, value as number)) : fallback
+let activeRoleSwitchCount = 0
+
+export function isCompanionRoleSwitching(): boolean {
+  return activeRoleSwitchCount > 0
+}
 
 /**
  * 校验 Renderer 发来的生活写入是否仍属于当前人物。
@@ -139,7 +144,8 @@ export function registerCompanionIPC(): void {
   })
   handle('companion:switch-universe', async (_e, universeId: unknown) => {
     if (typeof universeId !== 'string') return { ok: false as const, code: 'INVALID_UNIVERSE' as const }
-    try { return await requestUniverseSwitch(universeId) } catch { return { ok: false as const, code: 'SWITCH_FAILED' as const } }
+    activeRoleSwitchCount += 1
+    try { return await requestUniverseSwitch(universeId) } catch { return { ok: false as const, code: 'SWITCH_FAILED' as const } } finally { activeRoleSwitchCount = Math.max(0, activeRoleSwitchCount - 1) }
   })
 
   handle('companion:get-active', async () => getActiveRole())
@@ -194,7 +200,12 @@ export function registerCompanionIPC(): void {
     if (typeof roleId !== 'string' || !roleId.trim()) {
       return { ok: false, code: 'UNKNOWN_ROLE' as const }
     }
-    return requestSwitch(roleId.trim())
+    activeRoleSwitchCount += 1
+    try {
+      return await requestSwitch(roleId.trim())
+    } finally {
+      activeRoleSwitchCount = Math.max(0, activeRoleSwitchCount - 1)
+    }
   })
 
   handle('companion:get-mutable', async (_e, roleId?: string) => {

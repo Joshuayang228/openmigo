@@ -233,6 +233,10 @@ export interface AppSettings {
   globalWakeShortcut: string
   /** 应用内自定义快捷键覆盖 JSON（键为 AppShortcutId，值为 Accelerator 或 off） */
   customShortcuts: string
+  /** 本地应用健康监测开关（true | false）；正式设置 UI 回流前默认关闭，关闭立即清空内存样本 */
+  appHealthMonitoringEnabled: string
+  /** 严重卡顿恢复后的伙伴主动轻提示开关（true | false）；独立于本地监测开关，受既有静音/勿扰/每日额度制约 */
+  appHealthProactiveTipsEnabled: string
 }
 
 export function isAppSettingKey(key: string): key is keyof AppSettings {
@@ -300,6 +304,9 @@ function getDefaults(): AppSettings {
     sendShortcut: 'enter',
     globalWakeShortcut: 'CommandOrControl+Shift+A',
     customShortcuts: '{}',
+    // 正式设置页尚未完成 Playground 验收回流前保持关闭，避免开启无用户可控开关的线上功能；P1 回流设置开关后按合同切为 'true'。
+    appHealthMonitoringEnabled: 'false',
+    appHealthProactiveTipsEnabled: 'false',
   }
 }
 
