@@ -46,6 +46,13 @@ try {
           for (const entry of list.getEntries()) window.longTasks.push(Math.round(entry.duration))
         }).observe({ type: 'longtask', buffered: true })
       })
+      // 旧版基准会在新版发布后弹出升级提示，阻断引导或输入。只在隔离窗口推迟本次升级，
+      // 保留其余弹窗的真实拦截行为，记录受影响轮次，不触发下载或安装。
+      const update = page.getByTestId('app-update-modal')
+      await page.addLocatorHandler(update, async () => {
+        await update.getByTestId('app-update-dismiss').click()
+        console.log('update deferred during timing', launch)
+      })
       const onboardingModal = page.getByTestId('cold-start-onboarding-modal')
       const input = page.locator('textarea:visible,[contenteditable=true]:visible').first()
       // 等待首屏完成挂载（引导弹窗或聊天输入框任一先出现），避免在 splash 尚未结束时误判弹窗不可见。
