@@ -2,6 +2,8 @@
 
 工具策略常量保留在所属模块内。工作区权限、确认与沙箱判断继续由现有执行入口调用。
 
+2026-12-28 复核：`PermissionConfirmCard.tsx` 针对 `app_diagnostics` 补充简明时间窗说明并将原始调用参数 JSON 默认折叠于「查看调用参数」按钮后（仍保留完整 `_privacyNotice` 披露与「本地查看（不发给模型）」拒绝模型发送路径），Playground 样张单源复用同一组件。
+
 2026-12-27 复核：正式审批弹窗 `src/components/chat/PermissionConfirmCard.tsx` 完成 `app_diagnostics` 首次隐私披露回流——剥离原始 JSON 中的 `_privacyNotice` 并以 Foundation `InlineNotice` 醒目展示，同时提供「本地查看（不发给模型）」入口，点击后直接拒绝向模型暴露工具并打开本地冻结性能预览弹窗；既有的 Agent Host、Headless、SubAgent、Skill 隔离与冻结预览指纹/过期校验全部保持不变。
 
 2026-12-26 复核：内置工具 `app_diagnostics` 纳入 Agent Host `DOMAIN_TOOL_POLICIES`（`companion.diagnostics.read` / `companion.read`）与 `HEADLESS_BLOCKED_TOOLS`；`sandbox/permission-engine.ts#checkToolPermission` 为其配置首次使用隐私审批门（`first-use-privacy-consent`），在 `agent/loop.ts` 弹窗确认前明确披露摘要将进入模型请求与对话历史并提供本地查看途径，无交互时拒绝执行，通用工具放行规则不能代替首次授权。子任务不继承此工具，Skill 不能覆盖诊断开关；冻结性能反馈外发严格校验 `previewId`、指纹、5 分钟有效期与固定 GitHub 仓库前缀。

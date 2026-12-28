@@ -1,23 +1,18 @@
 /**
- * 应用卡顿诊断与性能反馈 Playground P0 四态隔离候选（UI 精修版）。
+ * 应用卡顿诊断与性能反馈 Playground 四态隔离样张。
  *
- * 背景：基于 760px / 640×400 实拍审计证据（short-760、check-760-modal-454、check-760-confirmCard-420、
- *       check-760-banner-377），先在 Playground 隔离验收六项视觉与交互改进，待用户确认后再另行回流正式页：
- *       1) 设置文案简明并将「清空样本」与主反馈入口分离；
- *       2) 伙伴提醒自然简短并适配窄屏上下排布；
- *       3) 首次授权保留完整隐私披露与本地查看，调用参数 JSON 默认折叠；
- *       4) 性能报告优先呈现人话结论与建议，并可一键展开核对完整脱敏原文；
- *       5) 弹窗与页面均采用单一反馈槽，不重复叠加提示或堆叠 Toast；
- *       6) 预览弹窗采用「固定顶栏 + 单层滚动正文 + 固定操作底栏」，640×400 矮屏不遮挡按钮。
- * 设计意图：完全基于 `src/shared/app-health.ts` 同一白名单契约与固定模板构造四态确定性夹具，
- *           复用 Foundation 原语验证交互，零 IPC 写盘与零真实外网请求。
+ * 背景：P1 已将设置简明与分离清空、伙伴自然简短窄屏提醒、首次授权默认折叠 JSON、
+ *       人话优先可核对完整原文报告、单一反馈槽及 640×400 单层滚动固定底栏全部回流正式组件。
+ * 设计意图：移除所有重复手抄的弹窗、提醒条与授权卡片布局，直接复用正式单源组件
+ *           （`HealthProactiveReminderBanner`、`PermissionConfirmCard`、`HealthFeedbackPreviewModal`
+ *           及 `buildPlainHealthHeadline`），仅保留四态确定性夹具、场景切换器、过期模拟按钮与外链拦截器。
  * 关键约束：
- * - 不调用 `window.electronAPI`，不修改正式设置或生产组件，不创建真实 GitHub Issue。
+ * - 不调用 `window.electronAPI`，不修改正式设置或真实数据，不创建真实 GitHub Issue。
  * - 外发草稿经受控拦截器验证：取消与过期绝不触发外链，打开草稿只提示「尚未提交」。
  */
 
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, ChevronRight, Copy, ExternalLink, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { type CSSProperties, useCallback, useMemo, useState } from 'react'
+import { Activity, ExternalLink, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import {
   APP_DIAGNOSTICS_FIRST_USE_CONSENT_NOTICE,
   APP_HEALTH_GITHUB_DISCLOSURE,
@@ -34,19 +29,17 @@ import {
   type AppHealthSummary,
 } from '../../shared/app-health'
 import { LAYOUT_CLASSES } from '../../shared/content-layout'
+import { PermissionConfirmCard } from '../chat/PermissionConfirmCard'
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { InlineNotice } from '../foundation/InlineNotice'
 import { MetricStrip } from '../foundation/MetricStrip'
-import { ModalShell } from '../foundation/ModalShell'
+import { HealthFeedbackPreviewModal, type HealthFeedbackNotice } from '../health/HealthFeedbackPreviewModal'
+import { HealthProactiveReminderBanner } from '../health/HealthProactiveReminderBanner'
+import { buildPlainHealthHeadline } from '../health/health-summary-presentation'
 import { SettingCard, SettingRow, SettingSwitch } from '../settings/SettingsFields'
 
 export type AppHealthCandidateScene = 'normal' | 'insufficient' | 'severe_lag' | 'open_failed'
-
-interface FeedbackMessage {
-  tone: 'info' | 'success' | 'warning' | 'danger'
-  text: string
-}
 
 const SCENE_OPTIONS: readonly { id: AppHealthCandidateScene; label: string }[] = [
   { id: 'normal', label: '正常' },
@@ -283,22 +276,6 @@ function buildFixtureSummary(scene: AppHealthCandidateScene): AppHealthSummary {
   })
 }
 
-function buildPlainHeadline(summary: AppHealthSummary): string {
-  if (summary.monitoringStatus === 'disabled') {
-    return '本地性能监测已关闭，目前没有保留采样记录。'
-  }
-  if (summary.severity === 'severe') {
-    const peakSec = summary.rendererMetrics.inputDelayMaxMs !== null
-      ? `${(summary.rendererMetrics.inputDelayMaxMs / 1000).toFixed(1)} 秒`
-      : '1 秒以上'
-    return `近期出现 ${summary.rendererMetrics.blockingIncidentCount} 次明显界面卡顿（最长约 ${peakSec}），与渲染/主线程繁忙、软件合成及转译运行时间重合。`
-  }
-  if (summary.severity === 'insufficient_data') {
-    return '目前积累的有效样本还不够，暂时无法判断卡顿原因。'
-  }
-  return '近期运行平稳，未观察到 1 秒以上的界面交互阻塞。'
-}
-
 export function AppHealthDiagnosticsCandidate({
   panelStyle,
   initialScene = 'normal',
@@ -312,24 +289,21 @@ export function AppHealthDiagnosticsCandidate({
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewRevision, setPreviewRevision] = useState(1)
   const [previewExpired, setPreviewExpired] = useState(false)
-  const [rawMarkdownOpen, setRawMarkdownOpen] = useState(false)
-  const [modalNotice, setModalNotice] = useState<FeedbackMessage | null>(null)
-  const [feedbackNotice, setFeedbackNotice] = useState<FeedbackMessage | null>(null)
+  const [modalNotice, setModalNotice] = useState<HealthFeedbackNotice | null>(null)
+  const [feedbackNotice, setFeedbackNotice] = useState<HealthFeedbackNotice | null>(null)
   const [lastInterceptedUrl, setLastInterceptedUrl] = useState<string | null>(null)
   const [consentPreviewOpen, setConsentPreviewOpen] = useState(false)
-  const [consentJsonOpen, setConsentJsonOpen] = useState(false)
 
   const summary = useMemo(() => buildFixtureSummary(scene), [scene])
   const markdown = useMemo(() => formatPerformanceFeedbackMarkdown(summary), [summary])
   const issueUrlInfo = useMemo(() => buildPerformanceGitHubIssueUrl(markdown), [markdown])
-  const plainHeadline = useMemo(() => buildPlainHeadline(summary), [summary])
+  const plainHeadline = useMemo(() => buildPlainHealthHeadline(summary), [summary])
 
   const selectScene = (next: AppHealthCandidateScene) => {
     setScene(next)
     setSamplesCleared(false)
     setReminderDismissed(false)
     setPreviewExpired(false)
-    setRawMarkdownOpen(false)
     setModalNotice(null)
     setFeedbackNotice(null)
     if (next === 'open_failed') {
@@ -339,7 +313,6 @@ export function AppHealthDiagnosticsCandidate({
 
   const openPreviewModal = useCallback(() => {
     setPreviewExpired(false)
-    setRawMarkdownOpen(false)
     setModalNotice(null)
     setPreviewRevision((rev) => rev + 1)
     setFeedbackNotice(null)
@@ -352,29 +325,14 @@ export function AppHealthDiagnosticsCandidate({
     setFeedbackNotice({ tone: 'info', text: '已取消外发，未访问任何外部地址。' })
   }, [])
 
-  useEffect(() => {
-    if (!previewOpen) return
-    // 背景：全局 Playground 外壳监听 Escape 返回上层视图。
-    // 设计意图：仅在预览弹窗打开时于捕获阶段消费 Escape 并执行取消，绝不触发外发或误退 Playground。
-    // 关键约束：取消操作必须保持零外链访问。
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        event.stopImmediatePropagation()
-        closePreviewModal()
-      }
-    }
-    window.addEventListener('keydown', onEscape, true)
-    return () => window.removeEventListener('keydown', onEscape, true)
-  }, [previewOpen, closePreviewModal])
-
   const copyReport = useCallback(async () => {
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(markdown)
+        setModalNotice({ tone: 'success', text: '已复制完整脱敏报告，可直接粘贴到 GitHub 反馈页。' })
+        return
       }
-      setModalNotice({ tone: 'success', text: '已复制完整脱敏报告，可直接粘贴到 GitHub 反馈页。' })
+      throw new Error('clipboard unavailable')
     } catch {
       setModalNotice({ tone: 'warning', text: '剪贴板暂不可用，请展开「核对完整脱敏原文」手动复制。' })
     }
@@ -390,7 +348,7 @@ export function AppHealthDiagnosticsCandidate({
       return
     }
     if (scene === 'open_failed') {
-      const msg: FeedbackMessage = {
+      const msg: HealthFeedbackNotice = {
         tone: 'danger',
         text: '无法在系统浏览器打开草稿页（模拟离线或无关联浏览器），请点击「复制脱敏报告」手动提交；当前尚未提交。',
       }
@@ -407,7 +365,7 @@ export function AppHealthDiagnosticsCandidate({
     if (interceptor) {
       const result = await interceptor(issueUrlInfo.url)
       if (!result.ok) {
-        const errMsg: FeedbackMessage = {
+        const errMsg: HealthFeedbackNotice = {
           tone: 'danger',
           text: result.error || '浏览器打开失败，请改用「复制脱敏报告」手动提交；尚未提交。',
         }
@@ -416,7 +374,7 @@ export function AppHealthDiagnosticsCandidate({
         return
       }
       setLastInterceptedUrl(issueUrlInfo.url)
-      const okMsg: FeedbackMessage = {
+      const okMsg: HealthFeedbackNotice = {
         tone: 'success',
         text: '已在拦截器中打开 GitHub Issue 草稿（尚未提交，未创建真实 Issue）。',
       }
@@ -426,7 +384,7 @@ export function AppHealthDiagnosticsCandidate({
     }
 
     setLastInterceptedUrl(issueUrlInfo.url)
-    const dryRunMsg: FeedbackMessage = {
+    const dryRunMsg: HealthFeedbackNotice = {
       tone: 'success',
       text: '隔离预览已验证草稿链接合法（尚未提交，Playground 不访问外网）。',
     }
@@ -441,17 +399,6 @@ export function AppHealthDiagnosticsCandidate({
       : summary.severity === 'severe'
         ? { label: '近期严重卡顿', tone: 'danger' as const }
         : { label: '运行平稳', tone: 'success' as const }
-
-  // 弹窗顶部单一反馈槽：同一时刻严格只渲染 1 条 InlineNotice，彻底避免重复提示或堆叠 Toast
-  const activeModalStatus: FeedbackMessage = previewExpired
-    ? { tone: 'warning', text: '当前冻结预览已过期，请点击「重新生成预览」后再打开 GitHub 草稿。' }
-    : modalNotice
-      ? modalNotice
-      : scene === 'open_failed'
-        ? { tone: 'danger', text: '无法在系统浏览器打开草稿页（模拟离线或无关联浏览器）。可先点击「复制脱敏报告」手动粘贴到 GitHub；当前未提交。' }
-        : issueUrlInfo.urlTooLong
-          ? { tone: 'warning', text: '脱敏报告超出浏览器地址栏安全长度，请点击「复制脱敏报告」手动提交；不会自动提交。' }
-          : { tone: 'info', text: APP_HEALTH_GITHUB_DISCLOSURE }
 
   const metrics = useMemo(() => [
     {
@@ -492,7 +439,7 @@ export function AppHealthDiagnosticsCandidate({
             <div className="flex items-center gap-2">
               <Activity size={15} style={{ color: 'var(--accent-fg)' }} aria-hidden="true" />
               <span className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                性能监测与卡顿反馈（候选）
+                性能监测与卡顿反馈（隔离样张）
               </span>
             </div>
             <div
@@ -519,7 +466,6 @@ export function AppHealthDiagnosticsCandidate({
             </div>
           </div>
 
-          {/* 1. 简明设置开关：减少技术堆砌，只保留生效范围与隐私底线 */}
           <SettingSwitch
             checked={monitoringEnabled}
             label="卡顿监测"
@@ -547,49 +493,22 @@ export function AppHealthDiagnosticsCandidate({
             />
           </div>
 
-          {/* 2. 伙伴自然简短轻提示（窄屏/侧栏挤压态上下排布、宽屏左右排布，避免 377px–760px 挤成多行） */}
+          {/* 复用正式单源伙伴轻提示组件 */}
           {scene === 'severe_lag' && monitoringEnabled && proactiveTipsEnabled && !reminderDismissed && (
-            <div
-              role="status"
-              data-testid="app-health-proactive-banner"
-              className="flex flex-col gap-2.5 rounded-[var(--radius-md)] border px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between"
-              style={{
-                borderColor: 'color-mix(in srgb, var(--warning) 35%, var(--border-subtle))',
-                background: 'color-mix(in srgb, var(--warning) 8%, var(--bg-secondary))',
+            <HealthProactiveReminderBanner
+              companionName="小林"
+              incidentCount={summary.rendererMetrics.blockingIncidentCount}
+              maxBlockingMs={summary.rendererMetrics.inputDelayMaxMs ?? undefined}
+              headline="刚才界面有点卡顿。"
+              factSummary="记录只保存在本机"
+              onOpenReport={openPreviewModal}
+              onDismiss={() => {
+                setReminderDismissed(true)
+                setFeedbackNotice({ tone: 'info', text: '今日不再弹出卡顿提醒（不影响对话记录）。' })
               }}
-            >
-              <div className="min-w-0 space-y-0.5" data-testid="app-health-banner-text">
-                <div className="text-[13px] font-medium leading-snug" style={{ color: 'var(--text-primary)' }}>
-                  小林：刚才卡了 4 次，我记下来了。要看看怎么回事吗？
-                </div>
-                <div className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  最长一次约 2.6 秒 · 记录只保存在本机
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2" data-testid="app-health-banner-actions">
-                <ActionButton
-                  size="sm"
-                  tone="accent"
-                  onClick={openPreviewModal}
-                  data-testid="app-health-banner-open-preview"
-                >
-                  查看报告
-                </ActionButton>
-                <ActionButton
-                  size="sm"
-                  onClick={() => {
-                    setReminderDismissed(true)
-                    setFeedbackNotice({ tone: 'info', text: '今日不再弹出卡顿提醒（不影响对话记录）。' })
-                  }}
-                  data-testid="app-health-banner-dismiss"
-                >
-                  今日不再提醒
-                </ActionButton>
-              </div>
-            </div>
+            />
           )}
 
-          {/* 3. 人话结论和建议优先，指标与归因分清层次 */}
           <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }} data-testid="app-health-diagnosis-grid">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -642,7 +561,6 @@ export function AppHealthDiagnosticsCandidate({
             </div>
           </div>
 
-          {/* 4. 主反馈入口与「清空样本」分离：常用主动作与清理动作不肩并肩 */}
           <div className="border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
             <SettingRow
               label="脱敏性能报告"
@@ -651,10 +569,7 @@ export function AppHealthDiagnosticsCandidate({
               <div className="flex flex-wrap items-center gap-2">
                 <ActionButton
                   size="sm"
-                  onClick={() => {
-                    setConsentPreviewOpen((open) => !open)
-                    setConsentJsonOpen(false)
-                  }}
+                  onClick={() => setConsentPreviewOpen((open) => !open)}
                   data-testid="app-health-toggle-consent-preview"
                 >
                   <ShieldCheck size={12} aria-hidden="true" />
@@ -695,88 +610,27 @@ export function AppHealthDiagnosticsCandidate({
             </SettingRow>
           </div>
 
-          {/* 5. 首次授权候选卡片：保留完整隐私披露与「本地查看（不发给模型）」，调用参数 JSON 默认折叠 */}
+          {/* 复用正式单源首次授权确认卡片（隔离回调，不写生产权限状态） */}
           {consentPreviewOpen && (
-            <div
-              className="space-y-3 rounded-[var(--radius-md)] border p-4"
-              style={{ borderColor: 'var(--border-color)', background: 'var(--bg-secondary)' }}
-              data-testid="app-health-consent-card"
-            >
-              <div className="flex items-center gap-1.5 text-[13.5px] font-semibold" style={{ color: 'var(--accent-fg)' }}>
-                <ShieldCheck size={14} aria-hidden="true" />
-                首次性能摘要授权确认
-              </div>
-              <p className="m-0 text-[12.5px]" style={{ color: 'var(--text-primary)' }}>
-                伙伴希望读取最近 5 分钟的脱敏性能摘要，用于帮你判断刚才为什么变卡。
-              </p>
-              <InlineNotice tone="info" testId="app-health-consent-notice">
-                {APP_DIAGNOSTICS_FIRST_USE_CONSENT_NOTICE}
-              </InlineNotice>
-              <div>
-                <ActionButton
-                  size="sm"
-                  variant="plain"
-                  aria-expanded={consentJsonOpen}
-                  onClick={() => setConsentJsonOpen((open) => !open)}
-                  data-testid="app-health-consent-json-toggle"
-                  className="!px-1.5 text-[11.5px]"
-                >
-                  <ChevronRight
-                    size={12}
-                    aria-hidden="true"
-                    className={`transition-transform ${consentJsonOpen ? 'rotate-90' : ''}`}
-                  />
-                  {consentJsonOpen ? '收起调用参数' : '查看调用参数'}
-                </ActionButton>
-                {consentJsonOpen && (
-                  <pre
-                    className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border px-3 py-2 font-mono text-[11px]"
-                    style={{
-                      borderColor: 'var(--border-subtle)',
-                      background: 'var(--bg-primary)',
-                      color: 'var(--text-secondary)',
-                    }}
-                    data-testid="app-health-consent-json"
-                  >
-                    {`app_diagnostics\n${JSON.stringify({ scope: 'last_5m' }, null, 2)}`}
-                  </pre>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                <ActionButton
-                  size="sm"
-                  onClick={() => {
-                    setConsentPreviewOpen(false)
-                    openPreviewModal()
-                    setFeedbackNotice({ tone: 'info', text: '已改为仅在本地查看摘要，未发送给模型。' })
-                  }}
-                  data-testid="app-health-consent-view-local"
-                  className="mr-auto"
-                >
-                  本地查看（不发给模型）
-                </ActionButton>
-                <ActionButton
-                  size="sm"
-                  onClick={() => {
-                    setConsentPreviewOpen(false)
-                    setFeedbackNotice({ tone: 'info', text: '已拒绝本次读取，未向模型提供性能摘要。' })
-                  }}
-                  data-testid="app-health-consent-deny"
-                >
-                  拒绝
-                </ActionButton>
-                <ActionButton
-                  size="sm"
-                  tone="accent"
-                  onClick={() => {
-                    setConsentPreviewOpen(false)
-                    setFeedbackNotice({ tone: 'success', text: '已授权本次读取脱敏摘要（隔离样张）。' })
-                  }}
-                  data-testid="app-health-consent-allow"
-                >
-                  允许执行
-                </ActionButton>
-              </div>
+            <div data-testid="app-health-consent-card">
+              <PermissionConfirmCard
+                toolName="app_diagnostics"
+                args={{ scope: 'last_5m', _privacyNotice: APP_DIAGNOSTICS_FIRST_USE_CONSENT_NOTICE }}
+                embedded
+                onViewLocalDiagnostics={() => {
+                  setConsentPreviewOpen(false)
+                  openPreviewModal()
+                  setFeedbackNotice({ tone: 'info', text: '已改为仅在本地查看摘要，未发送给模型。' })
+                }}
+                onDeny={() => {
+                  setConsentPreviewOpen(false)
+                  setFeedbackNotice({ tone: 'info', text: '已拒绝本次读取，未向模型提供性能摘要。' })
+                }}
+                onAllow={() => {
+                  setConsentPreviewOpen(false)
+                  setFeedbackNotice({ tone: 'success', text: '已授权本次读取脱敏摘要（隔离样张）。' })
+                }}
+              />
             </div>
           )}
 
@@ -795,30 +649,24 @@ export function AppHealthDiagnosticsCandidate({
         </div>
       </SettingCard>
 
-      {/* 6. 预览弹窗：固定顶栏 + 单层滚动正文（人话优先 + 可展开完整原文） + 固定底栏操作区 */}
-      <ModalShell
+      {/* 复用正式单源冻结报告预览弹窗，仅通过 headerAction 注入 Playground 模拟过期按钮 */}
+      <HealthFeedbackPreviewModal
         open={previewOpen}
         onClose={closePreviewModal}
-        ariaLabel="脱敏性能报告预览"
-        closeOnBackdrop={false}
-        closeOnEscape={false}
-        testId="app-health-preview-modal"
-        panelStyle={panelStyle}
-        panelClassName="flex max-h-[min(88vh,calc(100vh-1.5rem))] w-full max-w-xl flex-col overflow-hidden p-0"
-      >
-        <div
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5"
-          style={{ borderColor: 'var(--border-subtle)' }}
-          data-testid="app-health-preview-header"
-        >
-          <div className="min-w-0">
-            <h3 className="m-0 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              脱敏性能报告预览（快照 #{previewRevision}）
-            </h3>
-            <p className="m-0 mt-0.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-              {APP_HEALTH_GITHUB_REPO} · 不会自动提交
-            </p>
-          </div>
+        title={`脱敏性能报告预览（快照 #${previewRevision}）`}
+        targetRepo={APP_HEALTH_GITHUB_REPO}
+        disclosure={APP_HEALTH_GITHUB_DISCLOSURE}
+        summary={summary}
+        markdown={markdown}
+        expired={previewExpired}
+        urlTooLong={issueUrlInfo.urlTooLong}
+        notice={modalNotice}
+        openFailedBanner={
+          scene === 'open_failed' && !modalNotice
+            ? '无法在系统浏览器打开草稿页（模拟离线或无关联浏览器）。可先点击「复制脱敏报告」手动粘贴到 GitHub；当前未提交。'
+            : null
+        }
+        headerAction={
           <ActionButton
             size="sm"
             onClick={() => {
@@ -836,112 +684,11 @@ export function AppHealthDiagnosticsCandidate({
             <RefreshCw size={12} aria-hidden="true" />
             {previewExpired ? '重新生成预览' : '模拟预览过期'}
           </ActionButton>
-        </div>
-
-        <div
-          className="scrollbar-hover min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5 sm:px-5"
-          data-testid="app-health-preview-body"
-        >
-          <InlineNotice tone={activeModalStatus.tone} testId="app-health-modal-status">
-            {activeModalStatus.text}
-          </InlineNotice>
-
-          <div className="space-y-2.5 text-[12.5px]" data-testid="app-health-preview-plain-summary">
-            <div>
-              <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                结论摘要
-              </div>
-              <p className="m-0 mt-1 text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                {plainHeadline}
-              </p>
-            </div>
-
-            {summary.diagnosis.suggestions.length > 0 && (
-              <div>
-                <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                  建议优先尝试
-                </div>
-                <ul className="m-0 mt-1 list-none space-y-1 p-0" style={{ color: 'var(--text-secondary)' }}>
-                  {summary.diagnosis.suggestions.map((code) => (
-                    <li key={code}>· {renderSuggestionText(code)}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {summary.diagnosis.observedFacts.length > 0 && (
-              <div>
-                <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                  可核实事实与采集边界
-                </div>
-                <ul className="m-0 mt-1 list-none space-y-1 p-0" style={{ color: 'var(--text-secondary)' }}>
-                  {summary.diagnosis.observedFacts.slice(0, 4).map((fact, idx) => (
-                    <li key={`${fact.code}-${idx}`}>· {renderFactText(fact)}</li>
-                  ))}
-                  {summary.diagnosis.missingEvidence.slice(0, 2).map((code) => (
-                    <li key={code} style={{ color: 'var(--text-muted)' }}>· [边界] {renderMissingEvidenceText(code)}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-
-          <div className="border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
-            <ActionButton
-              size="sm"
-              variant="plain"
-              aria-expanded={rawMarkdownOpen}
-              onClick={() => setRawMarkdownOpen((open) => !open)}
-              data-testid="app-health-preview-raw-toggle"
-              className="!px-1.5 text-[12px]"
-            >
-              <ChevronRight
-                size={13}
-                aria-hidden="true"
-                className={`transition-transform ${rawMarkdownOpen ? 'rotate-90' : ''}`}
-              />
-              {rawMarkdownOpen ? '收起完整脱敏原文' : '核对完整脱敏原文（与发送至 GitHub 的内容完全一致）'}
-            </ActionButton>
-            {rawMarkdownOpen && (
-              <pre
-                className="mt-2 whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[11.5px] leading-5"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  background: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                }}
-                data-testid="app-health-preview-markdown"
-              >
-                {markdown}
-              </pre>
-            )}
-          </div>
-        </div>
-
-        <div
-          className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3 sm:px-5"
-          style={{ borderColor: 'var(--border-subtle)' }}
-          data-testid="app-health-preview-footer"
-        >
-          <ActionButton size="sm" onClick={() => { void copyReport() }} data-testid="app-health-preview-copy">
-            <Copy size={12} aria-hidden="true" />
-            复制脱敏报告
-          </ActionButton>
-          <ActionButton size="sm" onClick={closePreviewModal} data-testid="app-health-preview-cancel">
-            取消
-          </ActionButton>
-          <ActionButton
-            size="sm"
-            tone="accent"
-            disabled={previewExpired}
-            onClick={() => { void openDraft() }}
-            data-testid="app-health-preview-open-github"
-          >
-            <ExternalLink size={12} aria-hidden="true" />
-            在 GitHub 打开草稿
-          </ActionButton>
-        </div>
-      </ModalShell>
+        }
+        onCopy={() => { void copyReport() }}
+        onOpenDraft={() => { void openDraft() }}
+        panelStyle={panelStyle}
+      />
     </div>
   )
 }

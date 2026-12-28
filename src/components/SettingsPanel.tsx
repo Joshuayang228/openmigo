@@ -1032,16 +1032,12 @@ export function SettingsPanel({
         if (enabled) {
           await syncAppHealthCollectorWithMain()
           dispatchAppHealthMonitoringChanged(true)
-          toast('已开启本地性能监测', 'success')
         } else {
           appHealthCollector.stop()
           setHealthPreviewOpen(false)
           dispatchAppHealthMonitoringChanged(false)
-          toast('已关闭本地性能监测并清空内存样本', 'info')
         }
         await refreshHealthSummary()
-      } else {
-        toast(enabled ? '已开启严重卡顿后伙伴轻提示' : '已关闭严重卡顿后伙伴轻提示', 'info')
       }
     } catch {
       toast('性能监测设置保存失败，请重试', 'error')
@@ -1056,7 +1052,6 @@ export function SettingsPanel({
     try {
       await window.electronAPI.health.clearSamples()
       await refreshHealthSummary()
-      toast('已清空本地内存性能样本', 'info')
     } catch {
       toast('清空性能样本失败，请重试', 'error')
     } finally {
@@ -1126,11 +1121,6 @@ export function SettingsPanel({
           open={healthPreviewOpen}
           scope="last_5m"
           onClose={() => setHealthPreviewOpen(false)}
-          onNotice={(notice) => {
-            if (notice.tone === 'success') toast(notice.text, 'success')
-            else if (notice.tone === 'danger') toast(notice.text, 'error')
-            else if (notice.tone === 'warning') toast(notice.text, 'warning')
-          }}
         />
       )}
     </>

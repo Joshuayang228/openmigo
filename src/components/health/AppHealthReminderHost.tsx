@@ -130,6 +130,8 @@ export function AppHealthReminderHost({
           <div className="mx-auto w-full" style={{ maxWidth: 'var(--layout-width)' }}>
             <HealthProactiveReminderBanner
               companionName={companionName}
+              incidentCount={reminder.incidentCount}
+              maxBlockingMs={reminder.maxBlockingMs}
               headline={reminder.headline}
               factSummary={reminder.factSummary}
               onOpenReport={handleOpenReport}

@@ -194,8 +194,8 @@ export function AboutSettingsContent({
               <SettingSwitch
                 checked={health.monitoringEnabled}
                 disabled={health.saving}
-                label="本地性能监测"
-                description="仅在内存中保留最近 10 分钟（最多 1 MiB）采样；关闭立即清空样本，退出自动清空，不写入数据库。"
+                label="卡顿监测"
+                description="只在本机保留最近 10 分钟的性能记录，关闭监测或退出应用时清空。"
                 onChange={health.onMonitoringEnabledChange}
                 testId={`${testIdPrefix}settings-app-health-monitoring`}
               />
@@ -204,8 +204,8 @@ export function AboutSettingsContent({
                 <SettingSwitch
                   checked={health.proactiveTipsEnabled}
                   disabled={!health.monitoringEnabled || health.saving}
-                  label="严重卡顿后伙伴轻提示"
-                  description="前台连续出现多次 1 秒以上阻塞并在恢复后提示一次；静音、勿扰与每日额度优先。"
+                  label="卡顿时提醒我"
+                  description="连续卡顿后，伙伴会在界面恢复时提醒你。静音或勿扰时不打扰。"
                   onChange={health.onProactiveTipsEnabledChange}
                   testId={`${testIdPrefix}settings-app-health-proactive`}
                 />
@@ -228,7 +228,7 @@ export function AboutSettingsContent({
               <div className="border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
                 <SettingRow
                   label="脱敏性能报告"
-                  description={`仅包含白名单指标与诊断摘要，固定目标 ${APP_HEALTH_GITHUB_REPO}；技术细节可在 Debug 中查看。`}
+                  description={`不含设备/角色/模型名、会话、密钥或原始日志；确认后前往 ${APP_HEALTH_GITHUB_REPO}。`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     {health.summary && (
@@ -259,17 +259,6 @@ export function AboutSettingsContent({
                         </Badge>
                       </span>
                     )}
-                    {health.onClearSamples && (
-                      <ActionButton
-                        size="sm"
-                        disabled={!health.monitoringEnabled || health.saving}
-                        onClick={health.onClearSamples}
-                        data-testid={`${testIdPrefix}about-health-clear-samples`}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                        清空样本
-                      </ActionButton>
-                    )}
                     {developerMode && health.onOpenHealthDebug && (
                       <ActionButton
                         size="sm"
@@ -288,12 +277,46 @@ export function AboutSettingsContent({
                         data-testid={`${testIdPrefix}about-health-open-preview`}
                       >
                         <ExternalLink size={12} aria-hidden="true" />
-                        预览并反馈性能
+                        查看报告
                       </ActionButton>
                     )}
                   </div>
                 </SettingRow>
               </div>
+
+              {health.onClearSamples && (
+                <div
+                  className="border-t pt-4"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                  data-testid={`${testIdPrefix}about-health-clear-row`}
+                >
+                  <SettingRow
+                    label="本地性能记录"
+                    description={
+                      !health.monitoringEnabled
+                        ? '监测已关闭，暂无记录。'
+                        : (health.summary?.bufferStats.sampleCount ?? 0) > 0
+                          ? `已暂存 ${health.summary?.bufferStats.sampleCount} 条记录，退出应用时清空。`
+                          : '暂无记录。'
+                    }
+                  >
+                    <ActionButton
+                      size="sm"
+                      variant="plain"
+                      disabled={
+                        !health.monitoringEnabled
+                        || health.saving
+                        || (health.summary != null && health.summary.bufferStats.sampleCount === 0)
+                      }
+                      onClick={health.onClearSamples}
+                      data-testid={`${testIdPrefix}about-health-clear-samples`}
+                    >
+                      <Trash2 size={12} aria-hidden="true" />
+                      清除记录
+                    </ActionButton>
+                  </SettingRow>
+                </div>
+              )}
             </div>
           </SettingCard>
         </SettingGroup>

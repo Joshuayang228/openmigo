@@ -11,17 +11,26 @@
  * - 打开草稿成功文案只能表述「尚未提交」，绝不伪称「已提交」。
  */
 
-import { type CSSProperties, type ReactNode, useEffect } from 'react'
-import { Copy, ExternalLink, RefreshCw } from 'lucide-react'
-import { APP_HEALTH_GITHUB_DISCLOSURE, APP_HEALTH_GITHUB_REPO } from '../../shared/app-health'
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react'
+import { ChevronRight, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
+import {
+  APP_HEALTH_GITHUB_DISCLOSURE,
+  APP_HEALTH_GITHUB_REPO,
+  renderFactText,
+  renderMissingEvidenceText,
+  renderSuggestionText,
+  type AppHealthSummary,
+} from '../../shared/app-health'
 import { ActionButton } from '../foundation/ActionButton'
 import { InlineNotice } from '../foundation/InlineNotice'
 import { ModalShell } from '../foundation/ModalShell'
+import {
+  buildPlainHealthHeadline,
+  resolveHealthModalStatus,
+  type HealthFeedbackNotice,
+} from './health-summary-presentation'
 
-export interface HealthFeedbackNotice {
-  tone: 'info' | 'success' | 'warning' | 'danger'
-  text: string
-}
+export type { HealthFeedbackNotice }
 
 export interface HealthFeedbackPreviewModalProps {
   open: boolean
@@ -29,6 +38,7 @@ export interface HealthFeedbackPreviewModalProps {
   title?: string
   targetRepo?: string
   disclosure?: string
+  summary?: AppHealthSummary | null
   markdown: string | null
   loading?: boolean
   loadError?: string | null
@@ -50,6 +60,7 @@ export function HealthFeedbackPreviewModal({
   title = '脱敏性能报告预览',
   targetRepo = APP_HEALTH_GITHUB_REPO,
   disclosure = APP_HEALTH_GITHUB_DISCLOSURE,
+  summary = null,
   markdown,
   loading = false,
   loadError = null,
@@ -64,8 +75,13 @@ export function HealthFeedbackPreviewModal({
   onOpenDraft,
   panelStyle,
 }: HealthFeedbackPreviewModalProps) {
+  const [rawMarkdownOpen, setRawMarkdownOpen] = useState(false)
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setRawMarkdownOpen(false)
+      return
+    }
     // 背景：全局 App 与 Playground 外壳均监听 Escape 返回上层视图。
     // 设计意图：仅在预览弹窗开启期间于捕获阶段消费 Escape 并触发取消关闭，避免误关底层页面。
     // 关键约束：取消绝不触发外发草稿回调。
@@ -83,6 +99,16 @@ export function HealthFeedbackPreviewModal({
 
   const canCopy = Boolean(markdown) && !loading
   const canOpenDraft = Boolean(markdown) && !loading && !loadError && !expired && !urlTooLong && !opening
+  const plainHeadline = summary ? buildPlainHealthHeadline(summary) : null
+
+  // 单一状态槽：隐私与外发披露独立常驻，复制/失败/过期反馈均走唯一 InlineNotice 且永不覆盖披露
+  const activeModalStatus = resolveHealthModalStatus({
+    expired,
+    loadError,
+    openFailedBanner,
+    notice,
+    urlTooLong,
+  })
 
   return (
     <ModalShell
@@ -93,54 +119,50 @@ export function HealthFeedbackPreviewModal({
       closeOnEscape={false}
       testId="app-health-preview-modal"
       panelStyle={panelStyle}
-      panelClassName="max-w-xl max-h-[90vh] overflow-y-auto p-5"
+      panelClassName="flex max-h-[min(88vh,calc(100vh-1.5rem))] w-full max-w-xl flex-col overflow-hidden p-0"
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {title}
-            </h3>
-            <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              目标仓库：{targetRepo} · {expired ? '预览已过期，需重新预览' : '已冻结快照，打开草稿不会自动提交'}
-            </p>
-          </div>
-          {headerAction ?? (onRefresh ? (
-            <ActionButton
-              size="sm"
-              disabled={loading || opening}
-              onClick={onRefresh}
-              data-testid="app-health-preview-refresh"
-            >
-              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-              重新生成预览
-            </ActionButton>
-          ) : null)}
+      <div
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5"
+        style={{ borderColor: 'var(--border-subtle)' }}
+        data-testid="app-health-preview-header"
+      >
+        <div className="min-w-0">
+          <h3 className="m-0 text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+            {title}
+          </h3>
+          <p className="m-0 mt-0.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            {targetRepo} · 不会自动提交
+          </p>
+        </div>
+        {headerAction ?? (onRefresh ? (
+          <ActionButton
+            size="sm"
+            disabled={loading || opening}
+            onClick={onRefresh}
+            data-testid="app-health-preview-refresh"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+            重新生成预览
+          </ActionButton>
+        ) : null)}
+      </div>
+
+      <div
+        className="scrollbar-hover min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5 sm:px-5"
+        data-testid="app-health-preview-body"
+      >
+        <div
+          className="flex items-start gap-2 text-[11.5px] leading-relaxed"
+          style={{ color: 'var(--text-secondary)' }}
+          data-testid="app-health-preview-disclosure"
+        >
+          <ShieldCheck size={13} className="mt-0.5 shrink-0" style={{ color: 'var(--accent-fg)' }} aria-hidden="true" />
+          <span>{disclosure}</span>
         </div>
 
-        <InlineNotice tone={expired || urlTooLong ? 'warning' : 'info'} testId="app-health-preview-disclosure">
-          {expired
-            ? '当前冻结预览已过期，为避免外发过时摘要，请点击「重新生成预览」后再打开 GitHub 草稿。'
-            : urlTooLong
-              ? '当前脱敏报告超出浏览器地址栏安全长度，请点击「复制脱敏报告」后手动粘贴到 GitHub Issue；不会自动提交。'
-              : disclosure}
-        </InlineNotice>
-
-        {loadError && (
-          <InlineNotice tone="danger" testId="app-health-preview-load-error">
-            {loadError}
-          </InlineNotice>
-        )}
-
-        {openFailedBanner && (
-          <InlineNotice tone="danger" testId="app-health-open-failed-notice">
-            {openFailedBanner}
-          </InlineNotice>
-        )}
-
-        {notice && (
-          <InlineNotice tone={notice.tone} testId="app-health-preview-notice">
-            {notice.text}
+        {activeModalStatus && (
+          <InlineNotice tone={activeModalStatus.tone} testId="app-health-modal-status">
+            {activeModalStatus.text}
           </InlineNotice>
         )}
 
@@ -152,49 +174,131 @@ export function HealthFeedbackPreviewModal({
               background: 'var(--bg-secondary)',
               color: 'var(--text-muted)',
             }}
-            role="status"
             data-testid="app-health-preview-loading"
           >
             正在生成严格脱敏的性能报告快照…
           </div>
-        ) : markdown ? (
-          <pre
-            className="scrollbar-hover max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[11.5px] leading-5"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              background: 'var(--bg-secondary)',
-              color: 'var(--text-primary)',
-            }}
-            data-testid="app-health-preview-markdown"
-          >
-            {markdown}
-          </pre>
-        ) : null}
+        ) : (
+          <>
+            {summary && plainHeadline && (
+              <div className="space-y-2.5 text-[12.5px]" data-testid="app-health-preview-plain-summary">
+                <div>
+                  <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                    结论摘要
+                  </div>
+                  <p className="m-0 mt-1 text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                    {plainHeadline}
+                  </p>
+                </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-          <ActionButton
-            size="sm"
-            disabled={!canCopy}
-            onClick={onCopy}
-            data-testid="app-health-preview-copy"
-          >
-            <Copy size={12} aria-hidden="true" />
-            复制脱敏报告
-          </ActionButton>
-          <ActionButton size="sm" onClick={onClose} data-testid="app-health-preview-cancel">
-            取消
-          </ActionButton>
-          <ActionButton
-            size="sm"
-            tone="accent"
-            disabled={!canOpenDraft}
-            onClick={onOpenDraft}
-            data-testid="app-health-preview-open-github"
-          >
-            <ExternalLink size={12} aria-hidden="true" />
-            {opening ? '正在打开草稿…' : '在 GitHub 打开草稿'}
-          </ActionButton>
-        </div>
+                {summary.diagnosis.suggestions.length > 0 && (
+                  <div>
+                    <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                      建议优先尝试
+                    </div>
+                    <ul className="m-0 mt-1 list-none space-y-1 p-0" style={{ color: 'var(--text-secondary)' }}>
+                      {summary.diagnosis.suggestions.map((code) => (
+                        <li key={code}>· {renderSuggestionText(code)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(summary.diagnosis.observedFacts.length > 0 || summary.diagnosis.missingEvidence.length > 0) && (
+                  <div>
+                    <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                      可核实事实与采集边界
+                    </div>
+                    <ul className="m-0 mt-1 list-none space-y-1 p-0" style={{ color: 'var(--text-secondary)' }}>
+                      {summary.diagnosis.observedFacts.slice(0, 4).map((fact, idx) => (
+                        <li key={`${fact.code}-${idx}`}>· {renderFactText(fact)}</li>
+                      ))}
+                      {summary.diagnosis.missingEvidence.slice(0, 2).map((code) => (
+                        <li key={code} style={{ color: 'var(--text-muted)' }}>· [边界] {renderMissingEvidenceText(code)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {markdown && (
+              summary ? (
+                <div className="border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <ActionButton
+                    size="sm"
+                    variant="plain"
+                    aria-expanded={rawMarkdownOpen}
+                    onClick={() => setRawMarkdownOpen((isOpen) => !isOpen)}
+                    data-testid="app-health-preview-raw-toggle"
+                    className="!px-1.5 text-[12px]"
+                  >
+                    <ChevronRight
+                      size={13}
+                      aria-hidden="true"
+                      className={`transition-transform ${rawMarkdownOpen ? 'rotate-90' : ''}`}
+                    />
+                    {rawMarkdownOpen ? '收起完整脱敏原文' : '核对完整脱敏原文（与发送至 GitHub 的内容完全一致）'}
+                  </ActionButton>
+                  {rawMarkdownOpen && (
+                    <pre
+                      className="mt-2 whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[11.5px] leading-5"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--bg-secondary)',
+                        color: 'var(--text-primary)',
+                      }}
+                      data-testid="app-health-preview-markdown"
+                    >
+                      {markdown}
+                    </pre>
+                  )}
+                </div>
+              ) : (
+                <pre
+                  className="whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[11.5px] leading-5"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    background: 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                  }}
+                  data-testid="app-health-preview-markdown"
+                >
+                  {markdown}
+                </pre>
+              )
+            )}
+          </>
+        )}
+      </div>
+
+      <div
+        className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3 sm:px-5"
+        style={{ borderColor: 'var(--border-subtle)' }}
+        data-testid="app-health-preview-footer"
+      >
+        <ActionButton
+          size="sm"
+          disabled={!canCopy}
+          onClick={onCopy}
+          data-testid="app-health-preview-copy"
+        >
+          <Copy size={12} aria-hidden="true" />
+          复制脱敏报告
+        </ActionButton>
+        <ActionButton size="sm" onClick={onClose} data-testid="app-health-preview-cancel">
+          取消
+        </ActionButton>
+        <ActionButton
+          size="sm"
+          tone="accent"
+          disabled={!canOpenDraft}
+          onClick={onOpenDraft}
+          data-testid="app-health-preview-open-github"
+        >
+          <ExternalLink size={12} aria-hidden="true" />
+          {opening ? '正在打开草稿…' : '在 GitHub 打开草稿'}
+        </ActionButton>
       </div>
     </ModalShell>
   )

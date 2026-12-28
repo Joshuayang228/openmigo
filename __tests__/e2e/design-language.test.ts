@@ -695,9 +695,24 @@ for (const [theme, width] of [['porcelain-blue', 1200], ['yao-stone', 746]] as c
     await page.addInitScript(() => {
       const calls: string[] = []
       ;(window as unknown as { __interceptedHealthUrls?: string[] }).__interceptedHealthUrls = calls
+      ;(window as unknown as { __candidateClipboardMode?: 'ok' | 'fail' }).__candidateClipboardMode = 'ok'
       ;(window as unknown as { __appHealthOpenExternalInterceptor?: (url: string) => Promise<{ ok: boolean }> }).__appHealthOpenExternalInterceptor = async (url: string) => {
         calls.push(url)
         return { ok: true }
+      }
+      try {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async () => {
+              if ((window as unknown as { __candidateClipboardMode?: string }).__candidateClipboardMode === 'fail') {
+                throw new Error('clipboard denied')
+              }
+            },
+          },
+        })
+      } catch {
+        // ignore if restricted
       }
     })
     await page.goto('/')
@@ -747,26 +762,30 @@ for (const [theme, width] of [['porcelain-blue', 1200], ['yao-stone', 746]] as c
     await healthCard.getByTestId('app-health-toggle-consent-preview').click()
     const consentCard = healthCard.getByTestId('app-health-consent-card')
     await expect(consentCard).toBeVisible()
-    await expect(consentCard.getByTestId('app-health-consent-notice')).toContainText('随本次对话历史保存在本地')
-    // 调用参数 JSON 默认折叠，可按需展开核对
-    await expect(consentCard.getByTestId('app-health-consent-json')).toHaveCount(0)
-    await consentCard.getByTestId('app-health-consent-json-toggle').click()
-    await expect(consentCard.getByTestId('app-health-consent-json')).toContainText('"scope": "last_5m"')
+    await expect(consentCard.getByTestId('permission-confirm-privacy-notice')).toContainText('随本次对话历史保存在本地')
+    // 调用参数 JSON 默认折叠，可按需展开核对（复用正式 PermissionConfirmCard）
+    await expect(consentCard.getByTestId('permission-confirm-json')).toHaveCount(0)
+    await consentCard.getByTestId('permission-confirm-json-toggle').click()
+    await expect(consentCard.getByTestId('permission-confirm-json')).toContainText('"scope": "last_5m"')
     await page.screenshot({ path: info.outputPath(`app-health-candidate-${theme}-${width}.png`) })
 
     // 点击「本地查看（不发给模型）」直接打开本地预览弹窗且不触发外发
-    await consentCard.getByTestId('app-health-consent-view-local').click()
+    await consentCard.getByTestId('permission-confirm-view-local').click()
     const modal = page.getByTestId('app-health-preview-modal')
     await expect(modal).toBeVisible()
-    // 报告人话结论与建议优先，完整脱敏原文默认折叠、可一键展开且与正文共用单层滚动
+    // 常驻隐私外发披露在初始态与复制后均保持可见；报告人话结论与建议优先，完整脱敏原文默认折叠、可一键展开且与正文共用单层滚动
+    await expect(modal.getByTestId('app-health-preview-disclosure')).toContainText('GitHub')
+    await expect(modal.locator('[role="status"], [role="alert"]')).toHaveCount(0)
+    await modal.getByTestId('app-health-preview-copy').click()
+    await expect(modal.getByTestId('app-health-preview-disclosure')).toBeVisible()
+    await expect(modal.getByTestId('app-health-modal-status')).toContainText('已复制完整脱敏报告')
+    await expect(modal.locator('[role="status"], [role="alert"]')).toHaveCount(1)
     await expect(modal.getByTestId('app-health-preview-plain-summary')).toContainText('建议优先尝试')
     await expect(modal.getByTestId('app-health-preview-markdown')).toHaveCount(0)
     await modal.getByTestId('app-health-preview-raw-toggle').click()
     const rawPre = modal.getByTestId('app-health-preview-markdown')
     await expect(rawPre).toContainText('OpenMigo 性能诊断报告')
     expect(await rawPre.evaluate((el) => getComputedStyle(el).overflowY)).toBe('visible')
-    // 单一反馈槽：弹窗内仅 1 条状态提示，且页面无重复 Toast 堆叠
-    await expect(modal.locator('[data-testid="app-health-modal-status"]')).toHaveCount(1)
     await expect(page.locator('[data-testid="app-health-feedback-notice"]')).toHaveCount(0)
 
     // 键盘 Escape 取消绝不触发外发拦截器
@@ -781,14 +800,15 @@ for (const [theme, width] of [['porcelain-blue', 1200], ['yao-stone', 746]] as c
     await expect(modal).toHaveCount(0)
     expect(await page.evaluate(() => (window as unknown as { __interceptedHealthUrls: string[] }).__interceptedHealthUrls.length)).toBe(0)
 
-    // 4. 640×400 极窄矮屏验收：单层滚动、固定操作区不裁切、过期与打开失败均单一反馈不堆 Toast
+    // 4. 640×400 极窄矮屏验收：单层滚动、固定操作区不裁切、无重复过期标题、过期复制成功/失败可见、打开失败保留隐私披露
     await page.setViewportSize({ width: 640, height: 400 })
     await healthCard.getByTestId('app-health-open-preview').click()
     await expect(modal).toBeVisible()
 
-    // 过期态：单一状态提示 + 外发禁用 + 固定底栏完整留在 400px 视口内
+    // 过期态：顶栏不重复“已过期” + 单一状态提示 + 外发禁用 + 固定底栏完整留在 400px 视口内
     await modal.getByTestId('app-health-preview-expire-toggle').click()
     await expect(modal.getByTestId('app-health-preview-open-github')).toBeDisabled()
+    await expect(modal.getByTestId('app-health-preview-header')).not.toContainText('已过期')
     await expect(modal.getByTestId('app-health-modal-status')).toContainText('已过期')
     await expect(modal.locator('[role="status"], [role="alert"]')).toHaveCount(1)
     const expiredFooterBox = await modal.getByTestId('app-health-preview-footer').boundingBox()
@@ -796,25 +816,43 @@ for (const [theme, width] of [['porcelain-blue', 1200], ['yao-stone', 746]] as c
     expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     await page.screenshot({ path: info.outputPath(`app-health-modal-640x400-expired-${theme}.png`) })
 
-    // 重新生成预览后通过拦截器打开草稿（只提示尚未提交）
+    // 过期后复制成功与复制失败均在单一状态槽清晰可见，且不误报「已提交」
+    await modal.getByTestId('app-health-preview-copy').click()
+    await expect(modal.getByTestId('app-health-modal-status')).toContainText('已复制完整脱敏报告')
+    await expect(modal.getByTestId('app-health-modal-status')).toContainText('当前预览已过期')
+    await expect(modal.getByTestId('app-health-modal-status')).not.toContainText('已提交')
+    await expect(modal.locator('[role="status"], [role="alert"]')).toHaveCount(1)
+
+    await page.evaluate(() => { (window as unknown as { __candidateClipboardMode?: string }).__candidateClipboardMode = 'fail' })
+    await modal.getByTestId('app-health-preview-copy').click()
+    await expect(modal.getByTestId('app-health-modal-status')).toContainText('剪贴板暂不可用')
+    await expect(modal.getByTestId('app-health-modal-status')).toContainText('当前预览已过期')
+    await expect(modal.getByTestId('app-health-modal-status')).not.toContainText('已提交')
+    await expect(modal.locator('[role="status"], [role="alert"]')).toHaveCount(1)
+    await page.evaluate(() => { (window as unknown as { __candidateClipboardMode?: string }).__candidateClipboardMode = 'ok' })
+
+    // 重新生成预览后通过拦截器打开草稿（只提示尚未提交，且隐私披露保持可见）
     await modal.getByTestId('app-health-preview-expire-toggle').click()
     await expect(modal.getByTestId('app-health-preview-open-github')).toBeEnabled()
     await modal.getByTestId('app-health-preview-open-github').click()
     const intercepted = await page.evaluate(() => (window as unknown as { __interceptedHealthUrls: string[] }).__interceptedHealthUrls)
     expect(intercepted).toHaveLength(1)
     expect(intercepted[0]).toMatch(/^https:\/\/github\.com\/Joshuayang228\/openmigo\/issues\/new\?/)
+    await expect(modal.getByTestId('app-health-preview-disclosure')).toBeVisible()
     await expect(modal.getByTestId('app-health-modal-status')).toContainText('尚未提交')
 
-    // 打开失败态（640×400）：单一错误提示 + 手动复制与取消均留在视口内可点、不声称已提交
+    // 打开失败态（640×400）：失败提示不替换常驻隐私外发披露 + 单一错误提示 + 固定底栏可点 + 不声称已提交
     await modal.getByTestId('app-health-preview-cancel').click()
     await healthCard.getByTestId('app-health-scene-open_failed').click()
     await expect(modal).toBeVisible()
+    await expect(modal.getByTestId('app-health-preview-disclosure')).toBeVisible()
     await expect(modal.getByTestId('app-health-modal-status')).toContainText('未提交')
     await expect(modal.locator('[role="status"], [role="alert"]')).toHaveCount(1)
     const failedFooterBox = await modal.getByTestId('app-health-preview-footer').boundingBox()
     expect(failedFooterBox && failedFooterBox.y + failedFooterBox.height <= 400.5).toBe(true)
     await page.screenshot({ path: info.outputPath(`app-health-modal-640x400-open-failed-${theme}.png`) })
     await modal.getByTestId('app-health-preview-open-github').click()
+    await expect(modal.getByTestId('app-health-preview-disclosure')).toBeVisible()
     await expect(modal.getByTestId('app-health-modal-status')).toContainText('尚未提交')
     await modal.getByTestId('app-health-preview-cancel').click()
     await expect(modal).toHaveCount(0)

@@ -81,10 +81,14 @@ export function RealHealthFeedbackPreviewModal({
     const remaining = preview.expiresAt - Date.now()
     if (remaining <= 0) {
       setExpired(true)
+      setNotice(null)
+      setOpenFailedBanner(null)
       return
     }
     const timer = window.setTimeout(() => {
       setExpired(true)
+      setNotice(null)
+      setOpenFailedBanner(null)
     }, remaining)
     return () => window.clearTimeout(timer)
   }, [open, preview, expired])
@@ -100,14 +104,16 @@ export function RealHealthFeedbackPreviewModal({
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(preview.markdown)
-        const next: HealthFeedbackNotice = { tone: 'success', text: '已复制严格脱敏的性能报告，可随时手动粘贴到 GitHub Issue。' }
+        const next: HealthFeedbackNotice = { tone: 'success', text: '已复制完整脱敏报告，可直接粘贴到 GitHub 反馈页。' }
+        setOpenFailedBanner(null)
         setNotice(next)
         onNotice?.(next)
         return
       }
       throw new Error('clipboard unavailable')
     } catch {
-      const next: HealthFeedbackNotice = { tone: 'warning', text: '剪贴板暂不可用，请直接选中上方预览文本手动复制。' }
+      const next: HealthFeedbackNotice = { tone: 'warning', text: '剪贴板暂不可用，请展开「核对完整脱敏原文」手动复制。' }
+      setOpenFailedBanner(null)
       setNotice(next)
       onNotice?.(next)
     }
@@ -117,11 +123,13 @@ export function RealHealthFeedbackPreviewModal({
     if (!preview || opening) return
     if (expired || Date.now() >= preview.expiresAt) {
       setExpired(true)
+      setOpenFailedBanner(null)
       setNotice({ tone: 'warning', text: '当前冻结预览已过期，请先点击「重新生成预览」再打开草稿。' })
       return
     }
     const api = window.electronAPI?.health
     if (!api?.openFeedbackDraft) {
+      setNotice(null)
       setOpenFailedBanner('当前环境无法调用系统浏览器打开草稿，请先点击「复制脱敏报告」手动提交；当前尚未提交。')
       return
     }
@@ -152,10 +160,12 @@ export function RealHealthFeedbackPreviewModal({
         onNotice?.(next)
         return
       }
+      setNotice(null)
       setOpenFailedBanner(result.message)
       onNotice?.({ tone: 'danger', text: result.message })
     } catch {
       const fallback = '无法在系统浏览器打开 GitHub 草稿页（可能处于离线状态或系统未关联浏览器），可先复制脱敏报告手动提交；当前尚未提交。'
+      setNotice(null)
       setOpenFailedBanner(fallback)
       onNotice?.({ tone: 'danger', text: fallback })
     } finally {
@@ -169,6 +179,7 @@ export function RealHealthFeedbackPreviewModal({
       onClose={handleClose}
       targetRepo={preview?.targetRepo}
       disclosure={preview?.disclosure}
+      summary={preview?.summary ?? null}
       markdown={preview?.markdown ?? null}
       loading={loading}
       loadError={loadError}
