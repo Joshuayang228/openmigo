@@ -1,6 +1,9 @@
 # 应用卡顿诊断与伙伴反馈
 
-状态为进行中，Playground 候选已验收并完成正式 UI 回流与低开销采样优化，待 Apple Silicon 对照验收通过后冻结。适用于所有伙伴。
+> 生命周期：已完成施工快照（冻结）
+> 日期：2026-12-28
+
+适用于所有伙伴。Playground 候选经用户验收后已回流正式界面，[Apple Silicon 对照验收](https://github.com/Joshuayang228/openmigo/actions/runs/52204035220)通过。
 
 ## 背景和目标
 

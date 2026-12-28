@@ -20,8 +20,6 @@
 
 ## 进行中
 
-[应用卡顿诊断与伙伴反馈](./app-health-diagnostics.md)（已确认）
-
 [对话显示与模型自定义](./chat-display-options.md)
 
 [人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)
@@ -32,6 +30,8 @@
 ---
 
 ## 已完成施工快照（冻结）
+
+[应用卡顿诊断与伙伴反馈](./app-health-diagnostics.md) 已完成正式界面回流与 Apple Silicon 对照验收。
 
 本地 HTML 离线预览、视觉自检与正式右坞画幅适配：[html-preview-self-check.md](./html-preview-self-check.md)，已完成主进程离线离屏 Electron 渲染引擎与五个 `preview_*` 自检工具、三协议 `previewImages` 与原位纯事实去图降级、真实 Electron 42 夹具验证，以及经用户确认后的 P1 正式右坞 `FileBrowser -> HtmlAnnotatePreview` 单源回流（单全屏 SVG 默认适应画幅、普通网页保持响应式、实际尺寸/设备预览、缩放标注坐标换算、源码编辑保存与离线沙箱/CSP 不变），同时清理重复的 Playground 候选实现并改由 Playground 直接复用正式组件。
 
