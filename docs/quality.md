@@ -10,6 +10,8 @@ Linux 崩溃回归仅向独立测试窗口的渲染进程发送 SIGKILL，仍需
 
 Linux 资产与发版工作流通过 xvfb-run -a npm test 提供虚拟显示器。全量测试会启动真实 Electron 检查 HTML 预览，不能设置指向占位目录的 ELECTRON_OVERRIDE_DIST_PATH。
 
+2026-12-28 **应用卡顿诊断 Playground 候选 P0 六项 UI 打磨回归**：仅在 `src/components/playground/AppHealthDiagnosticsCandidate.tsx` 与 `__tests__/e2e/design-language.test.ts` 完成隔离候选精修与回归（不改动生产组件与施工合同），覆盖简化设置文案、单独放置「清除记录」、窄卡片证据单列排版、伙伴自然简短提醒在窄屏上下排布、首次授权保留完整隐私披露与本地查看且默认折叠 JSON、报告通俗结论与建议优先并可展开核对完整脱敏原文、弹窗单一反馈槽不堆 Toast，以及 `640×400` 矮屏下弹窗单层滚动与固定底栏操作区（含过期、打开失败与取消零外发）双主题 E2E 验证。
+
 2026-12-28 **应用卡顿诊断输入热路径与开关对照基准复现加固**：针对 Mac CI 52200940090 串行对照（`off×3 → on×3`）出现的时段漂移与 `percentCPUUsage` 首调归零/计数器争用，① 在 `src/services/app-health-collector.ts` 将 `PerformanceObserver('event')` `durationThreshold` 由 `16 ms` 调至 `40 ms`（由 `first-input(buffered)` 保留首击延迟并完整捕获 >=40 ms 慢交互）并将 `keydown` 改为单定时器时间戳续约，消除连续打字期的百次定时器重建抖动；② 在 `scripts/app-health-overhead-bench.mjs` 保持 100% 相同真实交互（每轮 100 次 click + type + Backspace）、全量样本（不剔除极值）与严格原阈值（输入 P95 增量 ≤ 10 ms、空闲 CPU 增量 ≤ 1 个百分点）的前提下，升级为 4 轮 ABBA 交替配对（`off→on / on→off / off→on / on→off`）并改用单调 `cumulativeCPUUsage` 跨 3 秒空闲窗求差，补充 `schedule` 与 `pairedDeltas` 完整披露。
 
 2026-12-27 **应用卡顿诊断与伙伴反馈（P1 正式回流与低开销回归）**：优化主进程采样间隔（默认 5 秒 / 过载 10 秒）、事件循环直方图分辨率（50ms）、后台暂停与事件驱动渲染按秒聚合（空闲零空桶 IPC），不放宽 10ms / 1 个百分点开关对照阈值；新增正式 UI E2E `__tests__/e2e/app-health-production.test.ts`（瓷青宽屏与曜石窄屏双覆盖设置双开关、清空样本、冻结预览过期重生成/打开失败手动复制/取消零外发、伙伴独立轻提示回执与跨角色隔离、`app_diagnostics` 首次审批本地查看不发给模型、Debug 系统页只读技术细节与时间窗切换/失败保留旧快照），并在单测补充事件驱动空闲零推送与后台暂停断言。
