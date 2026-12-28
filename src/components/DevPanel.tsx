@@ -32,6 +32,8 @@ import { CompanionSocialWorkbench } from './debug/CompanionSocialWorkbench'
 import { CompanionSpaceWorkbench } from './debug/CompanionSpaceWorkbench'
 import { CompanionMemoryWorkbench } from './debug/CompanionMemoryWorkbench'
 import { DebugSystemContent, type DebugSystemSnapshot } from './debug/DebugSystemContent'
+import { DebugAppHealthSection } from './debug/DebugAppHealthSection'
+import type { AppHealthScope, AppHealthSummary } from '../shared/app-health'
 import {
   DebugCapabilitiesContent,
   capabilityRecords,
@@ -103,6 +105,10 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
   const [scope, setScope] = useState<DebugEvidenceScope | null>(null)
   const [roleId, setRoleId] = useState('')
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
+  const [healthScope, setHealthScope] = useState<AppHealthScope>('last_5m')
+  const [healthSummary, setHealthSummary] = useState<AppHealthSummary | null>(null)
+  const [healthLoading, setHealthLoading] = useState(false)
+  const [healthError, setHealthError] = useState('')
   const [tools, setTools] = useState<DebugToolInfo[] | null>(null)
   const [capabilityAssets, setCapabilityAssets] = useState<ModelContextAsset[] | null>(null)
   const [recentCalls, setRecentCalls] = useState<LLMCallSummary[] | undefined>(undefined)
@@ -192,6 +198,30 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
 
     return () => { current = false }
   }, [page, savedView, revision, overviewWindow])
+
+  useEffect(() => {
+    if (page !== 'system') return
+    let current = true
+    const healthApi = window.electronAPI?.health
+    if (!healthApi?.getSummary) {
+      setHealthError('此页面需要桌面应用的本地性能诊断接口。')
+      return
+    }
+    setHealthLoading(true)
+    healthApi.getSummary(healthScope)
+      .then((data) => {
+        if (!current) return
+        setHealthSummary(data)
+        setHealthError('')
+      })
+      .catch(() => {
+        if (current) setHealthError('本地性能采样摘要读取失败；保留上次可用结果，不补零。')
+      })
+      .finally(() => {
+        if (current) setHealthLoading(false)
+      })
+    return () => { current = false }
+  }, [page, revision, healthScope])
 
   useEffect(() => {
     let current = true
@@ -612,10 +642,18 @@ export function DevPanel({ onClose, eventLog, initialPage = 'overview', initialC
             )}
 
             {page === 'system' && (
-              <>
+              <div className="space-y-6">
                 <DebugSystemContent info={systemInfo} />
                 {systemLoading && <p role="status">正在读取系统快照…</p>}
-              </>
+                <DebugAppHealthSection
+                  summary={healthSummary}
+                  scope={healthScope}
+                  onScopeChange={setHealthScope}
+                  loading={healthLoading}
+                  error={healthError}
+                  onRetry={() => setRevision((value) => value + 1)}
+                />
+              </div>
             )}
 
             {page === 'tools' && (

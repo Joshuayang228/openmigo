@@ -260,10 +260,12 @@ describe('应用健康监测引擎：环形缓冲、分析归因、生命周期�
       queryDiagnosticHistory: historyQuerySpy,
     }, { uncoveredStartupWindowMs: 640 })
 
-    // 幂等重复 start 不重复 enable
+    // 幂等重复 start 不重复 enable，且默认采样间隔 >= 2 秒（5 秒节能默认）
     monitor.start()
     monitor.start()
     expect(fakeLoopMonitor.enable).toHaveBeenCalledTimes(1)
+    expect(monitor.getSampleIntervalMs()).toBe(APP_HEALTH_LIMITS.defaultProcessSampleIntervalMs)
+    expect(monitor.getSampleIntervalMs()).toBeGreaterThanOrEqual(APP_HEALTH_LIMITS.minProcessSampleIntervalMs)
 
     // 模型慢 + 界面正常 → 准确区分 model_slow_not_ui_freeze
     llmHistoryMs = 6_200
@@ -324,16 +326,22 @@ describe('应用健康监测引擎：环形缓冲、分析归因、生命周期�
     const reportMd = formatPerformanceFeedbackMarkdown(diag)
     expect(reportMd.length).toBeLessThanOrEqual(APP_HEALTH_LIMITS.maxReportChars)
 
-    // 休眠暂停与唤醒重置基线
+    // 休眠暂停与唤醒重置基线（前台窗口唤醒后必须自动恢复 loopMonitor 与周期采样）
+    const enableBeforeSuspend = fakeLoopMonitor.enable.mock.calls.length
+    const disableBeforeSuspend = fakeLoopMonitor.disable.mock.calls.length
     monitor.onSystemSuspend()
+    expect(fakeLoopMonitor.disable.mock.calls.length).toBeGreaterThan(disableBeforeSuspend)
     expect(monitor.recordIpcTiming('session:get', 500)).toBe(false)
     monoMs += 5_000
     monitor.onSystemResume()
+    expect(fakeLoopMonitor.enable.mock.calls.length).toBeGreaterThan(enableBeforeSuspend)
     expect(monitor.recordIpcTiming('session:get', 50)).toBe(true)
 
-    // 后台主线程长阻塞不计入前台独立卡顿也不升级为 severe
+    // 后台暂停事件循环监控与周期采样，且后台主线程长阻塞不计入前台独立卡顿也不升级为 severe
     monitor.clearSamples()
+    const disableCallsBeforeBg = fakeLoopMonitor.disable.mock.calls.length
     monitor.onWindowVisibilityChanged(false)
+    expect(fakeLoopMonitor.disable.mock.calls.length).toBeGreaterThan(disableCallsBeforeBg)
     loopMaxNs = 1_500_000_000
     for (let i = 0; i < 4; i += 1) {
       monoMs += 4_000
@@ -344,7 +352,7 @@ describe('应用健康监测引擎：环形缓冲、分析归因、生命周期�
     expect(bgSummary.severity).not.toBe('severe')
     monitor.onWindowVisibilityChanged(true)
 
-    // 过载自降频（2s → 5s）再连续过载触发熔断
+    // 过载自降频（5s → 10s）再连续过载触发熔断
     loopMaxNs = 2_000_000
     tickExtraCostMs = 40
     for (let i = 0; i < 3; i += 1) {

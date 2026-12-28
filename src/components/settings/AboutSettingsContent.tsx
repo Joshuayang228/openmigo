@@ -1,7 +1,25 @@
-import { Copy, Download, ExternalLink, FolderOpen, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { Activity, Copy, Download, ExternalLink, FolderOpen, LoaderCircle, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { APP_HEALTH_GITHUB_REPO, type AppHealthSummary } from '../../shared/app-health'
 import { ActionButton } from '../foundation/ActionButton'
+import { Badge } from '../foundation/Badge'
+import { InlineNotice } from '../foundation/InlineNotice'
 import { SettingCard, SettingGroup, SettingRow, SettingsPageHeader, SettingSwitch } from './SettingsFields'
 import { LAYOUT_CLASSES } from '../../shared/content-layout'
+
+export interface AboutHealthSettingsProps {
+  monitoringEnabled: boolean
+  proactiveTipsEnabled: boolean
+  saving?: boolean
+  onMonitoringEnabledChange: (enabled: boolean) => void
+  onProactiveTipsEnabledChange: (enabled: boolean) => void
+  summary?: AppHealthSummary | null
+  summaryLoading?: boolean
+  summaryError?: string | null
+  onRefreshSummary?: () => void
+  onClearSamples?: () => void
+  onOpenPerformanceFeedback?: () => void
+  onOpenHealthDebug?: () => void
+}
 
 export type AboutUpdateState =
   | { phase: 'idle' }
@@ -27,6 +45,7 @@ export interface AboutSettingsContentProps {
   onInstallUpdate?: () => void
   onCopyDiagnostics?: () => void
   onReportIssue?: () => void
+  health?: AboutHealthSettingsProps
   testIdPrefix?: string
   showHeader?: boolean
 }
@@ -55,6 +74,7 @@ export function AboutSettingsContent({
   onInstallUpdate,
   onCopyDiagnostics,
   onReportIssue,
+  health,
   testIdPrefix = '',
   showHeader = true,
 }: AboutSettingsContentProps) {
@@ -167,6 +187,117 @@ export function AboutSettingsContent({
           </div>
         )}
       </SettingCard>
+      {health && (
+        <SettingGroup title="性能监测与卡顿反馈">
+          <SettingCard testId={`${testIdPrefix}about-health-card`}>
+            <div className="space-y-4">
+              <SettingSwitch
+                checked={health.monitoringEnabled}
+                disabled={health.saving}
+                label="本地性能监测"
+                description="仅在内存中保留最近 10 分钟（最多 1 MiB）采样；关闭立即清空样本，退出自动清空，不写入数据库。"
+                onChange={health.onMonitoringEnabledChange}
+                testId={`${testIdPrefix}settings-app-health-monitoring`}
+              />
+
+              <div className="border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+                <SettingSwitch
+                  checked={health.proactiveTipsEnabled}
+                  disabled={!health.monitoringEnabled || health.saving}
+                  label="严重卡顿后伙伴轻提示"
+                  description="前台连续出现多次 1 秒以上阻塞并在恢复后提示一次；静音、勿扰与每日额度优先。"
+                  onChange={health.onProactiveTipsEnabledChange}
+                  testId={`${testIdPrefix}settings-app-health-proactive`}
+                />
+              </div>
+
+              {health.summaryError && (
+                <InlineNotice
+                  tone="danger"
+                  testId={`${testIdPrefix}about-health-error`}
+                  action={health.onRefreshSummary ? (
+                    <ActionButton size="sm" onClick={health.onRefreshSummary} data-testid={`${testIdPrefix}about-health-retry`}>
+                      重试
+                    </ActionButton>
+                  ) : undefined}
+                >
+                  {health.summaryError}
+                </InlineNotice>
+              )}
+
+              <div className="border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+                <SettingRow
+                  label="脱敏性能报告"
+                  description={`仅包含白名单指标与诊断摘要，固定目标 ${APP_HEALTH_GITHUB_REPO}；技术细节可在 Debug 中查看。`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {health.summary && (
+                      <span data-testid={`${testIdPrefix}about-health-status-badge`}>
+                        <Badge
+                          tone={
+                            !health.monitoringEnabled || health.summary.monitoringStatus === 'disabled'
+                              ? 'neutral'
+                              : health.summary.monitoringStatus === 'circuit_open' || health.summary.severity === 'severe'
+                                ? 'danger'
+                                : health.summary.severity === 'degraded'
+                                  ? 'accent'
+                                  : 'success'
+                          }
+                        >
+                          <Activity size={11} className="mr-1 shrink-0" aria-hidden="true" />
+                          {!health.monitoringEnabled || health.summary.monitoringStatus === 'disabled'
+                            ? '已关闭'
+                            : health.summary.monitoringStatus === 'circuit_open'
+                              ? '已过载保护'
+                              : health.summary.monitoringStatus === 'insufficient_data'
+                                ? '样本不足'
+                                : health.summary.severity === 'severe'
+                                  ? '近期严重卡顿'
+                                  : health.summary.severity === 'degraded'
+                                    ? '近期有波动'
+                                    : '运行平稳'}
+                        </Badge>
+                      </span>
+                    )}
+                    {health.onClearSamples && (
+                      <ActionButton
+                        size="sm"
+                        disabled={!health.monitoringEnabled || health.saving}
+                        onClick={health.onClearSamples}
+                        data-testid={`${testIdPrefix}about-health-clear-samples`}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                        清空样本
+                      </ActionButton>
+                    )}
+                    {developerMode && health.onOpenHealthDebug && (
+                      <ActionButton
+                        size="sm"
+                        onClick={health.onOpenHealthDebug}
+                        data-testid={`${testIdPrefix}about-health-open-debug`}
+                      >
+                        技术细节
+                      </ActionButton>
+                    )}
+                    {health.onOpenPerformanceFeedback && (
+                      <ActionButton
+                        size="sm"
+                        tone="accent"
+                        disabled={!health.monitoringEnabled || health.summaryLoading}
+                        onClick={health.onOpenPerformanceFeedback}
+                        data-testid={`${testIdPrefix}about-health-open-preview`}
+                      >
+                        <ExternalLink size={12} aria-hidden="true" />
+                        预览并反馈性能
+                      </ActionButton>
+                    )}
+                  </div>
+                </SettingRow>
+              </div>
+            </div>
+          </SettingCard>
+        </SettingGroup>
+      )}
       <SettingGroup title="开发者选项">
         <SettingCard>
           <SettingSwitch

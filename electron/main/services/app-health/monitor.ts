@@ -88,7 +88,7 @@ export class AppHealthMonitor {
 
   private enabled = false
   private circuitOpen = false
-  private sampleIntervalMs: number = APP_HEALTH_LIMITS.minProcessSampleIntervalMs
+  private sampleIntervalMs: number = APP_HEALTH_LIMITS.defaultProcessSampleIntervalMs
   private consecutiveOverloadTicks = 0
   private degradedOnce = false
   private sampleTimer: ReturnType<typeof setInterval> | null = null
@@ -141,14 +141,16 @@ export class AppHealthMonitor {
 
   /** 启动监测（幂等，防止重复挂载多个定时器）。 */
   start(): void {
-    if (this.enabled && !this.circuitOpen && this.sampleTimer) return
+    if (this.enabled && !this.circuitOpen && (this.sampleTimer || !this.isForeground || this.isSuspended)) return
     this.enabled = true
     this.circuitOpen = false
     this.consecutiveOverloadTicks = 0
     this.degradedOnce = false
-    this.sampleIntervalMs = APP_HEALTH_LIMITS.minProcessSampleIntervalMs
-    this.ensureLoopMonitor()
-    this.scheduleSampler()
+    this.sampleIntervalMs = APP_HEALTH_LIMITS.defaultProcessSampleIntervalMs
+    if (this.isForeground && !this.isSuspended) {
+      this.ensureLoopMonitor()
+      this.scheduleSampler()
+    }
   }
 
   /** 关闭监测并立即清空所有内存样本与限流态。 */
@@ -182,11 +184,12 @@ export class AppHealthMonitor {
     }
   }
 
-  /** 休眠或锁屏：暂停采样并在恢复后重置基线。 */
+  /** 休眠或锁屏：暂停采样并在恢复后重置基线（保留窗口前后台态，便于唤醒后按真实可见性恢复）。 */
   onSystemSuspend(): void {
     this.isSuspended = true
-    this.isForeground = false
+    this.isUserTyping = false
     this.stopSampler()
+    this.loopMonitor?.disable()
     this.loopMonitor?.reset()
   }
 
@@ -194,7 +197,8 @@ export class AppHealthMonitor {
     const now = this.nowMono()
     this.isSuspended = false
     this.resetBaseline(now)
-    if (this.enabled && !this.circuitOpen) {
+    if (this.enabled && !this.circuitOpen && this.isForeground) {
+      this.ensureLoopMonitor()
       this.scheduleSampler()
     }
   }
@@ -204,6 +208,12 @@ export class AppHealthMonitor {
     if (!visible) {
       this.isForeground = false
       this.isUserTyping = false
+      // 背景：窗口隐藏、最小化或失焦进入后台时继续周期采样会产生无意义空闲 CPU 消耗。
+      // 设计意图：后台暂停周期定时器与事件循环直方图唤醒，保留已采集的环形缓冲供回查，切回前台后重置基线恢复采样。
+      // 关键约束：不清空现有样本，不阻止单元测试显式调用 sampleOnce() 验证后台防误报逻辑。
+      this.stopSampler()
+      this.loopMonitor?.disable()
+      this.loopMonitor?.reset()
       return
     }
     const wasBackground = !this.isForeground
@@ -211,12 +221,18 @@ export class AppHealthMonitor {
     if (wasBackground) {
       this.resetBaseline(now)
     }
+    if (this.enabled && !this.circuitOpen && !this.isSuspended && (wasBackground || !this.sampleTimer)) {
+      this.ensureLoopMonitor()
+      this.scheduleSampler()
+    }
   }
 
   onWindowDestroyed(senderId?: number): void {
     if (senderId !== undefined) this.lastRendererPushBySender.delete(senderId)
     this.isForeground = false
     this.isUserTyping = false
+    this.stopSampler()
+    this.loopMonitor?.disable()
     this.resetBaseline(this.nowMono())
   }
 
@@ -491,15 +507,18 @@ export class AppHealthMonitor {
   }
 
   private ensureLoopMonitor(): void {
-    if (this.loopMonitor) return
-    if (this.host.createEventLoopMonitor) {
-      this.loopMonitor = this.host.createEventLoopMonitor()
-    } else {
-      try {
-        const histogram: IntervalHistogram = monitorEventLoopDelay({ resolution: 20 })
-        this.loopMonitor = histogram
-      } catch {
-        this.loopMonitor = null
+    if (!this.loopMonitor) {
+      if (this.host.createEventLoopMonitor) {
+        this.loopMonitor = this.host.createEventLoopMonitor()
+      } else {
+        try {
+          const histogram: IntervalHistogram = monitorEventLoopDelay({
+            resolution: APP_HEALTH_LIMITS.eventLoopDelayResolutionMs,
+          })
+          this.loopMonitor = histogram
+        } catch {
+          this.loopMonitor = null
+        }
       }
     }
     this.loopMonitor?.enable()

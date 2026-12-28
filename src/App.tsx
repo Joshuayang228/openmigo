@@ -38,6 +38,7 @@ import type { ThemeTransitionOrigin } from './components/settings/AppearanceSett
 import { CompanionSceneBackdrop } from './components/CompanionSceneBackdrop'
 import { ToastProvider, useToast } from './components/Toast'
 import { InAppConfirmHost } from './components/InAppConfirmHost'
+import { AppHealthReminderHost, dispatchOpenLocalHealthPreview } from './components/health/AppHealthReminderHost'
 import MentionPopup from './components/MentionPopup'
 // 非首屏重型视图按需拆包，避免冷启动主包预先解析 TipTap / CodeMirror / Mermaid / Office / Eval 工作台。
 const SettingsPanel = lazy(() => import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel })))
@@ -247,7 +248,7 @@ function App() {
   const [settingsEntry, setSettingsEntry] = useState<'default' | 'role-shelf' | 'model'>('default')
   const [llmReady, setLlmReady] = useState(true)
   const [onboardingStep, setOnboardingStep] = useState<OnboardingModalStep | null>(null)
-  const [debugInitialPage, setDebugInitialPage] = useState<'overview' | 'runs'>('overview')
+  const [debugInitialPage, setDebugInitialPage] = useState<'overview' | 'runs' | 'system'>('overview')
   const [debugInitialCallId, setDebugInitialCallId] = useState<string | undefined>(undefined)
   const [chatDebugOpen, setChatDebugOpen] = useState(false)
   const [chatDebugCalls, setChatDebugCalls] = useState<LLMCallSummary[]>([])
@@ -2160,6 +2161,7 @@ function App() {
           </div>
         )}
 
+        <AppHealthReminderHost activeRoleId={activeRoleId} companionName={currentPersonaName} visible={activeView === 'chat' && !standaloneView} />
         {/* 消息列表 + 左侧轮次跳转导航轨 */}
         {activeView === 'chat' && <div className="relative z-0 flex min-h-0 flex-1 flex-col">
         <ChatTurnRail
@@ -2638,6 +2640,7 @@ function App() {
             onQuickStartComplete={() => closeSettings('chat')}
             onExploreWorld={() => { setWorldTab('moments'); closeSettings('world') }}
             onCreateCharacter={() => { closeSettings('chat'); createNewSession(); void sendMessage('我想定制一个属于自己的新伙伴角色，请用人物体系共创流程一步步引导我完成，最后帮我发布到我的角色架。') }}
+            onOpenHealthDebug={() => { setDebugInitialPage('system'); closeSettings('debug') }}
             saveBeforeLeaveRef={settingsSaveBeforeLeave}
             currentTheme={theme}
             onThemeChange={handleThemeChange}
@@ -2657,6 +2660,7 @@ function App() {
       <ModalShell open={Boolean(confirmDialog)} onClose={() => {}} closeOnBackdrop={false} closeOnEscape={false} backdropTone="dim" barePanel ariaLabel="权限确认">
         {confirmDialog && (
           <PermissionConfirmCard toolName={confirmDialog.name} args={confirmDialog.args} queueLength={confirmQueue.length}
+            onViewLocalDiagnostics={() => { window.electronAPI.chat.confirmResponse(confirmDialog.requestId, false); setConfirmQueue(q => q.slice(1)); dispatchOpenLocalHealthPreview('last_5m') }}
             onDeny={() => { window.electronAPI.chat.confirmResponse(confirmDialog.requestId, false); setConfirmQueue(q => q.slice(1)) }}
             onAllow={() => { window.electronAPI.chat.confirmResponse(confirmDialog.requestId, true); setConfirmQueue(q => q.slice(1)) }} />
         )}

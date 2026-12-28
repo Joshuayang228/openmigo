@@ -22,10 +22,14 @@ export const APP_HEALTH_LIMITS = {
   maxRingBufferBytes: 1 * 1024 * 1024,
   /** 样本最长保留时间（10 分钟） */
   maxRetentionMs: 10 * 60 * 1000,
-  /** 主进程进程指标采样最小间隔（至少 2 秒） */
+  /** 主进程进程指标采样最小间隔硬下限（至少 2 秒） */
   minProcessSampleIntervalMs: 2_000,
-  /** 过载降级后的采样间隔（5 秒） */
-  degradedProcessSampleIntervalMs: 5_000,
+  /** 主进程默认进程指标采样间隔（5 秒：在 1 分钟空闲窗口保留 12 样本，同时显著降低 Mach/OS 查询开销） */
+  defaultProcessSampleIntervalMs: 5_000,
+  /** 过载降级后的采样间隔（10 秒） */
+  degradedProcessSampleIntervalMs: 10_000,
+  /** 主进程事件循环延迟直方图采样分辨率（50ms：保留 >=100ms 阻塞捕获精度，同时将空闲 libuv 唤醒频率降至 20Hz） */
+  eventLoopDelayResolutionMs: 50,
   /** 渲染进程事件按秒聚合周期（1 秒） */
   rendererBucketIntervalMs: 1_000,
   /** 渲染进程每秒最多上报 1 次 */

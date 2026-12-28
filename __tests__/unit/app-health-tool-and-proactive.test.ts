@@ -404,4 +404,33 @@ describe('app_diagnostics 工具、首次隐私审批、主动轻提示与渲染
       expect(collector.isRunning()).toBe(false)
     })()
   })
+
+  it('事件驱动渲染采集器在初始握手后纯空闲期零空桶上报，显著降低空闲 CPU 开销', () => {
+    vi.useFakeTimers()
+    try {
+      let nowMs = 1_000
+      const reported: unknown[] = []
+      const collector = createAppHealthCollector({
+        reporter: { report: (bucket) => { reported.push(bucket) } },
+        bucketIntervalMs: APP_HEALTH_LIMITS.rendererBucketIntervalMs,
+        now: () => nowMs,
+      })
+
+      collector.start()
+      nowMs += 1_000
+      vi.advanceTimersByTime(1_000)
+      expect(reported).toHaveLength(1)
+
+      // 连续 10 秒完全空闲：零定时器唤醒、零空桶 IPC
+      for (let i = 0; i < 10; i += 1) {
+        nowMs += 1_000
+        vi.advanceTimersByTime(1_000)
+      }
+      expect(reported).toHaveLength(1)
+
+      collector.stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

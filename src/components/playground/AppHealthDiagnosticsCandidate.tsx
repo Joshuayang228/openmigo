@@ -10,8 +10,8 @@
  * - 外发草稿经受控拦截器验证：取消与过期绝不触发外链，打开草稿只提示「已在浏览器打开草稿，尚未提交」。
  */
 
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
+import { type CSSProperties, useCallback, useMemo, useState } from 'react'
+import { Activity, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
 import {
   APP_DIAGNOSTICS_FIRST_USE_CONSENT_NOTICE,
   APP_HEALTH_GITHUB_DISCLOSURE,
@@ -31,7 +31,8 @@ import { LAYOUT_CLASSES } from '../../shared/content-layout'
 import { ActionButton } from '../foundation/ActionButton'
 import { InlineNotice } from '../foundation/InlineNotice'
 import { MetricStrip } from '../foundation/MetricStrip'
-import { ModalShell } from '../foundation/ModalShell'
+import { HealthFeedbackPreviewModal } from '../health/HealthFeedbackPreviewModal'
+import { HealthProactiveReminderBanner } from '../health/HealthProactiveReminderBanner'
 import { SettingCard, SettingRow, SettingSwitch } from '../settings/SettingsFields'
 
 export type AppHealthCandidateScene = 'normal' | 'insufficient' | 'severe_lag' | 'open_failed'
@@ -313,21 +314,6 @@ export function AppHealthDiagnosticsCandidate({
     setFeedbackNotice({ tone: 'info', text: '已取消外发，未访问任何外部地址。' })
   }, [])
 
-  useEffect(() => {
-    if (!previewOpen) return
-    // 仅在候选预览弹窗打开期间于捕获阶段消费 Escape，避免改动全局 ModalShell 行为同时防止误退 Playground
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        event.stopImmediatePropagation()
-        closePreviewModal()
-      }
-    }
-    window.addEventListener('keydown', onEscape, true)
-    return () => window.removeEventListener('keydown', onEscape, true)
-  }, [previewOpen, closePreviewModal])
-
   const copyReport = useCallback(async () => {
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -468,39 +454,16 @@ export function AppHealthDiagnosticsCandidate({
           />
 
           {scene === 'severe_lag' && monitoringEnabled && proactiveTipsEnabled && !reminderDismissed && (
-            <InlineNotice
-              tone="warning"
-              testId="app-health-proactive-banner"
-              action={
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <ActionButton
-                    size="sm"
-                    tone="accent"
-                    onClick={openPreviewModal}
-                    data-testid="app-health-banner-open-preview"
-                  >
-                    查看脱敏报告
-                  </ActionButton>
-                  <ActionButton
-                    size="sm"
-                    onClick={() => {
-                      setReminderDismissed(true)
-                      setFeedbackNotice({ tone: 'info', text: '今日不再弹出卡顿轻提示（不影响对话记录）。' })
-                    }}
-                    data-testid="app-health-banner-dismiss"
-                  >
-                    今日不再提醒
-                  </ActionButton>
-                </div>
-              }
-            >
-              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                伙伴轻提示：刚才界面连续卡了 4 次（峰值 2,640 ms），我记下了本地脱敏性能摘要。
-              </div>
-              <div className="mt-0.5 text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
-                仅保存本地内存，不改写对话记录，也不会自动提交。
-              </div>
-            </InlineNotice>
+            <HealthProactiveReminderBanner
+              companionName="伙伴"
+              headline="刚才界面连续卡了 4 次（峰值 2,640 ms），我记下了本地脱敏性能摘要。"
+              factSummary="仅保存本地内存，不改写对话记录，也不会自动提交。"
+              onOpenReport={openPreviewModal}
+              onDismiss={() => {
+                setReminderDismissed(true)
+                setFeedbackNotice({ tone: 'info', text: '今日不再弹出卡顿轻提示（不影响对话记录）。' })
+              }}
+            />
           )}
 
           <div className="grid gap-3 text-[12px] sm:grid-cols-2" data-testid="app-health-diagnosis-grid">
@@ -585,90 +548,41 @@ export function AppHealthDiagnosticsCandidate({
         </div>
       </SettingCard>
 
-      <ModalShell
+      <HealthFeedbackPreviewModal
         open={previewOpen}
         onClose={closePreviewModal}
-        ariaLabel="脱敏性能报告预览"
-        closeOnBackdrop={false}
-        closeOnEscape={false}
-        testId="app-health-preview-modal"
+        title={`脱敏性能报告预览（快照 #${previewRevision}）`}
+        targetRepo={APP_HEALTH_GITHUB_REPO}
+        disclosure={APP_HEALTH_GITHUB_DISCLOSURE}
+        markdown={markdown}
+        expired={previewExpired}
+        urlTooLong={issueUrlInfo.urlTooLong}
+        openFailedBanner={scene === 'open_failed'
+          ? '系统浏览器打开草稿失败（模拟离线或无关联浏览器）。你可以先复制下方脱敏报告，联网后手动粘贴到 GitHub；当前未提交。'
+          : null}
         panelStyle={panelStyle}
-        panelClassName="max-w-xl max-h-[90vh] overflow-y-auto p-5"
-      >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                脱敏性能报告预览（快照 #{previewRevision}）
-              </h3>
-              <p className="mt-0.5 text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                目标仓库：{APP_HEALTH_GITHUB_REPO} · {previewExpired ? '预览已过期，需重新预览' : '已冻结快照，打开草稿不会自动提交'}
-              </p>
-            </div>
-            <ActionButton
-              size="sm"
-              onClick={() => {
-                if (previewExpired) {
-                  setPreviewExpired(false)
-                  setPreviewRevision((rev) => rev + 1)
-                  setFeedbackNotice({ tone: 'info', text: '已重新生成冻结性能报告预览。' })
-                } else {
-                  setPreviewExpired(true)
-                  setFeedbackNotice({ tone: 'warning', text: '已模拟预览过期：外发按钮已阻止，请重新预览。' })
-                }
-              }}
-              data-testid="app-health-preview-expire-toggle"
-            >
-              <RefreshCw size={12} aria-hidden="true" />
-              {previewExpired ? '重新生成预览' : '模拟预览过期'}
-            </ActionButton>
-          </div>
-
-          <InlineNotice tone={previewExpired ? 'warning' : 'info'} testId="app-health-preview-disclosure">
-            {previewExpired
-              ? '当前冻结预览已过期，为避免外发过时摘要，请点击「重新生成预览」后再打开 GitHub 草稿。'
-              : APP_HEALTH_GITHUB_DISCLOSURE}
-          </InlineNotice>
-
-          {scene === 'open_failed' && (
-            <InlineNotice tone="danger" testId="app-health-open-failed-notice">
-              系统浏览器打开草稿失败（模拟离线或无关联浏览器）。你可以先复制下方脱敏报告，联网后手动粘贴到 GitHub；当前未提交。
-            </InlineNotice>
-          )}
-
-          <pre
-            className="scrollbar-hover max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] border p-3 font-mono text-[11.5px] leading-5"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              background: 'var(--bg-secondary)',
-              color: 'var(--text-primary)',
+        headerAction={
+          <ActionButton
+            size="sm"
+            onClick={() => {
+              if (previewExpired) {
+                setPreviewExpired(false)
+                setPreviewRevision((rev) => rev + 1)
+                setFeedbackNotice({ tone: 'info', text: '已重新生成冻结性能报告预览。' })
+              } else {
+                setPreviewExpired(true)
+                setFeedbackNotice({ tone: 'warning', text: '已模拟预览过期：外发按钮已阻止，请重新预览。' })
+              }
             }}
-            data-testid="app-health-preview-markdown"
+            data-testid="app-health-preview-expire-toggle"
           >
-            {markdown}
-          </pre>
-
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <ActionButton size="sm" onClick={copyReport} data-testid="app-health-preview-copy">
-              <Copy size={12} aria-hidden="true" />
-              复制脱敏报告
-            </ActionButton>
-            <ActionButton size="sm" onClick={closePreviewModal} data-testid="app-health-preview-cancel">
-              取消
-            </ActionButton>
-            <ActionButton
-              size="sm"
-              tone="accent"
-              disabled={previewExpired}
-              onClick={() => { void openDraft() }}
-              data-testid="app-health-preview-open-github"
-            >
-              <ExternalLink size={12} aria-hidden="true" />
-              在 GitHub 打开草稿
-            </ActionButton>
-          </div>
-        </div>
-      </ModalShell>
+            <RefreshCw size={12} aria-hidden="true" />
+            {previewExpired ? '重新生成预览' : '模拟预览过期'}
+          </ActionButton>
+        }
+        onCopy={() => { void copyReport() }}
+        onOpenDraft={() => { void openDraft() }}
+      />
     </div>
   )
 }

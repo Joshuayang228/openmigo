@@ -12,6 +12,10 @@ import { SettingsLayout, type SettingsPageId } from './settings/SettingsLayout'
 import { CompanionSettingsContent, type ActiveCompanionSummary, type CompanionExpertise } from './settings/CompanionSettingsContent'
 import { SettingCard, SettingRow, SettingsPageHeader } from './settings/SettingsFields'
 import { AboutSettingsContent, type AboutUpdateState } from './settings/AboutSettingsContent'
+import { RealHealthFeedbackPreviewModal } from './health/RealHealthFeedbackPreviewModal'
+import { dispatchAppHealthMonitoringChanged } from './health/AppHealthReminderHost'
+import { appHealthCollector, syncAppHealthCollectorWithMain } from '../services/app-health-collector'
+import type { AppHealthSummary } from '../shared/app-health'
 import { buildDiagnosticReport, buildGitHubIssueUrl } from '../shared/diagnostic-report'
 import { DataSettingsContent, type DataSettingsAction } from './settings/DataSettingsContent'
 import { AppearanceSettingsContent, type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
@@ -77,6 +81,8 @@ interface SettingsForm {
   sendShortcut: string
   globalWakeShortcut: string
   customShortcuts: string
+  appHealthMonitoringEnabled: string
+  appHealthProactiveTipsEnabled: string
 }
 
 type McpServerEntry = import('../shared/types').McpServerConfig
@@ -116,6 +122,8 @@ const DEFAULTS: SettingsForm = {
   sendShortcut: 'enter',
   globalWakeShortcut: 'CommandOrControl+Shift+A',
   customShortcuts: '{}',
+  appHealthMonitoringEnabled: 'true',
+  appHealthProactiveTipsEnabled: 'true',
 }
 
 interface RoleInfo {
@@ -139,6 +147,7 @@ interface SettingsPanelProps {
   onQuickStartComplete?: () => void
   onExploreWorld?: () => void
   onCreateCharacter?: () => void
+  onOpenHealthDebug?: () => void
   saveBeforeLeaveRef?: Ref<() => Promise<boolean>>
   currentTheme?: string
   onThemeChange?: (themeId: string, origin?: ThemeTransitionOrigin) => void
@@ -154,6 +163,7 @@ export function SettingsPanel({
   onQuickStartComplete,
   onExploreWorld,
   onCreateCharacter,
+  onOpenHealthDebug,
   saveBeforeLeaveRef,
   currentTheme,
   onThemeChange,
@@ -210,6 +220,11 @@ export function SettingsPanel({
   const [appIconBusy, setAppIconBusy] = useState(false)
   const [runtimeSummary, setRuntimeSummary] = useState<SettingsRuntimeSummary | null>(null)
   const [aboutUpdateState, setAboutUpdateState] = useState<AboutUpdateState>({ phase: 'idle' })
+  const [healthSummary, setHealthSummary] = useState<AppHealthSummary | null>(null)
+  const [healthSummaryLoading, setHealthSummaryLoading] = useState(false)
+  const [healthSummaryError, setHealthSummaryError] = useState<string | null>(null)
+  const [healthSaving, setHealthSaving] = useState(false)
+  const [healthPreviewOpen, setHealthPreviewOpen] = useState(false)
   const skillsRefreshRef = useRef<(() => void) | null>(null)
   const [skillsRefreshState, setSkillsRefreshState] = useState({ busy: false, visible: true })
 
@@ -329,6 +344,8 @@ export function SettingsPanel({
         sendShortcut: shortcut,
         globalWakeShortcut: s.globalWakeShortcut || DEFAULTS.globalWakeShortcut,
         customShortcuts: s.customShortcuts || DEFAULTS.customShortcuts,
+        appHealthMonitoringEnabled: s.appHealthMonitoringEnabled || DEFAULTS.appHealthMonitoringEnabled,
+        appHealthProactiveTipsEnabled: s.appHealthProactiveTipsEnabled || DEFAULTS.appHealthProactiveTipsEnabled,
       })
       setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
       setModelConnections(s.modelConnections || '[]')
@@ -978,48 +995,145 @@ export function SettingsPanel({
     }
   }
 
+  const refreshHealthSummary = useCallback(async () => {
+    if (preview || !window.electronAPI?.health?.getSummary) return
+    setHealthSummaryLoading(true)
+    try {
+      const next = await window.electronAPI.health.getSummary('last_5m')
+      setHealthSummary(next)
+      setHealthSummaryError(null)
+    } catch {
+      setHealthSummaryError('本地性能状态读取失败，请重试。')
+    } finally {
+      setHealthSummaryLoading(false)
+    }
+  }, [preview])
+
+  useEffect(() => {
+    if (preview || activeSection !== 'about' || loadState !== 'ready') return
+    void refreshHealthSummary()
+  }, [preview, activeSection, loadState, refreshHealthSummary])
+
+  const handleToggleHealthSetting = useCallback(async (
+    key: 'appHealthMonitoringEnabled' | 'appHealthProactiveTipsEnabled',
+    enabled: boolean,
+  ) => {
+    if (preview) {
+      setForm((current) => ({ ...current, [key]: enabled ? 'true' : 'false' }))
+      return
+    }
+    if (!window.electronAPI?.settings) return
+    const nextValue = enabled ? 'true' : 'false'
+    setHealthSaving(true)
+    try {
+      await window.electronAPI.settings.set(key, nextValue)
+      setForm((current) => ({ ...current, [key]: nextValue }))
+      if (key === 'appHealthMonitoringEnabled') {
+        if (enabled) {
+          await syncAppHealthCollectorWithMain()
+          dispatchAppHealthMonitoringChanged(true)
+          toast('已开启本地性能监测', 'success')
+        } else {
+          appHealthCollector.stop()
+          setHealthPreviewOpen(false)
+          dispatchAppHealthMonitoringChanged(false)
+          toast('已关闭本地性能监测并清空内存样本', 'info')
+        }
+        await refreshHealthSummary()
+      } else {
+        toast(enabled ? '已开启严重卡顿后伙伴轻提示' : '已关闭严重卡顿后伙伴轻提示', 'info')
+      }
+    } catch {
+      toast('性能监测设置保存失败，请重试', 'error')
+    } finally {
+      setHealthSaving(false)
+    }
+  }, [preview, refreshHealthSummary, toast])
+
+  const handleClearHealthSamples = useCallback(async () => {
+    if (preview || !window.electronAPI?.health?.clearSamples) return
+    setHealthSaving(true)
+    try {
+      await window.electronAPI.health.clearSamples()
+      await refreshHealthSummary()
+      toast('已清空本地内存性能样本', 'info')
+    } catch {
+      toast('清空性能样本失败，请重试', 'error')
+    } finally {
+      setHealthSaving(false)
+    }
+  }, [preview, refreshHealthSummary, toast])
+
   const renderAbout = () => (
-    <AboutSettingsContent
-      showHeader={false}
-      appIconDataUrl={appIcon?.dataUrl}
-      developerMode={form.developerMode === 'true'}
-      onDeveloperModeChange={(enabled) => update('developerMode', enabled ? 'true' : 'false')}
-      onOpenDataDir={() => { void handleOpenDataDir() }}
-      appVersion={runtimeSummary?.appVersion}
-      isPackaged={runtimeSummary?.isPackaged}
-      dataDir={runtimeSummary?.dataDir}
-      updateState={aboutUpdateState}
-      onCheckUpdate={() => { void handleCheckUpdate() }}
-      onDownloadUpdate={() => { void handleDownloadUpdate() }}
-      onInstallUpdate={() => { if (!preview) void window.electronAPI?.updater?.install() }}
-      onCopyDiagnostics={preview ? undefined : () => {
-        const report = buildDiagnosticReport({
-          appVersion: runtimeSummary?.appVersion,
-          isPackaged: runtimeSummary?.isPackaged,
-          platform: navigator.platform || navigator.userAgent,
-          activeRoleId: form.activeRoleId,
-          modelBaseUrl: primaryTestTarget?.baseUrl,
-          modelName: primaryTestTarget?.model,
-          webSearchProvider,
-        })
-        void navigator.clipboard.writeText(report).then(
-          () => toast('已复制脱敏诊断信息，可直接粘贴到 GitHub Issue', 'success'),
-          () => toast('复制失败，请稍后重试', 'error'),
-        )
-      }}
-      onReportIssue={preview ? undefined : () => {
-        const report = buildDiagnosticReport({
-          appVersion: runtimeSummary?.appVersion,
-          isPackaged: runtimeSummary?.isPackaged,
-          platform: navigator.platform || navigator.userAgent,
-          activeRoleId: form.activeRoleId,
-          modelBaseUrl: primaryTestTarget?.baseUrl,
-          modelName: primaryTestTarget?.model,
-          webSearchProvider,
-        })
-        window.open(buildGitHubIssueUrl(report), '_blank', 'noopener,noreferrer')
-      }}
-    />
+    <>
+      <AboutSettingsContent
+        showHeader={false}
+        appIconDataUrl={appIcon?.dataUrl}
+        developerMode={form.developerMode === 'true'}
+        onDeveloperModeChange={(enabled) => update('developerMode', enabled ? 'true' : 'false')}
+        onOpenDataDir={() => { void handleOpenDataDir() }}
+        appVersion={runtimeSummary?.appVersion}
+        isPackaged={runtimeSummary?.isPackaged}
+        dataDir={runtimeSummary?.dataDir}
+        updateState={aboutUpdateState}
+        onCheckUpdate={() => { void handleCheckUpdate() }}
+        onDownloadUpdate={() => { void handleDownloadUpdate() }}
+        onInstallUpdate={() => { if (!preview) void window.electronAPI?.updater?.install() }}
+        health={preview ? undefined : {
+          monitoringEnabled: form.appHealthMonitoringEnabled !== 'false',
+          proactiveTipsEnabled: form.appHealthProactiveTipsEnabled !== 'false',
+          saving: healthSaving,
+          onMonitoringEnabledChange: (enabled) => { void handleToggleHealthSetting('appHealthMonitoringEnabled', enabled) },
+          onProactiveTipsEnabledChange: (enabled) => { void handleToggleHealthSetting('appHealthProactiveTipsEnabled', enabled) },
+          summary: healthSummary,
+          summaryLoading: healthSummaryLoading,
+          summaryError: healthSummaryError,
+          onRefreshSummary: () => { void refreshHealthSummary() },
+          onClearSamples: () => { void handleClearHealthSamples() },
+          onOpenPerformanceFeedback: () => setHealthPreviewOpen(true),
+          onOpenHealthDebug,
+        }}
+        onCopyDiagnostics={preview ? undefined : () => {
+          const report = buildDiagnosticReport({
+            appVersion: runtimeSummary?.appVersion,
+            isPackaged: runtimeSummary?.isPackaged,
+            platform: navigator.platform || navigator.userAgent,
+            activeRoleId: form.activeRoleId,
+            modelBaseUrl: primaryTestTarget?.baseUrl,
+            modelName: primaryTestTarget?.model,
+            webSearchProvider,
+          })
+          void navigator.clipboard.writeText(report).then(
+            () => toast('已复制脱敏诊断信息，可直接粘贴到 GitHub Issue', 'success'),
+            () => toast('复制失败，请稍后重试', 'error'),
+          )
+        }}
+        onReportIssue={preview ? undefined : () => {
+          const report = buildDiagnosticReport({
+            appVersion: runtimeSummary?.appVersion,
+            isPackaged: runtimeSummary?.isPackaged,
+            platform: navigator.platform || navigator.userAgent,
+            activeRoleId: form.activeRoleId,
+            modelBaseUrl: primaryTestTarget?.baseUrl,
+            modelName: primaryTestTarget?.model,
+            webSearchProvider,
+          })
+          window.open(buildGitHubIssueUrl(report), '_blank', 'noopener,noreferrer')
+        }}
+      />
+      {!preview && (
+        <RealHealthFeedbackPreviewModal
+          open={healthPreviewOpen}
+          scope="last_5m"
+          onClose={() => setHealthPreviewOpen(false)}
+          onNotice={(notice) => {
+            if (notice.tone === 'success') toast(notice.text, 'success')
+            else if (notice.tone === 'danger') toast(notice.text, 'error')
+            else if (notice.tone === 'warning') toast(notice.text, 'warning')
+          }}
+        />
+      )}
+    </>
   )
 
   const SECTION_RENDERERS: Record<SettingsSection, () => React.ReactNode> = {

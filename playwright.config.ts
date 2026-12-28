@@ -18,7 +18,7 @@ export default defineConfig({
   projects: [
     {
       name: 'ui',
-      testMatch: ['chat.test.ts', 'chat-input-boundaries.test.ts', 'ui-consistency-regression.test.ts', 'ui-concurrency-and-layout-sweep.test.ts', 'markdown-theme.test.ts', 'checkbox.test.ts', 'mcp-oauth-ui.test.ts', 'design-language.test.ts', 'contacts-candidate.test.ts'],
+      testMatch: ['chat.test.ts', 'chat-input-boundaries.test.ts', 'ui-consistency-regression.test.ts', 'ui-concurrency-and-layout-sweep.test.ts', 'markdown-theme.test.ts', 'checkbox.test.ts', 'mcp-oauth-ui.test.ts', 'design-language.test.ts', 'contacts-candidate.test.ts', 'app-health-production.test.ts'],
       use: {
         baseURL: `http://127.0.0.1:${uiPort}`,
         channel: 'chrome',

@@ -6,6 +6,8 @@ Debug 单工具运行使用当前主角。主角为空时从已配置世界读�
 
 Debug 的调用链与运行记录由 DevPanel 挂载 UnifiedTraceWorkbench，单次请求详情复用 LLMCallDetailView。Provider 资产由 registered-asset-review 负责分类。查询来源沿 AsyncLocalStorage 传递，缺省为 null。
 
+2026-12-27 复核：应用卡顿诊断完成 P1 正式回流与低开销采样优化——默认开启本地监测（`settings-store.ts` 默认 `'true'`），主进程采样间隔调优为默认 5 秒 / 过载 10 秒、事件循环分辨率 50ms、后台暂停，渲染采集器 `src/services/app-health-collector.ts` 改为事件驱动 1 秒合并（纯空闲零空桶 IPC）；正式设置关于页（`AboutSettingsContent.tsx` + `SettingsPanel.tsx`）挂载双开关、清空样本与真实冻结预览弹窗 `RealHealthFeedbackPreviewModal.tsx`，`DevPanel.tsx` 系统页挂载只读技术细节 `DebugAppHealthSection.tsx`；Playground `AppHealthDiagnosticsCandidate.tsx` 改用单源 `HealthFeedbackPreviewModal` / `HealthProactiveReminderBanner` 并保留隔离四态夹具。
+
 2026-12-26 复核：新增只读工具 `app_diagnostics`（`tools/builtins/app-diagnostics.ts` 经 `tools/app-health-port.ts` 调用主进程纯内存监测服务 `services/app-health/`），仅在监测开启时由 `runtime.ts` + `tools/context-filter.ts` 按卡顿提问意图会话单调解锁，`prompts/compiler.ts#APP_DIAGNOSTICS_POLICY_PROMPT` 登记至 `prompts/registry.ts`；四处同步 `health:*` IPC，`ipc/ipc-security.ts` 仅对白名单 IPC 计耗时并排除流式通道，`src/main.tsx` 首屏后调用 `syncAppHealthCollectorWithMain` 按主进程开关按需挂载渲染采集；正式 UI 未回流前监测/提醒/工具暴露/外发均默认关闭；Playground `SettingsExperienceCandidate`「关于」区挂载四态隔离候选 `AppHealthDiagnosticsCandidate.tsx`（待确认后回流正式 UI）。
 
 2026-12-23 复核：新增离线 HTML 预览与视觉自检五工具（`tools/builtins/preview-tools.ts` 经依赖反转端口 `tools/preview-engine-port.ts` 调用主进程 `preview/electron-preview-engine.ts`），主进程启动装配并在 Runtime 结束/中断、SubAgent 收尾、会话删除与 `will-quit` 全链路回收句柄；`prompts/compiler.ts#PREVIEW_SELF_CHECK_POLICY_PROMPT` 登记至 `prompts/registry.ts` 约束结构检查/单帧/多帧区分与无图禁宣称；`llm/request-builders.ts` 在 `stripImages=true` 时于对应 `role='tool'` 原位注入纯事实去图说明（不内联行为指令）且三协议一致；Playground `WorkspaceExperienceCandidate` 新增「HTML 适应画幅」隔离候选（待确认后另行回流正式界面）。

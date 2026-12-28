@@ -12,6 +12,8 @@
 
 朋友圈与生活投影按角色和本地日历日统计。一次尝试的开始与终态共用事件和开始时间，成功只占一份，失败或跳过释放占位。诊断明细独立保留，预算不受最近 100 行限制。
 
+2026-12-27 复核：严重卡顿恢复后的伙伴主动轻提示完成 P1 正式接入——`src/components/health/AppHealthReminderHost.tsx` 在对话壳层独立挂载 `health:proactive-reminder` 订阅与 `HealthProactiveReminderBanner`，严格校验当前 `roleId` 并在切角或关闭监测时立即清除，自动发送 `presented` / `opened_report` / `dismissed` 一次性回执并联动打开 `RealHealthFeedbackPreviewModal`，完全独立于消息流、计时器、工具结果与附件；设置关于页独立开关默认开启且仍服从静音、勿扰与每日额度。
+
 2026-12-26 复核：新增严重卡顿恢复后的伙伴主动轻提示协调器（`services/app-health/proactive-reminder.ts`），复用 `companion/application/proactive-budget.ts#tryReserveCompanionProactiveBudget` 每日额度与静音/勿扰策略，前台 60 秒内 3 次以上独立 1 秒阻塞且恢复后每日最多提示 1 次、拒绝后当日静默、输入/生成/切角不打断且不跨角色补发，纯本地事实零 LLM 调用（待 Playground 验收后随正式 UI 回流开放开关）。
 
 2026-12-17 复核（四）：全量审计 16 份伙伴生活与生图提示词——`prompts/companion-behaviors.ts` 为 `dayScript`/`catchup` 补齐去文艺腔/播音腔护栏；`prompts/image-generation.ts#buildImageDirectorPrompt` 增加反 AI 广告图味与纯白底单品保真规则；`life/world-evolution.ts` 将家居/衣柜/文化角投影生图分类统一修正为无人物静物 `'mood'`。

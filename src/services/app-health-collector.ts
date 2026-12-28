@@ -44,7 +44,7 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
   let longTaskObserver: PerformanceObserver | null = null
   let eventObserver: PerformanceObserver | null = null
   let firstInputObserver: PerformanceObserver | null = null
-  let flushTimer: ReturnType<typeof setInterval> | null = null
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
   let typingTimer: ReturnType<typeof setTimeout> | null = null
   let pendingRafId: number | null = null
 
@@ -58,6 +58,8 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
   let pendingFirstClickMs: number | null = null
   let userTyping = false
   let lastBucketStartMs = 0
+  let lastSentAtMs = -Infinity
+  let initialHandshakeSent = false
 
   const sendBucket = (bucket: RendererHealthBucket) => {
     try {
@@ -89,8 +91,37 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
     return document.visibilityState !== 'hidden'
   }
 
+  const clearScheduledFlush = () => {
+    if (flushTimer) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+  }
+
+  /**
+   * 事件驱动的按秒聚合调度。
+   *
+   * 背景：此前常驻 1 秒 setInterval 在窗口可见但完全空闲时仍每秒向主进程发起 IPC + Zod 解析，
+   *       导致 Apple Silicon 空闲 CPU 增量超预算（+1.47% > 1%）。
+   * 设计意图：仅在收到真实长任务/输入/绘制样本、初始能力握手或活跃状态变更时按 1 秒聚合窗口调度单次 setTimeout；
+   *           空闲态零定时器唤醒、零空桶 IPC，同时完整保留所有异常与交互延迟检测。
+   * 关键约束：两次实际发送间隔受 intervalMs 约束，严禁突破主进程 1 次/秒限频。
+   */
+  const scheduleFlush = (delayOverrideMs?: number) => {
+    if (!running || flushTimer) return
+    const tsMs = Math.max(0, Math.round(now()))
+    const elapsedSinceLastSend = tsMs - lastSentAtMs
+    const minDelay = elapsedSinceLastSend >= intervalMs ? 0 : intervalMs - elapsedSinceLastSend
+    const waitMs = Math.max(minDelay, delayOverrideMs ?? intervalMs)
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      flushNow()
+    }, waitMs)
+  }
+
   const flushNow = () => {
     if (!running) return
+    clearScheduledFlush()
     const tsMs = Math.max(0, Math.round(now()))
     const visible = isDocumentVisible()
     const durationMs = Math.min(10_000, Math.max(200, Math.round(tsMs - lastBucketStartMs) || intervalMs))
@@ -115,6 +146,8 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
       capabilityAvailable,
       visible,
     }
+    initialHandshakeSent = true
+    lastSentAtMs = tsMs
     resetBucket(tsMs)
     sendBucket(bucket)
   }
@@ -129,6 +162,7 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
       firstClickRecorded = true
       pendingFirstClickMs = clamped
     }
+    scheduleFlush()
     if (clamped >= PAINT_PROBE_MIN_INPUT_DELAY_MS && pendingRafId === null && typeof requestAnimationFrame === 'function') {
       const start = now()
       pendingRafId = requestAnimationFrame(() => {
@@ -138,17 +172,24 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
         if (paintDelaySamplesMs.length < APP_HEALTH_LIMITS.rendererMaxSamplesPerBucket) {
           paintDelaySamplesMs.push(paintDelta)
         }
+        scheduleFlush()
       })
     }
   }
 
   const onKeyDown = () => {
     // 绝不读取 event.key / event.code / target.value，仅标记用户输入活跃态用于避免打断主动提醒
-    userTyping = true
+    if (!userTyping) {
+      userTyping = true
+      scheduleFlush()
+    }
     if (typingTimer) clearTimeout(typingTimer)
     typingTimer = setTimeout(() => {
       typingTimer = null
-      userTyping = false
+      if (userTyping) {
+        userTyping = false
+        scheduleFlush()
+      }
     }, typingIdleMs)
   }
 
@@ -159,7 +200,10 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
         clearTimeout(typingTimer)
         typingTimer = null
       }
+      clearScheduledFlush()
       resetBucket(Math.max(0, Math.round(now())))
+    } else if (running && !initialHandshakeSent) {
+      scheduleFlush()
     }
   }
 
@@ -178,13 +222,16 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
       try {
         longTaskObserver = new PerformanceObserver((list) => {
           if (!running || !isDocumentVisible()) return
+          let recorded = false
           for (const entry of list.getEntries()) {
             const dur = Math.max(0, entry.duration)
             if (dur < APP_HEALTH_LIMITS.longTaskThresholdMs) continue
             longTaskCount += 1
             longTaskTotalMs += dur
             if (dur > longTaskMaxMs) longTaskMaxMs = dur
+            recorded = true
           }
+          if (recorded) scheduleFlush()
         })
         longTaskObserver.observe({ type: 'longtask', buffered: false } as PerformanceObserverInit)
         capabilityAvailable = true
@@ -236,6 +283,8 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
   const start = () => {
     if (running) return
     running = true
+    initialHandshakeSent = false
+    lastSentAtMs = -Infinity
     resetBucket(Math.max(0, Math.round(now())))
     attachObservers()
     if (typeof document !== 'undefined') {
@@ -245,16 +294,16 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', onPageHide, { passive: true })
     }
-    flushTimer = setInterval(flushNow, intervalMs)
+    // 仅安排一次初始能力握手，后续完全由真实性能事件或输入状态变化按 1 秒窗口合并触发，空闲零定时器开销
+    if (isDocumentVisible()) {
+      scheduleFlush(intervalMs)
+    }
   }
 
   const stop = () => {
     if (!running) return
     running = false
-    if (flushTimer) {
-      clearInterval(flushTimer)
-      flushTimer = null
-    }
+    clearScheduledFlush()
     if (typingTimer) {
       clearTimeout(typingTimer)
       typingTimer = null
@@ -277,6 +326,8 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
       window.removeEventListener('pagehide', onPageHide)
     }
     userTyping = false
+    initialHandshakeSent = false
+    lastSentAtMs = -Infinity
     resetBucket(0)
   }
 
