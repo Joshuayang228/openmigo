@@ -1,31 +1,25 @@
 import { invalidateRequests } from '../shared/request-generation'
 import { useState, useEffect, useCallback, useRef, useImperativeHandle, type Ref } from 'react'
-import { Plus, RefreshCw } from 'lucide-react'
 import { useToast } from './Toast'
-import { PermissionSettingsContent } from './settings/PermissionSettingsContent'
 import { MemoryPanel } from './MemoryPanel'
 import { SkillsPanel } from './SkillsPanel'
 import { CharacterShelfPanel } from './CharacterShelfPanel'
 import { ActionButton } from './foundation/ActionButton'
-import { IconButton } from './foundation/IconButton'
-import { SettingsLayout, type SettingsPageId } from './settings/SettingsLayout'
-import { CompanionSettingsContent, type ActiveCompanionSummary, type CompanionExpertise } from './settings/CompanionSettingsContent'
-import { SettingCard, SettingRow, SettingsPageHeader } from './settings/SettingsFields'
-import { AboutSettingsContent, type AboutUpdateState } from './settings/AboutSettingsContent'
+import { type SettingsPageId } from './settings/SettingsLayout'
+import { SettingsWorkbench, type SettingsWorkbenchMcpServer } from './settings/SettingsWorkbench'
+import { type ActiveCompanionSummary, type CompanionExpertise } from './settings/CompanionSettingsContent'
+import { type AboutUpdateState } from './settings/AboutSettingsContent'
 import { RealHealthFeedbackPreviewModal } from './health/RealHealthFeedbackPreviewModal'
 import { dispatchAppHealthMonitoringChanged } from './health/AppHealthReminderHost'
 import { appHealthCollector, syncAppHealthCollectorWithMain } from '../services/app-health-collector'
 import type { AppHealthSummary } from '../shared/app-health'
 import { buildDiagnosticReport, buildGitHubIssueUrl } from '../shared/diagnostic-report'
-import { DataSettingsContent, type DataSettingsAction } from './settings/DataSettingsContent'
-import { AppearanceSettingsContent, type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
-import { ModelRoutingSettings } from './settings/ModelRoutingSettings'
-import { ModelAdvancedSettings } from './settings/ModelAdvancedSettings'
-import { WebSearchSettingsCard } from './settings/WebSearchSettingsCard'
+import { type DataSettingsAction } from './settings/DataSettingsContent'
+import { type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
 import { modelParameterError } from '../shared/model-parameters'
 import { resolveRoutedConfigs } from '../shared/model-routing'
 import { backupFailureMessage } from '../shared/backup-errors'
-import { McpServiceCard, type McpServiceState } from './settings/McpServiceCard'
+import { type McpServiceState } from './settings/McpServiceCard'
 import type {
   AppIconStatus,
   McpServerStatus,
@@ -36,10 +30,7 @@ import type {
   WebSearchProvider,
 } from '../shared/types'
 import { McpConnectionForm } from './settings/McpConnectionForm'
-import { McpServiceList } from './settings/McpServiceList'
-import { LAYOUT_CLASSES, layoutProfileStyle } from '../shared/content-layout'
 import { parseCustomShortcuts, setActiveAppShortcuts } from '../shared/shortcuts'
-import { SETTINGS_PAGE_HEADERS } from '../shared/settings-page-headers'
 
 interface SettingsForm {
   llmTemperature: string
@@ -139,8 +130,6 @@ const PAGE_SECTIONS: Record<SettingsPageId, SettingsSection> = {
   data: 'data', permissions: 'permissions', skills: 'skills', mcp: 'mcp', about: 'about',
 }
 
-const SECTION_PAGES: Record<SettingsSection, SettingsPageId> = PAGE_SECTIONS
-
 interface SettingsPanelProps {
   initialEntry?: 'default' | 'role-shelf' | 'model'
   onClose: () => void
@@ -151,12 +140,12 @@ interface SettingsPanelProps {
   saveBeforeLeaveRef?: Ref<() => Promise<boolean>>
   currentTheme?: string
   onThemeChange?: (themeId: string, origin?: ThemeTransitionOrigin) => void
-  /** Playground 只读预览：不读取、写入或探测真实设置。 */
-  preview?: boolean
-  /** 只在 Playground preview 中生效；正式设置从外观开始，未配置模型时进入模型。 */
-  previewInitialSection?: SettingsSection
 }
 
+/**
+ * 正式设置宿主：只承载真实 IPC 读写、自动保存队列、离页防丢闸门与真实服务回调；
+ * 九区布局、页头动作与分区组装由共享 SettingsWorkbench 统一呈现。
+ */
 export function SettingsPanel({
   initialEntry = 'default',
   onClose,
@@ -167,20 +156,16 @@ export function SettingsPanel({
   saveBeforeLeaveRef,
   currentTheme,
   onThemeChange,
-  preview = false,
-  previewInitialSection,
 }: SettingsPanelProps) {
   const { toast } = useToast()
   const [activeSection, setActiveSection] = useState<SettingsSection>(
-    preview
-      ? (previewInitialSection ?? 'appearance')
-      : initialEntry === 'role-shelf'
-        ? 'companion'
-        : initialEntry === 'model'
-          ? 'model'
-          : 'appearance',
+    initialEntry === 'role-shelf'
+      ? 'companion'
+      : initialEntry === 'model'
+        ? 'model'
+        : 'appearance',
   )
-  const [roleShelfOpen, setRoleShelfOpen] = useState(!preview && initialEntry === 'role-shelf')
+  const [roleShelfOpen, setRoleShelfOpen] = useState(initialEntry === 'role-shelf')
   const activeSectionRef = useRef(activeSection)
   activeSectionRef.current = activeSection
   const [fontScale, setFontScale] = useState(() => localStorage.getItem('uiFontScale') || 'md')
@@ -192,7 +177,6 @@ export function SettingsPanel({
   const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(null)
   const [storageLoading, setStorageLoading] = useState(false)
   const storageGenerationRef = useRef(0)
-  const [verifiedConnectionKey, setVerifiedConnectionKey] = useState('')
   const [protagonists, setProtagonists] = useState<RoleInfo[]>([])
   const [activeCompanion, setActiveCompanion] = useState<(ActiveCompanionSummary & { id?: string }) | null>(null)
   const [mcpServers, setMcpServers] = useState<McpServerEntry[]>([])
@@ -228,9 +212,6 @@ export function SettingsPanel({
   const skillsRefreshRef = useRef<(() => void) | null>(null)
   const [skillsRefreshState, setSkillsRefreshState] = useState({ busy: false, visible: true })
 
-  useEffect(() => {
-    if (preview) setActiveSection(previewInitialSection ?? 'appearance')
-  }, [preview, previewInitialSection])
   // 背景：全表保存会把未编辑的旧配置覆盖回去。只排队真实修改，串行落盘；失败项保留供重试。
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -239,9 +220,9 @@ export function SettingsPanel({
   const permissionSavesRef = useRef(0)
 
   useEffect(() => {
-    if (preview || !window.electronAPI) return
+    if (!window.electronAPI) return
     // 普通设置防抖和在途保存不经过模型草稿门控；留页等待原队列完成，不能在卸载中赌异步写盘。
-    // 只检查实时队列与保存锁，失败项保留重试；清空后必须放行，预览不得拦截生产窗口。
+    // 只检查实时队列与保存锁，失败项保留重试；清空后必须放行。
     const preventPendingLoss = (event: BeforeUnloadEvent) => {
       if (!pendingSettingsRef.current.size && !savingRef.current && !permissionSavesRef.current && !mcpNavigationPendingRef.current && mcpFormBeforeLeaveRef.current?.() !== false) return
       event.preventDefault()
@@ -250,14 +231,14 @@ export function SettingsPanel({
     }
     window.addEventListener('beforeunload', preventPendingLoss)
     return () => window.removeEventListener('beforeunload', preventPendingLoss)
-  }, [preview, toast])
+  }, [toast])
 
   const applyMcpStatuses = useCallback((statuses: McpServerStatus[]) => {
     setMcpStatuses(statuses)
   }, [])
 
   const refreshMcpStatus = useCallback(async () => {
-    if (preview || !window.electronAPI?.mcp?.status) return
+    if (!window.electronAPI?.mcp?.status) return
     const generation = ++mcpReadGeneration.current
     try {
       const statuses = await window.electronAPI.mcp.status()
@@ -272,7 +253,7 @@ export function SettingsPanel({
       setMcpTools(null)
       setMcpReadError('连接状态或工具清单读取失败，请刷新重试。')
     }
-  }, [preview, applyMcpStatuses])
+  }, [applyMcpStatuses])
 
   /**
    * 背景：MCP 列表整体保存，连续操作可能用旧快照覆盖另一次修改。
@@ -282,7 +263,7 @@ export function SettingsPanel({
   const runMcpAction = async (action: () => Promise<void>, protectNavigation = true) => {
     // 向导保存后刷新前，管理操作仍持有旧整表快照；串行化两个入口以免覆盖新连接。
     // 锁住整个向导周期而非只锁请求瞬间，保存刷新成功或取消后才恢复已有服务操作。
-    if (mcpAdding || mcpBusyRef.current || preview || !window.electronAPI) return
+    if (mcpAdding || mcpBusyRef.current || !window.electronAPI) return
     mcpBusyRef.current = true
     // 普通管理请求必须保留结果接收页；OAuth 登录仍沿用离页取消，不由此锁改变其生命周期。
     mcpNavigationPendingRef.current = protectNavigation
@@ -293,14 +274,13 @@ export function SettingsPanel({
   }
 
   useEffect(() => {
-    if (preview) return
     document.documentElement.dataset.fontScale = fontScale
     localStorage.setItem('uiFontScale', fontScale)
-  }, [fontScale, preview])
+  }, [fontScale])
 
   useEffect(() => {
-    if (preview || !window.electronAPI) return
-    // 默认表单只用于预览。首次读取和重试完成前不挂载编辑器，避免默认值覆盖真实设置；
+    if (!window.electronAPI) return
+    // 首次读取和重试完成前不挂载编辑器，避免默认值覆盖真实设置；
     // 旧请求返回时必须忽略，不能把另一轮的草稿重置掉。
     let active = true
     window.electronAPI.settings.get().then((s) => {
@@ -361,10 +341,10 @@ export function SettingsPanel({
       if (active) setLoadState('failed')
     })
     return () => { active = false }
-  }, [preview, loadAttempt])
+  }, [loadAttempt])
 
   useEffect(() => {
-    if (preview || !window.electronAPI) return
+    if (!window.electronAPI) return
     window.electronAPI.settings.getAppIconStatus?.().then(setAppIcon).catch(() => {})
     window.electronAPI.settings.getRuntimeSummary?.().then(setRuntimeSummary).catch(() => {})
     window.electronAPI.companion.listProtagonists().then(setProtagonists).catch(() => {})
@@ -388,11 +368,11 @@ export function SettingsPanel({
       }
     })
     return () => { invalidateRequests(mcpReadGeneration); unsubscribe?.() }
-  }, [preview, refreshMcpStatus, applyMcpStatuses])
+  }, [refreshMcpStatus, applyMcpStatuses])
 
   const persistSettings = useCallback((): Promise<boolean> => {
     if (savingRef.current) return savingRef.current
-    if (preview || !pendingSettingsRef.current.size) return Promise.resolve(true)
+    if (!pendingSettingsRef.current.size) return Promise.resolve(true)
     if (!window.electronAPI || loadState !== 'ready') return Promise.resolve(false)
     const flush = async () => {
       try {
@@ -421,7 +401,7 @@ export function SettingsPanel({
     }
     savingRef.current = flush().finally(() => { savingRef.current = null })
     return savingRef.current
-  }, [preview, toast, loadState])
+  }, [toast, loadState])
 
   // 背景：子页草稿不属于自动保存字段；意图：所有导航先检查再清空保存队列；约束：防抖仍只调用 persistSettings，不能自动提交连接草稿。
   const prepareToLeave = useCallback(async () => {
@@ -444,7 +424,6 @@ export function SettingsPanel({
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (preview) return
     if (!initialLoadDone.current) {
       initialLoadDone.current = true
       return
@@ -454,30 +433,25 @@ export function SettingsPanel({
       void persistSettings()
     }, 800)
     return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current) }
-  }, [form, persistSettings, preview])
+  }, [form, persistSettings])
 
   const persistSettingsRef = useRef(persistSettings)
   // 直接刷新 latest ref，确保用户刚编辑就返回 / 按 Esc 时不会调用上一帧的保存闭包。
   persistSettingsRef.current = persistSettings
 
-  useEffect(() => {
-    if (preview) return
-    return () => {
+  useEffect(() => () => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     // 返回、Esc 或跳转其它全页视图时，刷新尚未到防抖时间的最后一次修改。
     void persistSettingsRef.current()
-    }
-  }, [preview])
+  }, [])
 
   const update = (key: keyof SettingsForm, value: string) => {
-    if (preview) return
     if (key === 'activeRoleId') return
     pendingSettingsRef.current.set(key, value)
     setForm((f) => ({ ...f, [key]: value }))
   }
 
   const savePermissionSetting = async (key: 'executionMode' | 'permissionRules', value: string) => {
-    if (preview) { setForm(current => ({ ...current, [key]: value })); return }
     if (!window.electronAPI) throw new Error('设置服务不可用')
     // 权限请求不进入自动保存队列；独立计数保护离页，避免一个请求完成后释放另一个在途请求。
     // 仅记录等待状态，不重放权限写入；失败由原表单保留草稿并提示重试，finally 必须释放计数。
@@ -490,15 +464,11 @@ export function SettingsPanel({
 
   const saveMcpList = useCallback(async (servers: McpServerEntry[]) => {
     // 先让主进程校验/确认并持久化，成功后再更新本地列表；取消确认不能留下“假保存”状态。
-    if (preview) {
-      setMcpServers(servers)
-      return
-    }
     if (window.electronAPI) {
       await window.electronAPI.settings.set('mcpServers', JSON.stringify(servers))
     }
     setMcpServers(servers)
-  }, [preview])
+  }, [])
 
   const handleRemoveMcp = useCallback(async (id: string) => {
     let saved = false
@@ -506,12 +476,12 @@ export function SettingsPanel({
       const updated = mcpServers.filter(s => s.id !== id)
       await saveMcpList(updated)
       saved = true
-      if (!preview) await window.electronAPI?.mcp.disconnect(id)
+      await window.electronAPI?.mcp.disconnect(id)
       await refreshMcpStatus()
     } catch {
       toast(saved ? '配置已删除，但未能确认服务断开，请重启应用检查' : 'MCP 配置未删除，请重试', 'warning')
     }
-  }, [mcpServers, preview, saveMcpList, refreshMcpStatus, toast])
+  }, [mcpServers, saveMcpList, refreshMcpStatus, toast])
 
   const handleToggleMcp = useCallback(async (id: string) => {
     const server = mcpServers.find(s => s.id === id)
@@ -523,13 +493,13 @@ export function SettingsPanel({
         // 保存可能失败或被取消；先保留原连接，成功后才执行禁用，避免界面与实际连接相反。
         await saveMcpList(updated)
         saved = true
-        if (!preview) await window.electronAPI?.mcp.disconnect(id)
+        await window.electronAPI?.mcp.disconnect(id)
       } else {
         const updated = mcpServers.map(s => s.id === id ? { ...s, enabled: true } : s)
         await saveMcpList(updated)
         saved = true
         if (server.oauth) mcpLoginRef.current = server.id
-        const result = preview ? undefined : await window.electronAPI?.mcp.connect({ ...server, enabled: true })
+        const result = await window.electronAPI?.mcp.connect({ ...server, enabled: true })
         if (mcpLoginRef.current === server.id) mcpLoginRef.current = null
         if (result && !result.success) toast(`MCP 连接失败: ${result.error}`, 'error')
       }
@@ -537,12 +507,10 @@ export function SettingsPanel({
     } catch {
       toast(saved ? '配置已保存，但未能确认连接状态，请重启应用检查' : 'MCP 状态未改变，请重试', 'warning')
     } finally { if (mcpLoginRef.current === id) mcpLoginRef.current = null }
-  }, [mcpServers, preview, saveMcpList, refreshMcpStatus, toast])
-
-  // ── 各区块渲染 ──
+  }, [mcpServers, saveMcpList, refreshMcpStatus, toast])
 
   const handlePickAppIcon = async () => {
-    if (preview || !window.electronAPI?.settings?.pickAppIcon || appIconBusy) return
+    if (!window.electronAPI?.settings?.pickAppIcon || appIconBusy) return
     setAppIconBusy(true)
     try {
       const result = await window.electronAPI.settings.pickAppIcon()
@@ -558,7 +526,7 @@ export function SettingsPanel({
   }
 
   const handleResetAppIcon = async () => {
-    if (preview || !window.electronAPI?.settings?.resetAppIcon || appIconBusy) return
+    if (!window.electronAPI?.settings?.resetAppIcon || appIconBusy) return
     setAppIconBusy(true)
     try {
       const result = await window.electronAPI.settings.resetAppIcon()
@@ -577,10 +545,6 @@ export function SettingsPanel({
   }
 
   const handleOpenDataDir = async () => {
-    if (preview) {
-      toast('样张预览模式不打开本机目录', 'info')
-      return
-    }
     if (!window.electronAPI?.settings?.openDataDir) {
       toast('请在桌面应用中打开本机数据目录', 'warning')
       return
@@ -593,270 +557,7 @@ export function SettingsPanel({
     }
   }
 
-  const renderGeneral = () => <AppearanceSettingsContent
-    showHeader={false}
-    theme={currentTheme}
-    fontScale={fontScale}
-    onThemeChange={onThemeChange}
-    onFontScaleChange={setFontScale}
-    chatBackdropEnabled={form.companionChatBackdropEnabled !== 'false'}
-    onChatBackdropEnabledChange={(value) => update('companionChatBackdropEnabled', value ? 'true' : 'false')}
-    chatBackdropOpacity={Math.min(35, Math.max(0, form.companionChatBackdropOpacity !== '' && Number.isFinite(Number(form.companionChatBackdropOpacity)) ? Number(form.companionChatBackdropOpacity) : 12))}
-    onChatBackdropOpacityChange={(value) => update('companionChatBackdropOpacity', String(Math.min(35, Math.max(0, Math.round(value)))))}
-    appIcon={appIcon}
-    appIconBusy={appIconBusy}
-    appIconTooltip={form.appIconTooltip}
-    onAppIconTooltipChange={(value) => update('appIconTooltip', value)}
-    onPickAppIcon={() => { void handlePickAppIcon() }}
-    onResetAppIcon={() => { void handleResetAppIcon() }}
-    sendShortcut={form.sendShortcut === 'ctrl-enter' ? 'ctrl-enter' : 'enter'}
-    onSendShortcutChange={(value) => {
-      localStorage.setItem('chatSendShortcut', value)
-      update('sendShortcut', value)
-    }}
-    globalWakeShortcut={form.globalWakeShortcut}
-    onGlobalWakeShortcutChange={(value) => update('globalWakeShortcut', value)}
-    customShortcuts={parseCustomShortcuts(form.customShortcuts)}
-    onCustomShortcutsChange={(next) => {
-      setActiveAppShortcuts(next)
-      update('customShortcuts', JSON.stringify(next))
-    }}
-    closeToTray={form.closeToTray !== 'false'}
-    onCloseToTrayChange={(value) => update('closeToTray', value ? 'true' : 'false')}
-    autoStartOnLogin={form.autoStartOnLogin === 'true'}
-    onAutoStartOnLoginChange={(value) => update('autoStartOnLogin', value ? 'true' : 'false')}
-  />
-
-  const matchedRole = protagonists.find((item) => item.id === form.activeRoleId)
-  const resolvedActiveCompanion: ActiveCompanionSummary | null = activeCompanion?.id === form.activeRoleId
-    ? activeCompanion
-    : matchedRole
-      ? { name: matchedRole.name, description: matchedRole.description }
-      : activeCompanion
-
-  const renderCompanion = () => <CompanionSettingsContent
-    activeCompanion={resolvedActiveCompanion}
-    showHeader={false}
-    expertise={form.userExpertiseLevel as CompanionExpertise}
-    onExpertiseChange={(value) => update('userExpertiseLevel', value)}
-    momentTipsMuted={form.companionMomentTipsMuted === 'true'}
-    onMomentTipsMutedChange={(value) => update('companionMomentTipsMuted', value ? 'true' : 'false')}
-    proactiveGreeting={form.companionProactiveGreetingEnabled === 'true'}
-    onProactiveGreetingChange={(value) => update('companionProactiveGreetingEnabled', value ? 'true' : 'false')}
-    quietStart={form.companionMomentTipsQuietStart}
-    quietEnd={form.companionMomentTipsQuietEnd}
-    maxPerDay={form.companionMomentTipsMaxPerDay}
-    onQuietStartChange={(value) => update('companionMomentTipsQuietStart', value)}
-    onQuietEndChange={(value) => update('companionMomentTipsQuietEnd', value)}
-    onMaxPerDayChange={(value) => update('companionMomentTipsMaxPerDay', value)}
-    cadence={form.companionMomentCadence as 'manual' | 'low' | 'regular'}
-    visibility={form.companionMomentVisibility as 'ai' | 'three_days' | 'private'}
-    onCadenceChange={(value) => update('companionMomentCadence', value)}
-    onVisibilityChange={(value) => update('companionMomentVisibility', value)}
-    showPostingPolicy
-    postingMaxPerDay={form.companionMomentMaxPerDay}
-    cooldownMinutes={form.companionMomentCooldownMinutes}
-    postingQuietStart={form.companionMomentPostingQuietStart}
-    postingQuietEnd={form.companionMomentPostingQuietEnd}
-    imageMaxPerDay={form.companionMomentImageMaxPerDay}
-    imagePolicy={form.companionMomentImagePolicy as 'never' | 'existing' | 'generated'}
-    interactionPolicy={form.companionMomentInteractionPolicy as 'never' | 'occasional' | 'regular'}
-    onPostingMaxPerDayChange={(value) => update('companionMomentMaxPerDay', value)}
-    onCooldownMinutesChange={(value) => update('companionMomentCooldownMinutes', value)}
-    onPostingQuietStartChange={(value) => update('companionMomentPostingQuietStart', value)}
-    onPostingQuietEndChange={(value) => update('companionMomentPostingQuietEnd', value)}
-    onImageMaxPerDayChange={(value) => update('companionMomentImageMaxPerDay', value)}
-    onImagePolicyChange={(value) => update('companionMomentImagePolicy', value)}
-    onInteractionPolicyChange={(value) => update('companionMomentInteractionPolicy', value)}
-    saveFailed={saveFailed}
-    onRetrySave={() => { void persistSettings() }}
-    roleAction={<ActionButton onClick={() => setRoleShelfOpen(true)} disabled={preview} data-testid="settings-open-role-shelf">管理角色架</ActionButton>}
-  />
-
-  const primaryTestTarget = resolveRoutedConfigs(modelConnections, modelRoutes, 'primary')[0]
-  // Provider 预设仍由 PROVIDER_PRESET_GROUPS 作为 Playground 与生产资产的唯一事实源；正式页不再复制旧预设卡片。
-  const renderModel = () => (
-    <div className={LAYOUT_CLASSES.section}>
-      <ModelRoutingSettings beforeLeaveRef={modelBeforeLeaveRef} connectionsRaw={modelConnections} routesRaw={modelRoutes} onQuickStartComplete={preview ? undefined : (intent) => {
-        if (intent === 'create-character' && onCreateCharacter) onCreateCharacter()
-        else onQuickStartComplete?.()
-      }} onExploreWorld={preview ? undefined : onExploreWorld} onQuickStartWebSearch={preview ? undefined : async ({ provider, apiKey }) => {
-        if (!window.electronAPI) return
-        await window.electronAPI.settings.set('webSearchProvider', provider)
-        setWebSearchProvider(provider)
-        if (apiKey.trim()) {
-          await window.electronAPI.settings.set('webSearchApiKey', apiKey.trim())
-          setWebSearchHasApiKey(true)
-        }
-      }} onTestConnection={async (connection, draftApiKey) => {
-        if (preview || !window.electronAPI) return { ok: false, error: '当前仅可在正式设置中测试' }
-        const apiKey = draftApiKey?.trim()
-        return window.electronAPI.settings.testConnection({
-          baseUrl: connection.baseUrl,
-          model: connection.model,
-          provider: connection.provider,
-          ...(apiKey ? { apiKey } : { useStoredApiKey: true, connectionId: connection.id }),
-        })
-      }} onFetchModels={async (connection, draftApiKey) => {
-        if (preview || !window.electronAPI) return { ok: false, error: '当前仅可在正式设置中获取模型', reason: 'network', retryable: false }
-        const apiKey = draftApiKey?.trim()
-        return window.electronAPI.settings.fetchModels({
-          baseUrl: connection.baseUrl,
-          provider: connection.provider,
-          ...(apiKey ? { apiKey } : { useStoredApiKey: true, connectionId: connection.id }),
-        })
-      }} onSave={async (connections, routes) => {
-        if (preview || !window.electronAPI) return
-        await window.electronAPI.settings.saveModelConfiguration({ connections, routes })
-        try {
-          const parsed = JSON.parse(connections)
-          setModelConnections(JSON.stringify(Array.isArray(parsed) ? parsed.map((item) => {
-            if (!item || typeof item !== 'object') return item
-            const connection = item as Record<string, unknown>
-            return { ...connection, apiKey: '', hasApiKey: Boolean(typeof connection.apiKey === 'string' && connection.apiKey.trim()) || connection.hasApiKey === true }
-          }) : []))
-        } catch {
-          setModelConnections('[]')
-        }
-        setModelRoutes(routes)
-        // 若本次首次绑定生图路由触发了主进程自动开启朋友圈配图策略，同步回表单状态以免跨 Tab 展示旧值。
-        const refreshed = await window.electronAPI.settings.get().catch(() => null)
-        if (refreshed?.companionMomentImagePolicy) {
-          setForm(prev => prev.companionMomentImagePolicy === refreshed.companionMomentImagePolicy
-            ? prev
-            : { ...prev, companionMomentImagePolicy: refreshed.companionMomentImagePolicy })
-        }
-        // 相同端点换 Key 后脱敏快照可能不变；成功写入仍让旧测试失效，不用密钥原文作比较。
-        setModelConfigurationRevision(revision => revision + 1)
-      }} />
-      <ModelAdvancedSettings values={form} onChange={update} dailyTokenUsed={runtimeSummary?.dailyUsed} saveFailed={saveFailed} onRetrySave={() => { void persistSettings() }}
-        testIdentity={JSON.stringify([modelConnections, modelRoutes, modelConfigurationRevision])}
-        testTarget={primaryTestTarget ? `${primaryTestTarget.name} · ${primaryTestTarget.model}` : undefined}
-        onTest={async () => {
-          if (preview || !window.electronAPI || !primaryTestTarget) return { ok: false, error: '请先为主对话安排可用模型。' }
-          return window.electronAPI.settings.testConnection({ connectionId: primaryTestTarget.id, useStoredApiKey: true,
-            baseUrl: primaryTestTarget.baseUrl, model: primaryTestTarget.model, provider: primaryTestTarget.provider })
-        }} />
-      <WebSearchSettingsCard
-        provider={webSearchProvider}
-        hasApiKey={webSearchHasApiKey}
-        preview={preview}
-        onProviderChange={(nextProvider) => {
-          setWebSearchProvider(nextProvider)
-          if (!preview && window.electronAPI) {
-            void window.electronAPI.settings.set('webSearchProvider', nextProvider).catch(() => {
-              toast('联网搜索服务商保存失败，请重试', 'error')
-            })
-          }
-        }}
-        onSaveApiKey={async (apiKey) => {
-          if (preview || !window.electronAPI) return
-          await window.electronAPI.settings.set('webSearchApiKey', apiKey)
-          setWebSearchHasApiKey(true)
-          toast('联网搜索 API Key 已加密保存', 'success')
-        }}
-        onClearApiKey={async () => {
-          if (preview || !window.electronAPI) return
-          await window.electronAPI.settings.set('webSearchApiKey', '')
-          setWebSearchHasApiKey(false)
-          toast('已清除联网搜索 API Key', 'info')
-        }}
-        onTest={async (draftApiKey) => {
-          if (preview || !window.electronAPI) return { ok: false, error: '当前仅可在正式设置中测试' }
-          return window.electronAPI.settings.testWebSearch({
-            provider: webSearchProvider,
-            ...(draftApiKey ? { apiKey: draftApiKey, useStoredApiKey: false } : { useStoredApiKey: true }),
-          })
-        }}
-      />
-    </div>
-  )
-  const renderMemory = () => (
-    <MemoryPanel embedded onClose={() => setActiveSection('companion')} {...(preview ? { previewMemories: [], readOnly: true } : {})} />
-  )
-
-  const renderTools = () => preview
-    ? <div className="text-sm" style={{ color: 'var(--text-muted)' }}>Skills 预览不读取本机文件。</div>
-    : <SkillsPanel visible showHeader={false} hideRefreshButton refreshRef={skillsRefreshRef} onRefreshStateChange={setSkillsRefreshState} />
-
-  const renderSecurity = () => (
-    <div className={LAYOUT_CLASSES.section}>
-      <PermissionSettingsContent mode={form.executionMode} onModeChange={value => savePermissionSetting('executionMode', value)}
-        rules={form.permissionRules} onRulesChange={value => savePermissionSetting('permissionRules', value)} />
-    </div>
-  )
-
-  const renderConnection = () => (
-    <div className={LAYOUT_CLASSES.section}>
-
-      <McpServiceList count={mcpServers.length} onAdd={() => { if (!mcpBusyRef.current) setMcpAdding(true) }}
-        disabled={mcpAdding || mcpBusy || preview} showEmpty={mcpServers.length === 0 && !mcpAdding && !mcpReadError} hideActionBar>
-      {mcpAdding && !preview && <McpConnectionForm beforeLeaveRef={mcpFormBeforeLeaveRef} actions={window.electronAPI.mcp} onCancel={() => setMcpAdding(false)} onSaved={async (result) => {
-        const settings = await window.electronAPI.settings.get()
-        let servers: unknown = []
-        try { servers = JSON.parse(settings.mcpServers || '[]') } catch { throw new Error('MCP 配置读取失败') }
-        if (!Array.isArray(servers)) throw new Error('MCP 配置读取失败')
-        setMcpServers(servers)
-        await refreshMcpStatus()
-        if (!result.ok) toast(result.error, 'warning')
-        setMcpAdding(false)
-      }} />}
-
-      {mcpReadError && <div role="alert" className="flex items-center justify-between gap-3 text-xs" style={{ color: 'var(--danger)' }}><span>{mcpReadError}</span><ActionButton disabled={mcpBusy} onClick={() => void runMcpAction(refreshMcpStatus)}>刷新</ActionButton></div>}
-      <div className="space-y-3">
-        {mcpServers.map((server) => {
-          const current = mcpStatuses.find((item) => item.id === server.id)
-          const status: McpServiceState = !server.enabled
-            ? 'disabled'
-            : current?.status === 'connected' || current?.status === 'connecting' || current?.status === 'error' || current?.status === 'auth'
-              ? current.status
-              : server.oauth ? 'auth' : 'disconnected'
-          const error = current?.status === 'error'
-            ? (current.error || (current.reconnecting ? '服务意外断开，正在尝试重新连接。' : '连接失败，请检查服务后重试。'))
-            : undefined
-          return <McpServiceCard key={server.id} id={server.id} name={server.name} enabled={server.enabled}
-            transport={server.transport === 'streamable-http' ? '远程 · Streamable HTTP' : server.transport === 'sse' ? '远程 · SSE' : '本地 · stdio'} status={status}
-            error={error}
-            tools={mcpTools?.filter((tool) => tool.serverId === server.id).map((tool) => ({ id: tool.name, ...tool })) ?? null}
-            busy={mcpBusy || mcpAdding} testId={`settings-mcp-server-${server.id}`}
-            onEnabledChange={() => void runMcpAction(() => handleToggleMcp(server.id), !server.oauth)}
-            onRemove={() => void runMcpAction(() => handleRemoveMcp(server.id))}
-            onCancel={server.oauth ? () => { void window.electronAPI.mcp.cancelLogin(server.id).catch(() => toast('取消状态未确认，请重试。', 'warning')) } : undefined}
-            onRetry={() => void runMcpAction(async () => {
-              setMcpStatuses((items) => [...items.filter((item) => item.id !== server.id), { id: server.id, name: server.name, status: 'connecting', toolCount: 0 }])
-              try {
-                if (server.oauth) mcpLoginRef.current = server.id
-                const result = await window.electronAPI.mcp.connect(server)
-                if (!result.success) toast(result.error || '连接失败，请重试', 'error')
-              } finally { if (mcpLoginRef.current === server.id) mcpLoginRef.current = null; await refreshMcpStatus() }
-            }, !server.oauth)}
-            onToolChange={(name, allowed) => void runMcpAction(async () => {
-              const result = await window.electronAPI.mcp.setToolAllowed(server.id, name, allowed)
-              if (!result.success) { toast(result.error || '工具许可未更新', 'error'); return }
-              const allowedTools = (mcpTools ?? []).filter((tool) => tool.serverId === server.id && (tool.name === name ? allowed : tool.allowed)).map((tool) => tool.name)
-              setMcpServers((items) => items.map((item) => item.id === server.id ? { ...item, allowedTools } : item))
-              await refreshMcpStatus()
-            })} />
-        })}
-      </div>
-      </McpServiceList>
-    </div>
-  )
-
   const refreshStorageOverview = useCallback(async () => {
-    if (preview) {
-      setStorageOverview({
-        databaseBytes: 4_820_000,
-        cleanableBytes: 1_240_000,
-        updatedAt: Date.now(),
-        categories: [
-          { id: 'llm_debug_logs', label: 'LLM 调用诊断日志', description: '调试工作台保存的模型请求元数据、工具摘要与错误记录，不影响正式对话历史。', count: 142, estimatedBytes: 860_000 },
-          { id: 'diagnostic_history', label: '历史调用链快照', description: '跨重启保存的运行 Span 与生活推进元数据，不影响当前记忆与日程。', count: 380, estimatedBytes: 290_000 },
-          { id: 'asset_usage', label: '资产调用关联索引', description: '提示词、工具与技能的历史命中关联记录，清理后不影响实际资产定义。', count: 96, estimatedBytes: 90_000 },
-        ],
-      })
-      return
-    }
     if (!window.electronAPI?.data?.getStorageOverview) return
     const generation = ++storageGenerationRef.current
     setStorageLoading(true)
@@ -868,7 +569,7 @@ export function SettingsPanel({
     } finally {
       if (generation === storageGenerationRef.current) setStorageLoading(false)
     }
-  }, [preview, toast])
+  }, [toast])
 
   useEffect(() => {
     if (activeSection === 'data') {
@@ -877,29 +578,6 @@ export function SettingsPanel({
   }, [activeSection, refreshStorageOverview])
 
   const handleClearStorage = async (categories: StorageCleanupCategory[]): Promise<StorageCleanupResult | null> => {
-    if (preview) {
-      const removed = new Set(categories)
-      let deletedRows = 0
-      let freedBytes = 0
-      setStorageOverview((prev) => {
-        if (!prev) return prev
-        const nextCategories = prev.categories.map((item) => {
-          if (!removed.has(item.id)) return item
-          deletedRows += item.count
-          freedBytes += item.estimatedBytes
-          return { ...item, count: 0, estimatedBytes: 0 }
-        })
-        const cleanableBytes = nextCategories.reduce((sum, item) => sum + item.estimatedBytes, 0)
-        return {
-          ...prev,
-          cleanableBytes,
-          databaseBytes: Math.max(0, prev.databaseBytes - freedBytes),
-          categories: nextCategories,
-          updatedAt: Date.now(),
-        }
-      })
-      return { ok: true, clearedCategories: categories, deletedRows, freedBytes, databaseBytesAfter: 0 }
-    }
     if (!window.electronAPI?.data?.clearStorageCache) {
       return { ok: false, clearedCategories: [], deletedRows: 0, freedBytes: 0, databaseBytesAfter: 0, error: '请在桌面应用中清理存储缓存。' }
     }
@@ -908,38 +586,8 @@ export function SettingsPanel({
     return result
   }
 
-  const renderData = () => (
-    <DataSettingsContent
-      showHeader={false}
-      activeAction={dataBusy}
-      onOpenDataDir={() => { void handleOpenDataDir() }}
-      storageOverview={storageOverview}
-      storageLoading={storageLoading}
-      onRefreshStorage={() => { void refreshStorageOverview() }}
-      onClearStorage={handleClearStorage}
-      onAction={async (action) => {
-      if (preview) return { message: `已模拟${action === 'export' ? '导出' : '导入'}（仅样张反馈）` }
-      if (!window.electronAPI) return { error: true, message: '请在桌面应用中管理备份。' }
-      if (dataBusyRef.current) return null
-      dataBusyRef.current = true
-      setDataBusy(action)
-      try {
-        const result = await window.electronAPI.data[action]()
-        if (!result.success && result.error === 'busy') return { error: true, message: '另一个备份操作正在进行，请完成后重试。' }
-        if (!result.success) return result.error === 'cancelled' ? null : {
-          error: true,
-          message: backupFailureMessage(action, result.error),
-        }
-        return { message: `${action === 'export' ? '导出' : '导入'}成功：${result.stats?.sessions ?? 0} 个会话、${result.stats?.memories ?? 0} 条记忆、${result.stats?.livingAssets ?? 0} 条生活记录。` }
-      } finally {
-        dataBusyRef.current = false
-        setDataBusy(null)
-      }
-    }} />
-  )
-
   useEffect(() => {
-    if (preview || !window.electronAPI?.updater) return
+    if (!window.electronAPI?.updater) return
     const offAvail = window.electronAPI.updater.onAvailable?.((info) => {
       setAboutUpdateState({ phase: 'available', version: info.version })
     })
@@ -954,13 +602,9 @@ export function SettingsPanel({
       setAboutUpdateState({ phase: 'downloaded', version: info.version })
     })
     return () => { offAvail?.(); offProgress?.(); offDone?.() }
-  }, [preview])
+  }, [])
 
   const handleCheckUpdate = async () => {
-    if (preview) {
-      setAboutUpdateState({ phase: 'up-to-date' })
-      return
-    }
     if (!window.electronAPI?.updater) {
       setAboutUpdateState({ phase: 'error', message: '请在桌面应用中使用检查更新。' })
       return
@@ -985,7 +629,7 @@ export function SettingsPanel({
   }
 
   const handleDownloadUpdate = async () => {
-    if (preview || !window.electronAPI?.updater) return
+    if (!window.electronAPI?.updater) return
     const version = aboutUpdateState.phase === 'available' ? aboutUpdateState.version : ''
     setAboutUpdateState({ phase: 'downloading', version, percent: 0 })
     try {
@@ -996,7 +640,7 @@ export function SettingsPanel({
   }
 
   const refreshHealthSummary = useCallback(async () => {
-    if (preview || !window.electronAPI?.health?.getSummary) return
+    if (!window.electronAPI?.health?.getSummary) return
     setHealthSummaryLoading(true)
     try {
       const next = await window.electronAPI.health.getSummary('last_5m')
@@ -1007,21 +651,17 @@ export function SettingsPanel({
     } finally {
       setHealthSummaryLoading(false)
     }
-  }, [preview])
+  }, [])
 
   useEffect(() => {
-    if (preview || activeSection !== 'about' || loadState !== 'ready') return
+    if (activeSection !== 'about' || loadState !== 'ready') return
     void refreshHealthSummary()
-  }, [preview, activeSection, loadState, refreshHealthSummary])
+  }, [activeSection, loadState, refreshHealthSummary])
 
   const handleToggleHealthSetting = useCallback(async (
     key: 'appHealthMonitoringEnabled' | 'appHealthProactiveTipsEnabled',
     enabled: boolean,
   ) => {
-    if (preview) {
-      setForm((current) => ({ ...current, [key]: enabled ? 'true' : 'false' }))
-      return
-    }
     if (!window.electronAPI?.settings) return
     const nextValue = enabled ? 'true' : 'false'
     setHealthSaving(true)
@@ -1044,10 +684,10 @@ export function SettingsPanel({
     } finally {
       setHealthSaving(false)
     }
-  }, [preview, refreshHealthSummary, toast])
+  }, [refreshHealthSummary, toast])
 
   const handleClearHealthSamples = useCallback(async () => {
-    if (preview || !window.electronAPI?.health?.clearSamples) return
+    if (!window.electronAPI?.health?.clearSamples) return
     setHealthSaving(true)
     try {
       await window.electronAPI.health.clearSamples()
@@ -1057,24 +697,364 @@ export function SettingsPanel({
     } finally {
       setHealthSaving(false)
     }
-  }, [preview, refreshHealthSummary, toast])
+  }, [refreshHealthSummary, toast])
 
-  const renderAbout = () => (
-    <>
-      <AboutSettingsContent
-        showHeader={false}
-        appIconDataUrl={appIcon?.dataUrl}
-        developerMode={form.developerMode === 'true'}
-        onDeveloperModeChange={(enabled) => update('developerMode', enabled ? 'true' : 'false')}
-        onOpenDataDir={() => { void handleOpenDataDir() }}
-        appVersion={runtimeSummary?.appVersion}
-        isPackaged={runtimeSummary?.isPackaged}
-        dataDir={runtimeSummary?.dataDir}
-        updateState={aboutUpdateState}
-        onCheckUpdate={() => { void handleCheckUpdate() }}
-        onDownloadUpdate={() => { void handleDownloadUpdate() }}
-        onInstallUpdate={() => { if (!preview) void window.electronAPI?.updater?.install() }}
-        health={preview ? undefined : {
+  const matchedRole = protagonists.find((item) => item.id === form.activeRoleId)
+  const resolvedActiveCompanion: ActiveCompanionSummary | null = activeCompanion?.id === form.activeRoleId
+    ? activeCompanion
+    : matchedRole
+      ? { name: matchedRole.name, description: matchedRole.description }
+      : activeCompanion
+
+  // Provider 预设仍由 PROVIDER_PRESET_GROUPS 作为 Playground 与生产资产的唯一事实源；正式页不再复制旧预设卡片。
+  const primaryTestTarget = resolveRoutedConfigs(modelConnections, modelRoutes, 'primary')[0]
+
+  const mcpServerCards: SettingsWorkbenchMcpServer[] = mcpServers.map((server) => {
+    const current = mcpStatuses.find((item) => item.id === server.id)
+    const status: McpServiceState = !server.enabled
+      ? 'disabled'
+      : current?.status === 'connected' || current?.status === 'connecting' || current?.status === 'error' || current?.status === 'auth'
+        ? current.status
+        : server.oauth ? 'auth' : 'disconnected'
+    const error = current?.status === 'error'
+      ? (current.error || (current.reconnecting ? '服务意外断开，正在尝试重新连接。' : '连接失败，请检查服务后重试。'))
+      : undefined
+    return {
+      id: server.id,
+      name: server.name,
+      enabled: server.enabled,
+      transport: server.transport === 'streamable-http' ? '远程 · Streamable HTTP' : server.transport === 'sse' ? '远程 · SSE' : '本地 · stdio',
+      status,
+      error,
+      tools: mcpTools?.filter((tool) => tool.serverId === server.id).map((tool) => ({ id: tool.name, ...tool })) ?? null,
+      busy: mcpBusy || mcpAdding,
+      onEnabledChange: () => void runMcpAction(() => handleToggleMcp(server.id), !server.oauth),
+      onRemove: () => void runMcpAction(() => handleRemoveMcp(server.id)),
+      onCancel: server.oauth ? () => { void window.electronAPI.mcp.cancelLogin(server.id).catch(() => toast('取消状态未确认，请重试。', 'warning')) } : undefined,
+      onRetry: () => void runMcpAction(async () => {
+        setMcpStatuses((items) => [...items.filter((item) => item.id !== server.id), { id: server.id, name: server.name, status: 'connecting', toolCount: 0 }])
+        try {
+          if (server.oauth) mcpLoginRef.current = server.id
+          const result = await window.electronAPI.mcp.connect(server)
+          if (!result.success) toast(result.error || '连接失败，请重试', 'error')
+        } finally { if (mcpLoginRef.current === server.id) mcpLoginRef.current = null; await refreshMcpStatus() }
+      }, !server.oauth),
+      onToolChange: (name, allowed) => void runMcpAction(async () => {
+        const result = await window.electronAPI.mcp.setToolAllowed(server.id, name, allowed)
+        if (!result.success) { toast(result.error || '工具许可未更新', 'error'); return }
+        const allowedTools = (mcpTools ?? []).filter((tool) => tool.serverId === server.id && (tool.name === name ? allowed : tool.allowed)).map((tool) => tool.name)
+        setMcpServers((items) => items.map((item) => item.id === server.id ? { ...item, allowedTools } : item))
+        await refreshMcpStatus()
+      }),
+    }
+  })
+
+  const blockingContent = window.electronAPI && loadState !== 'ready' ? (
+    <div className="flex items-center gap-3 p-6 text-sm" role={loadState === 'failed' ? 'alert' : 'status'}>
+      {loadState === 'failed' ? (
+        <>
+          设置读取失败，请重试。
+          <ActionButton onClick={() => { setLoadState('loading'); setLoadAttempt(n => n + 1) }}>重新读取设置</ActionButton>
+        </>
+      ) : '正在读取设置…'}
+    </div>
+  ) : undefined
+
+  return (
+    <SettingsWorkbench
+      activeSection={activeSection}
+      onSelectSection={(id) => {
+        if (id === activeSection) return
+        void prepareToLeave().then((allowed) => {
+          if (allowed) {
+            setRoleShelfOpen(false)
+            setActiveSection(PAGE_SECTIONS[id])
+          }
+        })
+      }}
+      onClose={() => { void prepareToLeave().then((saved) => { if (saved) onClose() }) }}
+      blockingContent={blockingContent}
+      roleShelfOpen={roleShelfOpen}
+      onOpenRoleShelf={() => setRoleShelfOpen(true)}
+      roleShelfContent={(
+        <CharacterShelfPanel
+          onClose={() => setRoleShelfOpen(false)}
+          onCreateCharacter={onCreateCharacter}
+          onSwitched={(role) => {
+            setForm((current) => ({ ...current, activeRoleId: role.id }))
+            setActiveCompanion(role)
+            window.electronAPI?.companion?.getActive?.().then((active) => { if (active) setActiveCompanion(active) }).catch(() => {})
+            window.electronAPI?.settings?.getAppIconStatus?.().then(setAppIcon).catch(() => {})
+          }}
+        />
+      )}
+      appearance={{
+        theme: currentTheme,
+        fontScale,
+        onThemeChange,
+        onFontScaleChange: setFontScale,
+        chatBackdropEnabled: form.companionChatBackdropEnabled !== 'false',
+        onChatBackdropEnabledChange: (value) => update('companionChatBackdropEnabled', value ? 'true' : 'false'),
+        chatBackdropOpacity: Math.min(35, Math.max(0, form.companionChatBackdropOpacity !== '' && Number.isFinite(Number(form.companionChatBackdropOpacity)) ? Number(form.companionChatBackdropOpacity) : 12)),
+        onChatBackdropOpacityChange: (value) => update('companionChatBackdropOpacity', String(Math.min(35, Math.max(0, Math.round(value))))),
+        appIcon,
+        appIconBusy,
+        appIconTooltip: form.appIconTooltip,
+        onAppIconTooltipChange: (value) => update('appIconTooltip', value),
+        onPickAppIcon: () => { void handlePickAppIcon() },
+        onResetAppIcon: () => { void handleResetAppIcon() },
+        sendShortcut: form.sendShortcut === 'ctrl-enter' ? 'ctrl-enter' : 'enter',
+        onSendShortcutChange: (value) => {
+          localStorage.setItem('chatSendShortcut', value)
+          update('sendShortcut', value)
+        },
+        globalWakeShortcut: form.globalWakeShortcut,
+        onGlobalWakeShortcutChange: (value) => update('globalWakeShortcut', value),
+        customShortcuts: parseCustomShortcuts(form.customShortcuts),
+        onCustomShortcutsChange: (next) => {
+          setActiveAppShortcuts(next)
+          update('customShortcuts', JSON.stringify(next))
+        },
+        closeToTray: form.closeToTray !== 'false',
+        onCloseToTrayChange: (value) => update('closeToTray', value ? 'true' : 'false'),
+        autoStartOnLogin: form.autoStartOnLogin === 'true',
+        onAutoStartOnLoginChange: (value) => update('autoStartOnLogin', value ? 'true' : 'false'),
+      }}
+      companion={{
+        activeCompanion: resolvedActiveCompanion,
+        expertise: form.userExpertiseLevel as CompanionExpertise,
+        onExpertiseChange: (value) => update('userExpertiseLevel', value),
+        momentTipsMuted: form.companionMomentTipsMuted === 'true',
+        onMomentTipsMutedChange: (value) => update('companionMomentTipsMuted', value ? 'true' : 'false'),
+        proactiveGreeting: form.companionProactiveGreetingEnabled === 'true',
+        onProactiveGreetingChange: (value) => update('companionProactiveGreetingEnabled', value ? 'true' : 'false'),
+        quietStart: form.companionMomentTipsQuietStart,
+        quietEnd: form.companionMomentTipsQuietEnd,
+        maxPerDay: form.companionMomentTipsMaxPerDay,
+        onQuietStartChange: (value) => update('companionMomentTipsQuietStart', value),
+        onQuietEndChange: (value) => update('companionMomentTipsQuietEnd', value),
+        onMaxPerDayChange: (value) => update('companionMomentTipsMaxPerDay', value),
+        cadence: form.companionMomentCadence as 'manual' | 'low' | 'regular',
+        visibility: form.companionMomentVisibility as 'ai' | 'three_days' | 'private',
+        onCadenceChange: (value) => update('companionMomentCadence', value),
+        onVisibilityChange: (value) => update('companionMomentVisibility', value),
+        showPostingPolicy: true,
+        postingMaxPerDay: form.companionMomentMaxPerDay,
+        cooldownMinutes: form.companionMomentCooldownMinutes,
+        postingQuietStart: form.companionMomentPostingQuietStart,
+        postingQuietEnd: form.companionMomentPostingQuietEnd,
+        imageMaxPerDay: form.companionMomentImageMaxPerDay,
+        imagePolicy: form.companionMomentImagePolicy as 'never' | 'existing' | 'generated',
+        interactionPolicy: form.companionMomentInteractionPolicy as 'never' | 'occasional' | 'regular',
+        onPostingMaxPerDayChange: (value) => update('companionMomentMaxPerDay', value),
+        onCooldownMinutesChange: (value) => update('companionMomentCooldownMinutes', value),
+        onPostingQuietStartChange: (value) => update('companionMomentPostingQuietStart', value),
+        onPostingQuietEndChange: (value) => update('companionMomentPostingQuietEnd', value),
+        onImageMaxPerDayChange: (value) => update('companionMomentImageMaxPerDay', value),
+        onImagePolicyChange: (value) => update('companionMomentImagePolicy', value),
+        onInteractionPolicyChange: (value) => update('companionMomentInteractionPolicy', value),
+        saveFailed,
+        onRetrySave: () => { void persistSettings() },
+      }}
+      model={{
+        routing: {
+          beforeLeaveRef: modelBeforeLeaveRef,
+          connectionsRaw: modelConnections,
+          routesRaw: modelRoutes,
+          onQuickStartComplete: (intent) => {
+            if (intent === 'create-character' && onCreateCharacter) onCreateCharacter()
+            else onQuickStartComplete?.()
+          },
+          onExploreWorld,
+          onQuickStartWebSearch: async ({ provider, apiKey }) => {
+            if (!window.electronAPI) return
+            await window.electronAPI.settings.set('webSearchProvider', provider)
+            setWebSearchProvider(provider)
+            if (apiKey.trim()) {
+              await window.electronAPI.settings.set('webSearchApiKey', apiKey.trim())
+              setWebSearchHasApiKey(true)
+            }
+          },
+          onTestConnection: async (connection, draftApiKey) => {
+            if (!window.electronAPI) return { ok: false, error: '当前仅可在正式设置中测试' }
+            const apiKey = draftApiKey?.trim()
+            return window.electronAPI.settings.testConnection({
+              baseUrl: connection.baseUrl,
+              model: connection.model,
+              provider: connection.provider,
+              ...(apiKey ? { apiKey } : { useStoredApiKey: true, connectionId: connection.id }),
+            })
+          },
+          onFetchModels: async (connection, draftApiKey) => {
+            if (!window.electronAPI) return { ok: false, error: '当前仅可在正式设置中获取模型', reason: 'network', retryable: false }
+            const apiKey = draftApiKey?.trim()
+            return window.electronAPI.settings.fetchModels({
+              baseUrl: connection.baseUrl,
+              provider: connection.provider,
+              ...(apiKey ? { apiKey } : { useStoredApiKey: true, connectionId: connection.id }),
+            })
+          },
+          onSave: async (connections, routes) => {
+            if (!window.electronAPI) return
+            await window.electronAPI.settings.saveModelConfiguration({ connections, routes })
+            try {
+              const parsed = JSON.parse(connections)
+              setModelConnections(JSON.stringify(Array.isArray(parsed) ? parsed.map((item) => {
+                if (!item || typeof item !== 'object') return item
+                const connection = item as Record<string, unknown>
+                return { ...connection, apiKey: '', hasApiKey: Boolean(typeof connection.apiKey === 'string' && connection.apiKey.trim()) || connection.hasApiKey === true }
+              }) : []))
+            } catch {
+              setModelConnections('[]')
+            }
+            setModelRoutes(routes)
+            // 若本次首次绑定生图路由触发了主进程自动开启朋友圈配图策略，同步回表单状态以免跨 Tab 展示旧值。
+            const refreshed = await window.electronAPI.settings.get().catch(() => null)
+            if (refreshed?.companionMomentImagePolicy) {
+              setForm(prev => prev.companionMomentImagePolicy === refreshed.companionMomentImagePolicy
+                ? prev
+                : { ...prev, companionMomentImagePolicy: refreshed.companionMomentImagePolicy })
+            }
+            // 相同端点换 Key 后脱敏快照可能不变；成功写入仍让旧测试失效，不用密钥原文作比较。
+            setModelConfigurationRevision(revision => revision + 1)
+          },
+        },
+        advanced: {
+          values: form,
+          onChange: update,
+          dailyTokenUsed: runtimeSummary?.dailyUsed,
+          saveFailed,
+          onRetrySave: () => { void persistSettings() },
+          testIdentity: JSON.stringify([modelConnections, modelRoutes, modelConfigurationRevision]),
+          testTarget: primaryTestTarget ? `${primaryTestTarget.name} · ${primaryTestTarget.model}` : undefined,
+          onTest: async () => {
+            if (!window.electronAPI || !primaryTestTarget) return { ok: false, error: '请先为主对话安排可用模型。' }
+            return window.electronAPI.settings.testConnection({
+              connectionId: primaryTestTarget.id,
+              useStoredApiKey: true,
+              baseUrl: primaryTestTarget.baseUrl,
+              model: primaryTestTarget.model,
+              provider: primaryTestTarget.provider,
+            })
+          },
+        },
+        webSearch: {
+          provider: webSearchProvider,
+          hasApiKey: webSearchHasApiKey,
+          onProviderChange: (nextProvider) => {
+            setWebSearchProvider(nextProvider)
+            if (window.electronAPI) {
+              void window.electronAPI.settings.set('webSearchProvider', nextProvider).catch(() => {
+                toast('联网搜索服务商保存失败，请重试', 'error')
+              })
+            }
+          },
+          onSaveApiKey: async (apiKey) => {
+            if (!window.electronAPI) return
+            await window.electronAPI.settings.set('webSearchApiKey', apiKey)
+            setWebSearchHasApiKey(true)
+            toast('联网搜索 API Key 已加密保存', 'success')
+          },
+          onClearApiKey: async () => {
+            if (!window.electronAPI) return
+            await window.electronAPI.settings.set('webSearchApiKey', '')
+            setWebSearchHasApiKey(false)
+            toast('已清除联网搜索 API Key', 'info')
+          },
+          onTest: async (draftApiKey) => {
+            if (!window.electronAPI) return { ok: false, error: '当前仅可在正式设置中测试' }
+            return window.electronAPI.settings.testWebSearch({
+              provider: webSearchProvider,
+              ...(draftApiKey ? { apiKey: draftApiKey, useStoredApiKey: false } : { useStoredApiKey: true }),
+            })
+          },
+        },
+      }}
+      memoryContent={<MemoryPanel embedded onClose={() => setActiveSection('companion')} />}
+      skills={{
+        content: (
+          <SkillsPanel
+            visible
+            showHeader={false}
+            hideRefreshButton
+            refreshRef={skillsRefreshRef}
+            onRefreshStateChange={setSkillsRefreshState}
+          />
+        ),
+        refreshVisible: skillsRefreshState.visible,
+        refreshBusy: skillsRefreshState.busy,
+        onRefresh: () => skillsRefreshRef.current?.(),
+      }}
+      mcp={{
+        adding: mcpAdding,
+        busy: mcpBusy,
+        onStartAdd: () => { if (!mcpBusyRef.current) setMcpAdding(true) },
+        readError: mcpReadError,
+        onRetryRead: () => void runMcpAction(refreshMcpStatus),
+        addFormContent: window.electronAPI?.mcp ? (
+          <McpConnectionForm
+            beforeLeaveRef={mcpFormBeforeLeaveRef}
+            actions={window.electronAPI.mcp}
+            onCancel={() => setMcpAdding(false)}
+            onSaved={async (result) => {
+              const settings = await window.electronAPI.settings.get()
+              let servers: unknown = []
+              try { servers = JSON.parse(settings.mcpServers || '[]') } catch { throw new Error('MCP 配置读取失败') }
+              if (!Array.isArray(servers)) throw new Error('MCP 配置读取失败')
+              setMcpServers(servers)
+              await refreshMcpStatus()
+              if (!result.ok) toast(result.error, 'warning')
+              setMcpAdding(false)
+            }}
+          />
+        ) : null,
+        servers: mcpServerCards,
+      }}
+      permissions={{
+        mode: form.executionMode,
+        onModeChange: (value) => savePermissionSetting('executionMode', value),
+        rules: form.permissionRules,
+        onRulesChange: (value) => savePermissionSetting('permissionRules', value),
+      }}
+      data={{
+        activeAction: dataBusy,
+        onOpenDataDir: () => { void handleOpenDataDir() },
+        storageOverview,
+        storageLoading,
+        onRefreshStorage: () => { void refreshStorageOverview() },
+        onClearStorage: handleClearStorage,
+        onAction: async (action) => {
+          if (!window.electronAPI) return { error: true, message: '请在桌面应用中管理备份。' }
+          if (dataBusyRef.current) return null
+          dataBusyRef.current = true
+          setDataBusy(action)
+          try {
+            const result = await window.electronAPI.data[action]()
+            if (!result.success && result.error === 'busy') return { error: true, message: '另一个备份操作正在进行，请完成后重试。' }
+            if (!result.success) return result.error === 'cancelled' ? null : {
+              error: true,
+              message: backupFailureMessage(action, result.error),
+            }
+            return { message: `${action === 'export' ? '导出' : '导入'}成功：${result.stats?.sessions ?? 0} 个会话、${result.stats?.memories ?? 0} 条记忆、${result.stats?.livingAssets ?? 0} 条生活记录。` }
+          } finally {
+            dataBusyRef.current = false
+            setDataBusy(null)
+          }
+        },
+      }}
+      about={{
+        appIconDataUrl: appIcon?.dataUrl,
+        developerMode: form.developerMode === 'true',
+        onDeveloperModeChange: (enabled) => update('developerMode', enabled ? 'true' : 'false'),
+        onOpenDataDir: () => { void handleOpenDataDir() },
+        appVersion: runtimeSummary?.appVersion,
+        isPackaged: runtimeSummary?.isPackaged,
+        dataDir: runtimeSummary?.dataDir,
+        updateState: aboutUpdateState,
+        onCheckUpdate: () => { void handleCheckUpdate() },
+        onDownloadUpdate: () => { void handleDownloadUpdate() },
+        onInstallUpdate: () => { void window.electronAPI?.updater?.install() },
+        health: {
           monitoringEnabled: form.appHealthMonitoringEnabled !== 'false',
           proactiveTipsEnabled: form.appHealthProactiveTipsEnabled !== 'false',
           saving: healthSaving,
@@ -1087,8 +1067,8 @@ export function SettingsPanel({
           onClearSamples: () => { void handleClearHealthSamples() },
           onOpenPerformanceFeedback: () => setHealthPreviewOpen(true),
           onOpenHealthDebug,
-        }}
-        onCopyDiagnostics={preview ? undefined : () => {
+        },
+        onCopyDiagnostics: () => {
           const report = buildDiagnosticReport({
             appVersion: runtimeSummary?.appVersion,
             isPackaged: runtimeSummary?.isPackaged,
@@ -1102,8 +1082,8 @@ export function SettingsPanel({
             () => toast('已复制脱敏诊断信息，可直接粘贴到 GitHub Issue', 'success'),
             () => toast('复制失败，请稍后重试', 'error'),
           )
-        }}
-        onReportIssue={preview ? undefined : () => {
+        },
+        onReportIssue: () => {
           const report = buildDiagnosticReport({
             appVersion: runtimeSummary?.appVersion,
             isPackaged: runtimeSummary?.isPackaged,
@@ -1114,87 +1094,15 @@ export function SettingsPanel({
             webSearchProvider,
           })
           window.open(buildGitHubIssueUrl(report), '_blank', 'noopener,noreferrer')
-        }}
-      />
-      {!preview && (
-        <RealHealthFeedbackPreviewModal
-          open={healthPreviewOpen}
-          scope="last_5m"
-          onClose={() => setHealthPreviewOpen(false)}
-        />
-      )}
-    </>
-  )
-
-  const SECTION_RENDERERS: Record<SettingsSection, () => React.ReactNode> = {
-    appearance: renderGeneral,
-    companion: renderCompanion,
-    model: renderModel,
-    memory: renderMemory,
-    permissions: renderSecurity,
-    mcp: renderConnection,
-    data: renderData,
-    skills: renderTools,
-    about: renderAbout,
-  }
-
-  const page = SECTION_PAGES[activeSection]
-  const embedded = activeSection === 'companion' && roleShelfOpen
-  const headerAction = activeSection === 'skills' && !preview && skillsRefreshState.visible ? (
-    <IconButton label="刷新 Skills" disabled={skillsRefreshState.busy} onClick={() => skillsRefreshRef.current?.()} className="border" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
-      <RefreshCw size={14} className={skillsRefreshState.busy ? 'animate-spin' : ''} />
-    </IconButton>
-  ) : activeSection === 'mcp' ? (
-    <ActionButton onClick={() => { if (!mcpBusyRef.current) setMcpAdding(true) }} disabled={mcpAdding || mcpBusy || preview} size="md" className="h-8 gap-1 text-[12px]"
-      style={{ borderColor: 'var(--accent)', color: 'var(--accent-fg)' }} data-testid="settings-mcp-add">
-      <Plus size={14} aria-hidden="true" />添加连接
-    </ActionButton>
-  ) : undefined
-
-  return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1" style={layoutProfileStyle('settings')} data-layout-profile="settings" data-testid="settings-panel">
-      <SettingsLayout activeSection={page} showNavigationTitle={false} onClose={() => { void prepareToLeave().then((saved) => { if (saved) onClose() }) }} panelOwnsScroll={embedded}
-        onSelect={(id) => {
-          if (id === page) return
-          void prepareToLeave().then((allowed) => { if (allowed) { setRoleShelfOpen(false); setActiveSection(PAGE_SECTIONS[id]) } })
-        }}>
-        {!preview && window.electronAPI && loadState !== 'ready'
-          ? <div className="flex items-center gap-3 p-6 text-sm" role={loadState === 'failed' ? 'alert' : 'status'}>
-              {loadState === 'failed' ? <>
-                设置读取失败，请重试。
-                <ActionButton onClick={() => { setLoadState('loading'); setLoadAttempt(n => n + 1) }}>重新读取设置</ActionButton>
-              </> : '正在读取设置…'}
-            </div>
-          : activeSection === 'companion' && roleShelfOpen && !preview
-          ? <CharacterShelfPanel onClose={() => setRoleShelfOpen(false)} onCreateCharacter={onCreateCharacter} onSwitched={(role) => {
-              setForm((current) => ({ ...current, activeRoleId: role.id }))
-              setActiveCompanion(role)
-              window.electronAPI?.companion?.getActive?.().then((active) => { if (active) setActiveCompanion(active) }).catch(() => {})
-              window.electronAPI?.settings?.getAppIconStatus?.().then(setAppIcon).catch(() => {})
-            }} />
-          : <>
-              <SettingsPageHeader {...SETTINGS_PAGE_HEADERS[page]} action={headerAction} spacing="layout" />
-              {SECTION_RENDERERS[activeSection]()}
-            </>}
-      </SettingsLayout>
-    </div>
-  )
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-      {children}
-    </h3>
-  )
-}
-
-function FieldGroup({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="settings-field">
-      <label className="theme-label mb-1.5 block text-xs font-medium">{label}</label>
-      {hint && <div className="mb-2 text-[10px]" style={{ color: 'var(--text-muted)' }}>{hint}</div>}
-      {children}
-    </div>
+        },
+        modalContent: (
+          <RealHealthFeedbackPreviewModal
+            open={healthPreviewOpen}
+            scope="last_5m"
+            onClose={() => setHealthPreviewOpen(false)}
+          />
+        ),
+      }}
+    />
   )
 }

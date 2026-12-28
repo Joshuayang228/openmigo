@@ -1,5 +1,7 @@
 # 系统架构
 
+设置九区的渲染入口是 `src/components/settings/SettingsWorkbench.tsx`。正式宿主 `SettingsPanel` 管理数据加载、保存和离页检查。Playground 宿主 `SettingsExperienceCandidate` 注入内存样张及隔离回调。新增设置项时在共享分区声明控件，并在两端提供相同的可见条件和各自的操作实现。仅展厅使用的场景切换器放在工作台外。
+
 SQLite 首次打开连接时，基础建表与顺序迁移在同一事务中提交。伙伴表和初始资产分组使用可嵌套的保存点，保持原有同步写入设置。
 
 Windows 标题栏由系统绘制。App 从本机主题对应的设计资产读取明暗模式，经 preload 调用 `settings:sync-native-theme`。主进程校验来源和模式后更新 Electron 的 `nativeTheme.themeSource`，不写系统设置。

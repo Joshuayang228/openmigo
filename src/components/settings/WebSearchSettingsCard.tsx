@@ -24,6 +24,7 @@ export function WebSearchSettingsCard({
   provider,
   hasApiKey,
   preview = false,
+  testIdPrefix = '',
   onProviderChange,
   onSaveApiKey,
   onClearApiKey,
@@ -32,6 +33,7 @@ export function WebSearchSettingsCard({
   provider: WebSearchProvider
   hasApiKey: boolean
   preview?: boolean
+  testIdPrefix?: string
   onProviderChange: (provider: WebSearchProvider) => void
   onSaveApiKey: (apiKey: string) => Promise<void>
   onClearApiKey: () => Promise<void>
@@ -85,7 +87,7 @@ export function WebSearchSettingsCard({
   }
 
   return (
-    <SettingCard data-testid="settings-web-search-card">
+    <SettingCard testId={`${testIdPrefix}settings-web-search-card`}>
       <div className="space-y-3.5">
         <div>
           <h3 className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>

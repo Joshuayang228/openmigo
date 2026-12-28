@@ -8,6 +8,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, t
 import { ArrowRight, Check, ChevronDown, ChevronRight, Folder, MapPin, PanelLeftOpen, PanelRight, RotateCcw, Search, Sparkles, X } from 'lucide-react'
 import { useSidebarCollapseFocus } from '../../hooks/useSidebarCollapseFocus'
 import { SettingsExperienceCandidate } from './SettingsExperienceCandidate'
+import { ChatDisplayCandidate } from './ChatDisplayCandidate'
+import { AppHealthDiagnosticsCandidate } from './AppHealthDiagnosticsCandidate'
+import { THEME_STUDIES, getThemeStudyStyle, type ThemeStudyId } from './foundation-themes'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
 import { PlaygroundCandidateControls, PlaygroundCandidateControlsTarget, WorldCandidateRefresh } from './WorldCandidateControls'
 import { LAYOUT_CLASSES, layoutProfileStyle } from '../../shared/content-layout'
@@ -22,7 +25,6 @@ import { WorkspaceDock, WorkspaceExperienceCandidate } from './WorkspaceExperien
 import { MemoryPanel, type MemoryPreviewEvidence } from '../MemoryPanel'
 import { PermissionConfirmCard } from '../chat/PermissionConfirmCard'
 import { ChatWelcome } from '../chat/ChatWelcome'
-import { CharacterShelfContent } from '../companion/CharacterShelfContent'
 import { ChatComposer } from '../chat/ChatComposer'
 import { ChatModelSwitcherMenu } from '../chat/ChatModelSwitcherMenu'
 import { ChatAttachmentTray, ChatFileChip, type ChatFileAttachmentView } from '../chat/ChatAttachments'
@@ -1306,31 +1308,98 @@ function WorldSurface({ persona, onNavigate }: { persona: PlaygroundPersona; onN
   )
 }
 
+type SettingsExperienceMode = 'parity' | 'chat-display' | 'app-health'
+
 function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange, onNavigate }: { persona: PlaygroundPersona; onPersonaChange: (personaId: string) => void; scenario: SettingsScenario; onScenarioChange: (scenario: SettingsScenario) => void; onNavigate?: (tab: PlaygroundTabId) => void }) {
   const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null)
+  const [mode, setMode] = useState<SettingsExperienceMode>('parity')
+  const [experimentTheme, setExperimentTheme] = useState<ThemeStudyId>(THEME_STUDIES[0].id)
+
+  useEffect(() => {
+    if (scenario === 'memory-management' || scenario === 'role-shelf') {
+      setMode('parity')
+    }
+  }, [scenario])
+
+  const experimentThemeStyle = useMemo(
+    () => getThemeStudyStyle(THEME_STUDIES.find((item) => item.id === experimentTheme) ?? THEME_STUDIES[0]),
+    [experimentTheme],
+  )
+
   return <PlaygroundCandidateControlsTarget.Provider value={controlsTarget}>
-    <div ref={setControlsTarget} className="mb-4 min-w-0 empty:hidden" data-testid="settings-candidate-controls" />
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--border-subtle)' }} data-testid="settings-experience-mode-bar">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>设置体验入口</span>
+        <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="设置体验入口" data-testid="settings-experience-mode-switcher">
+          {([
+            ['parity', '九区同源'],
+            ['chat-display', '对话显示实验'],
+            ['app-health', '卡顿诊断场景'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={mode === id}
+              data-selected={mode === id ? 'true' : undefined}
+              data-testid={`settings-experience-mode-${id}`}
+              onClick={() => setMode(id)}
+              className="settings-option px-2.5 py-1 text-[11px]"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {mode !== 'parity' && (
+        <div className="flex flex-wrap items-center gap-1" data-playground-switcher role="group" aria-label="实验样张主题">
+          {THEME_STUDIES.map((study) => (
+            <button
+              key={study.id}
+              type="button"
+              aria-pressed={experimentTheme === study.id}
+              data-selected={experimentTheme === study.id ? 'true' : undefined}
+              data-testid={`settings-experiment-theme-${study.id}`}
+              onClick={() => setExperimentTheme(study.id)}
+              className="settings-option px-2 py-1 text-[10px]"
+            >
+              {study.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+    {mode === 'parity' && <div ref={setControlsTarget} className="mb-4 min-w-0 empty:hidden" data-testid="settings-candidate-controls" />}
     <SurfaceViewport testId="settings-surface-candidate">
-      <SettingsExperienceCandidate
-        memoryDetail={<MemorySurface />}
-        companionDetail={scenario === 'role-shelf' ? <RoleShelfFixture persona={persona} onPersonaChange={onPersonaChange} /> : undefined}
-        initialSection={scenario === 'memory-management' ? 'memory' : scenario === 'role-shelf' ? 'companion' : undefined}
-        onOpenRoleShelf={() => onScenarioChange('role-shelf')}
-        onClose={onNavigate ? () => onNavigate('chat') : undefined}
-      />
+      {mode === 'parity' ? (
+        <SettingsExperienceCandidate
+          persona={persona}
+          onPersonaChange={onPersonaChange}
+          memoryDetail={<MemorySurface embedded />}
+          initialSection={scenario === 'memory-management' ? 'memory' : scenario === 'role-shelf' ? 'companion' : undefined}
+          initialRoleShelfOpen={scenario === 'role-shelf'}
+          onOpenRoleShelf={() => onScenarioChange('role-shelf')}
+          onCloseRoleShelf={() => { if (scenario === 'role-shelf') onScenarioChange('settings') }}
+          onClose={onNavigate ? () => onNavigate('chat') : undefined}
+        />
+      ) : (
+        <div
+          className={`flex min-h-[620px] w-full min-w-0 flex-1 flex-col overflow-y-auto ${LAYOUT_CLASSES.gutter} py-7`}
+          style={{ ...layoutProfileStyle('settings'), ...experimentThemeStyle, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+          data-layout-profile="settings"
+          data-playground-theme={experimentTheme}
+          data-testid={mode === 'chat-display' ? 'settings-chat-display-stage' : 'settings-app-health-stage'}
+        >
+          <div className="mx-auto w-full min-w-0 max-w-[var(--layout-width,48rem)]">
+            {mode === 'chat-display' ? <ChatDisplayCandidate /> : <AppHealthDiagnosticsCandidate panelStyle={experimentThemeStyle} />}
+          </div>
+        </div>
+      )}
     </SurfaceViewport>
   </PlaygroundCandidateControlsTarget.Provider>
 }
 
-/** 设置页中的角色架候选：只展示切换关系，不连接真实角色列表或写入主角状态。 */
-function RoleShelfFixture({ persona, onPersonaChange }: { persona: PlaygroundPersona; onPersonaChange: (personaId: string) => void }) {
-  return <div data-testid="settings-role-shelf-fixture">
-    <CharacterShelfContent characters={PLAYGROUND_PERSONAS.map(option => ({ id: option.id, name: option.name, description: option.blurb + ' · ' + option.detail }))}
-      activeId={persona.id} onSelect={onPersonaChange} optionTestIdPrefix="settings-persona-option" />
-  </div>
-}
-
-type MemoryScenario = 'list' | 'long' | 'empty' | 'sensitive' | 'editing'
+type MemoryScenario = 'list' | 'long' | 'empty' | 'sensitive' | 'editing' | 'loading' | 'error'
 
 const LONG_MEMORY_CONTENT = [
   '在讨论一款需要长期使用的产品时，我希望先把真实使用场景、用户正在完成的任务和最容易被打断的环节说清楚，再决定页面里应该出现哪些信息。不要因为某个组件已经存在，就把它放进当前页面；也不要为了让页面显得完整，添加没有明确用途的入口。对低频能力，我更偏好能在需要时找到、平时不占据注意力的安排。',
@@ -1342,7 +1411,7 @@ const LONG_MEMORY_CONTENT = [
  * 预览态只演示长期记忆的用户信息架构；Debug 开关和来源全部停留在 Renderer fixture。
  * 生产记忆仍不具备可展示 provenance，不能借这个候选伪造生产事实。
  */
-function MemorySurface({ onNavigate, onOpenMemorySettings }: { onNavigate?: (tab: PlaygroundTabId) => void; onOpenMemorySettings?: () => void }) {
+function MemorySurface({ onNavigate, onOpenMemorySettings, embedded = false }: { onNavigate?: (tab: PlaygroundTabId) => void; onOpenMemorySettings?: () => void; embedded?: boolean }) {
   const [scenario, setScenario] = useState<MemoryScenario>('list')
   const [group, setGroup] = useState<MemoryPreviewGroup>('identity')
   const [scenarioGroup, setScenarioGroup] = useState<MemoryPreviewGroup>('identity')
@@ -1351,10 +1420,11 @@ function MemorySurface({ onNavigate, onOpenMemorySettings }: { onNavigate?: (tab
   const scenarios: Array<{ id: MemoryScenario; label: string }> = [
     { id: 'list', label: '清单' }, { id: 'long', label: '长记忆' },
     { id: 'empty', label: '空态' }, { id: 'sensitive', label: '敏感项' },
-    { id: 'editing', label: '纠正记忆' },
+    { id: 'editing', label: '纠正记忆' }, { id: 'loading', label: '加载中' },
+    { id: 'error', label: '读取失败' },
   ]
   const memories = useMemo(() => {
-    if (scenario === 'empty') return []
+    if (scenario === 'empty' || scenario === 'loading' || scenario === 'error') return []
     const entries = MEMORY_PREVIEW_GROUPS.flatMap((item) => item.memories.map((memory, index) => ({
       ...memory,
       category: MEMORY_GROUPS.find((definition) => definition.id === item.id)!.category,
@@ -1380,9 +1450,12 @@ function MemorySurface({ onNavigate, onOpenMemorySettings }: { onNavigate?: (tab
         onClick={() => { onNavigate('settings'); onOpenMemorySettings?.() }}>去设置 <ArrowRight size={11} className="ml-1 inline" /></ActionButton>}
     </div></PlaygroundCandidateControls>
     <div className="playground-memory-candidate" data-testid="memory-surface-candidate">
-      <MemoryPanel key={scenario} onClose={noop} previewMemories={memories} previewEvidence={MEMORY_PREVIEW_EVIDENCE}
+      <MemoryPanel key={scenario} embedded={embedded} onClose={noop} previewMemories={memories} previewEvidence={MEMORY_PREVIEW_EVIDENCE}
         previewCompact previewManagement previewGroup={group} onPreviewGroupChange={setGroup}
         previewShowSource={debugEnabled && showSource} previewEditingId={scenario === 'editing' ? editingId : undefined}
+        previewLoading={scenario === 'loading'}
+        previewReadError={scenario === 'error' ? '记忆列表未能刷新，已有内容仍保留。请重试（隔离预览）。' : ''}
+        onPreviewRetry={() => setScenario('list')}
         previewEditable previewHideFooter />
     </div>
   </div>

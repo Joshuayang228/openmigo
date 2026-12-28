@@ -1,55 +1,83 @@
 /**
- * 设置体验候选：只负责 Playground 的信息架构和组合态验证。
+ * 设置九区 Playground 隔离预览宿主：复用共享 SettingsWorkbench，只注入内存数据与无副作用回调。
  *
- * 背景：正式 Settings 承载真实设置读取、自动保存、权限确认和敏感值脱敏，
- *       不能为了试验新的 IA 直接在生产面板上改默认行为。
- * 设计意图：用与生产能力对齐、但完全由 Renderer fixture 驱动的候选，先验证
- *       用户能否理解“日常设置 / 高级设置 / 低频入口”的边界。
- * 关键约束：不得调用 window.electronAPI，不展示真实 Key、MCP secret、权限规则或路径；
- *       所有开关、连接状态和输入都只存在于当前 Playground 会话。
+ * 背景：正式 SettingsPanel 承载真实 IPC、自动保存、权限写入与外部链接；此前候选页重复组装了
+ *       SettingsLayout 和九个分区，导致图标、快捷键、托盘、联网搜索、存储清理与健康卡片等正式控件漏缺。
+ * 设计意图：移除所有重复布局和分区拼装，直接渲染共享 SettingsWorkbench，通过框外 PlaygroundCandidateControls
+ *           提供九区适用状态切换（成功、空、加载、错误及边缘场景），并保留角色架与记忆详情入口。
+ * 关键约束：严禁访问 window.electronAPI、localStorage、window.open、真实剪贴板、真实文件、联网或付费服务；
+ *           所有修改仅存在于当前内存会话，退出后不影响正式环境。
  */
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { PermissionSettingsContent } from '../settings/PermissionSettingsContent'
-import { LAYOUT_CLASSES, layoutProfileStyle } from '../../shared/content-layout'
-import { ChevronRight, FileText, KeyRound, Plug, Settings2, SlidersHorizontal, UserRound, Activity, Gauge, Plus, ListChecks, ArrowLeft } from 'lucide-react'
-import { AppearanceSettingsContent } from '../settings/AppearanceSettingsContent'
-import { SettingsLayout, type SettingsPageId } from '../settings/SettingsLayout'
-import { SETTINGS_PAGE_HEADERS } from '../../shared/settings-page-headers'
-import { ScopeBadge, SettingCard, SettingRow, SettingSwitch, SettingsPageHeader } from '../settings/SettingsFields'
-import { CompanionSettingsContent } from '../settings/CompanionSettingsContent'
-import { ActionButton } from '../foundation/ActionButton'
-import { AboutSettingsContent } from '../settings/AboutSettingsContent'
-import { DataSettingsContent } from '../settings/DataSettingsContent'
-import { McpServiceCard } from '../settings/McpServiceCard'
-import { McpServiceList } from '../settings/McpServiceList'
-import { ModelConnectionForm } from '../settings/ModelConnectionForm'
-import { ModelConnectionCard } from '../settings/ModelConnectionCard'
-import { ModelConnectionList } from '../settings/ModelConnectionList'
-import { ModelUsageArrangements } from '../settings/ModelUsageArrangements'
-import { SegmentedControl } from '../foundation/SegmentedControl'
-import { SelectField } from '../foundation/SelectField'
-import { TextField } from '../foundation/TextField'
-import { MODEL_PARAMETER_LIMITS, modelParameterError } from '../../shared/model-parameters'
-import { ModelAdvancedSettings } from '../settings/ModelAdvancedSettings'
-import { resolveRoutedConfigs, MODEL_ROUTE_PURPOSES as ROUTE_PURPOSES } from '../../shared/model-routing'
-import { connectionCredentialLabel } from '../../shared/model-connection-form'
-import { CONNECTION_ADAPTERS, CONNECTION_PRESETS, CONNECTION_SOURCE_OPTIONS, connectionDraftForSource, providerSource, sameConnectionEndpoint } from '../../shared/model-connection-form'
-import { SkillDetail, SkillFilePreview, SkillListCard } from '../settings/SkillViews'
-import type { SkillInfo, ModelConnectionSource as ConnectionSource } from '../../shared/types'
-import { McpConnectionPreview } from './McpConnectionPreview'
-import { AppHealthDiagnosticsCandidate } from './AppHealthDiagnosticsCandidate'
-import { PlaygroundCandidateControls } from './WorldCandidateControls'
-import { THEME_STUDIES, getThemeStudyStyle, type ThemeStudyId } from './foundation-themes'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Download, Plus, Upload } from 'lucide-react'
 import { JSON_SCHEMA, load } from 'js-yaml'
 import codeReview from '../../../electron/skills-builtin/code-review/SKILL.md?raw'
 import contentCreator from '../../../electron/skills-builtin/content-creator/SKILL.md?raw'
+import linAvatar from '../../assets/playground/contact-lin-avatar.png'
+import yaoAvatar from '../../assets/playground/contact-yao-avatar.png'
+import {
+  APP_HEALTH_GITHUB_DISCLOSURE,
+  APP_HEALTH_GITHUB_REPO,
+  APP_HEALTH_LIMITS,
+  appHealthSummarySchema,
+  buildPerformanceGitHubIssueUrl,
+  formatPerformanceFeedbackMarkdown,
+  type AppHealthSummary,
+} from '../../shared/app-health'
+import { CONNECTION_PRESETS, providerSource } from '../../shared/model-connection-form'
+import { resolveRoutedConfigs } from '../../shared/model-routing'
+import { PLAYGROUND_PERSONAS, type PlaygroundPersona } from '../../shared/playground-journey-fixtures'
+import { DEFAULT_WAKE_SHORTCUT, type CustomShortcutMap } from '../../shared/shortcuts'
+import type {
+  AppIconStatus,
+  ModelConnectionProfile,
+  ModelRouteProfile,
+  SkillInfo,
+  StorageCleanupCategory,
+  StorageCleanupResult,
+  StorageOverview,
+  WebSearchProvider,
+} from '../../shared/types'
+import { CharacterShelfContent } from '../companion/CharacterShelfContent'
+import { ActionButton } from '../foundation/ActionButton'
+import { SelectField } from '../foundation/SelectField'
+import { HealthFeedbackPreviewModal, type HealthFeedbackNotice } from '../health/HealthFeedbackPreviewModal'
+import { MemoryPanel } from '../MemoryPanel'
+import { type AboutUpdateState } from '../settings/AboutSettingsContent'
+import { type CompanionExpertise } from '../settings/CompanionSettingsContent'
+import { type SettingsPageId } from '../settings/SettingsLayout'
+import { SettingsWorkbench, type SettingsWorkbenchMcpServer } from '../settings/SettingsWorkbench'
+import { SkillsPanel } from '../SkillsPanel'
+import { useToast } from '../Toast'
+import { THEME_STUDIES, getThemeStudyStyle, type ThemeStudyId } from './foundation-themes'
+import { McpConnectionPreview } from './McpConnectionPreview'
+import { PlaygroundCandidateControls } from './WorldCandidateControls'
+
+export type SettingsCandidateSection = SettingsPageId
+
+export interface SettingsExperienceCandidateProps {
+  persona?: PlaygroundPersona
+  onPersonaChange?: (personaId: string) => void
+  companionDetail?: ReactNode
+  memoryDetail?: ReactNode
+  initialSection?: SettingsCandidateSection
+  initialRoleShelfOpen?: boolean
+  onOpenRoleShelf?: () => void
+  onCloseRoleShelf?: () => void
+  onClose?: () => void
+  testId?: string
+}
+
+const PREVIEW_AVATARS: Record<string, { src: string; themeColor: string }> = {
+  lin: { src: linAvatar, themeColor: '#D97706' },
+  yao: { src: yaoAvatar, themeColor: '#0D9488' },
+}
 
 /**
- * 背景：用户要求用真实内置 Skill 验收详情，手写摘要会偏离源文件。
- * 设计意图：仅导入明确选定的两个静态样本，用现有 YAML 库读取元信息。
- * 关键约束：不是生产 loader，不扫描资产目录、不执行正文、不写生产启用状态。
+ * 仅导入明确选定的两个静态内置 Skill 样本，用 YAML 读出元信息用于隔离列表/详情验收。
+ * 不扫描本机目录，不写入生产启用状态。
  */
-const skillsSamples = [codeReview, contentCreator].map((raw) => {
+const BUILTIN_SKILL_SAMPLES = [codeReview, contentCreator].map((raw) => {
   const header = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw)
   const parsed: unknown = header ? load(header[1], { schema: JSON_SCHEMA }) : null
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -61,460 +89,99 @@ const skillsSamples = [codeReview, contentCreator].map((raw) => {
   return {
     name: field('name'),
     description: field('description'),
-    trigger: field('when_to_use'),
+    when_to_use: field('when_to_use'),
     author: field('author') || '未声明',
     version: field('version') || '未声明',
     raw,
   }
 })
 
-export type SettingsCandidateSection = SettingsPageId
+const FETCHED_MODEL_FIXTURES = ['gpt-4o', 'gpt-4o-mini', 'o3-mini', 'deepseek-chat']
 
-export interface SettingsExperienceCandidateProps {
-  companionDetail?: ReactNode
-  memoryDetail?: ReactNode
-  initialSection?: SettingsCandidateSection
-  onOpenRoleShelf?: () => void
-  onClose?: () => void
-  testId?: string
-}
-interface CandidateSwitchProps { checked: boolean; compact?: boolean; description: string; label: string; onChange: (checked: boolean) => void; scope?: string; testId: string }
-
-function CandidateSwitch({ checked, compact = false, description, label, onChange, scope, testId }: CandidateSwitchProps) {
-  return <SettingSwitch checked={checked} compact={compact} description={description} label={label} onChange={onChange} scope={scope} testId={testId} />
-}
-
-const labels = {
-  reasoning: '显示思考过程', elapsed: '显示工作耗时', tools: '显示工具调用详情',
-  usage: '显示 Token 用量', cost: '显示费用估算', model: '显示模型名称', shortcut: '显示思考强度快捷入口',
-}
-type Flag = keyof typeof labels
-const flags = Object.keys(labels) as Flag[]
-const presets: Record<string, Flag[]> = { 沉浸: [], 标准: ['reasoning', 'elapsed'], 专业: flags }
-const items = (names: string[]) => names.map(id => ({ id, label: id }))
-const levels = ['关闭思考', '低', '中', '高', '极高']
-const fields = ['llmTemperature', 'llmTopP', 'llmMaxTokens'] as const
-const muted = { color: 'var(--text-muted)' }
-
-function ChatDisplayCandidate() {
-  const [visible, setVisible] = useState<Flag[]>(presets.标准)
-  const [tab, setTab] = useState('对话显示')
-  const [scene, setScene] = useState('完成')
-  const [expanded, setExpanded] = useState(false)
-  const [supported, setSupported] = useState(true)
-  const [custom, setCustom] = useState(false)
-  const [effort, setEffort] = useState('中')
-  const [override, setOverride] = useState('')
-  const [generation, setGeneration] = useState(false)
-  const [draft, setDraft] = useState({ llmTemperature: '0.7', llmTopP: '1', llmMaxTokens: '' })
-  const show = (key: Flag) => visible.includes(key)
-  // 逐项微调后组合可能重新匹配预设。只从展示项推导选中态，切换预设不能改写模型或会话参数。
-  const mode = Object.keys(presets).find(name => presets[name].length === visible.length && presets[name].every(show))
-  const active = scene === '思考' || scene === '执行'
-  const reasoning = show('reasoning')
-  const tools = show('tools') && scene !== '思考'
-  const details = reasoning || tools
-  const status = scene === '思考' ? '思考中' : scene === '执行' ? '正在整理文件' : ''
-  const time = scene === '思考' ? '38秒' : scene === '执行' ? '1分12秒' : '2分4秒'
-  const title = active ? status + (show('elapsed') ? ' · ' + time : '') : show('elapsed') ? '用时 ' + time : '查看过程'
-  const effective = supported ? override || (custom ? effort : '模型默认') : '模型默认'
-  const modelName = supported ? '示例模型 A' : '示例模型 B'
-  const options = levels.map(level => <option key={level} value={level}>{level}</option>)
-  const selectClass = 'theme-input max-w-full rounded-[var(--radius-control)] border px-2 py-1 text-[12px]'
-  return <SettingCard testId="chat-display-candidate">
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SegmentedControl ariaLabel="偏好样张" items={items(['对话显示', '模型高级'])} value={tab} onChange={setTab} />
-        <span className="text-[12px]" style={muted}>仅预览 · 模拟数据</span>
-      </div>
-      {tab === '对话显示' ? <SettingRow label={mode ? '显示模式' : '显示模式 · 自定义'} description="只改变聊天中看到的信息。">
-        <SegmentedControl ariaLabel="显示模式" items={items(Object.keys(presets))} value={mode ?? ''} onChange={name => setVisible(presets[name])} />
-      </SettingRow> : <SettingRow label="模型能力样张">
-        <SegmentedControl ariaLabel="模型能力" items={items(['可调强度', '不支持'])} value={supported ? '可调强度' : '不支持'} onChange={id => setSupported(id === '可调强度')} />
-      </SettingRow>}
-      <div className="space-y-3 rounded-[var(--radius-card)] p-3 text-[13px]" style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)' }} data-testid="chat-display-preview">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium">小林 {show('model') && <span className="text-[12px]" style={muted}> · {modelName}</span>}</span>
-          <SelectField aria-label="消息场景" className={selectClass} style={{ width: '7rem' }} value={scene} onChange={e => { setScene(e.target.value); setExpanded(false) }}>
-            {['思考', '执行', '等待审批', '失败', '完成'].map(value => <option key={value}>{value}</option>)}
-          </SelectField>
-        </div>
-        {scene !== '思考' && <p>好，我来整理这周的笔记。</p>}
-        {details ? <ActionButton variant="plain" aria-expanded={expanded} className="gap-1 border-0 !px-0 text-[12px] tabular-nums" style={muted} onClick={() => setExpanded(!expanded)}>
-          <span className={active ? 'text-shimmer' : ''}>{title}</span><ChevronRight size={14} className={expanded ? 'rotate-90' : ''} />
-        </ActionButton> : (active || show('elapsed')) && <p className="text-[12px] tabular-nums" style={muted}>{title}</p>}
-        {expanded && details && <div className="space-y-1 border-l pl-3 text-[12px]" style={{ ...muted, borderColor: 'var(--border-subtle)' }}>
-          {reasoning && <p>思考摘要 · 按日期归类，再提取待办。</p>}
-          {tools && <p>读取文件 · 本周笔记.md</p>}
-        </div>}
-        {scene === '等待审批' && <p>等待你确认是否写入「周报.md」</p>}
-        {scene === '失败' && <p style={{ color: 'var(--danger)' }}>写入失败，文件未保存。</p>}
-        {scene === '完成' && <>
-          <p>整理好了，没做完的事都放在最后一节。</p>
-          <div className="flex items-center gap-1" style={{ color: 'var(--accent-fg)' }}><FileText size={14} />周报.md</div>
-          <div className="flex flex-wrap gap-3 text-[12px] tabular-nums" style={muted}>
-            {show('usage') && <span>输入 1,280 · 输出 320 Token</span>}
-            {show('cost') && <span>预估 ¥0.012</span>}
-          </div>
-        </>}
-        {supported && show('shortcut') && <div className="flex flex-wrap items-center justify-end gap-2 text-[12px]" style={muted}>本次对话
-          <SelectField aria-label="本次对话思考强度" className={selectClass} style={{ width: '7rem' }} value={override} onChange={e => setOverride(e.target.value)}>
-            <option value="">跟随设置</option>{options}
-          </SelectField>
-        </div>}
-      </div>
-      {tab === '对话显示' ? <div>
-        {flags.map(key => <SettingSwitch key={key} label={labels[key]} testId={'display-' + key} checked={show(key)}
-          description={key === 'tools' ? '审批、错误和生成的文件始终可见。' : key === 'shortcut' ? '仅支持调节的模型可用，隐藏后保留本次选择。' : ''}
-          onChange={checked => setVisible(current => checked ? [...current, key] : current.filter(item => item !== key))} />)}
-      </div> : <div className="space-y-2">
-        <SettingSwitch label="自定义思考强度" testId="custom-effort" checked={supported && custom} disabled={!supported} onChange={setCustom}
-          description={supported ? '仅设置主对话默认值，本次对话的选择优先。' : '当前模型不支持调节，沿用模型默认。'} />
-        {supported && custom && <SettingRow label="默认强度"><SelectField aria-label="默认强度" className={selectClass} style={{ width: '7rem' }} value={effort} onChange={e => setEffort(e.target.value)}>{options}</SelectField></SettingRow>}
-        <p className="text-[12px]" style={muted}>本次对话 · {effective}{supported && override ? '（会话指定）' : ''}</p>
-        <SettingSwitch label="自定义生成参数" testId="custom-generation" checked={generation} onChange={setGeneration} description="关闭时沿用模型默认，保留填写的数值。" />
-        {generation && <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))]">{fields.map(key => {
-          const { label, min, max, step } = MODEL_PARAMETER_LIMITS[key]
-          const error = modelParameterError(key, draft[key])
-          return <label key={key} className="min-w-0 text-[12px]" style={muted}>{label}
-            <TextField type="number" min={min} max={max} step={step} value={draft[key]} placeholder="模型默认" aria-invalid={Boolean(error)}
-              className="theme-input mt-1 w-full rounded-[var(--radius-control)] border px-2 py-1" onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, [key]: e.target.value })} />
-            {error && <span role="alert" style={{ color: 'var(--danger)' }}>{error}</span>}
-          </label>
-        })}</div>}
-      </div>}
-    </div>
-  </SettingCard>
-}
-
-function AppearancePage({ activeTheme, fontScale, onFontScaleChange, onThemeChange, chatBackdropEnabled, onChatBackdropEnabledChange, chatBackdropOpacity, onChatBackdropOpacityChange }: { activeTheme: ThemeStudyId; fontScale: string; onFontScaleChange: (value: string) => void; onThemeChange: (value: ThemeStudyId) => void; chatBackdropEnabled: boolean; onChatBackdropEnabledChange: (value: boolean) => void; chatBackdropOpacity: number; onChatBackdropOpacityChange: (value: number) => void }) {
-  return <div className={LAYOUT_CLASSES.section}><AppearanceSettingsContent showHeader={false} prefix="settings-candidate" testIdPrefix="settings-candidate-" theme={activeTheme} fontScale={fontScale} onThemeChange={onThemeChange} onFontScaleChange={onFontScaleChange} chatBackdropEnabled={chatBackdropEnabled} onChatBackdropEnabledChange={onChatBackdropEnabledChange} chatBackdropOpacity={chatBackdropOpacity} onChatBackdropOpacityChange={onChatBackdropOpacityChange} /><ChatDisplayCandidate /></div>
-}
-
-function CompanionPage({ momentTips, onMomentTipsChange, onOpenRoleShelf, onProactiveGreetingChange, proactiveGreeting, expertise, onExpertiseChange }: { momentTips: boolean; onMomentTipsChange: (value: boolean) => void; onOpenRoleShelf?: () => void; onProactiveGreetingChange: (value: boolean) => void; proactiveGreeting: boolean; expertise: string; onExpertiseChange: (value: string) => void }) {
-  const [quietStart, setQuietStart] = useState('22')
-  const [quietEnd, setQuietEnd] = useState('8')
-  const [maxPerDay, setMaxPerDay] = useState('3')
-  const [cadence, setCadence] = useState<'manual' | 'low' | 'regular'>('regular')
-  const [visibility, setVisibility] = useState<'ai' | 'three_days' | 'private'>('ai')
-  const [postingMaxPerDay, setPostingMaxPerDay] = useState('1')
-  const [cooldownMinutes, setCooldownMinutes] = useState('720')
-  const [postingQuietStart, setPostingQuietStart] = useState('23')
-  const [postingQuietEnd, setPostingQuietEnd] = useState('8')
-  const [imageMaxPerDay, setImageMaxPerDay] = useState('1')
-  const [imagePolicy, setImagePolicy] = useState<'never' | 'existing' | 'generated'>('never')
-  const [interactionPolicy, setInteractionPolicy] = useState<'never' | 'occasional' | 'regular'>('occasional')
-  return <CompanionSettingsContent
-    showHeader={false}
-    activeCompanion={{ name: '小林', description: '安静细心、记得你偏好的日常伙伴' }}
-    expertise={expertise as 'auto' | 'novice' | 'intermediate' | 'expert'}
-    onExpertiseChange={onExpertiseChange as (value: 'auto' | 'novice' | 'intermediate' | 'expert') => void}
-    momentTipsMuted={!momentTips}
-    onMomentTipsMutedChange={(muted) => onMomentTipsChange(!muted)}
-    proactiveGreeting={proactiveGreeting}
-    onProactiveGreetingChange={onProactiveGreetingChange}
-    quietStart={quietStart}
-    quietEnd={quietEnd}
-    maxPerDay={maxPerDay}
-    onQuietStartChange={setQuietStart}
-    onQuietEndChange={setQuietEnd}
-    onMaxPerDayChange={setMaxPerDay}
-    cadence={cadence}
-    visibility={visibility}
-    onCadenceChange={setCadence}
-    onVisibilityChange={setVisibility}
-    showPostingPolicy
-    postingMaxPerDay={postingMaxPerDay}
-    cooldownMinutes={cooldownMinutes}
-    postingQuietStart={postingQuietStart}
-    postingQuietEnd={postingQuietEnd}
-    imageMaxPerDay={imageMaxPerDay}
-    imagePolicy={imagePolicy}
-    interactionPolicy={interactionPolicy}
-    onPostingMaxPerDayChange={setPostingMaxPerDay}
-    onCooldownMinutesChange={setCooldownMinutes}
-    onPostingQuietStartChange={setPostingQuietStart}
-    onPostingQuietEndChange={setPostingQuietEnd}
-    onImageMaxPerDayChange={setImageMaxPerDay}
-    onImagePolicyChange={setImagePolicy}
-    onInteractionPolicyChange={setInteractionPolicy}
-    testIdPrefix="settings-candidate-"
-    roleAction={<ActionButton onClick={onOpenRoleShelf} className="gap-1" data-testid="settings-candidate-open-role-shelf">小林 · 管理角色架 <ChevronRight size={12} /></ActionButton>}
-  />
-}
-
-type ModelPurpose = 'primary' | 'auxiliary' | 'image' | 'unused'
-type CapabilityState = 'supported' | 'unknown' | 'unsupported'
-type ModelFixture = { id: string; enabled: boolean; visibleInPicker: boolean; purpose: ModelPurpose; image: CapabilityState; tools: CapabilityState }
-type ConnectionAdapter = 'openai-compatible' | 'anthropic' | 'google'
-type ModelConnectionFixture = { id: string; name: string; source: ConnectionSource; protocol?: string; providerLabel: string; baseUrl: string; credentialStatus: 'missing' | 'stored'; status: 'untested' | 'healthy' | 'failed'; models: ModelFixture[] }
-
-const fixtureCredentialLabel = (connection: ModelConnectionFixture) => connectionCredentialLabel({ baseUrl: connection.baseUrl, provider: CONNECTION_ADAPTERS.find((item) => item.label === connection.protocol)?.provider ?? 'auto', hasApiKey: connection.credentialStatus === 'stored' })
-type ModelRoutePurpose = 'primary' | 'auxiliary' | 'image'
-type ModelRoute = { connectionId: string; modelId: string; enabled: boolean }
-type ModelFetchState = 'idle' | 'loading' | 'success' | 'empty' | 'unsupported' | 'error'
-const connectionCardFetchState = (state: ModelFetchState = 'idle') => state === 'empty' ? 'success' : state
-
-const FETCHED_MODEL_FIXTURES = ['gpt-4o', 'gpt-4o-mini', 'o3-mini', 'text-embedding-3-small']
-
-function sourceLabel(value: ConnectionSource) { return CONNECTION_SOURCE_OPTIONS.find((item) => item.id === value)?.label ?? '自定义连接' }
-const CONNECTION_ADAPTER_LABELS = Object.fromEntries(CONNECTION_ADAPTERS.map((item) => [item.id, item.label])) as Record<ConnectionAdapter, string>
-function createConnection(provider: { providerId: string; label: string; baseUrl: string; group?: string }, index = 0): ModelConnectionFixture {
-  return { id: `connection-${provider.providerId}-${index}`, name: index === 0 ? `${provider.label} 主账号` : `${provider.label} 连接`, source: providerSource(provider), providerLabel: provider.label, baseUrl: provider.baseUrl, credentialStatus: 'stored', status: 'untested', models: index === 0 ? [{ id: 'gpt-4o', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'unknown' }, { id: 'gpt-4o-mini', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'unknown' }, { id: 'image-model-id', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'unknown' }] : [] }
-}
-
-function ModelPage({ selectedProvider }: { selectedProvider: string; onProviderChange: (provider: string) => void }) {
-  const allProviders = CONNECTION_PRESETS
-  const firstProvider = allProviders.find((provider) => provider.providerId === selectedProvider) ?? allProviders[0]
-  const initialConnections = useMemo(() => {
-    const first = createConnection(firstProvider)
-    const second = createConnection(allProviders.find((item) => item.providerId === 'openrouter') ?? allProviders[1], 1)
-    second.name = '国际流动'
-    second.source = 'relay'
-    second.models = [
-      { id: 'deepseek-chat', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'supported' },
-      { id: 'deepseek-reasoner', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'supported' },
-    ]
-    const third = createConnection(allProviders.find((item) => item.providerId === 'anthropic') ?? allProviders[2], 2)
-    third.name = '研究助手'
-    third.models = [
-      { id: 'claude-sonnet-4', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unsupported', tools: 'supported' },
-      { id: 'claude-haiku-3.5', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unsupported', tools: 'supported' },
-    ]
-    return [first, second, third]
-  }, [allProviders, firstProvider])
-  const [previewState, setPreviewState] = useState<'empty' | 'one' | 'two'>('two')
-  const [connections, setConnections] = useState<ModelConnectionFixture[]>(initialConnections)
-  const [routes, setRoutes] = useState<Record<ModelRoutePurpose, ModelRoute[]>>({
-    primary: [
-      { connectionId: initialConnections[0].id, modelId: 'gpt-4o', enabled: true },
-      { connectionId: initialConnections[1].id, modelId: 'deepseek-chat', enabled: true },
-      { connectionId: initialConnections[2].id, modelId: 'claude-sonnet-4', enabled: true },
+function buildModelFixtures(state: 'empty' | 'one' | 'two'): { connections: ModelConnectionProfile[]; routes: ModelRouteProfile[] } {
+  if (state === 'empty') return { connections: [], routes: [] }
+  const openai = CONNECTION_PRESETS.find((item) => item.providerId === 'openai') ?? CONNECTION_PRESETS[0]
+  const openrouter = CONNECTION_PRESETS.find((item) => item.providerId === 'openrouter') ?? CONNECTION_PRESETS[1]
+  const anthropic = CONNECTION_PRESETS.find((item) => item.providerId === 'anthropic') ?? CONNECTION_PRESETS[2]
+  const first: ModelConnectionProfile = {
+    id: `connection-${openai.providerId}-0`,
+    name: `${openai.label} 主账号`,
+    source: providerSource(openai),
+    presetId: openai.providerId,
+    provider: 'auto',
+    baseUrl: openai.baseUrl,
+    apiKey: '',
+    hasApiKey: true,
+    model: 'gpt-4o',
+    models: [
+      { id: 'gpt-4o', enabled: true },
+      { id: 'gpt-4o-mini', enabled: true },
+      { id: 'image-model-id', enabled: true },
     ],
-    auxiliary: [
-      { connectionId: initialConnections[1].id, modelId: 'deepseek-reasoner', enabled: true },
-      { connectionId: initialConnections[2].id, modelId: 'claude-haiku-3.5', enabled: true },
+    enabled: true,
+  }
+  if (state === 'one') {
+    return {
+      connections: [first],
+      routes: [
+        { purpose: 'primary', connectionId: first.id, model: 'gpt-4o', enabled: true },
+        { purpose: 'primary', connectionId: first.id, model: 'gpt-4o-mini', enabled: true },
+        { purpose: 'auxiliary', connectionId: first.id, model: 'gpt-4o-mini', enabled: true },
+        { purpose: 'image', connectionId: first.id, model: 'image-model-id', enabled: true },
+      ],
+    }
+  }
+  const second: ModelConnectionProfile = {
+    id: `connection-${openrouter.providerId}-1`,
+    name: '国际流动',
+    source: 'relay',
+    presetId: openrouter.providerId,
+    provider: 'auto',
+    baseUrl: openrouter.baseUrl,
+    apiKey: '',
+    hasApiKey: true,
+    model: 'deepseek-chat',
+    models: [
+      { id: 'deepseek-chat', enabled: true },
+      { id: 'deepseek-reasoner', enabled: true },
     ],
-    image: [{ connectionId: initialConnections[0].id, modelId: 'image-model-id', enabled: true }],
-  })
-  const [showAdd, setShowAdd] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [source, setSource] = useState<ConnectionSource>('relay')
-  const [providerId, setProviderId] = useState('openrouter')
-  const [adapter, setAdapter] = useState<ConnectionAdapter>('openai-compatible')
-  const [name, setName] = useState('')
-  const [baseUrl, setBaseUrl] = useState('')
-  const [apiKey, setApiKey] = useState('')
-  const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({})
-  const fetchTimers = useRef(new Map<string, number>())
-  const [fetchStates, setFetchStates] = useState<Record<string, ModelFetchState>>({})
-  const [fetchedModelsByConnection, setFetchedModelsByConnection] = useState<Record<string, string[]>>({})
-  useEffect(() => {
-    const timers = fetchTimers.current
-    return () => { timers.forEach((timer) => window.clearTimeout(timer)); timers.clear() }
-  }, [])
-  const [parameters, setParameters] = useState({ sessionTokenBudget: '0', dailyTokenBudget: '0', llmTemperature: '0.7', llmTopP: '1', llmMaxTokens: '' })
-  const primaryTarget = resolveRoutedConfigs(JSON.stringify(connections.map(connection => ({ ...connection, enabled: true }))),
-    JSON.stringify(routes.primary.map(route => ({ ...route, purpose: 'primary', model: route.modelId }))), 'primary')[0]
-  const selectedProviderConfig = allProviders.find((item) => item.providerId === providerId)
-  const adapterFromProtocol = (protocol?: string): ConnectionAdapter => (Object.entries(CONNECTION_ADAPTER_LABELS).find(([, label]) => label === protocol)?.[0] as ConnectionAdapter | undefined) ?? 'openai-compatible'
-  const closeForm = () => { setShowAdd(false); setEditingId(null); setApiKey('') }
-  const openAdd = () => { setEditingId(null); chooseSource('relay'); setShowAdd(true); setApiKey('') }
-  /**
-   * 背景：已有连接只能看详情，改名称/地址/密钥没有入口。
-   * 设计意图：编辑复用添加表单，不另造第二套字段。
-   * 关键约束：保存只改连接身份，不重建模型清单和用途路由。
-   */
-  const openEdit = (connection: ModelConnectionFixture) => {
-    setEditingId(connection.id)
-    setSource(connection.source)
-    setName(connection.name)
-    setBaseUrl(connection.baseUrl)
-    setApiKey('')
-    if (connection.source === 'custom') {
-      setAdapter(adapterFromProtocol(connection.protocol))
-    } else {
-      const provider = allProviders.find((item) => item.label === connection.providerLabel && providerSource(item) === connection.source) ?? allProviders.find((item) => providerSource(item) === connection.source)
-      if (provider) setProviderId(provider.providerId)
-    }
-    setShowAdd(false)
+    enabled: true,
   }
-  /**
-   * 背景：切换来源时旧 render 的选项仍属于上一类；设计意图：按目标来源选默认预设，整组同步。
-   * 关键约束：不调用父级 Provider 选择，不改变已有样张或用途；换渠道清除临时 Key，自定义适配器独立保存。
-   */
-  const chooseSource = (next: ConnectionSource) => {
-    const draft = connectionDraftForSource(next)
-    setSource(next)
-    setApiKey('')
-    setProviderId(draft.presetId)
-    setName(draft.name)
-    setBaseUrl(draft.baseUrl)
-    setAdapter('openai-compatible')
+  const third: ModelConnectionProfile = {
+    id: `connection-${anthropic.providerId}-2`,
+    name: '研究助手',
+    source: providerSource(anthropic),
+    presetId: anthropic.providerId,
+    provider: 'auto',
+    baseUrl: anthropic.baseUrl,
+    apiKey: '',
+    hasApiKey: true,
+    model: 'claude-sonnet-4',
+    models: [
+      { id: 'claude-sonnet-4', enabled: true },
+      { id: 'claude-haiku-3.5', enabled: true },
+    ],
+    enabled: true,
   }
-  const addModelToConnection = (connectionId: string, nextModelId: string) => { const id = nextModelId.trim(); if (!id) return; setConnections((items) => items.map((connection) => connection.id !== connectionId || connection.models.some((model) => model.id === id) ? connection : { ...connection, models: [...connection.models, { id, enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'unknown' }] })) }
-  /**
-   * 背景：获取动作在卡片头部，连接详情始终可见；设计意图：按连接保存候选和请求，成功后展示可直接加入的模型项。
-   * 关键约束：这是隔离延时夹具，不访问供应商；重复点击不重复请求，卸载或重置样张必须清理定时器。
-   */
-  const fetchModels = (connectionId: string) => {
-    if (fetchTimers.current.has(connectionId)) return
-    const connection = connections.find((item) => item.id === connectionId)
-    if (!connection) return
-    setFetchStates((current) => ({ ...current, [connectionId]: 'loading' }))
-    const timer = window.setTimeout(() => {
-      fetchTimers.current.delete(connectionId)
-      if (!connection.baseUrl.trim() || fixtureCredentialLabel(connection) === '未配置') {
-        setFetchStates((current) => ({ ...current, [connectionId]: 'error' }))
-        return
-      }
-      setFetchedModelsByConnection((current) => ({ ...current, [connectionId]: FETCHED_MODEL_FIXTURES }))
-      setFetchStates((current) => ({ ...current, [connectionId]: 'success' }))
-    }, 550)
-    fetchTimers.current.set(connectionId, timer)
+  return {
+    connections: [first, second, third],
+    routes: [
+      { purpose: 'primary', connectionId: first.id, model: 'gpt-4o', enabled: true },
+      { purpose: 'primary', connectionId: second.id, model: 'deepseek-chat', enabled: true },
+      { purpose: 'primary', connectionId: third.id, model: 'claude-sonnet-4', enabled: true },
+      { purpose: 'auxiliary', connectionId: second.id, model: 'deepseek-reasoner', enabled: true },
+      { purpose: 'auxiliary', connectionId: third.id, model: 'claude-haiku-3.5', enabled: true },
+      { purpose: 'image', connectionId: first.id, model: 'image-model-id', enabled: true },
+    ],
   }
-  const submitModelDraft = (connection: ModelConnectionFixture) => {
-    const modelId = modelDrafts[connection.id]?.trim()
-    if (!modelId || connection.models.some((model) => model.id === modelId)) return
-    addModelToConnection(connection.id, modelId)
-    setModelDrafts((current) => ({ ...current, [connection.id]: '' }))
-  }
-  /**
-   * 背景：预设不是协议或可调用性保证；设计意图：保存入口身份，仅自定义连接记录显式适配器。
-   * 关键约束：连接不抢占用途路由；Key 只转换为样张状态后清空，不持久化、不发请求。
-   */
-  const finishSave = () => {
-    if (!name.trim() || !baseUrl.trim()) return
-    if (source !== 'custom' && (!selectedProviderConfig || providerSource(selectedProviderConfig) !== source)) return
-    const patch = { name: name.trim(), source, protocol: source === 'custom' ? CONNECTION_ADAPTER_LABELS[adapter] : undefined, providerLabel: source === 'custom' ? '自定义连接' : selectedProviderConfig!.label, baseUrl: baseUrl.trim() }
-    if (editingId) {
-      setConnections((items) => items.map((connection) => connection.id !== editingId ? connection : { ...connection, ...patch, credentialStatus: apiKey.trim() ? 'stored' : sameConnectionEndpoint({ baseUrl: connection.baseUrl, provider: connection.protocol }, { baseUrl: patch.baseUrl, provider: patch.protocol }) ? connection.credentialStatus : 'missing', status: 'untested' }))
-    } else {
-      const id = `connection-${crypto.randomUUID()}`
-      setConnections((items) => [...items, { id, ...patch, credentialStatus: apiKey.trim() ? 'stored' : 'missing', status: 'untested', models: [] }])
-    }
-    closeForm()
-  }
-  const updateModel = (connectionId: string, modelIdValue: string, patch: Partial<ModelFixture>) => setConnections((items) => items.map((connection) => connection.id !== connectionId ? connection : { ...connection, models: connection.models.map((model) => model.id === modelIdValue ? { ...model, ...patch } : model) }))
-  const removeModel = (connectionId: string, modelIdValue: string) => { setConnections((items) => items.map((connection) => connection.id !== connectionId ? connection : { ...connection, models: connection.models.filter((model) => model.id !== modelIdValue) })); setRoutes((current) => Object.fromEntries(Object.entries(current).map(([purpose, items]) => [purpose, items.filter((item) => !(item.connectionId === connectionId && item.modelId === modelIdValue))])) as Record<ModelRoutePurpose, ModelRoute[]>) }
-  const testConnection = (connectionId: string) => {
-    const connection = connections.find((item) => item.id === connectionId)
-    if (!connection) return
-    const valid = Boolean(connection.baseUrl.trim()) && fixtureCredentialLabel(connection) !== '未配置'
-    setConnections((items) => items.map((item) => item.id === connectionId ? { ...item, status: valid ? 'healthy' : 'failed' } : item))
-  }
-  const setPreview = (state: 'empty' | 'one' | 'two') => {
-    fetchTimers.current.forEach((timer) => window.clearTimeout(timer))
-    fetchTimers.current.clear()
-    setFetchStates({})
-    setFetchedModelsByConnection({})
-    setModelDrafts({})
-    closeForm()
-    setPreviewState(state)
-    if (state === 'empty') {
-      setConnections([])
-      setRoutes({ primary: [], auxiliary: [], image: [] })
-      return
-    }
-    const first = createConnection(firstProvider)
-    if (state === 'one') {
-      setConnections([first])
-      setRoutes({
-        primary: [{ connectionId: first.id, modelId: 'gpt-4o', enabled: true }, { connectionId: first.id, modelId: 'gpt-4o-mini', enabled: true }],
-        auxiliary: [{ connectionId: first.id, modelId: 'gpt-4o-mini', enabled: true }],
-        image: [{ connectionId: first.id, modelId: 'image-model-id', enabled: true }],
-      })
-      return
-    }
-    const second = createConnection(allProviders.find((item) => item.providerId === 'openrouter') ?? allProviders[1], 1)
-    second.name = '国际流动'
-    second.source = 'relay'
-    second.models = [
-      { id: 'deepseek-chat', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'supported' },
-      { id: 'deepseek-reasoner', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unknown', tools: 'supported' },
-    ]
-    const third = createConnection(allProviders.find((item) => item.providerId === 'anthropic') ?? allProviders[2], 2)
-    third.name = '研究助手'
-    third.models = [
-      { id: 'claude-sonnet-4', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unsupported', tools: 'supported' },
-      { id: 'claude-haiku-3.5', enabled: true, visibleInPicker: true, purpose: 'unused', image: 'unsupported', tools: 'supported' },
-    ]
-    setConnections([first, second, third])
-    setRoutes({
-      primary: [
-        { connectionId: first.id, modelId: 'gpt-4o', enabled: true },
-        { connectionId: second.id, modelId: 'deepseek-chat', enabled: true },
-        { connectionId: third.id, modelId: 'claude-sonnet-4', enabled: true },
-      ],
-      auxiliary: [
-        { connectionId: second.id, modelId: 'deepseek-reasoner', enabled: true },
-        { connectionId: third.id, modelId: 'claude-haiku-3.5', enabled: true },
-      ],
-      image: [{ connectionId: first.id, modelId: 'image-model-id', enabled: true }],
-    })
-  }
-  const availableModels = connections.flatMap((connection) => connection.models.filter((model) => model.enabled).map((model) => ({ connectionId: connection.id, connectionName: connection.name, modelId: model.id })))
-  const addRoute = (purpose: ModelRoutePurpose, key: string) => { const [connectionId, modelId] = key.split('::'); if (!connectionId || !modelId) return; setRoutes((current) => ({ ...current, [purpose]: current[purpose].some((item) => item.connectionId === connectionId && item.modelId === modelId) ? current[purpose] : [...current[purpose], { connectionId, modelId, enabled: true }] })) }
-  const moveRoute = (purpose: ModelRoutePurpose, index: number, direction: -1 | 1) => setRoutes((current) => { const next = [...current[purpose]]; const target = index + direction; if (target < 0 || target >= next.length) return current; [next[index], next[target]] = [next[target], next[index]]; return { ...current, [purpose]: next } })
-  const reorderRoute = (purpose: ModelRoutePurpose, fromIndex: number, toIndex: number) => setRoutes((current) => { const next = [...current[purpose]]; if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= next.length || toIndex >= next.length) return current; const [moved] = next.splice(fromIndex, 1); next.splice(toIndex, 0, moved); return { ...current, [purpose]: next } })
-  const connectionForm = <ModelConnectionForm preview editing={Boolean(editingId)}
-    value={{ name, source, presetId: providerId, provider: CONNECTION_ADAPTERS.find((item) => item.id === adapter)!.provider, baseUrl, apiKey }}
-    onChange={(next) => {
-      setName(next.name); setSource(next.source); setProviderId(next.presetId); setBaseUrl(next.baseUrl); setApiKey(next.apiKey)
-      setAdapter(CONNECTION_ADAPTERS.find((item) => item.provider === next.provider)?.id ?? 'openai-compatible')
-    }} onCancel={closeForm} onSave={finishSave} />
-  return (
-    <div className={LAYOUT_CLASSES.section} data-testid="settings-candidate-section-model">
-      <PlaygroundCandidateControls><div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-model-state-tabs"><div className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>模型状态样张</div><div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="模型状态样张">{(['empty', 'one', 'two'] as const).map((state) => <button key={state} type="button" role="tab" aria-selected={previewState === state} onClick={() => setPreview(state)} className="settings-option px-2.5 py-1 text-[10px]" data-testid={`settings-candidate-model-state-${state}`} data-selected={previewState === state ? 'true' : undefined}>{state === 'empty' ? '空态' : state === 'one' ? '单连接' : '多连接'}</button>)}</div></div></PlaygroundCandidateControls>
-      <ModelUsageArrangements testIdPrefix="settings-candidate" purposes={ROUTE_PURPOSES}
-        routes={ROUTE_PURPOSES.flatMap(purpose => routes[purpose.id].map(route => ({ purpose: purpose.id, connectionId: route.connectionId, model: route.modelId, enabled: route.enabled })))}
-        options={availableModels.map(item => ({ value: `${item.connectionId}::${item.modelId}`, label: `${item.connectionName} · ${item.modelId}` }))}
-        routeLabel={route => `${connections.find(item => item.id === route.connectionId)?.name || route.connectionId} · ${route.model}`}
-        onAdd={addRoute} onMove={moveRoute} onReorder={reorderRoute}
-        onToggle={route => setRoutes(current => ({ ...current, [route.purpose]: current[route.purpose].map(item => item.connectionId === route.connectionId && item.modelId === route.model ? { ...item, enabled: !item.enabled } : item) }))}
-        onRemove={route => setRoutes(current => ({ ...current, [route.purpose]: current[route.purpose].filter(item => item.connectionId !== route.connectionId || item.modelId !== route.model) }))} />
-      <ModelConnectionList count={connections.length} onAdd={openAdd} disabled={showAdd || editingId !== null} testIdPrefix="settings-candidate">
-        {connections.map(connection => <ModelConnectionCard key={connection.id} testIdPrefix="settings-candidate" id={connection.id} name={connection.name}
-          sourceLabel={sourceLabel(connection.source)} providerLabel={connection.protocol ?? connection.providerLabel} custom={connection.source === 'custom'}
-          baseUrl={connection.baseUrl} credentialLabel={fixtureCredentialLabel(connection)} hasApiKey={connection.credentialStatus === 'stored'} models={connection.models}
-          draft={modelDrafts[connection.id] ?? ''} onDraftChange={value => setModelDrafts(current => ({ ...current, [connection.id]: value }))}
-          onSubmitModel={() => submitModelDraft(connection)} onAddModel={modelId => { addModelToConnection(connection.id, modelId); setModelDrafts(current => ({ ...current, [connection.id]: '' })) }}
-          onToggleModel={model => updateModel(connection.id, model.id, { enabled: !model.enabled })} onRemoveModel={modelId => removeModel(connection.id, modelId)}
-          onEdit={() => openEdit(connection)} onTest={() => testConnection(connection.id)} onFetch={() => fetchModels(connection.id)}
-          testState={connection.status === 'healthy' ? 'success' : connection.status === 'failed' ? 'error' : 'idle'}
-          testMessage={connection.status === 'healthy' ? '连接测试通过（样张）' : connection.status === 'failed' ? '连接测试失败（样张）：请检查地址和凭据。' : undefined}
-          fetchState={connectionCardFetchState(fetchStates[connection.id])} fetchedModels={fetchedModelsByConnection[connection.id] ?? []}
-          editing={editingId === connection.id ? connectionForm : undefined} editingTestId="settings-candidate-model-add-form" />)}
-      </ModelConnectionList>
-      {showAdd && !editingId && <SettingCard testId="settings-candidate-model-add-form">{connectionForm}</SettingCard>}
-      <ModelAdvancedSettings values={parameters} onChange={(key, value) => setParameters(current => ({ ...current, [key]: value }))}
-        testIdPrefix="settings-candidate-" testIdentity={JSON.stringify([connections, routes])}
-        testTarget={primaryTarget ? `${primaryTarget.name} · ${primaryTarget.model}` : undefined}
-        onTest={async () => primaryTarget && connections.find(connection => connection.id === primaryTarget.id)?.credentialStatus === 'stored'
-          ? { ok: true, model: `${primaryTarget.model}（样张）`, ms: 0 }
-          : { ok: false, error: '连接测试失败（样张）：请检查地址和凭据。' }} />
-    </div>
-  )
-}
-function MemoryPage({ detail }: { detail?: ReactNode }) {
-  return <div className={LAYOUT_CLASSES.section} data-testid="settings-candidate-section-memory">{detail ?? <SettingCard><div className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>记忆内容由产品体验页统一管理。</div></SettingCard>}</div>
 }
 
-function DataPage() {
-  return <DataSettingsContent showHeader={false} testIdPrefix="settings-candidate-" onAction={async action => ({ message: `已模拟${action === 'export' ? '导出' : '导入'}（仅样张反馈）` })} />
-}
-
-function PermissionsPage({ mode, onModeChange }: { mode: string; onModeChange: (value: string) => void }) {
-  const [rules, setRules] = useState(JSON.stringify([{ id: 'preview-publish', type: 'command', action: 'deny', pattern: 'npm publish', enabled: true }]))
-  return <div className={LAYOUT_CLASSES.section} data-testid="settings-candidate-section-permissions">
-    <PermissionSettingsContent mode={mode} onModeChange={onModeChange} rules={rules} onRulesChange={setRules} prefix="settings-candidate" />
-  </div>
-}
 const MCP_SCENES = [
   ['empty', '未添加'], ['one', '1 个 MCP'], ['two', '2 个 MCP'],
   ['connecting', '连接中'], ['confirm', '待确认'],
   ['tool-one', '1 个工具'], ['tool-two', '2 个工具'], ['tool-three', '3 个工具'],
   ['no-tools', '无工具'], ['disabled', '已停用'], ['error', '连接失败'], ['auth', '待登录'],
+  ['read-error', '读取失败'],
   ['add-remote', '添加连接'], ['add-local', '本地填写'], ['add-invalid', '校验失败'], ['add-connecting', '添加连接中'], ['add-ready', '获取工具成功'],
 ] as const
 type McpScene = typeof MCP_SCENES[number][0]
@@ -528,17 +195,16 @@ interface McpPreviewServer {
   tools: Array<{ id: string; name: string; allowed: boolean }>
 }
 
-/**
- * 背景：审阅者需要直接比较服务数、连接状态和工具数量，不应先完成添加向导。
- * 设计意图：每个场景重新创建独立夹具，让重试/确认只改变本地预览。
- * 关键约束：地址与工具仅供样张，不探测网络、不启动进程、不写真实配置。
- */
 function createMcpScene(scene: McpScene): McpPreviewServer[] {
-  if (scene === 'empty') return []
+  if (scene === 'empty' || scene === 'read-error') return []
   const count = scene === 'no-tools' ? 0 : scene === 'tool-one' ? 1 : scene === 'tool-two' ? 2 : 3
   const status: McpPreviewStatus = scene === 'connecting' || scene === 'confirm' || scene === 'disabled' || scene === 'error' || scene === 'auth' ? scene : 'connected'
   const files: McpPreviewServer = {
-    id: 'files', name: '文件服务', transport: '本地 · stdio', address: 'npx @modelcontextprotocol/server-filesystem', status,
+    id: 'files',
+    name: '文件服务',
+    transport: '本地 · stdio',
+    address: 'npx @modelcontextprotocol/server-filesystem',
+    status,
     tools: [
       { id: 'read_file', name: '读取文件', allowed: true },
       { id: 'list_directory', name: '列出目录', allowed: true },
@@ -546,94 +212,1023 @@ function createMcpScene(scene: McpScene): McpPreviewServer[] {
     ].slice(0, count),
   }
   const docs: McpPreviewServer = {
-    id: 'docs', name: '文档服务', transport: '远程 · Streamable HTTP', address: 'https://docs.example.com/mcp', status,
+    id: 'docs',
+    name: '文档服务',
+    transport: '远程 · Streamable HTTP',
+    address: 'https://docs.example.com/mcp',
+    status,
     tools: [{ id: 'search_docs', name: '搜索文档', allowed: true }],
   }
   return scene === 'two' ? [files, docs] : scene === 'auth' ? [docs] : [files]
 }
 
-/**
- * 背景：MCP 候选要能审阅多服务而不引入一套真实连接管理器。
- * 设计意图：场景按钮直达，服务卡片只组合现有开关、文本列表和命令按钮。
- * 关键约束：连接中保持稳定供审阅；切换场景重置交互，不把夹具状态解释为连接证据。
- */
-function McpScenePreview() {
-  const [scene, setScene] = useState<McpScene>('empty')
-  const [servers, setServers] = useState<McpPreviewServer[]>([])
-  const [form, setForm] = useState<McpScene | null>(null)
-  const serial = useRef(0)
-  const chooseScene = (next: McpScene) => { setScene(next); setForm(next.startsWith('add-') ? next : null); setServers(next.startsWith('add-') ? [] : createMcpScene(next)) }
-  const updateServer = (id: string, patch: Partial<McpPreviewServer>) => setServers((current) => current.map((server) => server.id === id ? { ...server, ...patch } : server))
-  return <div className={LAYOUT_CLASSES.section} data-testid="settings-candidate-mcp-scenes">
-    <PlaygroundCandidateControls><div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="MCP 样张场景">
-      {MCP_SCENES.map(([id, label]) => <button key={id} id={`mcp-scene-${id}`} type="button" role="tab" aria-selected={scene === id} aria-controls="mcp-scene-panel" onClick={() => chooseScene(id)} className="settings-option px-2.5 py-1.5 text-[11px]" data-selected={scene === id ? 'true' : undefined}>{label}</button>)}
-    </div></PlaygroundCandidateControls>
-    <div id="mcp-scene-panel" role="tabpanel" aria-labelledby={`mcp-scene-${scene}`} className="space-y-3">
-      <McpServiceList count={servers.length} onAdd={() => setForm('add-remote')} disabled={Boolean(form)}
-        showEmpty={!form && servers.length === 0} testIdPrefix="settings-candidate">
-      {form && <McpConnectionPreview key={form} scene={form} onCancel={() => { setForm(null); if (scene.startsWith('add-')) setScene('empty') }} onSave={(server) => { setServers((current) => [...current, { ...server, id: `added-${++serial.current}` }]); setForm(null); if (scene.startsWith('add-')) setScene('one') }} />}
-      {servers.map((server) => <McpServiceCard key={server.id} {...server} enabled={server.status !== 'disabled'} testId={`settings-candidate-mcp-server-${server.id}`}
-        onEnabledChange={(checked) => updateServer(server.id, { status: checked ? 'connected' : 'disabled' })}
-        onToolChange={server.status === 'confirm' ? (id, allowed) => updateServer(server.id, { tools: server.tools.map((tool) => tool.id === id ? { ...tool, allowed } : tool) }) : undefined}
-        onRetry={() => updateServer(server.id, { status: 'connecting' })}
-        onCancel={() => server.status === 'confirm' ? chooseScene('empty') : updateServer(server.id, { status: 'disabled' })}
-        onConfirm={() => updateServer(server.id, { status: 'connected' })} />)}
-      </McpServiceList>
-    </div>
-  </div>
+function createInitialStorageOverview(empty = false): StorageOverview {
+  if (empty) {
+    return {
+      databaseBytes: 3_580_000,
+      cleanableBytes: 0,
+      updatedAt: Date.now(),
+      categories: [
+        { id: 'llm_debug_logs', label: 'LLM 调用诊断日志', description: '调试工作台保存的模型请求元数据、工具摘要与错误记录，不影响正式对话历史。', count: 0, estimatedBytes: 0 },
+        { id: 'diagnostic_history', label: '历史调用链快照', description: '跨重启保存的运行 Span 与生活推进元数据，不影响当前记忆与日程。', count: 0, estimatedBytes: 0 },
+        { id: 'asset_usage', label: '资产调用关联索引', description: '提示词、工具与技能的历史命中关联记录，清理后不影响实际资产定义。', count: 0, estimatedBytes: 0 },
+      ],
+    }
+  }
+  return {
+    databaseBytes: 4_820_000,
+    cleanableBytes: 1_240_000,
+    updatedAt: Date.now(),
+    categories: [
+      { id: 'llm_debug_logs', label: 'LLM 调用诊断日志', description: '调试工作台保存的模型请求元数据、工具摘要与错误记录，不影响正式对话历史。', count: 142, estimatedBytes: 860_000 },
+      { id: 'diagnostic_history', label: '历史调用链快照', description: '跨重启保存的运行 Span 与生活推进元数据，不影响当前记忆与日程。', count: 380, estimatedBytes: 290_000 },
+      { id: 'asset_usage', label: '资产调用关联索引', description: '提示词、工具与技能的历史命中关联记录，清理后不影响实际资产定义。', count: 96, estimatedBytes: 90_000 },
+    ],
+  }
 }
 
-function CapabilityPage({ mode }: { mode: 'skills' | 'mcp' }) {
-  const [skillsEnabled, setSkillsEnabled] = useState<Record<string, boolean>>(() => Object.fromEntries(skillsSamples.map((sample, index) => [sample.name, index === 0])))
-  const [selectedSkill, setSelectedSkill] = useState(skillsSamples[0].name)
-  const skill = skillsSamples.find((sample) => sample.name === selectedSkill) ?? skillsSamples[0]
-  const [skillsState, setSkillsState] = useState<'单个' | '多个' | '详情'>('单个')
-  const viewSkill = (sample: typeof skillsSamples[number]): SkillInfo => ({ name: sample.name, description: sample.description, when_to_use: sample.trigger, author: sample.author, version: sample.version, source: 'builtin', enabled: skillsEnabled[sample.name] })
-  const toggleSkill = (name: string, enabled: boolean) => setSkillsEnabled((current) => ({ ...current, [name]: enabled }))
+function buildPreviewHealthSummary(mode: 'normal' | 'severe' | 'disabled' | 'cleared'): AppHealthSummary {
+  const baseBuffer = {
+    usedBytes: mode === 'disabled' || mode === 'cleared' ? 0 : 48_120,
+    maxBytes: APP_HEALTH_LIMITS.maxRingBufferBytes,
+    sampleCount: mode === 'disabled' || mode === 'cleared' ? 0 : mode === 'severe' ? 184 : 42,
+    evictedCount: 0,
+    sampleIntervalMs: APP_HEALTH_LIMITS.defaultProcessSampleIntervalMs,
+  } as const
 
-  return <div className={LAYOUT_CLASSES.section} data-testid={`settings-candidate-section-${mode}`}>
-    {mode === 'skills' && <>
-      <PlaygroundCandidateControls><div className="flex items-center justify-end gap-1" data-playground-switcher role="tablist" aria-label="Skills 样张状态" data-testid="settings-candidate-skills-states">
-        {(['单个', '多个', '详情'] as const).map((state) => <button key={state} type="button" role="tab" aria-selected={skillsState === state} onClick={() => setSkillsState(state)} className="settings-option px-2.5 py-1 text-[10px]" data-selected={skillsState === state ? 'true' : undefined}>{state}</button>)}
-      </div></PlaygroundCandidateControls>
-      {skillsState === '详情' ? <SkillDetail skill={viewSkill(skill)} testId="settings-candidate-skill-detail" toggleTestId="settings-candidate-skills-enabled" onBack={() => setSkillsState('多个')} onEnabledChange={(enabled) => toggleSkill(skill.name, enabled)} content={<SkillFilePreview content={skill.raw} testId="settings-candidate-skill-file-preview" />} /> : <div className="grid gap-3 sm:grid-cols-2">
-        {(skillsState === '多个' ? skillsSamples : skillsSamples.slice(0, 1)).map((sample) => <SkillListCard key={sample.name} skill={viewSkill(sample)} testId={'settings-candidate-skill-card-' + sample.name} toggleTestId={sample.name === skillsSamples[0].name ? 'settings-candidate-skills-enabled' : 'settings-candidate-skill-toggle-' + sample.name} onOpen={() => { setSelectedSkill(sample.name); setSkillsState('详情') }} onEnabledChange={(enabled) => toggleSkill(sample.name, enabled)} />)}
-      </div>}
-    </>}
-    {mode === 'mcp' && <McpScenePreview />}
-  </div>
-}
-function AboutPage({ activeTheme, developerMode, onDeveloperModeChange }: { activeTheme: ThemeStudyId; developerMode: boolean; onDeveloperModeChange: (enabled: boolean) => void }) {
-  return <div className={LAYOUT_CLASSES.section} data-testid="settings-candidate-section-about">
-    <AboutSettingsContent developerMode={developerMode} onDeveloperModeChange={onDeveloperModeChange} showHeader={false} testIdPrefix="settings-candidate-" />
-    <AppHealthDiagnosticsCandidate panelStyle={getThemeStudyStyle(THEME_STUDIES.find(theme => theme.id === activeTheme)!)} />
-  </div>
+  if (mode === 'severe') {
+    return appHealthSummarySchema.parse({
+      schemaVersion: 1,
+      scope: 'last_incident',
+      monitoringStatus: 'active',
+      severity: 'severe',
+      relativeWindowSec: 120,
+      appVersion: '0.1.12',
+      osPlatform: 'darwin',
+      osMajorVersion: '15',
+      processArch: 'arm64',
+      translationStatus: 'native',
+      gpuCompositing: 'enabled',
+      startupStage: 'ready',
+      uncoveredStartupWindowMs: 420,
+      processMetrics: [
+        { category: 'browser', sampleCount: 30, cpuPercentP50: 14.2, cpuPercentP95: 58.0, cpuPercentMax: 81.2, memoryMiBP50: 210, memoryMiBP95: 245, memoryMiBMax: 256 },
+        { category: 'renderer', sampleCount: 30, cpuPercentP50: 24.5, cpuPercentP95: 92.0, cpuPercentMax: 112.0, memoryMiBP50: 412, memoryMiBP95: 530, memoryMiBMax: 552 },
+      ],
+      mainEventLoop: { lagP50Ms: 36.4, lagP95Ms: 420.0, lagMaxMs: 1_260.0, blockingEventCount: 3 },
+      rendererMetrics: {
+        capabilityAvailable: true,
+        longTaskCount: 11,
+        longTaskP95Ms: 1_420,
+        longTaskMaxMs: 2_380,
+        inputDelayP50Ms: 120,
+        inputDelayP95Ms: 1_540,
+        inputDelayMaxMs: 2_640,
+        paintDelayP95Ms: 410,
+        blockingIncidentCount: 4,
+        coldStartFirstClickMs: 2_640,
+      },
+      ipcMetrics: [{ category: 'session_io', count: 18, durationP50Ms: 42, durationP95Ms: 480, durationMaxMs: 1_120, slowCount: 4 }],
+      historyProjection: {
+        state: 'ready', windowSec: 120, llmRequestCount: 2, llmErrorCount: 0, llmDurationP50Ms: 1_450, llmDurationP95Ms: 1_920,
+        toolCallCount: 2, toolErrorCount: 0, toolDurationP95Ms: 180, compressCount: 0,
+      },
+      memoryTrend: { status: 'suspected_growth', comparableIdleWindows: 6, firstMedianMiB: 420, latestMedianMiB: 548, deltaMiB: 128, deltaPercent: 30.48 },
+      diagnosis: {
+        observedFacts: [
+          { code: 'renderer_input_blocking_observed', count: 4, durationMs: 2_640 },
+          { code: 'main_loop_blocking_observed', count: 3, durationMs: 1_260 },
+        ],
+        possibleCauses: [{ code: 'renderer_main_thread_busy', relation: 'correlated', confidence: 'medium' }],
+        missingEvidence: ['early_startup_gap'],
+        suggestions: ['share_sanitized_github_report'],
+      },
+      bufferStats: baseBuffer,
+    })
+  }
+
+  return appHealthSummarySchema.parse({
+    schemaVersion: 1,
+    scope: 'last_5m',
+    monitoringStatus: mode === 'disabled' ? 'disabled' : mode === 'cleared' ? 'insufficient_data' : 'active',
+    severity: mode === 'disabled' || mode === 'cleared' ? 'insufficient_data' : 'normal',
+    relativeWindowSec: 300,
+    appVersion: '0.1.12',
+    osPlatform: 'darwin',
+    osMajorVersion: '15',
+    processArch: 'arm64',
+    translationStatus: 'native',
+    gpuCompositing: 'enabled',
+    startupStage: 'ready',
+    uncoveredStartupWindowMs: 420,
+    processMetrics: [
+      { category: 'browser', sampleCount: 30, cpuPercentP50: 1.8, cpuPercentP95: 4.6, cpuPercentMax: 6.2, memoryMiBP50: 142, memoryMiBP95: 151, memoryMiBMax: 154 },
+    ],
+    mainEventLoop: { lagP50Ms: 4.2, lagP95Ms: 14.5, lagMaxMs: 28.4, blockingEventCount: 0 },
+    rendererMetrics: {
+      capabilityAvailable: true,
+      longTaskCount: 0,
+      longTaskP95Ms: null,
+      longTaskMaxMs: null,
+      inputDelayP50Ms: 8.5,
+      inputDelayP95Ms: 19.2,
+      inputDelayMaxMs: 31.0,
+      paintDelayP95Ms: 16.4,
+      blockingIncidentCount: 0,
+      coldStartFirstClickMs: 84,
+    },
+    ipcMetrics: [{ category: 'session_io', count: 14, durationP50Ms: 5.1, durationP95Ms: 18.4, durationMaxMs: 26.2, slowCount: 0 }],
+    historyProjection: {
+      state: 'ready', windowSec: 300, llmRequestCount: 3, llmErrorCount: 0, llmDurationP50Ms: 1_240, llmDurationP95Ms: 2_180,
+      toolCallCount: 4, toolErrorCount: 0, toolDurationP95Ms: 92, compressCount: 0,
+    },
+    memoryTrend: { status: 'stable', comparableIdleWindows: 6, firstMedianMiB: 356, latestMedianMiB: 364, deltaMiB: 8, deltaPercent: 2.25 },
+    diagnosis: {
+      observedFacts: [{ code: 'no_recent_blocking' }],
+      possibleCauses: [{ code: 'insufficient_evidence_to_locate', relation: 'suspected', confidence: 'low' }],
+      missingEvidence: ['early_startup_gap'],
+      suggestions: ['wait_and_collect_more_samples'],
+    },
+    bufferStats: baseBuffer,
+  })
 }
 
-export function SettingsExperienceCandidate({ companionDetail, memoryDetail, initialSection, onOpenRoleShelf, onClose, testId = 'settings-candidate' }: SettingsExperienceCandidateProps) {
+const PREVIEW_UNIVERSES = [
+  { id: 'preview-daily', title: '日常手记世界' },
+  { id: 'preview-harbor', title: '港湾漫游世界' },
+] as const
+
+export function SettingsExperienceCandidate({
+  persona,
+  onPersonaChange,
+  companionDetail,
+  memoryDetail,
+  initialSection,
+  initialRoleShelfOpen = false,
+  onOpenRoleShelf,
+  onCloseRoleShelf,
+  onClose,
+  testId = 'settings-candidate',
+}: SettingsExperienceCandidateProps) {
+  const { toast } = useToast()
+  const activePersona = persona ?? PLAYGROUND_PERSONAS[0]
+  const activeVisual = PREVIEW_AVATARS[activePersona.id] ?? PREVIEW_AVATARS.lin
+
   const [activeSection, setActiveSection] = useState<SettingsCandidateSection>(initialSection ?? 'appearance')
+  const [roleShelfOpen, setRoleShelfOpen] = useState(initialRoleShelfOpen || Boolean(companionDetail))
+  const [previewUniverseId, setPreviewUniverseId] = useState<string>(PREVIEW_UNIVERSES[0].id)
+
+  // 外观与界面内存状态（完全隔离，不写 localStorage / DOM / 系统）
   const [activeTheme, setActiveTheme] = useState<ThemeStudyId>(THEME_STUDIES[0].id)
   const [fontScale, setFontScale] = useState('md')
-  const [momentTips, setMomentTips] = useState(true)
-  const [proactiveGreeting, setProactiveGreeting] = useState(false)
-  const [selectedProvider, setSelectedProvider] = useState('openai')
-  const [expertise, setExpertise] = useState('auto')
-  const [permissionMode, setPermissionMode] = useState('auto')
-  const [developerMode, setDeveloperMode] = useState(false)
   const [chatBackdropEnabled, setChatBackdropEnabled] = useState(true)
   const [chatBackdropOpacity, setChatBackdropOpacity] = useState(12)
+  const [customAppIcon, setCustomAppIcon] = useState(false)
+  const [appIconTooltip, setAppIconTooltip] = useState('')
+  const [sendShortcut, setSendShortcut] = useState<'enter' | 'ctrl-enter'>('enter')
+  const [globalWakeShortcut, setGlobalWakeShortcut] = useState(DEFAULT_WAKE_SHORTCUT)
+  const [customShortcuts, setCustomShortcuts] = useState<CustomShortcutMap>({})
+  const [closeToTray, setCloseToTray] = useState(true)
+  const [autoStartOnLogin, setAutoStartOnLogin] = useState(false)
+
+  // 伙伴与相处内存状态
+  const [expertise, setExpertise] = useState<CompanionExpertise>('auto')
+  const [momentTipsMuted, setMomentTipsMuted] = useState(false)
+  const [proactiveGreeting, setProactiveGreeting] = useState(false)
+  const [quietStart, setQuietStart] = useState('22')
+  const [quietEnd, setQuietEnd] = useState('8')
+  const [maxPerDay, setMaxPerDay] = useState('3')
+  const [cadence, setCadence] = useState<'manual' | 'low' | 'regular'>('regular')
+  const [visibility, setVisibility] = useState<'ai' | 'three_days' | 'private'>('ai')
+  const [postingMaxPerDay, setPostingMaxPerDay] = useState('1')
+  const [cooldownMinutes, setCooldownMinutes] = useState('720')
+  const [postingQuietStart, setPostingQuietStart] = useState('23')
+  const [postingQuietEnd, setPostingQuietEnd] = useState('8')
+  const [imageMaxPerDay, setImageMaxPerDay] = useState('1')
+  const [imagePolicy, setImagePolicy] = useState<'never' | 'existing' | 'generated'>('never')
+  const [interactionPolicy, setInteractionPolicy] = useState<'never' | 'occasional' | 'regular'>('occasional')
+  const [companionSaveFailed, setCompanionSaveFailed] = useState(false)
+
+  // 模型与联网搜索内存状态（默认展示多连接样张，与原 Playground 基线一致）
+  const [modelState, setModelState] = useState<'empty' | 'one' | 'two'>('two')
+  const initialModels = useMemo(() => buildModelFixtures('two'), [])
+  const [modelConnectionsRaw, setModelConnectionsRaw] = useState(() => JSON.stringify(initialModels.connections))
+  const [modelRoutesRaw, setModelRoutesRaw] = useState(() => JSON.stringify(initialModels.routes))
+  const [modelRevision, setModelRevision] = useState(0)
+  const [modelResetSeq, setModelResetSeq] = useState(0)
+  const [modelSaveFailed, setModelSaveFailed] = useState(false)
+  const fetchTimersRef = useRef(new Set<number>())
+  const [modelParams, setModelParams] = useState({
+    sessionTokenBudget: '0',
+    dailyTokenBudget: '0',
+    llmTemperature: '0.7',
+    llmTopP: '1',
+    llmMaxTokens: '',
+  })
+  const [webSearchProvider, setWebSearchProvider] = useState<WebSearchProvider>('deepseek')
+  const [webSearchHasApiKey, setWebSearchHasApiKey] = useState(false)
+
+  // Skills 内存状态
+  const [skillsState, setSkillsState] = useState<'单个' | '多个' | '详情' | '空态' | '加载中' | '读取失败'>('单个')
+  const [skillsEnabled, setSkillsEnabled] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(BUILTIN_SKILL_SAMPLES.map((sample, index) => [sample.name, index === 0])),
+  )
+  const [selectedSkillName, setSelectedSkillName] = useState<string | null>(null)
+  const [skillsRefreshVisible, setSkillsRefreshVisible] = useState(true)
+  const [skillsRefreshBusy, setSkillsRefreshBusy] = useState(false)
+
+  // MCP 内存状态
+  const [mcpScene, setMcpScene] = useState<McpScene>('empty')
+  const [mcpServers, setMcpServers] = useState<McpPreviewServer[]>([])
+  const [mcpFormScene, setMcpFormScene] = useState<McpScene | null>(null)
+  const mcpSerial = useRef(0)
+
+  // 权限与自动化内存状态
+  const [permissionScene, setPermissionScene] = useState<'default' | 'rules' | 'full-access'>('rules')
+  const [permissionMode, setPermissionMode] = useState('auto')
+  const [permissionRules, setPermissionRules] = useState(() =>
+    JSON.stringify([{ id: 'preview-publish', type: 'command', action: 'deny', pattern: 'npm publish', enabled: true }]),
+  )
+
+  // 数据与隐私内存状态
+  const [dataScene, setDataScene] = useState<'ready' | 'loading' | 'empty' | 'error'>('ready')
+  const [storageOverview, setStorageOverview] = useState<StorageOverview | null>(() => createInitialStorageOverview(false))
+
+  // 关于与健康诊断内存状态
+  const [aboutScene, setAboutScene] = useState<'normal' | 'update' | 'severe' | 'error'>('normal')
+  const [developerMode, setDeveloperMode] = useState(false)
+  const [aboutUpdateState, setAboutUpdateState] = useState<AboutUpdateState>({ phase: 'idle' })
+  const [healthMonitoring, setHealthMonitoring] = useState(true)
+  const [healthProactiveTips, setHealthProactiveTips] = useState(true)
+  const [healthCleared, setHealthCleared] = useState(false)
+  const [healthModalOpen, setHealthModalOpen] = useState(false)
+  const [healthModalNotice, setHealthModalNotice] = useState<HealthFeedbackNotice | null>(null)
 
   useEffect(() => {
-    // 背景：记忆页和设置页共用候选壳层，切换场景时可能保留上一次的设置分区。
-    // 设计意图：按外部场景重新定位入口，避免用户回到设置时落在不可预期的局部页面。
-    // 关键约束：只有 initialSection 变化才重置，普通的候选页内部交互不能被渲染刷新打断。
-    setActiveSection(initialSection ?? 'appearance')
+    // 只有外部 initialSection 变化才重定位分区，不打断预览内部交互。
+    if (initialSection) setActiveSection(initialSection)
   }, [initialSection])
 
-  return <div aria-label="设置候选版" className="flex min-h-[620px] w-full min-w-0 overflow-hidden rounded-[var(--radius-lg)] border" style={{ ...layoutProfileStyle('settings'), ...getThemeStudyStyle(THEME_STUDIES.find((theme) => theme.id === activeTheme)!), borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }} data-layout-profile="settings" data-playground-theme={activeTheme} data-testid={testId}>
-    <SettingsLayout activeSection={activeSection} onSelect={setActiveSection} onClose={onClose} showNavigationTitle={false} prefix="settings-candidate">
-      <SettingsPageHeader {...SETTINGS_PAGE_HEADERS[activeSection]} spacing="layout" />
-      {activeSection === 'appearance' && <AppearancePage activeTheme={activeTheme} fontScale={fontScale} onFontScaleChange={setFontScale} onThemeChange={setActiveTheme} chatBackdropEnabled={chatBackdropEnabled} onChatBackdropEnabledChange={setChatBackdropEnabled} chatBackdropOpacity={chatBackdropOpacity} onChatBackdropOpacityChange={setChatBackdropOpacity} />}{activeSection === 'memory' && <MemoryPage detail={memoryDetail} />}{activeSection === 'companion' && (companionDetail ?? <CompanionPage expertise={expertise} momentTips={momentTips} onExpertiseChange={setExpertise} onOpenRoleShelf={onOpenRoleShelf} onMomentTipsChange={setMomentTips} onProactiveGreetingChange={setProactiveGreeting} proactiveGreeting={proactiveGreeting} />)}{activeSection === 'model' && <ModelPage selectedProvider={selectedProvider} onProviderChange={setSelectedProvider} />}{activeSection === 'data' && <DataPage />}{activeSection === 'permissions' && <PermissionsPage mode={permissionMode} onModeChange={setPermissionMode} />}{activeSection === 'skills' && <CapabilityPage mode="skills" />}{activeSection === 'mcp' && <CapabilityPage mode="mcp" />}{activeSection === 'about' && <AboutPage activeTheme={activeTheme} developerMode={developerMode} onDeveloperModeChange={setDeveloperMode} />}
-    </SettingsLayout>
-  </div>
+  useEffect(() => {
+    setRoleShelfOpen(initialRoleShelfOpen || Boolean(companionDetail))
+  }, [initialRoleShelfOpen, companionDetail])
+
+  const themeStyle = useMemo(
+    () => getThemeStudyStyle(THEME_STUDIES.find((theme) => theme.id === activeTheme) ?? THEME_STUDIES[0]),
+    [activeTheme],
+  )
+
+  const appIconStatus: AppIconStatus = useMemo(() => ({
+    isCustom: customAppIcon,
+    sourceLabel: customAppIcon ? '自定义图标（隔离预览）' : `${activePersona.name} · 当前伙伴头像`,
+    dataUrl: customAppIcon ? yaoAvatar : activeVisual.src,
+    tooltip: appIconTooltip || 'OpenMigo',
+  }), [activePersona.name, activeVisual.src, appIconTooltip, customAppIcon])
+
+  const clearPendingFetchTimers = useCallback(() => {
+    for (const timer of fetchTimersRef.current) window.clearTimeout(timer)
+    fetchTimersRef.current.clear()
+  }, [])
+
+  useEffect(() => clearPendingFetchTimers, [clearPendingFetchTimers])
+
+  const switchModelState = (next: 'empty' | 'one' | 'two') => {
+    clearPendingFetchTimers()
+    setModelState(next)
+    setModelSaveFailed(false)
+    const fixtures = buildModelFixtures(next)
+    setModelConnectionsRaw(JSON.stringify(fixtures.connections))
+    setModelRoutesRaw(JSON.stringify(fixtures.routes))
+    setModelRevision((rev) => rev + 1)
+    setModelResetSeq((seq) => seq + 1)
+  }
+
+  const primaryTarget = resolveRoutedConfigs(modelConnectionsRaw, modelRoutesRaw, 'primary')[0]
+
+  // Skills 预览派生数据
+  const skillsPreviewData = useMemo(() => {
+    const allSkills: SkillInfo[] = BUILTIN_SKILL_SAMPLES.map((sample) => ({
+      name: sample.name,
+      description: sample.description,
+      when_to_use: sample.when_to_use,
+      author: sample.author,
+      version: sample.version,
+      source: 'builtin',
+      enabled: Boolean(skillsEnabled[sample.name]),
+    }))
+    const contents = Object.fromEntries(BUILTIN_SKILL_SAMPLES.map((sample) => [sample.name, sample.raw]))
+    const list = skillsState === '空态' || skillsState === '加载中' || skillsState === '读取失败'
+      ? []
+      : skillsState === '单个'
+        ? allSkills.slice(0, 1)
+        : allSkills
+    return {
+      skills: list,
+      contents,
+      loading: skillsState === '加载中' || skillsRefreshBusy,
+      error: skillsState === '读取失败' ? '未能读取 Skills，请重试（隔离预览）。' : '',
+      selectedName: skillsState === '详情' ? (selectedSkillName ?? allSkills[0].name) : selectedSkillName,
+      onSelectChange: (name: string | null) => {
+        setSelectedSkillName(name)
+        if (name === null && skillsState === '详情') setSkillsState('多个')
+      },
+      onRefresh: () => {
+        setSkillsRefreshBusy(true)
+        if (skillsState === '读取失败' || skillsState === '加载中') setSkillsState('多个')
+        window.setTimeout(() => setSkillsRefreshBusy(false), 180)
+        toast('已模拟刷新 Skills 列表（仅内存预览）', 'info')
+      },
+      onToggle: (name: string, enabled: boolean) => {
+        setSkillsEnabled((current) => ({ ...current, [name]: enabled }))
+      },
+    }
+  }, [selectedSkillName, skillsEnabled, skillsRefreshBusy, skillsState, toast])
+
+  // MCP 场景切换
+  const chooseMcpScene = (next: McpScene) => {
+    setMcpScene(next)
+    setMcpFormScene(next.startsWith('add-') ? next : null)
+    setMcpServers(next.startsWith('add-') ? [] : createMcpScene(next))
+  }
+  const updateMcpServer = (id: string, patch: Partial<McpPreviewServer>) => {
+    setMcpServers((current) => current.map((server) => (server.id === id ? { ...server, ...patch } : server)))
+  }
+
+  const mcpCards: SettingsWorkbenchMcpServer[] = mcpServers.map((server) => ({
+    id: server.id,
+    name: server.name,
+    transport: server.transport,
+    address: server.address,
+    status: server.status,
+    enabled: server.status !== 'disabled',
+    tools: server.tools,
+    onEnabledChange: (checked) => updateMcpServer(server.id, { status: checked ? 'connected' : 'disabled' }),
+    onRemove: () => {
+      setMcpServers((current) => current.filter((item) => item.id !== server.id))
+      toast(`已模拟删除「${server.name}」（仅内存预览）`, 'info')
+    },
+    onToolChange: (toolId, allowed) => updateMcpServer(server.id, {
+      tools: server.tools.map((tool) => (tool.id === toolId ? { ...tool, allowed } : tool)),
+    }),
+    onRetry: () => updateMcpServer(server.id, { status: 'connecting' }),
+    onCancel: () => (server.status === 'confirm' ? chooseMcpScene('empty') : updateMcpServer(server.id, { status: 'disabled' })),
+    onConfirm: () => updateMcpServer(server.id, { status: 'connected' }),
+  }))
+
+  // 关于页健康摘要
+  const previewHealthSummary = useMemo(() => {
+    if (aboutScene === 'error') return null
+    if (!healthMonitoring) return buildPreviewHealthSummary('disabled')
+    if (healthCleared) return buildPreviewHealthSummary('cleared')
+    return buildPreviewHealthSummary(aboutScene === 'severe' ? 'severe' : 'normal')
+  }, [aboutScene, healthCleared, healthMonitoring])
+
+  const previewHealthMarkdown = useMemo(
+    () => (previewHealthSummary ? formatPerformanceFeedbackMarkdown(previewHealthSummary) : ''),
+    [previewHealthSummary],
+  )
+  const previewHealthIssueUrl = useMemo(
+    () => buildPerformanceGitHubIssueUrl(previewHealthMarkdown),
+    [previewHealthMarkdown],
+  )
+
+  const selectAboutScene = (next: 'normal' | 'update' | 'severe' | 'error') => {
+    setAboutScene(next)
+    setHealthCleared(false)
+    setHealthModalNotice(null)
+    if (next === 'update') setAboutUpdateState({ phase: 'available', version: '0.2.0' })
+    else setAboutUpdateState({ phase: 'idle' })
+  }
+
+  const handleCloseRoleShelf = useCallback(() => {
+    setRoleShelfOpen(false)
+    onCloseRoleShelf?.()
+  }, [onCloseRoleShelf])
+
+  const isolatedRoleShelf = companionDetail ? (
+    <div className="h-full min-h-0 overflow-y-auto scrollbar-hover" data-testid="settings-candidate-role-shelf">
+      {companionDetail}
+    </div>
+  ) : (
+    <div className="h-full min-h-0 overflow-y-auto scrollbar-hover" data-testid="settings-candidate-role-shelf">
+      <div data-testid="settings-role-shelf-fixture">
+        <CharacterShelfContent
+        characters={PLAYGROUND_PERSONAS.map((option) => ({
+          id: option.id,
+          name: option.name,
+          description: `${option.blurb} · ${option.detail}`,
+          avatarDataUrl: PREVIEW_AVATARS[option.id]?.src,
+          themeColor: PREVIEW_AVATARS[option.id]?.themeColor,
+        }))}
+        activeId={activePersona.id}
+        optionTestIdPrefix="settings-persona-option"
+        toolbar={(
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border px-4 py-2.5" style={{ borderColor: 'var(--border-subtle)', background: 'var(--card-bg)' }}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>当前世界观</span>
+              <SelectField
+                className="w-full text-[12.5px] sm:w-52"
+                aria-label="当前世界观"
+                value={previewUniverseId}
+                onChange={(event) => {
+                  setPreviewUniverseId(event.target.value)
+                  toast('已模拟切换世界观（仅内存预览）', 'info')
+                }}
+              >
+                {PREVIEW_UNIVERSES.map((item) => (
+                  <option key={item.id} value={item.id}>{item.title}</option>
+                ))}
+              </SelectField>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ActionButton size="sm" variant="solid" tone="accent" onClick={() => toast('预览模式不发起真实人物共创对话', 'info')} data-testid="settings-candidate-role-pack-create-btn">
+                <Plus size={12} aria-hidden="true" />
+                创造我的伙伴
+              </ActionButton>
+              <ActionButton size="sm" onClick={() => toast('已模拟导出角色包（预览不读写本机文件）', 'info')} data-testid="settings-candidate-role-pack-export-btn">
+                <Download size={12} aria-hidden="true" />
+                导出当前角色包
+              </ActionButton>
+              <ActionButton size="sm" tone="accent" onClick={() => toast('已模拟导入角色包（预览不读写本机文件）', 'info')} data-testid="settings-candidate-role-pack-import-btn">
+                <Upload size={12} aria-hidden="true" />
+                导入角色包 (.zip)
+              </ActionButton>
+            </div>
+          </div>
+        )}
+        onSelect={(id) => {
+          onPersonaChange?.(id)
+          const target = PLAYGROUND_PERSONAS.find((item) => item.id === id)
+          if (target) toast(`已模拟切换主角为「${target.name}」（仅内存预览）`, 'success')
+        }}
+        onRefresh={() => toast('已模拟刷新角色架（仅内存预览）', 'info')}
+        onClose={handleCloseRoleShelf}
+        />
+      </div>
+    </div>
+  )
+
+  // 框外状态控制器（经 Portal 渲染到 settings-candidate-controls，不混入九区正文 DOM）
+  const sectionControls = (() => {
+    switch (activeSection) {
+      case 'appearance':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-appearance-states">
+              <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>外观状态样张</span>
+              <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="外观状态样张">
+                <button type="button" role="tab" aria-selected={!customAppIcon} data-selected={!customAppIcon ? 'true' : undefined} onClick={() => setCustomAppIcon(false)} className="settings-option px-2.5 py-1 text-[10px]">跟随伙伴图标</button>
+                <button type="button" role="tab" aria-selected={customAppIcon} data-selected={customAppIcon ? 'true' : undefined} onClick={() => setCustomAppIcon(true)} className="settings-option px-2.5 py-1 text-[10px]">自定义图标</button>
+              </div>
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'companion':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-companion-states">
+              <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>伙伴状态样张</span>
+              <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="伙伴状态样张">
+                <button type="button" role="tab" aria-selected={!companionSaveFailed && !roleShelfOpen} data-selected={!companionSaveFailed && !roleShelfOpen ? 'true' : undefined} onClick={() => { setCompanionSaveFailed(false); handleCloseRoleShelf() }} className="settings-option px-2.5 py-1 text-[10px]">默认</button>
+                <button type="button" role="tab" aria-selected={companionSaveFailed && !roleShelfOpen} data-selected={companionSaveFailed && !roleShelfOpen ? 'true' : undefined} onClick={() => { setCompanionSaveFailed(true); handleCloseRoleShelf() }} className="settings-option px-2.5 py-1 text-[10px]">保存失败</button>
+                <button type="button" role="tab" aria-selected={roleShelfOpen} data-selected={roleShelfOpen ? 'true' : undefined} onClick={() => { setRoleShelfOpen(true); onOpenRoleShelf?.() }} className="settings-option px-2.5 py-1 text-[10px]">角色架</button>
+              </div>
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'model':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-model-state-tabs">
+              <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>模型状态样张</span>
+              <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="模型状态样张">
+                {(['empty', 'one', 'two'] as const).map((state) => (
+                  <button
+                    key={state}
+                    type="button"
+                    role="tab"
+                    aria-selected={modelState === state && !modelSaveFailed}
+                    onClick={() => switchModelState(state)}
+                    className="settings-option px-2.5 py-1 text-[10px]"
+                    data-testid={`settings-candidate-model-state-${state}`}
+                    data-selected={modelState === state && !modelSaveFailed ? 'true' : undefined}
+                  >
+                    {state === 'empty' ? '空态' : state === 'one' ? '单连接' : '多连接'}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modelSaveFailed}
+                  onClick={() => setModelSaveFailed((v) => !v)}
+                  className="settings-option px-2.5 py-1 text-[10px]"
+                  data-testid="settings-candidate-model-state-failed"
+                  data-selected={modelSaveFailed ? 'true' : undefined}
+                >
+                  参数保存失败
+                </button>
+              </div>
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'skills':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-skills-states">
+              <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>Skills 样张状态</span>
+              <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="Skills 样张状态">
+                {(['单个', '多个', '详情', '空态', '加载中', '读取失败'] as const).map((state) => (
+                  <button
+                    key={state}
+                    type="button"
+                    role="tab"
+                    aria-selected={skillsState === state}
+                    onClick={() => {
+                      setSkillsState(state)
+                      setSelectedSkillName(state === '详情' ? BUILTIN_SKILL_SAMPLES[0].name : null)
+                    }}
+                    className="settings-option px-2.5 py-1 text-[10px]"
+                    data-selected={skillsState === state ? 'true' : undefined}
+                  >
+                    {state}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'mcp':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="MCP 样张场景">
+              {MCP_SCENES.map(([id, label]) => (
+                <button
+                  key={id}
+                  id={`mcp-scene-${id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={mcpScene === id}
+                  onClick={() => chooseMcpScene(id)}
+                  className="settings-option px-2.5 py-1.5 text-[11px]"
+                  data-selected={mcpScene === id ? 'true' : undefined}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'permissions':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-permissions-states">
+              <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>权限状态样张</span>
+              <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="权限状态样张">
+                {([
+                  ['default', '默认空规则'],
+                  ['rules', '含自定义规则'],
+                  ['full-access', '完全访问警告'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={permissionScene === id}
+                    data-selected={permissionScene === id ? 'true' : undefined}
+                    onClick={() => {
+                      setPermissionScene(id)
+                      if (id === 'default') {
+                        setPermissionMode('auto')
+                        setPermissionRules('[]')
+                      } else if (id === 'rules') {
+                        setPermissionMode('auto')
+                        setPermissionRules(JSON.stringify([{ id: 'preview-publish', type: 'command', action: 'deny', pattern: 'npm publish', enabled: true }]))
+                      } else {
+                        setPermissionMode('full-access')
+                      }
+                    }}
+                    className="settings-option px-2.5 py-1 text-[10px]"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'data':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-data-states">
+              <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>数据状态样张</span>
+              <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="数据状态样张">
+                {([
+                  ['ready', '正常'],
+                  ['loading', '统计加载中'],
+                  ['empty', '无缓存可清'],
+                  ['error', '备份失败'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={dataScene === id}
+                    data-selected={dataScene === id ? 'true' : undefined}
+                    onClick={() => {
+                      setDataScene(id)
+                      if (id === 'loading') setStorageOverview(null)
+                      else if (id === 'empty') setStorageOverview(createInitialStorageOverview(true))
+                      else setStorageOverview(createInitialStorageOverview(false))
+                    }}
+                    className="settings-option px-2.5 py-1 text-[10px]"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'about':
+        return (
+          <PlaygroundCandidateControls>
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="settings-candidate-about-states">
+              <span className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>关于状态样张</span>
+              <div className="flex flex-wrap gap-1" data-playground-switcher role="tablist" aria-label="关于状态样张">
+                {([
+                  ['normal', '运行平稳'],
+                  ['update', '发现新版本'],
+                  ['severe', '近期严重卡顿'],
+                  ['error', '性能读取失败'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={aboutScene === id}
+                    data-selected={aboutScene === id ? 'true' : undefined}
+                    onClick={() => selectAboutScene(id)}
+                    className="settings-option px-2.5 py-1 text-[10px]"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </PlaygroundCandidateControls>
+        )
+      case 'memory':
+        return null
+    }
+  })()
+
+  return (
+    <>
+      {sectionControls}
+      <SettingsWorkbench
+        activeSection={activeSection}
+        onSelectSection={(next) => {
+          handleCloseRoleShelf()
+          setActiveSection(next)
+        }}
+        onClose={onClose}
+        prefix="settings-candidate"
+        testIdPrefix="settings-candidate-"
+        rootTestId={testId}
+        rootAriaLabel="设置候选版"
+        rootClassName="flex min-h-[620px] w-full min-w-0 overflow-hidden rounded-[var(--radius-lg)] border"
+        rootStyle={{ ...themeStyle, borderColor: 'var(--border-subtle)', background: 'var(--bg-primary)' }}
+        playgroundTheme={activeTheme}
+        roleShelfOpen={roleShelfOpen}
+        roleShelfContent={isolatedRoleShelf}
+        onOpenRoleShelf={() => {
+          setRoleShelfOpen(true)
+          onOpenRoleShelf?.()
+        }}
+        appearance={{
+          theme: activeTheme,
+          fontScale,
+          onThemeChange: (next) => setActiveTheme(next),
+          onFontScaleChange: setFontScale,
+          chatBackdropEnabled,
+          onChatBackdropEnabledChange: setChatBackdropEnabled,
+          chatBackdropOpacity,
+          onChatBackdropOpacityChange: setChatBackdropOpacity,
+          appIcon: appIconStatus,
+          appIconBusy: false,
+          appIconTooltip,
+          onAppIconTooltipChange: setAppIconTooltip,
+          onPickAppIcon: () => {
+            setCustomAppIcon(true)
+            toast('已模拟更换应用图标（仅内存预览，不打开本机文件）', 'success')
+          },
+          onResetAppIcon: () => {
+            setCustomAppIcon(false)
+            setAppIconTooltip('')
+            toast('已模拟恢复默认图标（仅内存预览）', 'info')
+          },
+          sendShortcut,
+          onSendShortcutChange: setSendShortcut,
+          globalWakeShortcut,
+          onGlobalWakeShortcutChange: setGlobalWakeShortcut,
+          customShortcuts,
+          onCustomShortcutsChange: setCustomShortcuts,
+          closeToTray,
+          onCloseToTrayChange: setCloseToTray,
+          autoStartOnLogin,
+          onAutoStartOnLoginChange: setAutoStartOnLogin,
+        }}
+        companion={{
+          activeCompanion: {
+            name: activePersona.name,
+            description: activePersona.blurb,
+            avatarDataUrl: activeVisual.src,
+            themeColor: activeVisual.themeColor,
+          },
+          expertise,
+          onExpertiseChange: setExpertise,
+          momentTipsMuted,
+          onMomentTipsMutedChange: setMomentTipsMuted,
+          proactiveGreeting,
+          onProactiveGreetingChange: setProactiveGreeting,
+          quietStart,
+          quietEnd,
+          maxPerDay,
+          onQuietStartChange: setQuietStart,
+          onQuietEndChange: setQuietEnd,
+          onMaxPerDayChange: setMaxPerDay,
+          cadence,
+          visibility,
+          onCadenceChange: setCadence,
+          onVisibilityChange: setVisibility,
+          showPostingPolicy: true,
+          postingMaxPerDay,
+          cooldownMinutes,
+          postingQuietStart,
+          postingQuietEnd,
+          imageMaxPerDay,
+          imagePolicy,
+          interactionPolicy,
+          onPostingMaxPerDayChange: setPostingMaxPerDay,
+          onCooldownMinutesChange: setCooldownMinutes,
+          onPostingQuietStartChange: setPostingQuietStart,
+          onPostingQuietEndChange: setPostingQuietEnd,
+          onImageMaxPerDayChange: setImageMaxPerDay,
+          onImagePolicyChange: setImagePolicy,
+          onInteractionPolicyChange: setInteractionPolicy,
+          saveFailed: companionSaveFailed,
+          onRetrySave: () => {
+            setCompanionSaveFailed(false)
+            toast('已模拟重试保存成功（仅内存预览）', 'success')
+          },
+        }}
+        model={{
+          preview: true,
+          resetKey: `${modelState}-${modelResetSeq}`,
+          routing: {
+            connectionsRaw: modelConnectionsRaw,
+            routesRaw: modelRoutesRaw,
+            onQuickStartComplete: () => {
+              setModelState('one')
+              toast('已模拟快速开始并配置模型路由（仅内存预览）', 'success')
+            },
+            onExploreWorld: () => toast('预览模式不离开设置样张', 'info'),
+            onQuickStartWebSearch: async ({ provider, apiKey }) => {
+              setWebSearchProvider(provider)
+              if (apiKey.trim()) setWebSearchHasApiKey(true)
+            },
+            onTestConnection: async (connection, draftApiKey) => {
+              const hasCred = Boolean(draftApiKey?.trim() || connection.hasApiKey)
+              if (!connection.baseUrl.trim() || !hasCred) {
+                return { ok: false, error: '连接测试失败（隔离预览）：请检查接口地址和凭据。' }
+              }
+              return { ok: true, model: connection.model || 'gpt-4o', ms: 42 }
+            },
+            // 背景：Playground 需复现「获取中禁用按钮」及切换样张时取消在途请求的边界行为。
+            // 设计意图：使用可清理的隔离延时夹具模拟网络往返，不发真实请求，卸载或切换样张立即取消定时器。
+            // 关键约束：无真实凭据时返回包含「获取失败」的隔离提示，与正式卡片默认失败语义一致。
+            onFetchModels: (connection, draftApiKey) => new Promise((resolve) => {
+              const timer = window.setTimeout(() => {
+                fetchTimersRef.current.delete(timer)
+                const hasCred = Boolean(draftApiKey?.trim() || connection.hasApiKey)
+                if (!connection.baseUrl.trim() || !hasCred) {
+                  resolve({ ok: false, error: '获取失败（隔离预览）：请检查接口地址和凭据。', reason: 'auth', retryable: true })
+                  return
+                }
+                resolve({ ok: true, models: FETCHED_MODEL_FIXTURES })
+              }, 320)
+              fetchTimersRef.current.add(timer)
+            }),
+            onSave: async (connections, routes) => {
+              try {
+                const parsed = JSON.parse(connections)
+                setModelConnectionsRaw(JSON.stringify(Array.isArray(parsed) ? parsed.map((item) => {
+                  if (!item || typeof item !== 'object') return item
+                  const connection = item as Record<string, unknown>
+                  return {
+                    ...connection,
+                    apiKey: '',
+                    hasApiKey: Boolean(typeof connection.apiKey === 'string' && connection.apiKey.trim()) || connection.hasApiKey === true,
+                  }
+                }) : []))
+              } catch {
+                setModelConnectionsRaw('[]')
+              }
+              setModelRoutesRaw(routes)
+              setModelRevision((rev) => rev + 1)
+            },
+          },
+          advanced: {
+            values: modelParams,
+            onChange: (key, value) => setModelParams((current) => ({ ...current, [key]: value })),
+            dailyTokenUsed: 128400,
+            saveFailed: modelSaveFailed,
+            onRetrySave: () => {
+              setModelSaveFailed(false)
+              toast('已模拟重试保存模型参数（仅内存预览）', 'success')
+            },
+            testIdentity: JSON.stringify([modelConnectionsRaw, modelRoutesRaw, modelRevision]),
+            testTarget: primaryTarget ? `${primaryTarget.name} · ${primaryTarget.model}` : undefined,
+            onTest: async () => (
+              primaryTarget
+                ? { ok: true, model: `${primaryTarget.model}（样张）`, ms: 38 }
+                : { ok: false, error: '请先为主对话安排可用模型。' }
+            ),
+          },
+          webSearch: {
+            provider: webSearchProvider,
+            hasApiKey: webSearchHasApiKey,
+            onProviderChange: setWebSearchProvider,
+            onSaveApiKey: async () => {
+              setWebSearchHasApiKey(true)
+              toast('已模拟保存联网搜索 Key（仅内存预览）', 'success')
+            },
+            onClearApiKey: async () => {
+              setWebSearchHasApiKey(false)
+              toast('已模拟清除联网搜索 Key（仅内存预览）', 'info')
+            },
+            onTest: async (draftKey) => {
+              if (webSearchProvider !== 'tavily' && webSearchProvider !== 'deepseek' && !webSearchHasApiKey && !draftKey?.trim()) {
+                return { ok: false, error: '当前服务商未配置模拟 Key（仅内存预览）' }
+              }
+              return { ok: true, provider: webSearchProvider, keyless: !webSearchHasApiKey && !draftKey?.trim(), resultCount: 5, ms: 64 }
+            },
+          },
+        }}
+        memoryContent={memoryDetail ?? (
+          <MemoryPanel
+            embedded
+            onClose={() => setActiveSection('companion')}
+            previewMemories={[]}
+            previewCompact
+            previewManagement
+            previewEditable
+            previewHideFooter
+          />
+        )}
+        skills={{
+          content: (
+            <SkillsPanel
+              visible
+              showHeader={false}
+              hideRefreshButton
+              previewData={skillsPreviewData}
+              testIdPrefix="settings-candidate-"
+              onRefreshStateChange={(state) => setSkillsRefreshVisible(state.visible)}
+            />
+          ),
+          refreshVisible: skillsRefreshVisible,
+          refreshBusy: skillsRefreshBusy,
+          onRefresh: () => skillsPreviewData.onRefresh?.(),
+        }}
+        mcp={{
+          adding: Boolean(mcpFormScene),
+          busy: false,
+          onStartAdd: () => setMcpFormScene('add-remote'),
+          readError: mcpScene === 'read-error' ? '连接状态或工具清单读取失败，请刷新重试（隔离预览）。' : '',
+          onRetryRead: () => chooseMcpScene('one'),
+          addFormContent: mcpFormScene ? (
+            <McpConnectionPreview
+              key={mcpFormScene}
+              scene={mcpFormScene}
+              onCancel={() => {
+                setMcpFormScene(null)
+                if (mcpScene.startsWith('add-')) setMcpScene('empty')
+              }}
+              onSave={(server) => {
+                setMcpServers((current) => [...current, { ...server, id: `added-${++mcpSerial.current}` }])
+                setMcpFormScene(null)
+                if (mcpScene.startsWith('add-')) setMcpScene('one')
+              }}
+            />
+          ) : null,
+          servers: mcpCards,
+        }}
+        permissions={{
+          mode: permissionMode,
+          onModeChange: (value) => setPermissionMode(value),
+          rules: permissionRules,
+          onRulesChange: (value) => setPermissionRules(value),
+        }}
+        data={{
+          onOpenDataDir: () => toast('预览模式不打开本机数据目录', 'info'),
+          storageOverview,
+          storageLoading: dataScene === 'loading',
+          onRefreshStorage: () => {
+            setDataScene('ready')
+            setStorageOverview(createInitialStorageOverview(false))
+            toast('已模拟刷新存储统计（仅内存预览）', 'info')
+          },
+          onClearStorage: async (categories: StorageCleanupCategory[]): Promise<StorageCleanupResult | null> => {
+            const removed = new Set(categories)
+            let deletedRows = 0
+            let freedBytes = 0
+            setStorageOverview((prev) => {
+              if (!prev) return prev
+              const nextCategories = prev.categories.map((item) => {
+                if (!removed.has(item.id)) return item
+                deletedRows += item.count
+                freedBytes += item.estimatedBytes
+                return { ...item, count: 0, estimatedBytes: 0 }
+              })
+              const cleanableBytes = nextCategories.reduce((sum, item) => sum + item.estimatedBytes, 0)
+              return {
+                ...prev,
+                cleanableBytes,
+                databaseBytes: Math.max(0, prev.databaseBytes - freedBytes),
+                categories: nextCategories,
+                updatedAt: Date.now(),
+              }
+            })
+            return { ok: true, clearedCategories: categories, deletedRows, freedBytes, databaseBytesAfter: 0 }
+          },
+          onAction: async (action) => (
+            dataScene === 'error'
+              ? { error: true, message: `模拟${action === 'export' ? '导出' : '导入'}失败：请检查磁盘空间后重试（仅内存预览）。` }
+              : { message: `已模拟${action === 'export' ? '导出' : '导入'}（仅样张反馈，不读写本机文件）` }
+          ),
+        }}
+        about={{
+          appIconDataUrl: appIconStatus.dataUrl,
+          developerMode,
+          onDeveloperModeChange: setDeveloperMode,
+          onOpenDataDir: () => toast('预览模式不打开本机数据目录', 'info'),
+          appVersion: '0.1.12',
+          isPackaged: false,
+          dataDir: '示例路径/OpenMigo（隔离预览）',
+          updateState: aboutUpdateState,
+          onCheckUpdate: () => {
+            setAboutUpdateState(aboutScene === 'update' ? { phase: 'available', version: '0.2.0' } : { phase: 'up-to-date' })
+          },
+          onDownloadUpdate: () => setAboutUpdateState({ phase: 'downloaded', version: '0.2.0' }),
+          onInstallUpdate: () => toast('预览模式不重启应用安装更新', 'info'),
+          onCopyDiagnostics: () => toast('已模拟生成脱敏诊断信息（预览不读写剪贴板）', 'info'),
+          onReportIssue: () => toast('预览模式不打开外部 GitHub 链接', 'info'),
+          health: {
+            monitoringEnabled: healthMonitoring,
+            proactiveTipsEnabled: healthProactiveTips,
+            saving: false,
+            onMonitoringEnabledChange: (enabled) => {
+              setHealthMonitoring(enabled)
+              if (!enabled) setHealthCleared(true)
+            },
+            onProactiveTipsEnabledChange: setHealthProactiveTips,
+            summary: previewHealthSummary,
+            summaryLoading: false,
+            summaryError: aboutScene === 'error' ? '本地性能状态读取失败，请重试（隔离预览）。' : null,
+            onRefreshSummary: () => selectAboutScene('normal'),
+            onClearSamples: () => {
+              setHealthCleared(true)
+              toast('已模拟清除本地性能记录（仅内存预览）', 'info')
+            },
+            onOpenPerformanceFeedback: () => {
+              setHealthModalNotice(null)
+              setHealthModalOpen(true)
+            },
+            onOpenHealthDebug: () => toast('预览模式不跳转到生产 Debug 面板', 'info'),
+          },
+          modalContent: previewHealthSummary ? (
+            <HealthFeedbackPreviewModal
+              open={healthModalOpen}
+              onClose={() => {
+                setHealthModalOpen(false)
+                setHealthModalNotice(null)
+              }}
+              title="脱敏性能报告预览（隔离样张）"
+              targetRepo={APP_HEALTH_GITHUB_REPO}
+              disclosure={APP_HEALTH_GITHUB_DISCLOSURE}
+              summary={previewHealthSummary}
+              markdown={previewHealthMarkdown}
+              expired={false}
+              urlTooLong={previewHealthIssueUrl.urlTooLong}
+              notice={healthModalNotice}
+              onCopy={() => setHealthModalNotice({ tone: 'success', text: '已模拟复制脱敏报告（预览不读写剪贴板）。' })}
+              onOpenDraft={() => setHealthModalNotice({ tone: 'success', text: '隔离预览已校验草稿地址（未打开外链，未提交）。' })}
+              panelStyle={themeStyle}
+            />
+          ) : null,
+        }}
+      />
+    </>
+  )
 }

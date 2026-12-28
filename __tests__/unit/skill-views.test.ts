@@ -20,31 +20,33 @@ describe('Skills 共享展示', () => {
     expect(html).toContain('overscroll-contain')
   })
 
-  it('正式与候选必须实际渲染同一列表、详情和正文符号，未使用 import 不算复用', () => {
+  it('正式与候选通过共享 SkillsPanel 渲染同一列表、详情和正文符号，未使用 import 不算复用', () => {
     const shared = resolve('src/components/settings/SkillViews.tsx')
-    const consumers = ['src/components/SkillsPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx'].map((file) => resolve(file))
+    const panel = resolve('src/components/SkillsPanel.tsx')
+    const hosts = ['src/components/SettingsPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx'].map((file) => resolve(file))
     const fixture = resolve('src/components/skill-binding-fixture.tsx')
     const options: ts.CompilerOptions = { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, noResolve: true, noLib: true, types: [] }
     const host = ts.createCompilerHost(options)
     const original = host.getSourceFile.bind(host)
     host.getSourceFile = (file, ...args) => resolve(file) === fixture ? ts.createSourceFile(file, `import { SkillDetail as Shared } from './settings/SkillViews'; function Unused() { return <div /> } function Shadowed(Shared: any) { return <Shared /> } function Used() { return <Shared /> }`, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX) : original(file, ...args)
-    const program = ts.createProgram([shared, ...consumers, fixture], options, host)
+    const program = ts.createProgram([shared, panel, ...hosts, fixture], options, host)
     const checker = program.getTypeChecker()
-    const uses = (node: ts.Node, name: string): boolean => {
+    const uses = (node: ts.Node, name: string, targetFile: string): boolean => {
       let found = false
       const visit = (child: ts.Node) => {
         if (ts.isJsxOpeningElement(child) || ts.isJsxSelfClosingElement(child)) {
           let symbol = checker.getSymbolAtLocation(child.tagName)
           if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol)
-          found ||= Boolean(symbol?.name === name && symbol.declarations?.some((item) => resolve(item.getSourceFile().fileName) === shared))
+          found ||= Boolean(symbol?.name === name && symbol.declarations?.some((item) => resolve(item.getSourceFile().fileName) === targetFile))
         }
         ts.forEachChild(child, visit)
       }
       visit(node)
       return found
     }
-    for (const file of consumers) for (const name of ['SkillListCard', 'SkillDetail', 'SkillFilePreview']) expect(uses(program.getSourceFile(file)!, name), `${file}: ${name}`).toBe(true)
+    for (const name of ['SkillListCard', 'SkillDetail', 'SkillFilePreview']) expect(uses(program.getSourceFile(panel)!, name, shared), `SkillsPanel: ${name}`).toBe(true)
+    for (const file of hosts) expect(uses(program.getSourceFile(file)!, 'SkillsPanel', panel), `${file}: SkillsPanel`).toBe(true)
     const functions = program.getSourceFile(fixture)!.statements.filter(ts.isFunctionDeclaration)
-    expect(functions.map((node) => uses(node, 'SkillDetail'))).toEqual([false, false, true])
+    expect(functions.map((node) => uses(node, 'SkillDetail', shared))).toEqual([false, false, true])
   })
 })

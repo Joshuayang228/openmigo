@@ -82,6 +82,7 @@ export interface QuickStartSubmission {
 export function ModelQuickStartCard({
   disabled,
   bare = false,
+  preview = false,
   onExploreWorld,
   onTestConnection,
   onFetchModels,
@@ -89,6 +90,7 @@ export function ModelQuickStartCard({
 }: {
   disabled: boolean
   bare?: boolean
+  preview?: boolean
   onOpenCustom?: () => void
   onExploreWorld?: () => void
   onTestConnection: (connection: ModelConnectionProfile, draftApiKey?: string) => Promise<{ ok: true; model: string; ms: number } | { ok: false; error: string }>
@@ -105,6 +107,13 @@ export function ModelQuickStartCard({
   const [fetching, setFetching] = useState(false)
   const [fetchedModels, setFetchedModels] = useState<string[]>([])
   const [error, setError] = useState('')
+  const [previewNotice, setPreviewNotice] = useState('')
+
+  const handleExternalLinkClick = (event: React.MouseEvent<HTMLAnchorElement>, label: string) => {
+    if (!preview) return
+    event.preventDefault()
+    setPreviewNotice(`预览模式不打开外部链接（${label}）。`)
+  }
 
   // 可选增强区：生图模型（默认火山引擎 Ark 即梦，复用全量分组预设 + 自定义端点）
   const [imageExpanded, setImageExpanded] = useState(false)
@@ -475,7 +484,14 @@ export function ModelQuickStartCard({
               <span className="flex items-center justify-between gap-2">
                 <span>API Key</span>
                 {keyUrl && (
-                  <a href={keyUrl} target="_blank" rel="noopener noreferrer" className="text-[11.5px] font-medium hover:underline" style={{ color: 'var(--accent-fg)' }}>
+                  <a
+                    href={preview ? '#preview-external-blocked' : keyUrl}
+                    target={preview ? undefined : '_blank'}
+                    rel={preview ? undefined : 'noopener noreferrer'}
+                    onClick={(event) => handleExternalLinkClick(event, '获取 Key')}
+                    className="text-[11.5px] font-medium hover:underline"
+                    style={{ color: 'var(--accent-fg)' }}
+                  >
                     获取 Key ↗
                   </a>
                 )}
@@ -630,7 +646,14 @@ export function ModelQuickStartCard({
                   <span className="flex items-center justify-between gap-2">
                     <span>生图 API Key</span>
                     {imageKeyUrl && (
-                      <a href={imageKeyUrl} target="_blank" rel="noopener noreferrer" className="text-[11.5px] font-medium hover:underline" style={{ color: 'var(--accent-fg)' }}>
+                      <a
+                        href={preview ? '#preview-external-blocked' : imageKeyUrl}
+                        target={preview ? undefined : '_blank'}
+                        rel={preview ? undefined : 'noopener noreferrer'}
+                        onClick={(event) => handleExternalLinkClick(event, '获取生图 Key')}
+                        className="text-[11.5px] font-medium hover:underline"
+                        style={{ color: 'var(--accent-fg)' }}
+                      >
                         获取 Key ↗
                       </a>
                     )}
@@ -693,9 +716,10 @@ export function ModelQuickStartCard({
             <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
               暂时没有生图 Key？可前往{' '}
               <a
-                href="https://aithoughts.cn/about.html#wechat"
-                target="_blank"
-                rel="noopener noreferrer"
+                href={preview ? '#preview-external-blocked' : 'https://aithoughts.cn/about.html#wechat'}
+                target={preview ? undefined : '_blank'}
+                rel={preview ? undefined : 'noopener noreferrer'}
+                onClick={(event) => handleExternalLinkClick(event, '作者主页')}
                 className="font-medium hover:underline"
                 style={{ color: 'var(--accent-fg)' }}
               >
@@ -707,6 +731,11 @@ export function ModelQuickStartCard({
         )}
       </div>
 
+      {previewNotice && (
+        <p role="status" className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+          {previewNotice}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-[12px]" style={{ color: 'var(--danger)' }}>
           {error}

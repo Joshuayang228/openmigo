@@ -185,10 +185,11 @@ describe('UI component asset registry', () => {
     expect(asset.status).toBe('adopted')
     expect(readFileSync(asset.sourcePath, 'utf8')).not.toContain('electronAPI')
   })
-  it('MCP 清单正式与候选共用数量、添加和空态，基础操作没有 IPC', () => {
+  it('MCP 清单正式与候选通过共享 SettingsWorkbench 共用数量、添加和空态，基础操作没有 IPC', () => {
     for (const file of ['src/components/SettingsPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx']) {
-      expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'McpServiceList', '/settings/McpServiceList'), file).toBe(true)
+      expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'SettingsWorkbench', '/settings/SettingsWorkbench'), file).toBe(true)
     }
+    expect(rendersSharedTabs(readFileSync('src/components/settings/SettingsWorkbench.tsx', 'utf8'), 'McpServiceList', '/McpServiceList')).toBe(true)
     const content = readFileSync('src/components/settings/McpServiceList.tsx', 'utf8')
     expect(rendersSharedTabs(content, 'ActionButton', '/foundation/ActionButton')).toBe(true)
     expect(content).not.toContain('electronAPI')
@@ -197,7 +198,7 @@ describe('UI component asset registry', () => {
   })
 
   it('角色架正式与候选实际复用展示组件及 Foundation 操作', () => {
-    for (const file of ['src/components/CharacterShelfPanel.tsx', 'src/components/playground/SurfaceBaselinePanel.tsx']) {
+    for (const file of ['src/components/CharacterShelfPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx']) {
       expect(rendersSharedTabs(readFileSync(file, 'utf8'), 'CharacterShelfContent', '/companion/CharacterShelfContent'), file).toBe(true)
     }
     const content = readFileSync('src/components/companion/CharacterShelfContent.tsx', 'utf8')
@@ -314,11 +315,14 @@ describe('UI component asset registry', () => {
       { bindings: ['SelectField'], nativeFields: [] },
     ])
   })
-  it.each(['ModelUsageArrangements', 'ModelConnectionCard', 'ModelConnectionList', 'ModelAdvancedSettings', 'CompanionSettingsContent', 'DataSettingsContent', 'AppearanceSettingsContent'] as const)('%s 正式与候选真实绑定，操作来自 Foundation 且没有 IPC', (componentName) => {
-    const settingsConsumer = componentName === 'ModelAdvancedSettings' || componentName === 'CompanionSettingsContent' || componentName === 'DataSettingsContent' || componentName === 'AppearanceSettingsContent'
-    const files = [settingsConsumer ? 'src/components/SettingsPanel.tsx' : 'src/components/settings/ModelRoutingSettings.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx'].map(file => resolve(file))
+  it.each(['ModelUsageArrangements', 'ModelConnectionCard', 'ModelConnectionList', 'ModelAdvancedSettings', 'CompanionSettingsContent', 'DataSettingsContent', 'AppearanceSettingsContent'] as const)('%s 正式与候选通过共享工作台/路由组件真实绑定，操作来自 Foundation 且没有 IPC', (componentName) => {
+    const workbenchConsumer = componentName === 'ModelAdvancedSettings' || componentName === 'CompanionSettingsContent' || componentName === 'DataSettingsContent' || componentName === 'AppearanceSettingsContent'
+    const workbench = resolve('src/components/settings/SettingsWorkbench.tsx')
+    const routing = resolve('src/components/settings/ModelRoutingSettings.tsx')
+    const hosts = ['src/components/SettingsPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx'].map(file => resolve(file))
+    const directConsumer = workbenchConsumer ? workbench : routing
     const shared = resolve(`src/components/settings/${componentName}.tsx`)
-    const controls = (componentName === 'DataSettingsContent' || componentName === 'AppearanceSettingsContent' ? ['ActionButton'] : settingsConsumer ? ['ActionButton', 'TextField'] : componentName === 'ModelConnectionList' ? ['ActionButton'] : componentName === 'ModelUsageArrangements' ? ['IconButton', 'SelectField'] : ['ActionButton', 'IconButton', 'TextField']).map(name => resolve(`src/components/foundation/${name}.tsx`))
+    const controls = (componentName === 'DataSettingsContent' || componentName === 'AppearanceSettingsContent' ? ['ActionButton'] : workbenchConsumer ? ['ActionButton', 'TextField'] : componentName === 'ModelConnectionList' ? ['ActionButton'] : componentName === 'ModelUsageArrangements' ? ['IconButton', 'SelectField'] : ['ActionButton', 'IconButton', 'TextField']).map(name => resolve(`src/components/foundation/${name}.tsx`))
     const fixture = resolve('__tests__/fixtures/usage-binding.tsx')
     const options: ts.CompilerOptions = { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, noResolve: true, noLib: true, types: [] }
     const host = ts.createCompilerHost(options)
@@ -326,7 +330,7 @@ describe('UI component asset registry', () => {
     host.getSourceFile = (file, ...args) => resolve(file) === fixture
       ? ts.createSourceFile(file, `import { ${componentName} as Shared } from '../../src/components/settings/${componentName}'; function Unused() { return <div /> } function Shadowed(Shared: any) { return <Shared /> } function Real() { return <Shared /> }`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
       : original(file, ...args)
-    const program = ts.createProgram([...files, shared, ...controls, fixture], options, host)
+    const program = ts.createProgram([...hosts, workbench, routing, shared, ...controls, fixture], options, host)
     const checker = program.getTypeChecker()
     const renderedSources = (root: ts.Node) => {
       const sources = new Set<string>()
@@ -341,7 +345,9 @@ describe('UI component asset registry', () => {
       visit(root)
       return sources
     }
-    for (const file of files) expect(renderedSources(program.getSourceFile(file)!).has(shared), file).toBe(true)
+    for (const file of hosts) expect(renderedSources(program.getSourceFile(file)!).has(workbench), file).toBe(true)
+    if (!workbenchConsumer) expect(renderedSources(program.getSourceFile(workbench)!).has(routing), workbench).toBe(true)
+    expect(renderedSources(program.getSourceFile(directConsumer)!).has(shared), directConsumer).toBe(true)
     const functions = program.getSourceFile(fixture)!.statements.filter(ts.isFunctionDeclaration)
     expect(functions.map(fn => renderedSources(fn).has(shared))).toEqual([false, false, true])
     for (const control of controls) expect(renderedSources(program.getSourceFile(shared)!).has(control), control).toBe(true)
@@ -362,49 +368,58 @@ describe('UI component asset registry', () => {
     expect(usesForm('const McpConnectionForm = () => <div />; const view = <McpConnectionForm />')).toBe(false)
     expect(readFileSync('src/components/settings/McpConnectionForm.tsx', 'utf8')).not.toContain('window.electronAPI')
   })
-  it('模型新增与编辑在正式和候选实际复用同一表单', () => {
-    const files = ['src/components/settings/ModelRoutingSettings.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx'].map((file) => resolve(file))
+  it('模型新增与编辑在正式和候选通过共享工作台实际复用同一表单', () => {
+    const hosts = ['src/components/SettingsPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx'].map((file) => resolve(file))
+    const workbench = resolve('src/components/settings/SettingsWorkbench.tsx')
+    const routing = resolve('src/components/settings/ModelRoutingSettings.tsx')
     const form = resolve('src/components/settings/ModelConnectionForm.tsx')
-    const program = ts.createProgram([...files, form], { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true })
+    const program = ts.createProgram([...hosts, workbench, routing, form], { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true })
     const checker = program.getTypeChecker()
-    for (const file of files) {
+    const rendersTarget = (file: string, target: string) => {
       let rendered = false
       const visit = (node: ts.Node) => {
         if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
           let symbol = checker.getSymbolAtLocation(node.tagName)
           if (symbol && (symbol.flags & ts.SymbolFlags.Alias)) symbol = checker.getAliasedSymbol(symbol)
-          if (symbol?.declarations?.some((declaration) => resolve(declaration.getSourceFile().fileName) === form)) rendered = true
+          if (symbol?.declarations?.some((declaration) => resolve(declaration.getSourceFile().fileName) === target)) rendered = true
         }
         ts.forEachChild(node, visit)
       }
       visit(program.getSourceFile(file)!)
-      expect(rendered, file).toBe(true)
+      return rendered
     }
+    for (const file of hosts) expect(rendersTarget(file, workbench), file).toBe(true)
+    expect(rendersTarget(workbench, routing), workbench).toBe(true)
+    expect(rendersTarget(routing, form), routing).toBe(true)
     expect(readFileSync('src/components/settings/ModelConnectionForm.tsx', 'utf8')).not.toContain('window.electronAPI')
     expect(UI_COMPONENT_REGISTRY['layout.model-connection-form'].sourcePath).toBe('src/components/settings/ModelConnectionForm.tsx')
   })
-  it('正式关于页与候选实际渲染共享开发者模式开关', () => {
-    const usesAbout = (source: string) => rendersSharedTabs(source, 'AboutSettingsContent', '/settings/AboutSettingsContent')
+  it('正式关于页与候选通过共享工作台实际渲染共享开发者模式开关', () => {
+    const usesWorkbench = (source: string) => rendersSharedTabs(source, 'SettingsWorkbench', '/settings/SettingsWorkbench')
+    const usesAbout = (source: string) => rendersSharedTabs(source, 'AboutSettingsContent', '/AboutSettingsContent')
     const usesSwitch = (source: string) => rendersSharedTabs(source, 'SettingSwitch', '/SettingsFields')
     for (const path of ['src/components/SettingsPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx']) {
-      expect(usesAbout(readFileSync(path, 'utf8')), path).toBe(true)
+      expect(usesWorkbench(readFileSync(path, 'utf8')), path).toBe(true)
     }
+    expect(usesAbout(readFileSync('src/components/settings/SettingsWorkbench.tsx', 'utf8'))).toBe(true)
     expect(usesSwitch(readFileSync('src/components/settings/AboutSettingsContent.tsx', 'utf8'))).toBe(true)
     expect(readFileSync('src/components/SettingsPanel.tsx', 'utf8')).not.toContain('role="switch"')
     expect(readFileSync('src/components/settings/AboutSettingsContent.tsx', 'utf8')).not.toContain('window.electronAPI')
-    expect(usesAbout("import { AboutSettingsContent } from './settings/AboutSettingsContent'; const view = <div />")).toBe(false)
+    expect(usesAbout("import { AboutSettingsContent } from './AboutSettingsContent'; const view = <div />")).toBe(false)
     expect(usesAbout('const AboutSettingsContent = () => <div />; const view = <AboutSettingsContent />')).toBe(false)
     expect(UI_COMPONENT_REGISTRY['layout.about-settings-content'].sourcePath).toBe('src/components/settings/AboutSettingsContent.tsx')
   })
 
-  it('MCP 正式设置与候选实际渲染同一服务卡片，而不只是登记或 import', () => {
-    const usesCard = (source: string) => rendersSharedTabs(source, 'McpServiceCard', '/settings/McpServiceCard')
+  it('MCP 正式设置与候选通过共享工作台实际渲染同一服务卡片，而不只是登记或 import', () => {
+    const usesWorkbench = (source: string) => rendersSharedTabs(source, 'SettingsWorkbench', '/settings/SettingsWorkbench')
+    const usesCard = (source: string) => rendersSharedTabs(source, 'McpServiceCard', '/McpServiceCard')
     for (const path of ['src/components/SettingsPanel.tsx', 'src/components/playground/SettingsExperienceCandidate.tsx']) {
-      expect(usesCard(readFileSync(path, 'utf8')), path).toBe(true)
+      expect(usesWorkbench(readFileSync(path, 'utf8')), path).toBe(true)
     }
-    expect(usesCard("import { McpServiceCard } from './settings/McpServiceCard'; const view = <div />")).toBe(false)
+    expect(usesCard(readFileSync('src/components/settings/SettingsWorkbench.tsx', 'utf8'))).toBe(true)
+    expect(usesCard("import { McpServiceCard } from './McpServiceCard'; const view = <div />")).toBe(false)
     expect(usesCard('const McpServiceCard = () => <div />; const view = <McpServiceCard />')).toBe(false)
-    expect(usesCard("import { McpServiceCard as Card } from './settings/McpServiceCard'; const view = <Card />")).toBe(true)
+    expect(usesCard("import { McpServiceCard as Card } from './McpServiceCard'; const view = <Card />")).toBe(true)
     expect(UI_COMPONENT_REGISTRY['layout.mcp-service-card'].sourcePath).toBe('src/components/settings/McpServiceCard.tsx')
   })
   it('requires shared tabs to be rendered by foundation, experience and production', () => {

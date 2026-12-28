@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-29 **设置九区与 Playground 同源及隔离门禁**：新增 `__tests__/unit/settings-preview-parity.test.ts`（TS 符号绑定验证正式 `SettingsPanel` 与 Playground `SettingsExperienceCandidate` 唯一渲染共享 `SettingsWorkbench`、禁止预览重复拼装九区、AST 零 `electronAPI`/`localStorage`/`window.open`/`navigator.clipboard`/`fetch`/`beforeunload` 隔离门禁与独立实验入口检查），更新 `__tests__/unit/ui-component-registry.test.ts` 校验经 `SettingsWorkbench` 的完整绑定链与 `layout.settings-workbench` / `layout.chat-display-candidate` 登记；新增并注册 `__tests__/e2e/settings-preview-parity.test.ts` 到 `playwright.config.ts`（`ui` project），自动对照九区在相同状态下的页头/标题/按钮/开关/字段与条件显示一致性，拦截断言预览零真实副作用且退出不污染正式设置，复测正式设置自动保存失败与重试恢复，并在瓷青/曜石 × 1280/746 明暗宽窄下验收无横向溢出与键盘导航。
+
 Mac input timing（`scripts/mac-input-timing.mjs` + `.github/workflows/mac-input-timing.yml`）在 Apple Silicon 上校验 v0.1.11 发布包摘要，对比该包与当前提交的 arm64 构建，并在本地/CI 隔离目录连续两次启动记录 `windowMs`、`readyMs`、`firstPaintMs`、`blurLayers`、`inlineImageKB`、`layoutCount`、`recalcStyleCount`、点击/输入耗时与 LongTasks，退出前显式清理临时 profile 并触发正常退出。点击耗时包含 Playwright 等待及焦点确认，输入耗时包含两次动画帧回调；结果用于排查，不代表用户设备的实际延迟。
 
 启动性能与渲染合成回归见 `__tests__/unit/startup-performance-invariants.test.ts`：覆盖 `hydrateCompanionState` 启动期不批量预拉全部配角 Base64 图而改为 `ensureRoleVisualsLoaded` 按需去重、Chat 输入卡/侧栏/模态框/氛围光晕移除高成本 `backdrop-blur` 与 `filter: blur(48px)`、`pointermove` 帧合并跳过表单控件、重型非首屏面板 `React.lazy` 拆包、`app-icon-service` 仅读头像路径不解码头图，以及在保持 `PRAGMA synchronous = FULL` 不变的前提下将冷启动建表迁移与出厂播种合并为事务/`SAVEPOINT` 并对并发 `ensureStarterMoments` 去重。

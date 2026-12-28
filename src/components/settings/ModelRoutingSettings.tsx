@@ -19,7 +19,7 @@ function withModels(connection: ModelConnectionProfile): ModelConnectionProfile 
   return { ...connection, models, model: models[0]?.id ?? connection.model ?? '' }
 }
 
-export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTestConnection, onFetchModels, beforeLeaveRef, onQuickStartComplete, onExploreWorld, onQuickStartWebSearch }: {
+export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTestConnection, onFetchModels, beforeLeaveRef, onQuickStartComplete, onExploreWorld, onQuickStartWebSearch, preview = false, testIdPrefix = 'settings' }: {
   beforeLeaveRef?: Ref<() => boolean>
   connectionsRaw: string
   routesRaw: string
@@ -29,6 +29,9 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
   onQuickStartComplete?: (nextIntent?: 'chat' | 'create-character') => void
   onExploreWorld?: () => void
   onQuickStartWebSearch?: (opts: { provider: import('../../shared/types').WebSearchProvider; apiKey: string }) => Promise<void>
+  /** Playground 隔离预览：跳过 beforeunload 窗口拦截，并阻止外链跳转。 */
+  preview?: boolean
+  testIdPrefix?: string
 }) {
   const initialConnections = parse<ModelConnectionProfile[]>(connectionsRaw, []).map(withModels)
   const initialRoutes = parse<ModelRouteProfile[]>(routesRaw, [])
@@ -79,7 +82,7 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
   }, [connections, draft, editing, modelDrafts, toast])
   useImperativeHandle(beforeLeaveRef, () => canLeave, [canLeave])
   useEffect(() => {
-    if (!window.electronAPI) return
+    if (preview || !window.electronAPI) return
     // 桌面重载和退出不经过应用导航；沿用同一留页判定，避免悄悄写入未确认凭据。
     // Electron 默认尊重取消卸载；主进程不能在 will-prevent-unload 中强行放行。
     const preventDraftLoss = (event: BeforeUnloadEvent) => {
@@ -89,7 +92,7 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
     }
     window.addEventListener('beforeunload', preventDraftLoss)
     return () => window.removeEventListener('beforeunload', preventDraftLoss)
-  }, [canLeave])
+  }, [canLeave, preview])
   // 背景：同 id 可换端点或凭据；意图：保存成功后撤销旧请求和缓存；约束：失败保存及仅改名 / 用途不得误清理结果。
   const invalidateConnectionResults = (id: string, discovery = true) => {
     testRequests.current.delete(id)
@@ -254,17 +257,18 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
     await persist(connections, next)
   }
 
-  const connectionForm = <ModelConnectionForm value={{ ...modelConnectionDraft(draft), apiKey: draft.apiKey ?? '' }}
+  const connectionForm = <ModelConnectionForm preview={preview} value={{ ...modelConnectionDraft(draft), apiKey: draft.apiKey ?? '' }}
     editing={editing !== 'new'} busy={busy} hasApiKey={draft.hasApiKey} onChange={changeDraft}
     onCancel={() => { setEditing(null); setDraft({ id: '', name: '', baseUrl: '', model: '', apiKey: '', enabled: true }) }} onSave={() => void saveDraft()} />
 
   // 背景：SettingsPanel 用 LAYOUT_CLASSES.section（space-y-[...]）分隔模型路由区块与下方的“高级设置”卡片。
   // 设计意图：移除 fieldset 上的 m-0（fieldset 默认边距已由 Preflight 重置，无需手写 m-0 清零）。
   // 关键约束：Tailwind v4 的 space-y-* 经 :where(...) 编译为零权重，切勿恢复 m-0，否则会覆盖父级区块间距导致两张卡片贴死。
-  return <fieldset disabled={busy} className="min-w-0 space-y-4 border-0 p-0" data-testid="settings-model-routing" aria-busy={busy}>
+  return <fieldset disabled={busy} className="min-w-0 space-y-4 border-0 p-0" data-testid={`${testIdPrefix}-model-routing`} aria-busy={busy}>
     {connections.length === 0 && editing === null && (
       <ModelQuickStartCard
         disabled={busy}
+        preview={preview}
         onOpenCustom={openAdd}
         onExploreWorld={onExploreWorld}
         onTestConnection={onTestConnection}
@@ -295,7 +299,7 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
         }}
       />
     )}
-    <ModelUsageArrangements purposes={PURPOSES} routes={routes} disabled={busy}
+    <ModelUsageArrangements testIdPrefix={testIdPrefix} purposes={PURPOSES} routes={routes} disabled={busy}
       options={available.map(({ connection, value, model }) => ({ value, label: `${connection.name} · ${model}` }))}
       routeLabel={route => `${connections.find(item => item.id === route.connectionId)?.name || route.connectionId} · ${route.model}`}
       onAdd={(purpose, value) => { void addRoute(purpose, value) }}
@@ -303,8 +307,8 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
       onReorder={(purpose, fromIndex, toIndex) => { void reorderRoute(purpose, fromIndex, toIndex) }}
       onToggle={route => { void persist(connections, routes.map(item => item === route ? { ...item, enabled: !item.enabled } : item)) }}
       onRemove={route => { void persist(connections, routes.filter(item => item !== route)) }} />
-    <ModelConnectionList count={connections.length} onAdd={openAdd} disabled={busy || editing !== null}>
-          {connections.map(connection => <ModelConnectionCard key={connection.id} id={connection.id} name={connection.name}
+    <ModelConnectionList testIdPrefix={testIdPrefix} count={connections.length} onAdd={openAdd} disabled={busy || editing !== null}>
+          {connections.map(connection => <ModelConnectionCard key={connection.id} testIdPrefix={testIdPrefix} id={connection.id} name={connection.name}
             sourceLabel={CONNECTION_SOURCE_OPTIONS.find(item => item.id === connection.source)?.label ?? '自定义连接'}
             providerLabel={CONNECTION_PRESETS.find(item => item.providerId === connection.presetId)?.label ?? CONNECTION_ADAPTERS.find(item => item.provider === connection.provider)?.label ?? '自动识别'}
             custom={connection.source === 'custom'} enabled={connection.enabled} baseUrl={connection.baseUrl}
@@ -316,10 +320,10 @@ export function ModelRoutingSettings({ connectionsRaw, routesRaw, onSave, onTest
             onRemoveModel={modelId => { void persistModels(connection.id, item => ({ ...item, ...removeConnectionModel(item, modelId) })) }}
             onEdit={() => openEdit(connection)} onDelete={() => { void remove(connection.id) }}
             onTest={() => { void testConnection(connection) }} onFetch={() => { void fetchModels(connection) }}
-            testState={testState[connection.id] ?? 'idle'} testMessage={testState[connection.id] === 'error' ? testError[connection.id] : undefined}
+            testState={testState[connection.id] ?? 'idle'} testMessage={testState[connection.id] === 'error' ? testError[connection.id] : preview && testState[connection.id] === 'success' ? '连接测试通过（样张）' : undefined}
             fetchState={fetchState[connection.id] ?? 'idle'} fetchMessage={fetchError[connection.id]?.message} fetchRetryable={fetchError[connection.id]?.retryable}
-            fetchedModels={fetchedModels[connection.id] ?? []} busy={busy} editing={editing === connection.id ? connectionForm : undefined} />)}
+            fetchedModels={fetchedModels[connection.id] ?? []} busy={busy} editing={editing === connection.id ? connectionForm : undefined} editingTestId={`${testIdPrefix}-model-add-form`} />)}
     </ModelConnectionList>
-    {editing === 'new' && <SettingCard>{connectionForm}</SettingCard>}
+    {editing === 'new' && <SettingCard testId={`${testIdPrefix}-model-add-form`}>{connectionForm}</SettingCard>}
   </fieldset>
 }

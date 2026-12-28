@@ -72,6 +72,10 @@ interface MemoryPanelProps {
   previewManagement?: boolean
   previewGroup?: MemoryGroup
   onPreviewGroupChange?: (group: MemoryGroup) => void
+  /** 仅隔离预览使用：模拟加载态与读取失败恢复态。 */
+  previewLoading?: boolean
+  previewReadError?: string
+  onPreviewRetry?: () => void
 }
 
 export function MemoryPanel({
@@ -90,6 +94,9 @@ export function MemoryPanel({
   previewManagement = false,
   previewGroup,
   onPreviewGroupChange,
+  previewLoading = false,
+  previewReadError = '',
+  onPreviewRetry,
 }: MemoryPanelProps) {
   const [memories, setMemories] = useState<MemoryEntry[]>(previewMemories ?? [])
   const [filter, setFilter] = useState<MemoryCategory | 'all'>('all')
@@ -127,8 +134,8 @@ export function MemoryPanel({
   const useCompactLayout = isCompactPreview || isProductMemory
   const canEdit = !readOnly && (isPreviewInteractive || !isPreview)
   const [busy, setBusy] = useState(false)
-  const [loading, setLoading] = useState(!isPreview)
-  const [readError, setReadError] = useState('')
+  const [loading, setLoading] = useState(!isPreview || previewLoading)
+  const [readError, setReadError] = useState(previewReadError)
   const [writeError, setWriteError] = useState('')
   const writing = useRef(false)
   const readVersion = useRef(0)
@@ -142,6 +149,8 @@ export function MemoryPanel({
   const loadMemories = useCallback(async () => {
     if (previewMemories !== undefined) {
       setMemories(previewMemories)
+      setLoading(previewLoading)
+      setReadError(previewReadError)
       return
     }
     const version = ++readVersion.current
@@ -156,7 +165,7 @@ export function MemoryPanel({
     } finally {
       if (mounted.current && version === readVersion.current) setLoading(false)
     }
-  }, [previewMemories])
+  }, [previewLoading, previewMemories, previewReadError])
 
   useEffect(() => { void loadMemories() }, [loadMemories])
 
@@ -191,6 +200,14 @@ export function MemoryPanel({
   const addMemory = async (draft: { content: string; category: MemoryCategory }) => {
     const content = draft.content.trim()
     if (!content) return
+    if (isPreviewInteractive) {
+      const now = Date.now()
+      setMemories((current) => [...current, { id: `memory-custom-${crypto.randomUUID()}`, category: draft.category, content, createdAt: now, updatedAt: now }])
+      setAddDrafts((drafts) => ({ ...drafts, [group]: { open: false, content: '' } }))
+      setQuery('')
+      setPendingSensitiveAdd(null)
+      return
+    }
     await mutate(async () => {
       let roleId: string | undefined
       if (draft.category === 'feedback') {
@@ -210,20 +227,16 @@ export function MemoryPanel({
   const handleAdd = async () => {
     const content = newContent.trim()
     if (!canEdit || content.length < 2 || writing.current) return
-    if (isPreviewInteractive) {
-      const now = Date.now()
-      setMemories((current) => [...current, { id: `memory-custom-${crypto.randomUUID()}`, category: newCategory, content, createdAt: now, updatedAt: now }])
-      setAddDrafts((drafts) => ({ ...drafts, [group]: { open: false, content: '' } }))
-      setQuery('')
-      setPendingSensitiveAdd(null)
-      return
-    }
-    if (isPreview || !window.electronAPI) return
     const kinds = detectSensitiveKinds(content)
     if (kinds.length > 0) {
       setPendingSensitiveAdd({ content, category: newCategory, kinds })
       return
     }
+    if (isPreviewInteractive) {
+      await addMemory({ content, category: newCategory })
+      return
+    }
+    if (isPreview || !window.electronAPI) return
     await addMemory({ content, category: newCategory })
   }
 
@@ -366,7 +379,7 @@ export function MemoryPanel({
 
         {(readError || writeError) && <div role="alert" className="flex shrink-0 items-center gap-2 px-4 py-2 text-xs" style={{ color: 'var(--danger)' }}>
           <span className="min-w-0 flex-1">{writeError || readError}</span>
-          {readError && !writeError && <ActionButton onClick={() => void loadMemories()} disabled={loading}>重新读取</ActionButton>}
+          {readError && !writeError && <ActionButton onClick={() => { if (isPreview) onPreviewRetry?.(); else void loadMemories() }} disabled={loading}>重新读取</ActionButton>}
         </div>}
         {loading && <div role="status" className="px-4 py-2 text-xs" style={{ color: 'var(--text-muted)' }}>正在读取记忆…</div>}
         {/* Memory List */}

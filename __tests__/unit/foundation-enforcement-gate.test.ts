@@ -30,7 +30,9 @@ const candidateFiles = [
   'src/components/playground/WorkspaceExperienceCandidate.tsx',
   'src/components/playground/SurfaceBaselinePanel.tsx',
   'src/components/playground/SettingsExperienceCandidate.tsx',
+  'src/components/playground/ChatDisplayCandidate.tsx',
   'src/components/playground/LayoutLanguageSamples.tsx',
+  'src/components/settings/SettingsWorkbench.tsx',
 ].map((file) => resolve(file))
 
 const worldPanelFiles = [

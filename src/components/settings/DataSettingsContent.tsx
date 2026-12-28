@@ -180,7 +180,7 @@ export function DataSettingsContent({
       )}
     </SettingCard>
     {showStorageSection && (
-      <SettingCard data-testid={`${testIdPrefix}storage-maintenance`}>
+      <SettingCard testId={`${testIdPrefix}storage-maintenance`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
