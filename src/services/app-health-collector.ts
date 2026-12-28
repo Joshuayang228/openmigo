@@ -33,6 +33,7 @@ export interface AppHealthCollectorHandle {
 }
 
 const PAINT_PROBE_MIN_INPUT_DELAY_MS = 50
+const EVENT_TIMING_DURATION_THRESHOLD_MS = 40
 const DEFAULT_TYPING_IDLE_MS = 1_500
 
 export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppHealthCollectorHandle {
@@ -57,6 +58,7 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
   let firstClickRecorded = false
   let pendingFirstClickMs: number | null = null
   let userTyping = false
+  let lastKeyDownAtMs = 0
   let lastBucketStartMs = 0
   let lastSentAtMs = -Infinity
   let initialHandshakeSent = false
@@ -155,14 +157,19 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
   const recordInputSample = (delayMs: number, isPointerClick: boolean) => {
     if (!running || !isDocumentVisible()) return
     const clamped = Math.min(APP_HEALTH_LIMITS.maxDurationMs, Math.max(0, Math.round(delayMs * 100) / 100))
+    let recorded = false
     if (inputDelaySamplesMs.length < APP_HEALTH_LIMITS.rendererMaxSamplesPerBucket) {
       inputDelaySamplesMs.push(clamped)
+      recorded = true
     }
     if (isPointerClick && !firstClickRecorded) {
       firstClickRecorded = true
       pendingFirstClickMs = clamped
+      recorded = true
     }
-    scheduleFlush()
+    if (recorded) {
+      scheduleFlush()
+    }
     if (clamped >= PAINT_PROBE_MIN_INPUT_DELAY_MS && pendingRafId === null && typeof requestAnimationFrame === 'function') {
       const start = now()
       pendingRafId = requestAnimationFrame(() => {
@@ -171,26 +178,43 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
         const paintDelta = Math.min(APP_HEALTH_LIMITS.maxDurationMs, Math.max(0, Math.round((now() - start) * 100) / 100))
         if (paintDelaySamplesMs.length < APP_HEALTH_LIMITS.rendererMaxSamplesPerBucket) {
           paintDelaySamplesMs.push(paintDelta)
+          scheduleFlush()
         }
-        scheduleFlush()
       })
     }
   }
 
+  /**
+   * 节流调度输入静默检测，避免每次 keydown 反复 clearTimeout/setTimeout 分配闭包。
+   *
+   * 背景：连续打字时若每次 keydown 都取消并重建定时器，会在高频输入热路径上引入数百次定时器开销。
+   * 设计意图：仅在尚无待执行定时器时注册单次检测；到期时比对 `lastKeyDownAtMs`，若仍在输入则按剩余时间续约。
+   * 关键约束：绝不读取 event.key / event.code / target.value；保持 `userTyping` 停敲后自动回落为 false。
+   */
+  const scheduleTypingIdleCheck = (delayMs: number) => {
+    typingTimer = setTimeout(() => {
+      typingTimer = null
+      if (!running || !userTyping) return
+      const remaining = typingIdleMs - (now() - lastKeyDownAtMs)
+      if (remaining > 50) {
+        scheduleTypingIdleCheck(remaining)
+        return
+      }
+      userTyping = false
+      scheduleFlush()
+    }, delayMs)
+  }
+
   const onKeyDown = () => {
     // 绝不读取 event.key / event.code / target.value，仅标记用户输入活跃态用于避免打断主动提醒
+    lastKeyDownAtMs = now()
     if (!userTyping) {
       userTyping = true
       scheduleFlush()
     }
-    if (typingTimer) clearTimeout(typingTimer)
-    typingTimer = setTimeout(() => {
-      typingTimer = null
-      if (userTyping) {
-        userTyping = false
-        scheduleFlush()
-      }
-    }, typingIdleMs)
+    if (!typingTimer) {
+      scheduleTypingIdleCheck(typingIdleMs)
+    }
   }
 
   const onVisibilityChange = () => {
@@ -253,7 +277,12 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
             recordInputSample(delay, isClick)
           }
         })
-        eventObserver.observe({ type: 'event', buffered: false, durationThreshold: 16 } as PerformanceObserverInit & { durationThreshold?: number })
+        // 使用 40ms 阈值过滤 60Hz 单帧常规输入噪声，同时由 first-input(buffered) 与 >=40ms 慢交互完整保留真实延迟与卡顿检测
+        eventObserver.observe({
+          type: 'event',
+          buffered: false,
+          durationThreshold: EVENT_TIMING_DURATION_THRESHOLD_MS,
+        } as PerformanceObserverInit & { durationThreshold?: number })
         capabilityAvailable = true
       } catch {
         eventObserver = null
@@ -326,6 +355,7 @@ export function createAppHealthCollector(opts?: AppHealthCollectorOptions): AppH
       window.removeEventListener('pagehide', onPageHide)
     }
     userTyping = false
+    lastKeyDownAtMs = 0
     initialHandshakeSent = false
     lastSentAtMs = -Infinity
     resetBucket(0)

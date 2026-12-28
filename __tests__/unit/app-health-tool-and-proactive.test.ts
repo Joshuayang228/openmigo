@@ -433,4 +433,67 @@ describe('app_diagnostics 工具、首次隐私审批、主动轻提示与渲染
       vi.useRealTimers()
     }
   })
+
+  it('连续高频 keydown 不重复销毁重建定时器，停敲后仍准确回落 userTyping 并按秒合并上报', () => {
+    vi.useFakeTimers()
+    const origDoc = globalThis.document
+    const listeners = new Map<string, Set<() => void>>()
+    const fakeDoc = {
+      visibilityState: 'visible',
+      addEventListener: (type: string, fn: () => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type)!.add(fn)
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        listeners.get(type)?.delete(fn)
+      },
+    }
+    ;(globalThis as unknown as { document: unknown }).document = fakeDoc
+
+    try {
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+      const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
+      let nowMs = 1_000
+      const reported: Array<{ userTyping: boolean }> = []
+      const collector = createAppHealthCollector({
+        reporter: { report: (bucket) => { reported.push({ userTyping: bucket.userTyping }) } },
+        bucketIntervalMs: APP_HEALTH_LIMITS.rendererBucketIntervalMs,
+        typingIdleTimeoutMs: 1_500,
+        now: () => nowMs,
+      })
+
+      collector.start()
+      // 跳过初始握手，仅观测高频打字期的定时器行为
+      nowMs += 1_000
+      vi.advanceTimersByTime(1_000)
+      setTimeoutSpy.mockClear()
+      clearTimeoutSpy.mockClear()
+
+      // 连续 50 次敲键（间隔 10ms）：只应注册 1 次静默定时器与 1 次秒桶 flush，绝不出现 50 次 clearTimeout 抖动
+      for (let i = 0; i < 50; i += 1) {
+        nowMs += 10
+        for (const fn of listeners.get('keydown') ?? []) fn()
+      }
+      expect(clearTimeoutSpy).toHaveBeenCalledTimes(0)
+      expect(setTimeoutSpy.mock.calls.length).toBeLessThanOrEqual(2)
+
+      // 推进至 1s 桶刷新：记录 userTyping = true
+      nowMs += 1_000
+      vi.advanceTimersByTime(1_000)
+      expect(reported.at(-1)?.userTyping).toBe(true)
+
+      // 停敲超过 1.5s + 1s 合并窗后：自动回落为 userTyping = false
+      nowMs += 1_600
+      vi.advanceTimersByTime(1_600)
+      nowMs += 1_000
+      vi.advanceTimersByTime(1_000)
+      expect(reported.at(-1)?.userTyping).toBe(false)
+
+      collector.stop()
+    } finally {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+      ;(globalThis as unknown as { document: unknown }).document = origDoc
+    }
+  })
 })

@@ -1,5 +1,7 @@
 # 项目进度
 
+Apple Silicon [首次正式对照](https://github.com/Joshuayang228/openmigo/actions/runs/52200940090) 中，监测开启后输入 P95 增加 39.03 毫秒，空闲 CPU 增加 0.57 个百分点。输入超过预算。已减少连续输入时的定时器分配，改用四轮交替配对复测，保留全部样本和原验收上限。
+
 应用卡顿诊断与伙伴反馈已完成 P1 正式回流（设置关于页双开关与真实冻结预览弹窗、伙伴独立轻提示、`app_diagnostics` 首次隐私审批本地查看、Debug 系统页只读技术细节）及采样空闲 CPU 开销优化（5 秒默认采样、50ms 事件循环分辨率、后台暂停、事件驱动零空闲 IPC）。施工合同 [app-health-diagnostics.md](./requirements/app-health-diagnostics.md) 保持进行中，待 Apple Silicon CI 开销对照复测通过后冻结。
 
 v0.1.12 修复自定义世界观缺少初态时的首次切换失败。Apple Silicon 运行器已完成新旧版启动与输入响应对照，空白资料下未复现用户反馈的持续秒级卡顿。
