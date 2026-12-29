@@ -53,6 +53,7 @@ export interface AppHealthHostAdapter {
     appVersion?: string
     osPlatform?: string
     osRelease?: string
+    hardwareArch?: string
     processArch?: string
     translationStatus?: AppHealthTranslationStatus
     gpuCompositing?: string
@@ -554,6 +555,7 @@ export class AppHealthMonitor {
         appVersion: normalizeAppVersion(raw.appVersion),
         osPlatform: normalizeOsPlatform(raw.osPlatform),
         osMajorVersion: normalizeOsMajorVersion(raw.osRelease),
+        hardwareArch: normalizeProcessArch(raw.hardwareArch),
         processArch: normalizeProcessArch(raw.processArch),
         translationStatus: raw.translationStatus ?? 'unknown',
         gpuCompositing: normalizeGpuCompositing(raw.gpuCompositing),

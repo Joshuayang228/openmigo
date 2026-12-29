@@ -190,50 +190,18 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Merge macOS update manifests into latest-mac.yml
+      - name: Setup Node.js for release verification
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Merge & verify dual-arch macOS update manifest and release assets
         run: |
-          python3 - <<'PY'
-          import glob, os, re
+          node scripts/merge-and-verify-mac-release.mjs merge-verify \
+            --artifacts-dir artifacts \
+            --tag "${GITHUB_REF_NAME}"
 
-          parts = sorted(glob.glob("artifacts/**/latest-mac-*.yml", recursive=True))
-          if not parts:
-            print("No latest-mac-*.yml fragments found; skipping merge.")
-            raise SystemExit(0)
-
-          def extract_files_block(text):
-            lines = text.splitlines()
-            start = next((i for i, l in enumerate(lines) if l.strip() == "files:"), -1)
-            if start < 0:
-              return []
-            end = start + 1
-            while end < len(lines) and (lines[end].startswith("  ") or lines[end].strip() == ""):
-              end += 1
-            return lines[start + 1 : end]
-
-          base = open(parts[0], encoding="utf-8").read()
-          merged_entries = extract_files_block(base)
-          for p in parts[1:]:
-            merged_entries.extend(extract_files_block(open(p, encoding="utf-8").read()))
-
-          base_lines = base.splitlines()
-          start = next((i for i, l in enumerate(base_lines) if l.strip() == "files:"), -1)
-          if start >= 0:
-            end = start + 1
-            while end < len(base_lines) and (base_lines[end].startswith("  ") or base_lines[end].strip() == ""):
-              end += 1
-            out_lines = base_lines[: start + 1] + merged_entries + base_lines[end:]
-            out_text = "\n".join(out_lines) + "\n"
-          else:
-            out_text = base
-
-          target = os.path.join("artifacts", "latest-mac.yml")
-          open(target, "w", encoding="utf-8").write(out_text)
-          for p in parts:
-            os.remove(p)
-          print(f"Merged {len(parts)} macOS update manifests into {target}")
-          PY
-
-      - name: Extract release notes from CHANGELOG.md
+      - name: Extract release notes from CHANGELOG.md & verify chip guidance
         id: notes
         run: |
           TAG="${GITHUB_REF_NAME}"
@@ -254,6 +222,9 @@ jobs:
           if body:
             open("release-notes.md", "w", encoding="utf-8").write(body + "\n")
           PY
+          node scripts/merge-and-verify-mac-release.mjs ensure-notes \
+            --tag "$TAG" \
+            --notes-file release-notes.md
           if [ -s release-notes.md ]; then
             echo "has_notes=true" >> "$GITHUB_OUTPUT"
           else

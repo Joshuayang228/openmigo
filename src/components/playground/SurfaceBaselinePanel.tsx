@@ -10,6 +10,7 @@ import { useSidebarCollapseFocus } from '../../hooks/useSidebarCollapseFocus'
 import { SettingsExperienceCandidate } from './SettingsExperienceCandidate'
 import { ChatDisplayCandidate } from './ChatDisplayCandidate'
 import { AppHealthDiagnosticsCandidate } from './AppHealthDiagnosticsCandidate'
+import { MacArchitectureCandidate } from './MacArchitectureCandidate'
 import { THEME_STUDIES, getThemeStudyStyle, type ThemeStudyId } from './foundation-themes'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
 import { PlaygroundCandidateControls, PlaygroundCandidateControlsTarget, WorldCandidateRefresh } from './WorldCandidateControls'
@@ -1308,7 +1309,7 @@ function WorldSurface({ persona, onNavigate }: { persona: PlaygroundPersona; onN
   )
 }
 
-type SettingsExperienceMode = 'parity' | 'chat-display' | 'app-health'
+type SettingsExperienceMode = 'parity' | 'chat-display' | 'app-health' | 'mac-architecture'
 
 function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange, onNavigate }: { persona: PlaygroundPersona; onPersonaChange: (personaId: string) => void; scenario: SettingsScenario; onScenarioChange: (scenario: SettingsScenario) => void; onNavigate?: (tab: PlaygroundTabId) => void }) {
   const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null)
@@ -1335,6 +1336,7 @@ function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange,
             ['parity', '九区同源'],
             ['chat-display', '对话显示实验'],
             ['app-health', '卡顿诊断场景'],
+            ['mac-architecture', 'Mac 架构引导'],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -1388,10 +1390,20 @@ function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange,
           style={{ ...layoutProfileStyle('settings'), ...experimentThemeStyle, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}
           data-layout-profile="settings"
           data-playground-theme={experimentTheme}
-          data-testid={mode === 'chat-display' ? 'settings-chat-display-stage' : 'settings-app-health-stage'}
+          data-testid={
+            mode === 'chat-display'
+              ? 'settings-chat-display-stage'
+              : mode === 'app-health'
+                ? 'settings-app-health-stage'
+                : 'settings-mac-architecture-stage'
+          }
         >
           <div className="mx-auto w-full min-w-0 max-w-[var(--layout-width,48rem)]">
-            {mode === 'chat-display' ? <ChatDisplayCandidate /> : <AppHealthDiagnosticsCandidate panelStyle={experimentThemeStyle} />}
+            {mode === 'chat-display'
+              ? <ChatDisplayCandidate />
+              : mode === 'app-health'
+                ? <AppHealthDiagnosticsCandidate panelStyle={experimentThemeStyle} />
+                : <MacArchitectureCandidate panelStyle={experimentThemeStyle} />}
           </div>
         </div>
       )}

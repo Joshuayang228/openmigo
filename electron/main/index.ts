@@ -1,6 +1,14 @@
 import { app, BrowserWindow, shell, Tray, Menu, globalShortcut, nativeImage, powerMonitor, protocol } from 'electron'
 import { bindAppIconTargets, syncAppIcon } from './services/app-icon-service'
 import { bindWakeShortcutHandler, syncGlobalWakeShortcut } from './services/global-shortcut-service'
+import { getRuntimeArchitectureInfo, openOfficialReleaseDownload } from './services/runtime-architecture'
+import {
+  evaluateMacUpdateSelection,
+  installMacExecuteDownloadGuard,
+  type GuardableUpdaterLike,
+  type MinimalUpdateInfo,
+} from './services/mac-update-guard'
+import type { MacUpdateGuardDecision } from '../../src/shared/mac-architecture'
 import { autoUpdater } from 'electron-updater'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
@@ -333,13 +341,74 @@ function setupAutoUpdater() {
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
 
+  let activeMacUpdateGuardDecision: MacUpdateGuardDecision | null = null
+  let activeMacUpdateInfo: MinimalUpdateInfo | null = null
+  let activeMacUpdateAvailable: boolean | null = null
+  const { installed: hasMacExecuteDownloadGuard } = installMacExecuteDownloadGuard(
+    autoUpdater as unknown as GuardableUpdaterLike,
+    {
+      getRuntimeArch: () => getRuntimeArchitectureInfo(),
+      getActiveDecision: () => activeMacUpdateGuardDecision,
+      getActiveUpdateInfo: () => activeMacUpdateInfo,
+    },
+  )
+
+  const evaluateCurrentGuard = (updateInfo: MinimalUpdateInfo | null | undefined, isUpdateAvailable: boolean): MacUpdateGuardDecision => {
+    const normalizedInfo = updateInfo ?? null
+    if (
+      activeMacUpdateGuardDecision
+      && activeMacUpdateAvailable === isUpdateAvailable
+      && normalizedInfo !== null
+      && activeMacUpdateInfo === normalizedInfo
+    ) {
+      return activeMacUpdateGuardDecision
+    }
+    const runtimeArch = getRuntimeArchitectureInfo()
+    const decision = evaluateMacUpdateSelection({
+      runtimeArch,
+      updateInfo: normalizedInfo,
+      isUpdateAvailable,
+      hasRuntimeDownloadGuard: hasMacExecuteDownloadGuard,
+    })
+    activeMacUpdateGuardDecision = decision
+    activeMacUpdateInfo = isUpdateAvailable ? normalizedInfo : null
+    activeMacUpdateAvailable = isUpdateAvailable
+    return decision
+  }
+
+  const clearGuardState = () => {
+    activeMacUpdateGuardDecision = null
+    activeMacUpdateInfo = null
+    activeMacUpdateAvailable = null
+  }
+
+  autoUpdater.on('checking-for-update', () => {
+    clearGuardState()
+  })
+
   autoUpdater.on('update-available', (info) => {
     if (!info?.version) return
-    log.info('Update available', { version: info.version })
-    win?.webContents.send('updater:available', { version: info.version, releaseNotes: info.releaseNotes })
+    const decision = evaluateCurrentGuard(info as MinimalUpdateInfo, true)
+    log.info('Update available', {
+      version: info.version,
+      guardMode: decision.mode,
+      guardReason: decision.reason,
+      targetArch: decision.targetArch ?? 'none',
+    })
+    win?.webContents.send('updater:available', {
+      version: info.version,
+      releaseNotes: info.releaseNotes,
+      manualDownloadOnly: decision.mode === 'require_manual_download',
+      manualDownloadUrl: decision.manualDownloadUrl,
+      manualReleasePageUrl: decision.manualReleasePageUrl,
+      targetArch: decision.targetArch,
+      guardReason: decision.reason,
+      guardMessage: decision.userMessage,
+    })
   })
 
   autoUpdater.on('update-not-available', () => {
+    clearGuardState()
     log.debug('No update available')
   })
 
@@ -356,21 +425,53 @@ function setupAutoUpdater() {
     log.warn('Auto-update error', { error: err.message })
   })
 
+  registerSecureIpcHandler('updater:get-runtime-arch', () => {
+    return getRuntimeArchitectureInfo()
+  })
+
+  registerSecureIpcHandler('updater:open-manual-download', async (_event, input: unknown) => {
+    return openOfficialReleaseDownload(input)
+  })
+
   registerSecureIpcHandler('updater:check', async () => {
+    clearGuardState()
     try {
       const result = await autoUpdater.checkForUpdates()
       const remoteVersion = result?.updateInfo?.version
       // 插件同时校验预发布版本、系统要求和灰度范围。手动检查必须沿用其结论，
       // 即使响应携带更高版本号，也不能把不可下载的更新展示为可用。
       const available = result?.isUpdateAvailable === true
-      return { available, version: remoteVersion }
+      const decision = evaluateCurrentGuard(result?.updateInfo as MinimalUpdateInfo | undefined, available)
+      if (decision.mode === 'passthrough_non_mac') {
+        return { available, version: remoteVersion }
+      }
+      return {
+        available,
+        version: remoteVersion,
+        manualDownloadOnly: available && decision.mode === 'require_manual_download',
+        manualDownloadUrl: decision.manualDownloadUrl,
+        manualReleasePageUrl: decision.manualReleasePageUrl,
+        targetArch: decision.targetArch,
+        guardReason: decision.reason,
+        guardMessage: decision.userMessage,
+      }
     } catch (err) {
+      clearGuardState()
       log.warn('Auto-update check failed', { errorType: err instanceof Error ? err.name : 'unknown' })
       return { available: false, error: '检查更新失败，请检查网络连接或稍后重试。' }
     }
   })
 
   registerSecureIpcHandler('updater:download', async () => {
+    const runtimeArch = getRuntimeArchitectureInfo()
+    if (runtimeArch.osPlatform === 'darwin') {
+      const decision = activeMacUpdateGuardDecision
+      if (!decision || decision.mode !== 'allow_auto_download') {
+        const message = decision?.userMessage
+          ?? '无法确认更新包与当前 Mac 架构一致，已停止自动下载；请前往官方 Release 页面手动下载对应安装包。'
+        throw new Error(message)
+      }
+    }
     await autoUpdater.downloadUpdate()
   })
 

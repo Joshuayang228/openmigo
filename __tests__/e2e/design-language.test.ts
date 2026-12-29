@@ -855,3 +855,138 @@ for (const [theme, width] of [['porcelain-blue', 1200], ['yao-stone', 746]] as c
     await expect(modal).toHaveCount(0)
   })
 }
+
+for (const [theme, width, height] of [
+  ['porcelain-blue', 1280, 860],
+  ['yao-stone', 640, 720],
+] as const) {
+  test(`Mac 架构引导候选 ${theme} ${width}：四态对照、更新互斥、关闭去重、官方白名单外链与零真实副作用`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height })
+    await page.addInitScript(() => {
+      const intercepted: string[] = []
+      const sideEffects = { openCalls: [] as string[], clipboardCalls: [] as string[], storageWrites: [] as string[] }
+      const w = window as unknown as Record<string, unknown>
+      w.__interceptedMacArchUrls = intercepted
+      w.__macArchSideEffects = sideEffects
+      w.__macArchIsolationArmed = false
+      w.__macArchOpenExternalInterceptor = async (url: string) => {
+        intercepted.push(url)
+        return { ok: true }
+      }
+      const origOpen = window.open
+      window.open = function patchedOpen(...args: Parameters<typeof window.open>) {
+        if (w.__macArchIsolationArmed) {
+          sideEffects.openCalls.push(String(args[0] ?? ''))
+          return null
+        }
+        return origOpen.apply(window, args)
+      }
+      const origSetItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function patchedSetItem(key: string, value: string) {
+        if (w.__macArchIsolationArmed && key !== 'playground.active-tab') {
+          sideEffects.storageWrites.push(`${key}=${value}`)
+        }
+        return origSetItem.call(this, key, value)
+      }
+      try {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (text: string) => {
+              if (w.__macArchIsolationArmed) sideEffects.clipboardCalls.push(text)
+            },
+          },
+        })
+      } catch { /* ignore */ }
+    })
+
+    await page.goto('/')
+    await page.getByTestId('navigation-rail').getByRole('button', { name: 'Playground', exact: true }).click()
+    await page.getByTestId('playground-nav').getByRole('button', { name: '设置', exact: true }).click()
+    await page.evaluate(() => { (window as unknown as { __macArchIsolationArmed: boolean }).__macArchIsolationArmed = true })
+    await page.getByTestId('settings-experience-mode-mac-architecture').click()
+    await page.getByTestId(`settings-experiment-theme-${theme}`).click()
+
+    const card = page.getByTestId('mac-arch-candidate')
+    await expect(card).toBeVisible()
+    expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+
+    // 1. 错装态（默认）：非阻塞启动轻提示可见、与更新提示互斥合并、仅点击后触发固定官方 arm64 DMG 链接
+    await expect(card.getByTestId('mac-arch-scene-mismatched')).toHaveAttribute('aria-selected', 'true')
+    await expect(card.getByTestId('mac-arch-startup-banner')).toBeVisible()
+    await expect(card.getByTestId('mac-arch-hardware-value')).toContainText('arm64')
+    await expect(card.getByTestId('mac-arch-process-value')).toContainText('x64')
+    await expect(card.getByTestId('mac-arch-translation-value')).toContainText('Rosetta 2 转译')
+    expect(await page.evaluate(() => (window as unknown as { __interceptedMacArchUrls: string[] }).__interceptedMacArchUrls.length)).toBe(0)
+
+    // 更新提示互斥/合并：开启后启动架构提示让位，不双弹叠加
+    await card.getByTestId('mac-arch-toggle-update-coexist').click()
+    await expect(card.getByTestId('mac-arch-startup-banner')).toHaveCount(0)
+    await expect(card.getByTestId('mac-arch-merged-update-banner')).toBeVisible()
+    await card.getByTestId('mac-arch-toggle-update-coexist').click()
+    await expect(card.getByTestId('mac-arch-startup-banner')).toBeVisible()
+
+    // 展开手动替换说明与脱敏诊断枚举预览（零外链）
+    await card.getByTestId('mac-arch-banner-steps-toggle').click()
+    await expect(card.getByTestId('mac-arch-manual-steps-panel')).toContainText('核对官方来源后重新下载')
+    await expect(card.getByTestId('mac-arch-manual-steps-panel')).not.toContainText('xattr')
+    await card.getByTestId('mac-arch-toggle-diagnostic-preview').click()
+    await expect(card.getByTestId('mac-arch-diagnostic-preview')).toContainText('硬件架构')
+    await expect(card.getByTestId('mac-arch-diagnostic-preview')).toContainText('运行架构')
+    await expect(card.getByTestId('mac-arch-diagnostic-preview')).toContainText('转译状态')
+    expect(await page.evaluate(() => (window as unknown as { __interceptedMacArchUrls: string[] }).__interceptedMacArchUrls.length)).toBe(0)
+
+    // 点击下载 Apple 芯片版：精确拦截官方同版本 arm64 DMG
+    await card.getByTestId('mac-arch-banner-download').click()
+    const urlsAfterBanner = await page.evaluate(() => (window as unknown as { __interceptedMacArchUrls: string[] }).__interceptedMacArchUrls)
+    expect(urlsAfterBanner).toEqual([
+      'https://github.com/Joshuayang228/openmigo/releases/download/v0.1.13/OpenMigo_0.1.13_arm64.dmg',
+    ])
+    await page.screenshot({ path: info.outputPath(`mac-arch-mismatched-${theme}-${width}.png`) })
+
+    // 点击「本版本不再提示」：启动轻提示关闭，关于页入口仍保留
+    await card.getByTestId('mac-arch-banner-dismiss').click()
+    await expect(card.getByTestId('mac-arch-startup-banner')).toHaveCount(0)
+    await expect(card.getByTestId('mac-arch-about-download')).toBeVisible()
+
+    // 2. 关闭态：同版本免打扰，模拟升级到 v0.1.14 后重新出现启动轻提示
+    await card.getByTestId('mac-arch-scene-dismissed').click()
+    await expect(card.getByTestId('mac-arch-startup-banner')).toHaveCount(0)
+    await expect(card.getByTestId('mac-arch-startup-silent')).toContainText('不再打扰')
+    await expect(card.getByTestId('mac-arch-about-download')).toBeVisible()
+    await card.getByTestId('mac-arch-toggle-version').click()
+    await expect(card.getByTestId('mac-arch-startup-banner')).toBeVisible()
+
+    // 3. 正常态（原生 arm64）：无启动提示、无更换按钮
+    await card.getByTestId('mac-arch-scene-normal').click()
+    await expect(card.getByTestId('mac-arch-startup-banner')).toHaveCount(0)
+    await expect(card.getByTestId('mac-arch-about-download')).toHaveCount(0)
+    await expect(card.getByTestId('mac-arch-hardware-value')).toContainText('arm64')
+    await expect(card.getByTestId('mac-arch-translation-value')).toContainText('原生运行')
+
+    // 4. 异常态：状态未知不猜测硬件；缺包/打开失败给出官方手动链接与复制兜底
+    await card.getByTestId('mac-arch-scene-abnormal').click()
+    await expect(card.getByTestId('mac-arch-startup-banner')).toHaveCount(0)
+    await expect(card.getByTestId('mac-arch-hardware-value')).toHaveText('未知')
+    await expect(card.getByTestId('mac-arch-translation-value')).toHaveText('未知')
+    await card.getByTestId('mac-arch-about-open-releases').click()
+    const urlsAfterUnknown = await page.evaluate(() => (window as unknown as { __interceptedMacArchUrls: string[] }).__interceptedMacArchUrls)
+    expect(urlsAfterUnknown.at(-1)).toBe('https://github.com/Joshuayang228/openmigo/releases')
+
+    await card.getByRole('button', { name: '缺包 / 打开失败', exact: true }).click()
+    await card.getByTestId('mac-arch-about-download').click()
+    await expect(card.getByTestId('mac-arch-action-feedback')).toContainText('无法拉起系统浏览器')
+    await card.getByTestId('mac-arch-copy-url').click()
+    await expect(card.getByTestId('mac-arch-action-feedback')).toContainText('不写入系统剪贴板')
+    expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`mac-arch-abnormal-${theme}-${width}.png`) })
+
+    // 零真实副作用校验
+    const sideEffects = await page.evaluate(() => (window as unknown as {
+      __macArchSideEffects: { openCalls: string[]; clipboardCalls: string[]; storageWrites: string[] }
+    }).__macArchSideEffects)
+    expect(sideEffects.openCalls).toEqual([])
+    expect(sideEffects.clipboardCalls).toEqual([])
+    expect(sideEffects.storageWrites).toEqual([])
+  })
+}

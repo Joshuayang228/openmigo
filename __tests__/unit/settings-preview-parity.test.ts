@@ -138,6 +138,7 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
       'src/components/settings/SettingsWorkbench.tsx',
       'src/components/playground/SettingsExperienceCandidate.tsx',
       'src/components/playground/ChatDisplayCandidate.tsx',
+      'src/components/playground/MacArchitectureCandidate.tsx',
     ]
     for (const file of isolatedFiles) {
       const hits = collectForbiddenCodeHits(file, readFileSync(resolve(file), 'utf8'))
@@ -151,8 +152,10 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
 
     expect(previewHost).not.toContain('ChatDisplayCandidate')
     expect(previewHost).not.toContain('AppHealthDiagnosticsCandidate')
+    expect(previewHost).not.toContain('MacArchitectureCandidate')
     expect(baseline).toContain('<ChatDisplayCandidate')
     expect(baseline).toContain('<AppHealthDiagnosticsCandidate')
+    expect(baseline).toContain('<MacArchitectureCandidate')
   })
 
   it('组件与产品体验注册表已登记 SettingsWorkbench 与独立 ChatDisplayCandidate', () => {
@@ -164,8 +167,13 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
       status: 'playground',
       sourcePath: 'src/components/playground/ChatDisplayCandidate.tsx',
     })
+    expect(UI_COMPONENT_REGISTRY['layout.mac-architecture-candidate']).toMatchObject({
+      status: 'playground',
+      sourcePath: 'src/components/playground/MacArchitectureCandidate.tsx',
+    })
     expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].sourcePaths).toContain('src/components/settings/SettingsWorkbench.tsx')
     expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].formalEntryPaths).toContain('src/components/settings/SettingsWorkbench.tsx')
     expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].sourcePaths).toContain('src/components/playground/ChatDisplayCandidate.tsx')
+    expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].sourcePaths).toContain('src/components/playground/MacArchitectureCandidate.tsx')
   })
 })

@@ -20,6 +20,8 @@
 
 ## 进行中
 
+[Mac 架构识别、更新与原生版引导](./mac-architecture.md)（步骤 1–2 已落地，待 Playground 验收后回流正式界面）
+
 [对话显示与模型自定义](./chat-display-options.md)
 
 [人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)

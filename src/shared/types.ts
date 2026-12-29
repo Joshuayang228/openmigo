@@ -964,6 +964,7 @@ export interface SettingsRuntimeSummary {
   isPackaged: boolean
   dataDir?: string
   osSandbox?: OsSandboxCapability
+  runtimeArch?: import('./mac-architecture').RuntimeArchitectureInfo
 }
 
 export interface LLMConfig {
@@ -1921,3 +1922,11 @@ export type {
   OpenFeedbackDraftResult,
   RendererHealthBucket,
 } from './app-health'
+export type {
+  MacUpdateGuardReason,
+  MacUpdateTargetArch,
+  OpenOfficialReleaseInput,
+  OpenOfficialReleaseResult,
+  RuntimeArchitectureInfo,
+  UpdaterCheckResult,
+} from './mac-architecture'

@@ -113,6 +113,7 @@ export interface HealthEnvironmentMeta {
   appVersion: AppHealthSummary['appVersion']
   osPlatform: AppHealthPlatform
   osMajorVersion: AppHealthSummary['osMajorVersion']
+  hardwareArch?: AppHealthArch
   processArch: AppHealthArch
   translationStatus: AppHealthTranslationStatus
   gpuCompositing: AppHealthGpuStatus
@@ -709,8 +710,10 @@ export function analyzeAppHealth(input: HealthAnalysisInput): AppHealthSummary {
 
     if (env.translationStatus === 'rosetta2' || env.translationStatus === 'wow64') {
       observedFacts.push({ code: 'rosetta_translation_active' })
-      possibleCauses.push({ code: 'rosetta_arch_mismatch', relation: 'correlated', confidence: 'medium' })
-      addSuggestion('use_native_arm64_build')
+      if (env.osPlatform === 'darwin' && env.translationStatus === 'rosetta2') {
+        possibleCauses.push({ code: 'rosetta_arch_mismatch', relation: 'correlated', confidence: 'medium' })
+        addSuggestion('use_native_arm64_build')
+      }
     }
 
     if (memoryEval.trend.status === 'suspected_growth') {
@@ -794,6 +797,7 @@ export function analyzeAppHealth(input: HealthAnalysisInput): AppHealthSummary {
     appVersion: env.appVersion,
     osPlatform: env.osPlatform,
     osMajorVersion: env.osMajorVersion,
+    hardwareArch: env.hardwareArch ?? 'unknown',
     processArch: env.processArch,
     translationStatus: env.translationStatus,
     gpuCompositing: env.gpuCompositing,

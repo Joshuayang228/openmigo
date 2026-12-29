@@ -14,6 +14,7 @@ import { getRules } from '../sandbox/permission-engine'
 import { resolveEffectiveSandbox } from '../sandbox/effective-sandbox'
 import { getLoadedSkills } from '../skills/registry'
 import { mcpManager } from '../mcp/client'
+import { getRuntimeArchitectureInfo } from '../services/runtime-architecture'
 import { app } from 'electron'
 
 const MAX_RULES = 40
@@ -25,6 +26,8 @@ export interface DebugSystemInfo {
   chrome: string
   platform: string
   arch: string
+  hardwareArch: string
+  translationStatus: string
   appVersion: string
   uptime: number
   memoryUsage: { rss: number; heapUsed: number; heapTotal: number }
@@ -67,6 +70,7 @@ export async function buildDebugSystemInfo(toolRegistry: ToolRegistry): Promise<
   const rules = getRules()
   const skills = getLoadedSkills()
   const mcpStatuses = mcpManager.getStatus()
+  const runtimeArch = getRuntimeArchitectureInfo()
 
   const ruleItems = rules.slice(0, MAX_RULES).map((r) => ({
     id: r.id,
@@ -89,6 +93,8 @@ export async function buildDebugSystemInfo(toolRegistry: ToolRegistry): Promise<
     chrome: process.versions.chrome,
     platform: process.platform,
     arch: process.arch,
+    hardwareArch: runtimeArch.hardwareArch,
+    translationStatus: runtimeArch.translationStatus,
     appVersion: app.getVersion(),
     uptime: Math.round(process.uptime()),
     memoryUsage: {

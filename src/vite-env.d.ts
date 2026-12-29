@@ -145,10 +145,23 @@ declare global {
         onTriggered: (cb: (info: { taskId: string; name: string; prompt: string }) => void) => () => void
       }
       updater: {
-        check: () => Promise<{ available: boolean; version?: string; error?: string }>
+        check: () => Promise<import('./shared/types').UpdaterCheckResult>
         download: () => Promise<void>
         install: () => Promise<void>
-        onAvailable: (cb: (info: { version: string; releaseNotes?: string }) => void) => () => void
+        getRuntimeArch: () => Promise<import('./shared/types').RuntimeArchitectureInfo>
+        openManualDownload: (
+          input: import('./shared/types').OpenOfficialReleaseInput,
+        ) => Promise<import('./shared/types').OpenOfficialReleaseResult>
+        onAvailable: (cb: (info: {
+          version: string
+          releaseNotes?: string
+          manualDownloadOnly?: boolean
+          manualDownloadUrl?: string
+          manualReleasePageUrl?: string
+          targetArch?: import('./shared/types').MacUpdateTargetArch | null
+          guardReason?: import('./shared/types').MacUpdateGuardReason
+          guardMessage?: string
+        }) => void) => () => void
         onProgress: (cb: (info: { percent: number }) => void) => () => void
         onDownloaded: (cb: (info: { version: string }) => void) => () => void
       }
@@ -589,6 +602,8 @@ declare global {
           chrome: string
           platform: string
           arch: string
+          hardwareArch?: string
+          translationStatus?: string
           appVersion: string
           uptime: number
           memoryUsage: { rss: number; heapUsed: number; heapTotal: number }

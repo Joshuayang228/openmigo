@@ -18,7 +18,6 @@ import {
   type AppHealthScope,
   type AppHealthStartupStage,
   type AppHealthSummary,
-  type AppHealthTranslationStatus,
   type FrozenFeedbackPreview,
   type OpenFeedbackDraftResult,
 } from '../../../../src/shared/app-health'
@@ -33,6 +32,7 @@ import {
 import { queryDiagnosticHistory } from '../../debug/diagnostic-history-service'
 import { configureAppHealthPort, resetAppHealthPort } from '../../tools/app-health-port'
 import { createLogger } from '../../utils/logger'
+import { getRuntimeArchitectureInfo } from '../runtime-architecture'
 import { AppHealthMonitor } from './monitor'
 import { HealthFeedbackPreviewService } from './feedback-preview'
 import { HealthProactiveReminderCoordinator } from './proactive-reminder'
@@ -48,21 +48,6 @@ let powerMonitorBound = false
 let proactiveCheckTimer: ReturnType<typeof setTimeout> | null = null
 let chatGeneratingCheck: () => boolean = () => false
 let roleSwitchingCheck: () => boolean = () => false
-
-function detectTranslationStatus(): AppHealthTranslationStatus {
-  try {
-    if (process.platform === 'darwin') {
-      return app.runningUnderARM64Translation ? 'rosetta2' : 'native'
-    }
-    if (process.platform === 'win32') {
-      if (process.arch === 'ia32' && Boolean(process.env.PROCESSOR_ARCHITEW6432)) return 'wow64'
-      return 'native'
-    }
-    return 'native'
-  } catch {
-    return 'unknown'
-  }
-}
 
 function getOrCreateMonitor(): AppHealthMonitor {
   if (monitor) return monitor
@@ -86,12 +71,14 @@ function getOrCreateMonitor(): AppHealthMonitor {
       } catch {
         gpuCompositing = 'unknown'
       }
+      const runtimeArch = getRuntimeArchitectureInfo()
       return {
-        appVersion: app.getVersion(),
-        osPlatform: process.platform,
+        appVersion: runtimeArch.appVersion,
+        osPlatform: runtimeArch.osPlatform,
         osRelease: os.release(),
-        processArch: process.arch,
-        translationStatus: detectTranslationStatus(),
+        hardwareArch: runtimeArch.hardwareArch,
+        processArch: runtimeArch.processArch,
+        translationStatus: runtimeArch.translationStatus,
         gpuCompositing,
       }
     },

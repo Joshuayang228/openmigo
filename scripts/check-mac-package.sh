@@ -25,4 +25,7 @@ ELECTRON_RUN_AS_NODE=1 "${apps[0]}/Contents/MacOS/OpenMigo" -e '
       console.log(process.arch, sharp.versions.vips, bytes.length)
     }).catch(error => { console.error(error); process.exitCode = 1 })
 ' "$arch"
+[[ -s "$output/latest-mac.yml" ]]
+grep -q "_${arch}\.zip" "$output/latest-mac.yml"
+grep -q "sha512:" "$output/latest-mac.yml"
 cp "$output/latest-mac.yml" "$output/latest-mac-$arch.yml"

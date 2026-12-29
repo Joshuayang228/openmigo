@@ -1004,11 +1004,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   updater: {
-    check: () => ipcRenderer.invoke('updater:check'),
+    check: (): Promise<import('../../src/shared/types').UpdaterCheckResult> => ipcRenderer.invoke('updater:check'),
     download: () => ipcRenderer.invoke('updater:download'),
     install: () => ipcRenderer.invoke('updater:install'),
-    onAvailable: (cb: (info: { version: string; releaseNotes?: string }) => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, info: { version: string; releaseNotes?: string }) => cb(info)
+    getRuntimeArch: (): Promise<import('../../src/shared/types').RuntimeArchitectureInfo> =>
+      ipcRenderer.invoke('updater:get-runtime-arch'),
+    openManualDownload: (
+      input: import('../../src/shared/types').OpenOfficialReleaseInput,
+    ): Promise<import('../../src/shared/types').OpenOfficialReleaseResult> =>
+      ipcRenderer.invoke('updater:open-manual-download', input),
+    onAvailable: (cb: (info: {
+      version: string
+      releaseNotes?: string
+      manualDownloadOnly?: boolean
+      manualDownloadUrl?: string
+      manualReleasePageUrl?: string
+      targetArch?: import('../../src/shared/types').MacUpdateTargetArch | null
+      guardReason?: import('../../src/shared/types').MacUpdateGuardReason
+      guardMessage?: string
+    }) => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, info: {
+        version: string
+        releaseNotes?: string
+        manualDownloadOnly?: boolean
+        manualDownloadUrl?: string
+        manualReleasePageUrl?: string
+        targetArch?: import('../../src/shared/types').MacUpdateTargetArch | null
+        guardReason?: import('../../src/shared/types').MacUpdateGuardReason
+        guardMessage?: string
+      }) => cb(info)
       ipcRenderer.on('updater:available', handler)
       return () => ipcRenderer.off('updater:available', handler)
     },

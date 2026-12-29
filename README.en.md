@@ -67,7 +67,19 @@ Most AI clients are either **cold command-line utilities** or **hollow chat wrap
 ## Download & Quick Start
 
 ### Option 1: Prebuilt Installers (Recommended)
-Download the latest **Windows (`.exe`)** or **macOS (`.dmg`)** installer from [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases).
+Download the installer matching your machine from [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases), then open **Settings -> Models** to enter your API key:
+
+| Platform & Chip | Recommended Installer | How to Check |
+|-----------------|-----------------------|--------------|
+| **macOS · Apple Silicon (M series)** | `OpenMigo_<version>_arm64.dmg` | Apple menu -> **About This Mac**: Chip shows `Apple M*` |
+| **macOS · Intel** | `OpenMigo_<version>_x64.dmg` | Apple menu -> **About This Mac**: Processor shows `Intel` |
+| **Windows (x64)** | `OpenMigo_<version>_x64.exe` | 64-bit Windows 10 / 11 |
+
+> **Switching from Intel (`x64`) to Native Apple Silicon (`arm64`)**: Quit OpenMigo completely, download the matching `OpenMigo_<version>_arm64.dmg` from [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases), and drag it into `/Applications` to replace the app. Your local chats, memories, and settings are preserved.
+>
+> **First-launch Gatekeeper / SmartScreen note** (unsigned open-source build):
+> - **macOS**: If the app appears damaged, stop installation and download it again from the official GitHub release.
+> - **Windows**: If SmartScreen displays a warning, verify the download source before proceeding.
 
 ### Option 2: Run from Source
 **Requirements:** Node.js ≥ 22, npm ≥ 10

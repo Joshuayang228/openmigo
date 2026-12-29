@@ -67,10 +67,18 @@ https://github.com/user-attachments/assets/33a90d56-2ed8-4530-87bd-6e6fd8a0f765
 ## 安装与快速开始
 
 ### 方式一：直接下载安装包（推荐）
-前往 [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases) 下载对应平台的 **Windows (`.exe`)** 或 **macOS (`.dmg`)** 安装包，打开后在「设置 → 模型」填入你的 API Key 即可使用。
+前往 [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases) 下载与本机芯片匹配的安装包，打开后在「设置 → 模型」填入你的 API Key 即可使用：
 
-> **首次打开系统拦截 10 秒解决**（个人开源项目暂未购买苹果/微软代码签名证书）：
-> - **macOS** 提示「应用已损坏，无法打开」：将 OpenMigo 拖入「应用程序」后，在终端执行 `xattr -cr /Applications/OpenMigo.app` 即可正常打开。
+| 平台与芯片 | 推荐安装包 | 如何确认 |
+|------------|------------|----------|
+| **macOS · Apple 芯片（M 系列）** | `OpenMigo_<版本>_arm64.dmg` | 左上角 Apple 菜单 →「关于本机」，芯片显示 Apple M 系列 |
+| **macOS · Intel 芯片** | `OpenMigo_<版本>_x64.dmg` | 左上角 Apple 菜单 →「关于本机」，处理器显示 Intel |
+| **Windows（x64）** | `OpenMigo_<版本>_x64.exe` | 64 位 Windows 10 / 11 |
+
+> **Apple 芯片误装 Intel（x64）版如何手动切换**：先完全退出 OpenMigo，从 [GitHub Releases](https://github.com/Joshuayang228/openmigo/releases) 下载对应版本的 `OpenMigo_<版本>_arm64.dmg`，拖入「应用程序」替换旧文件即可（本地对话、记忆与设置不会丢失）。
+>
+> **首次打开时的系统提示**（个人开源项目暂未购买苹果/微软代码签名证书）：
+> - **macOS** 若提示「应用已损坏」，请停止安装，核对官方来源后重新下载。
 > - **Windows** 弹出蓝色「Windows 已保护你的电脑」：点击左侧 **「更多信息」** → **「仍要运行」** 即可安装。
 
 ### 方式二：源码运行

@@ -12,6 +12,7 @@ import { isValidCustomShortcutsJson, isValidShortcutAccelerator } from '../../..
 import { getDailyUsage } from '../agent/token-budget'
 import { loadRules, validatePermissionRules } from '../sandbox/permission-engine'
 import { getOsSandboxCapability } from '../sandbox/os-sandbox'
+import { getRuntimeArchitectureInfo } from '../services/runtime-architecture'
 import { chatComplete, LLMError } from '../llm/index'
 import { loadMainLLMConfig } from '../llm/aux-config'
 import { sameConnectionEndpoint, validateLLMConnectionTestInput } from '../../../src/shared/llm-connection-test'
@@ -320,6 +321,7 @@ export function registerSettingsIPC(): void {
       isPackaged: app.isPackaged,
       dataDir: displayDataDir,
       osSandbox: getOsSandboxCapability(),
+      runtimeArch: getRuntimeArchitectureInfo(),
     }
   })
 

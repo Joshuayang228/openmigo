@@ -1,5 +1,7 @@
 # Agent 运行时
 
+2026-12-29 复核（Mac 架构识别与更新选包保护，合同步骤 1–2，正式 UI 待验收未改）：新增纯契约 `src/shared/mac-architecture.ts`（统一推导平台/硬件/运行架构/转译状态枚举、官方 Release 白名单与手动替换说明）、主进程无采样单源服务 `electron/main/services/runtime-architecture.ts` 与选包硬保护 `electron/main/services/mac-update-guard.ts`（零同步子进程，直接基于已有主进程架构快照核验目标 ZIP 与 SHA512，并在 macOS 上为 `autoUpdater.executeDownload` 安装运行期实际文件、清单版本与精确 SHA512 硬拦截器，防止跨清单串用，Windows 透传不变）；四处同步 `updater:get-runtime-arch`、`updater:open-manual-download` 与 `updater:check`/`updater:available` 守卫元数据；`AppHealthSummary`、`formatAppHealthToolText`、`formatPerformanceFeedbackMarkdown`、`buildDiagnosticReport` 与 `debug-system-info.ts` 分别以枚举标注硬件、运行架构与转译状态，关闭监测时无需采样即可识别；新增零依赖双架构清单合并与完整性校验脚本 `scripts/merge-and-verify-mac-release.mjs`（校验 Mac 资产实际大小、真实 SHA512 与顶层 `path`/`sha512` 与 ZIP 一致，不改 Windows `latest.yml`）接入 `.github/workflows/release.yml` 与 `scripts/check-mac-package.sh`，同步中英文 README 芯片下载说明与 Playground 独立隔离四态候选 `MacArchitectureCandidate.tsx`。
+
 主窗口首次启动由托盘创建流程同步一次应用图标。重建窗口时复用现有托盘，图标服务只取头像，不读取头图。
 
 Debug 单工具运行使用当前主角。主角为空时从已配置世界读取默认主角，世界配置也为空时优先选择已安装的 default 世界。

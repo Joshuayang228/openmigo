@@ -391,6 +391,7 @@ export const appHealthSummarySchema = z.object({
   appVersion: safeVersionSchema,
   osPlatform: z.enum(APP_HEALTH_PLATFORMS),
   osMajorVersion: safeOsMajorSchema,
+  hardwareArch: z.enum(APP_HEALTH_ARCHES).default('unknown'),
   processArch: z.enum(APP_HEALTH_ARCHES),
   translationStatus: z.enum(APP_HEALTH_TRANSLATION_STATUSES),
   gpuCompositing: z.enum(APP_HEALTH_GPU_STATUSES),
@@ -736,7 +737,7 @@ export function formatAppHealthToolText(rawSummary: AppHealthSummary): string {
   const lines: string[] = [
     `【应用本地性能诊断摘要（已严格脱敏 · ${SCOPE_LABELS[summary.scope]}）】`,
     `- 监测状态：${MONITOR_STATUS_LABELS[summary.monitoringStatus]}（统计窗口约 ${summary.relativeWindowSec} 秒，启动阶段：${STARTUP_STAGE_LABELS[summary.startupStage]}）`,
-    `- 运行环境：OpenMigo v${summary.appVersion} | ${PLATFORM_LABELS[summary.osPlatform]} ${summary.osMajorVersion} | ${ARCH_LABELS[summary.processArch]}（${TRANSLATION_LABELS[summary.translationStatus]}） | GPU：${GPU_LABELS[summary.gpuCompositing]}`,
+    `- 运行环境：OpenMigo v${summary.appVersion} | ${PLATFORM_LABELS[summary.osPlatform]} ${summary.osMajorVersion} | 硬件架构：${ARCH_LABELS[summary.hardwareArch]} | 运行架构：${ARCH_LABELS[summary.processArch]} | 转译状态：${TRANSLATION_LABELS[summary.translationStatus]} | GPU：${GPU_LABELS[summary.gpuCompositing]}`,
     `- 启动前段未覆盖：${summary.uncoveredStartupWindowMs === null ? '未知' : `约 ${Math.round(summary.uncoveredStartupWindowMs)} ms`}`,
     `- 主线程事件循环：P50 ${fmtMs(summary.mainEventLoop.lagP50Ms)} / P95 ${fmtMs(summary.mainEventLoop.lagP95Ms)} / 峰值 ${fmtMs(summary.mainEventLoop.lagMaxMs)}，阻塞 ${summary.mainEventLoop.blockingEventCount} 次`,
     `- 渲染交互指标：长任务 ${summary.rendererMetrics.longTaskCount} 次（峰值 ${fmtMs(summary.rendererMetrics.longTaskMaxMs)}），输入延迟 P50 ${fmtMs(summary.rendererMetrics.inputDelayP50Ms)} / P95 ${fmtMs(summary.rendererMetrics.inputDelayP95Ms)} / 峰值 ${fmtMs(summary.rendererMetrics.inputDelayMaxMs)}，后续绘制近似 P95 ${fmtMs(summary.rendererMetrics.paintDelayP95Ms)}，独立严重阻塞 ${summary.rendererMetrics.blockingIncidentCount} 次`,
@@ -800,7 +801,10 @@ export function formatPerformanceFeedbackMarkdown(rawSummary: AppHealthSummary):
   const lines: string[] = [
     '### OpenMigo 性能诊断报告（严格白名单脱敏）',
     `- **应用版本**：v${summary.appVersion}`,
-    `- **系统与架构**：${PLATFORM_LABELS[summary.osPlatform]} ${summary.osMajorVersion} / ${ARCH_LABELS[summary.processArch]}（${TRANSLATION_LABELS[summary.translationStatus]}）`,
+    `- **系统平台**：${PLATFORM_LABELS[summary.osPlatform]} ${summary.osMajorVersion}`,
+    `- **硬件架构**：${ARCH_LABELS[summary.hardwareArch]}`,
+    `- **运行架构**：${ARCH_LABELS[summary.processArch]}`,
+    `- **转译状态**：${TRANSLATION_LABELS[summary.translationStatus]}`,
     `- **GPU 合成状态**：${GPU_LABELS[summary.gpuCompositing]}`,
     `- **统计范围**：${SCOPE_LABELS[summary.scope]}（约 ${summary.relativeWindowSec} 秒，启动阶段：${STARTUP_STAGE_LABELS[summary.startupStage]}，启动前段未覆盖：${fmtMs(summary.uncoveredStartupWindowMs)}）`,
     `- **监测状态**：${MONITOR_STATUS_LABELS[summary.monitoringStatus]}`,
