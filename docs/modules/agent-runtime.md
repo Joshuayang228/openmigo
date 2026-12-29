@@ -1,5 +1,7 @@
 # Agent 运行时
 
+Mac 更新弹窗在下载受阻时优先提供官方手动下载。手动操作的反馈替换上一条提示，打开浏览器或复制失败时保留可选取的完整链接。启动条右上角关闭按钮沿用按版本记录的设置。
+
 2026-12-29 复核（Mac 架构识别、更新选包保护与原生版引导步骤 1–3 正式回流收口）：① 纯契约 `src/shared/mac-architecture.ts`、主进程无采样单源服务 `electron/main/services/runtime-architecture.ts` 与选包硬保护 `electron/main/services/mac-update-guard.ts`（零同步子进程，基于主进程快照核验目标 ZIP 与 SHA512，并在 macOS 上为 `autoUpdater.executeDownload` 安装运行期实际文件、清单版本与精确 SHA512 拦截器，Windows 透传不变）；四处同步 `updater:get-runtime-arch`、`updater:open-manual-download` 与 `updater:check`/`updater:available` 守卫元数据；② 正式 UI 单源回流：抽出零 IPC/外链/存储副作用的 `src/components/updater/{MacArchStartupBanner,MacArchAboutSection}.tsx` 与互斥协调器 `updater-prompt-coordination.ts`，正式启动入口 `MacArchStartupHost.tsx` 挂载于 `src/App.tsx` 并经既有 `settings` KV 表的 `macArchPromptDismissedVersion`（`settings-store.ts` + `ipc/settings.ts` 严格 semver 校验）按应用版本持久免打扰，与 `AppUpdateModalHost.tsx` 自动互斥并在新版本弹窗中合并 Rosetta 提示、`manualDownloadOnly` 隐藏自动下载与运行期下载/打开浏览器失败回退（固定官方 Release + 复制链接兜底）；正式设置关于页 `AboutSettingsContent.tsx` + `SettingsPanel.tsx` 仅在 macOS 渲染「运行架构与原生版」入口并在 `buildDiagnosticReport` / `DebugAppHealthSection.tsx` 分列硬件、运行与转译枚举，非 Mac 界面与更新行为完全不变；Playground `MacArchitectureCandidate.tsx` 移除重复候选布局，改为直接复用 `MacArchStartupBanner` / `MacArchAboutSection` 并保留四态隔离夹具与外链拦截器；③ 双架构清单合并与资产校验 `scripts/merge-and-verify-mac-release.mjs` 接入 `.github/workflows/release.yml` 与 `scripts/check-mac-package.sh`，同步中英文 README 芯片说明并冻结施工合同 `docs/requirements/mac-architecture.md`。
 
 主窗口首次启动由托盘创建流程同步一次应用图标。重建窗口时复用现有托盘，图标服务只取头像，不读取头图。

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, Download, ExternalLink, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronRight, Download, ExternalLink, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
 import {
   buildOfficialMacDmgUrl,
   buildOfficialReleaseTagUrl,
@@ -13,6 +13,7 @@ import { ActionButton } from './foundation/ActionButton'
 import { InlineNotice } from './foundation/InlineNotice'
 import { ModalShell } from './foundation/ModalShell'
 import {
+  MacArchFeedbackNotice,
   MacArchManualStepsPanel,
   type MacArchActionFeedback,
 } from './updater/MacArchStartupBanner'
@@ -289,10 +290,18 @@ export function AppUpdateModalHost() {
     : state.phase === 'downloaded'
       ? '重启 OpenMigo 即可完成更新安装，你的本地对话与伙伴数据不会丢失。'
       : state.phase === 'manual-only'
-        ? (state.guardMessage || '当前无法确认自动更新包与本机芯片匹配，已停止自动下载；请从官方 Release 手动下载对应安装包。')
-        : isRosetta
-          ? '已合并 Apple 芯片原生版引导：本次更新将核验并优先提供 arm64 安装包，安装受限时也可手动下载替换。'
-          : '建议更新以获得最新功能优化与稳定性修复。'
+        ? (isRosetta
+            ? '本机为 Apple 芯片（当前经 Rosetta 运行），本次需手动下载 Apple 芯片版替换。'
+            : '当前无法自动匹配本机芯片安装包，请手动下载对应版本替换。')
+        : state.phase === 'error'
+          ? (isMac
+              ? (isRosetta
+                  ? '本机为 Apple 芯片，建议手动下载 Apple 芯片版替换，或稍后重试。'
+                  : '自动下载未完成，可手动下载对应芯片安装包，或稍后重试。')
+              : '自动下载未完成，请检查网络后重试。')
+          : isRosetta
+            ? '本机为 Apple 芯片（当前经 Rosetta 运行）。本次将下载 Apple 芯片版（arm64），如受系统限制可改用安装包手动替换。'
+            : '建议更新以获得最新功能优化与稳定性修复。'
 
   const manualButtonLabel = resolvedManualTarget === 'arm64_dmg'
     ? '前往官方下载 Apple 芯片版'
@@ -307,134 +316,152 @@ export function AppUpdateModalHost() {
       open={open}
       onClose={handleDismiss}
       ariaLabel={title}
-      panelClassName="w-full max-w-[460px] p-5"
+      panelClassName="flex max-h-[min(88vh,calc(100vh-2rem))] w-full max-w-[480px] flex-col overflow-hidden p-0"
       closeOnBackdrop={state.phase !== 'downloading'}
       closeOnEscape
       testId="app-update-modal"
     >
-      <div className="space-y-4">
-        <div className="flex items-start gap-3">
-          <div
-            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-            style={{ background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }}
-          >
-            <Sparkles size={16} aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold leading-5" style={{ color: 'var(--text-primary)' }}>
-              {title}
-            </h2>
-            <p className="mt-1 text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
-              {subtitle}
-            </p>
-          </div>
+      <div
+        className="flex shrink-0 items-start gap-3 border-b px-4 py-3.5 sm:px-5"
+        style={{ borderColor: 'var(--border-subtle)' }}
+        data-testid="app-update-modal-header"
+      >
+        <div
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+          style={{ background: 'var(--accent-subtle)', color: 'var(--accent-fg)' }}
+        >
+          <Sparkles size={16} aria-hidden="true" />
         </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 text-[15px] font-semibold leading-5" style={{ color: 'var(--text-primary)' }}>
+            {title}
+          </h2>
+          <p className="mt-1 mb-0 text-[12px] leading-5" style={{ color: 'var(--text-secondary)' }}>
+            {subtitle}
+          </p>
+        </div>
+      </div>
 
-        <div className="space-y-3">
-          {state.phase === 'downloading' && (
-            <div className="space-y-1.5" role="status" aria-live="polite">
-              <div className="flex items-center justify-between text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                <span>下载进度</span>
-                <span className="tabular-nums font-medium" style={{ color: 'var(--text-primary)' }}>{state.percent}%</span>
-              </div>
-              <div
-                className="h-2 w-full overflow-hidden rounded-full"
-                style={{ background: 'var(--bg-secondary)' }}
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={state.percent}
-                aria-label="更新下载进度"
-              >
-                <div
-                  className="h-full rounded-full transition-[width] duration-200"
-                  style={{ width: `${state.percent}%`, background: 'var(--accent)' }}
-                />
-              </div>
+      <div
+        className="scrollbar-hover min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5 sm:px-5"
+        data-testid="app-update-modal-body"
+      >
+        {state.phase === 'downloading' && (
+          <div className="space-y-1.5" role="status" aria-live="polite">
+            <div className="flex items-center justify-between text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+              <span>下载进度</span>
+              <span className="tabular-nums font-medium" style={{ color: 'var(--text-primary)' }}>{state.percent}%</span>
             </div>
-          )}
-
-          {state.phase === 'error' && state.errorMessage && (
-            <InlineNotice tone="danger" testId="app-update-error">
-              {state.errorMessage}
-            </InlineNotice>
-          )}
-
-          {state.phase === 'manual-only' && (
-            <InlineNotice tone="warning" testId="app-update-manual-only-notice">
-              {state.guardMessage || '已停止自动下载，请点击下方按钮前往官方 Release 手动下载对应芯片安装包。'}
-            </InlineNotice>
-          )}
-
-          {manualFeedback && (
-            <InlineNotice
-              tone={manualFeedback.tone}
-              testId="app-update-manual-feedback"
-              action={manualFeedback.url ? (
-                <ActionButton
-                  size="sm"
-                  onClick={() => handleCopyManualUrl(manualFeedback.url!)}
-                  data-testid="app-update-copy-manual-url"
-                >
-                  <Copy size={12} aria-hidden="true" />
-                  复制官方链接
-                </ActionButton>
-              ) : undefined}
-            >
-              <div className="space-y-1">
-                <div>{manualFeedback.text}</div>
-                {manualFeedback.url && (
-                  <div className="break-all font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {manualFeedback.url}
-                  </div>
-                )}
-              </div>
-            </InlineNotice>
-          )}
-
-          {showManualFallback && showManualSteps && (
-            <MacArchManualStepsPanel testId="app-update-manual-steps" />
-          )}
-
-          {state.releaseNotesText ? (
             <div
-              className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border px-3 py-2.5 text-[12px] leading-5"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                background: 'var(--bg-primary)',
-                color: 'var(--text-secondary)',
-              }}
-              data-testid="app-update-release-notes"
+              className="h-2 w-full overflow-hidden rounded-full"
+              style={{ background: 'var(--bg-secondary)' }}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={state.percent}
+              aria-label="更新下载进度"
             >
-              {state.releaseNotesText}
+              <div
+                className="h-full rounded-full transition-[width] duration-200"
+                style={{ width: `${state.percent}%`, background: 'var(--accent)' }}
+              />
             </div>
-          ) : null}
-        </div>
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
-          {showManualFallback && (
+        {!manualFeedback && state.phase === 'error' && state.errorMessage && (
+          <InlineNotice tone="danger" testId="app-update-error">
+            {state.errorMessage}
+          </InlineNotice>
+        )}
+
+        {!manualFeedback && state.phase === 'manual-only' && (
+          <InlineNotice tone="warning" testId="app-update-manual-only-notice">
+            {state.guardMessage || '已停止自动下载，请点击下方按钮前往官方 Release 手动下载对应芯片安装包。'}
+          </InlineNotice>
+        )}
+
+        {manualFeedback && (
+          <MacArchFeedbackNotice
+            feedback={manualFeedback}
+            onCopyUrl={handleCopyManualUrl}
+            testId="app-update-manual-feedback"
+            copyTestId="app-update-copy-manual-url"
+          />
+        )}
+
+        {showManualFallback && (
+          <div className="space-y-2">
             <ActionButton
               size="sm"
+              variant="plain"
+              aria-expanded={showManualSteps}
               onClick={() => setShowManualSteps((v) => !v)}
               data-testid="app-update-manual-steps-toggle"
             >
-              {showManualSteps ? '收起替换说明' : '替换说明'}
+              <ChevronRight
+                size={13}
+                aria-hidden="true"
+                className={`transition-transform ${showManualSteps ? 'rotate-90' : ''}`}
+              />
+              {showManualSteps ? '收起手动替换说明' : '查看手动替换说明'}
             </ActionButton>
-          )}
-          <ActionButton onClick={handleDismiss} data-testid="app-update-dismiss">
-            {state.phase === 'downloading' ? '后台下载' : state.phase === 'downloaded' ? '稍后重启' : '稍后再说'}
+            {showManualSteps && (
+              <MacArchManualStepsPanel testId="app-update-manual-steps" />
+            )}
+          </div>
+        )}
+
+        {state.releaseNotesText ? (
+          <div
+            className="whitespace-pre-wrap break-words rounded-[var(--radius-control)] border px-3 py-2.5 text-[12px] leading-5"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              background: 'var(--bg-primary)',
+              color: 'var(--text-secondary)',
+            }}
+            data-testid="app-update-release-notes"
+          >
+            {state.releaseNotesText}
+          </div>
+        ) : null}
+      </div>
+
+      <div
+        className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-4 py-3 sm:px-5"
+        style={{ borderColor: 'var(--border-subtle)' }}
+        data-testid="app-update-modal-footer"
+      >
+        <ActionButton variant="plain" onClick={handleDismiss} data-testid="app-update-dismiss">
+          {state.phase === 'downloading' ? '后台下载' : state.phase === 'downloaded' ? '稍后重启' : '稍后再说'}
+        </ActionButton>
+        {state.phase === 'downloaded' ? (
+          <ActionButton tone="accent" variant="solid" onClick={handleInstall} data-testid="app-update-install">
+            <RefreshCw size={13} aria-hidden="true" />
+            立即重启并安装
           </ActionButton>
-          {state.phase === 'downloaded' ? (
-            <ActionButton tone="accent" variant="solid" onClick={handleInstall} data-testid="app-update-install">
-              <RefreshCw size={13} aria-hidden="true" />
-              立即重启并安装
+        ) : state.phase === 'downloading' ? (
+          <ActionButton tone="accent" disabled data-testid="app-update-downloading">
+            <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
+            下载中 {state.percent}%
+          </ActionButton>
+        ) : state.phase === 'manual-only' ? (
+          <ActionButton
+            tone="accent"
+            variant="solid"
+            disabled={manualBusy}
+            onClick={() => { void handleManualDownload() }}
+            data-testid="app-update-manual-download"
+          >
+            <ExternalLink size={13} aria-hidden="true" />
+            {manualButtonLabel}
+          </ActionButton>
+        ) : state.phase === 'error' && showManualFallback ? (
+          <>
+            <ActionButton onClick={() => { void handleDownload() }} data-testid="app-update-download">
+              <Download size={13} aria-hidden="true" />
+              重试下载
             </ActionButton>
-          ) : state.phase === 'downloading' ? (
-            <ActionButton tone="accent" disabled data-testid="app-update-downloading">
-              <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
-              下载中 {state.percent}%
-            </ActionButton>
-          ) : state.phase === 'manual-only' ? (
             <ActionButton
               tone="accent"
               variant="solid"
@@ -445,25 +472,13 @@ export function AppUpdateModalHost() {
               <ExternalLink size={13} aria-hidden="true" />
               {manualButtonLabel}
             </ActionButton>
-          ) : (
-            <>
-              {showManualFallback && (
-                <ActionButton
-                  disabled={manualBusy}
-                  onClick={() => { void handleManualDownload() }}
-                  data-testid="app-update-manual-download"
-                >
-                  <ExternalLink size={13} aria-hidden="true" />
-                  {manualButtonLabel}
-                </ActionButton>
-              )}
-              <ActionButton tone="accent" variant="solid" onClick={() => { void handleDownload() }} data-testid="app-update-download">
-                <Download size={13} aria-hidden="true" />
-                {state.phase === 'error' ? '重试下载' : '立即下载'}
-              </ActionButton>
-            </>
-          )}
-        </div>
+          </>
+        ) : (
+          <ActionButton tone="accent" variant="solid" onClick={() => { void handleDownload() }} data-testid="app-update-download">
+            <Download size={13} aria-hidden="true" />
+            {state.phase === 'error' ? '重试下载' : '立即下载'}
+          </ActionButton>
+        )}
       </div>
     </ModalShell>
   )

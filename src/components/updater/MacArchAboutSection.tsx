@@ -10,7 +10,7 @@
  * - 原生 arm64 与原生 Intel 仅客观展示三列架构状态，不提示更换；未知状态绝不猜测硬件。
  */
 
-import { Copy, ExternalLink } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import {
   formatHardwareArchLabel,
   formatProcessArchLabel,
@@ -20,8 +20,9 @@ import {
 } from '../../shared/mac-architecture'
 import { ActionButton } from '../foundation/ActionButton'
 import { InlineNotice } from '../foundation/InlineNotice'
-import { SettingCard, SettingRow } from '../settings/SettingsFields'
+import { SettingCard } from '../settings/SettingsFields'
 import {
+  MacArchFeedbackNotice,
   MacArchManualStepsPanel,
   type MacArchActionFeedback,
 } from './MacArchStartupBanner'
@@ -68,12 +69,12 @@ export function MacArchAboutSection({
       : '运行架构状态'
 
   const rowDescription = showArm64Download
-    ? `同版本没有应用内更新事件；点击后仅打开官方 Release 下载 OpenMigo_${info.appVersion}_arm64.dmg。`
+    ? `下载同版本 Apple 芯片版（v${info.appVersion}），安装后手动替换当前应用。`
     : isUnknown
       ? MAC_CHIP_IDENTIFY_HINT
       : info.macStatus === 'native_arm64'
-        ? '当前已是与 Apple 芯片匹配的原生 arm64 版本，自动更新将继续只接收 arm64 更新包。'
-        : '当前已是与 Intel 芯片匹配的原生 x64 版本，自动更新将继续只接收 x64 更新包。'
+        ? '当前版本已匹配 Apple 芯片，自动更新将继续获取 arm64 安装包。'
+        : '当前版本已匹配 Intel 芯片，自动更新将继续获取 x64 安装包。'
 
   return (
     <SettingCard testId={`${testIdPrefix}about-card`}>
@@ -109,47 +110,59 @@ export function MacArchAboutSection({
         )}
 
         <div className="border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
-          <SettingRow
-            label={rowLabel}
-            description={rowDescription}
+          <div
+            className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            data-testid={`${testIdPrefix}about-action-row`}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              {showArm64Download && (
-                <ActionButton
-                  size="sm"
-                  tone="accent"
-                  variant="solid"
-                  disabled={busy}
-                  onClick={onDownloadArm64}
-                  data-testid={`${testIdPrefix}about-download`}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                  下载 Apple 芯片版（arm64）
-                </ActionButton>
-              )}
-              {showReleasesButton && (
-                <ActionButton
-                  size="sm"
-                  tone="accent"
-                  disabled={busy}
-                  onClick={onOpenOfficialReleases}
-                  data-testid={`${testIdPrefix}about-open-releases`}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                  前往官方 Release
-                </ActionButton>
-              )}
-              {showManualStepsButton && (
-                <ActionButton
-                  size="sm"
-                  onClick={onToggleManualSteps}
-                  data-testid={`${testIdPrefix}about-manual-steps`}
-                >
-                  {showManualSteps ? '收起替换说明' : '手动替换说明'}
-                </ActionButton>
-              )}
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                {rowLabel}
+              </div>
+              <p className="mt-1 text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {rowDescription}
+              </p>
             </div>
-          </SettingRow>
+            {(showArm64Download || showReleasesButton || showManualStepsButton) && (
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {showArm64Download && (
+                  <ActionButton
+                    size="sm"
+                    tone="accent"
+                    variant="solid"
+                    disabled={busy}
+                    onClick={onDownloadArm64}
+                    data-testid={`${testIdPrefix}about-download`}
+                  >
+                    <ExternalLink size={12} aria-hidden="true" />
+                    下载 Apple 芯片版（arm64）
+                  </ActionButton>
+                )}
+                {showReleasesButton && (
+                  <ActionButton
+                    size="sm"
+                    tone="accent"
+                    variant="solid"
+                    disabled={busy}
+                    onClick={onOpenOfficialReleases}
+                    data-testid={`${testIdPrefix}about-open-releases`}
+                  >
+                    <ExternalLink size={12} aria-hidden="true" />
+                    前往官方 Release
+                  </ActionButton>
+                )}
+                {showManualStepsButton && (
+                  <ActionButton
+                    size="sm"
+                    aria-expanded={showManualSteps}
+                    onClick={onToggleManualSteps}
+                    data-testid={`${testIdPrefix}about-manual-steps`}
+                  >
+                    {showManualSteps ? '收起替换说明' : '手动替换说明'}
+                  </ActionButton>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {showManualSteps && (
@@ -157,29 +170,12 @@ export function MacArchAboutSection({
         )}
 
         {feedback && (
-          <InlineNotice
-            tone={feedback.tone}
+          <MacArchFeedbackNotice
+            feedback={feedback}
+            onCopyUrl={onCopyUrl}
             testId={`${testIdPrefix}action-feedback`}
-            action={feedback.url && onCopyUrl ? (
-              <ActionButton
-                size="sm"
-                onClick={() => onCopyUrl(feedback.url!)}
-                data-testid={`${testIdPrefix}copy-url`}
-              >
-                <Copy size={12} aria-hidden="true" />
-                复制官方链接
-              </ActionButton>
-            ) : undefined}
-          >
-            <div className="space-y-1">
-              <div>{feedback.text}</div>
-              {feedback.url && (
-                <div className="break-all font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {feedback.url}
-                </div>
-              )}
-            </div>
-          </InlineNotice>
+            copyTestId={`${testIdPrefix}copy-url`}
+          />
         )}
 
         {footerSlot}

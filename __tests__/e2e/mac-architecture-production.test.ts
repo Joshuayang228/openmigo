@@ -295,22 +295,91 @@ for (const [theme, width, height] of [
     await installFormalMacArchStub(page, {
       arch: rosettaArch,
       downloadShouldFailMessage: '自动更新实际选中的文件或 SHA512 与已核验的 arm64 更新包不一致，已拦截下载；请前往官方 Release 页面手动下载对应安装包。',
+      checkResult: {
+        available: true,
+        version: '0.1.15',
+        manualDownloadOnly: true,
+        targetArch: 'arm64',
+        guardReason: 'missing_target_zip',
+        guardMessage: '当前更新清单缺少 Apple 芯片（arm64）自动更新包，已停止自动下载；请前往官方 Release 页面手动下载 arm64 安装包。',
+      },
     })
 
     await page.goto('/')
 
-    // 1. 首屏就绪后非阻塞展示 Rosetta 启动轻提示，未点击前零外链、无横向溢出
+    // 1. 首屏就绪后非阻塞展示 Rosetta 启动轻提示：标题右侧可聚焦 X（带 aria-label 与 tooltip）、未点击零外链、无横向溢出
     const startupHost = page.getByTestId('mac-arch-startup-host')
     await expect(startupHost).toBeVisible()
     const startupBanner = startupHost.getByTestId('mac-arch-startup-banner')
     await expect(startupBanner).toContainText('Rosetta 2 转译')
     expect(await startupHost.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     expect(await page.evaluate(() => (window as unknown as { __macArchManualCalls: unknown[] }).__macArchManualCalls.length)).toBe(0)
+
+    const dismissBtn = startupBanner.getByTestId('mac-arch-banner-dismiss')
+    await expect(dismissBtn).toHaveAttribute('aria-label', '本版本不再提示')
+    const bannerBox = await startupBanner.boundingBox()
+    const dismissBox = await dismissBtn.boundingBox()
+    expect(bannerBox).not.toBeNull()
+    expect(dismissBox).not.toBeNull()
+    // 关闭图标按钮位于标题行右侧，不独占底部第三行
+    expect(dismissBox!.y - bannerBox!.y).toBeLessThan(28)
+    await dismissBtn.focus()
+    await expect(startupBanner.getByRole('tooltip')).toBeVisible()
+    await expect(startupBanner.getByRole('tooltip')).toContainText('本版本不再提示')
+    await page.locator('body').click({ position: { x: 4, y: 4 } })
+
     const bannerShot = `var/verification/mac-architecture/formal-startup-banner-${theme}-${width}.png`
     await page.screenshot({ path: bannerShot })
     await info.attach(`formal-startup-banner-${theme}-${width}.png`, { path: bannerShot, contentType: 'image/png' })
 
-    // 2. 更新提示互斥与合并：收到 updater:available 后启动轻提示自动让位，不双弹叠加
+    // 短窗（640×480）下启动条不遮挡且不挤出聊天输入框；点击「替换说明」以模态框展示并在矮窗可完整查看，按 Esc 关闭
+    await page.setViewportSize({ width: 640, height: 480 })
+    const shortStartupCheck = await page.evaluate(() => {
+      const host = document.querySelector('[data-testid="mac-arch-startup-host"]') as HTMLElement | null
+      const textarea = document.querySelector('textarea') as HTMLElement | null
+      if (!host || !textarea) return null
+      const hostRect = host.getBoundingClientRect()
+      const inputRect = textarea.getBoundingClientRect()
+      const centerHit = document.elementFromPoint(inputRect.left + inputRect.width / 2, inputRect.top + inputRect.height / 2)
+      return {
+        hostBottom: hostRect.bottom,
+        inputTop: inputRect.top,
+        inputBottom: inputRect.bottom,
+        occludedByHost: Boolean(centerHit && host.contains(centerHit)),
+      }
+    })
+    expect(shortStartupCheck).not.toBeNull()
+    expect(shortStartupCheck!.occludedByHost).toBe(false)
+    expect(shortStartupCheck!.hostBottom).toBeLessThanOrEqual(shortStartupCheck!.inputTop + 1)
+    expect(shortStartupCheck!.inputBottom).toBeLessThanOrEqual(482)
+    await page.setViewportSize({ width, height })
+
+    await startupBanner.getByTestId('mac-arch-banner-steps-toggle').click()
+    const stepsModal = page.getByTestId('mac-arch-steps-modal')
+    await expect(stepsModal).toBeVisible()
+    await expect(stepsModal.getByTestId('mac-arch-manual-steps-panel')).toBeVisible()
+    await page.setViewportSize({ width: 640, height: 420 })
+    const stepsModalFooter = await stepsModal.getByTestId('mac-arch-steps-modal-footer').boundingBox()
+    expect(stepsModalFooter).not.toBeNull()
+    expect(stepsModalFooter!.y + stepsModalFooter!.height).toBeLessThanOrEqual(421)
+    await page.setViewportSize({ width, height })
+    await page.keyboard.press('Escape')
+    await expect(stepsModal).toHaveCount(0)
+
+    // 失败保留可选可复制完整地址，复制成功后隐藏裸 URL 且可独立收起反馈不永久隐藏启动条
+    await page.evaluate(() => { (window as unknown as { __setOpenManualFail: (f: boolean) => void }).__setOpenManualFail(true) })
+    await startupBanner.getByTestId('mac-arch-banner-download').click()
+    await expect(startupHost.getByTestId('mac-arch-banner-feedback')).toContainText('无法拉起系统浏览器')
+    await expect(startupHost.getByTestId('mac-arch-banner-feedback-url')).toContainText('OpenMigo_0.1.13_arm64.dmg')
+    await startupHost.getByTestId('mac-arch-banner-copy-url').click()
+    await expect(startupHost.getByTestId('mac-arch-banner-feedback')).toContainText('已复制官方下载链接')
+    await expect(startupHost.getByTestId('mac-arch-banner-feedback-url')).toHaveCount(0)
+    await startupHost.getByTestId('mac-arch-banner-feedback-dismiss').click()
+    await expect(startupHost.getByTestId('mac-arch-banner-feedback')).toHaveCount(0)
+    await expect(startupBanner).toBeVisible()
+    await page.evaluate(() => { (window as unknown as { __setOpenManualFail: (f: boolean) => void }).__setOpenManualFail(false) })
+
+    // 2. 更新提示互斥与合并：收到 updater:available 后启动轻提示自动让位，直述芯片适用性及下一步（不说「已合并原生版引导」）
     await page.evaluate(() => {
       (window as unknown as { __emitUpdaterAvailable: (p: Record<string, unknown>) => void }).__emitUpdaterAvailable({
         version: '0.1.14',
@@ -321,23 +390,64 @@ for (const [theme, width, height] of [
     })
     const updateModal = page.getByTestId('app-update-modal')
     await expect(updateModal).toBeVisible()
-    await expect(updateModal).toContainText('已合并 Apple 芯片原生版引导')
+    await expect(updateModal.getByTestId('app-update-modal-header')).toContainText('Apple 芯片')
+    await expect(updateModal.getByTestId('app-update-modal-header')).not.toContainText('已合并')
     await expect(startupHost).toHaveCount(0)
 
-    // 运行期下载失败（如被守卫拦截）回退官方手动下载入口，打开失败提供复制链接兜底
+    // 运行期下载失败（如被守卫拦截）回退官方手动下载入口：主按钮为「前往官方下载」，保留错误原因且不重复副标题
     await page.evaluate(() => { (window as unknown as { __setOpenManualFail: (f: boolean) => void }).__setOpenManualFail(true) })
     await updateModal.getByTestId('app-update-download').click()
     await expect(updateModal.getByTestId('app-update-error')).toContainText('已拦截下载')
-    await expect(updateModal.getByTestId('app-update-manual-download')).toBeVisible()
-    await updateModal.getByTestId('app-update-manual-download').click()
+    await expect(updateModal.getByTestId('app-update-modal-header')).not.toContainText('已合并')
+    const manualBtn = updateModal.getByTestId('app-update-manual-download')
+    const retryBtn = updateModal.getByTestId('app-update-download')
+    await expect(manualBtn).toBeVisible()
+    await expect(retryBtn).toBeVisible()
+    // 操作层级回归：macOS 下载拦截后主实心按钮必须是官方手动下载，而非重试下载
+    const hierarchy = await page.evaluate(() => {
+      const m = document.querySelector('[data-testid="app-update-manual-download"]') as HTMLElement | null
+      const r = document.querySelector('[data-testid="app-update-download"]') as HTMLElement | null
+      return {
+        manualBg: m ? getComputedStyle(m).backgroundColor : '',
+        retryBg: r ? getComputedStyle(r).backgroundColor : '',
+      }
+    })
+    expect(hierarchy.manualBg).not.toBe('rgba(0, 0, 0, 0)')
+    expect(hierarchy.retryBg).toBe('rgba(0, 0, 0, 0)')
+
+    // 打开浏览器失败时保留完整可选可复制 URL；复制成功后隐藏裸 URL
+    await manualBtn.click()
     await expect(updateModal.getByTestId('app-update-manual-feedback')).toContainText('无法拉起系统浏览器')
-    await updateModal.getByTestId('app-update-copy-manual-url').click()
-    await expect(updateModal.getByTestId('app-update-manual-feedback')).toContainText('已复制官方下载链接')
+    await expect(updateModal.getByTestId('app-update-error')).toHaveCount(0)
+    await expect(updateModal.getByTestId('app-update-manual-feedback-url')).toContainText('OpenMigo_0.1.14_arm64.dmg')
     const modalShot = `var/verification/mac-architecture/formal-update-fallback-${theme}-${width}.png`
     await page.screenshot({ path: modalShot })
     await info.attach(`formal-update-fallback-${theme}-${width}.png`, { path: modalShot, contentType: 'image/png' })
 
-    // 取消/关闭更新弹窗后不反弹重复启动轻提示，且缺包 manualDownloadOnly 场景下不渲染自动下载按钮
+    await updateModal.getByTestId('app-update-copy-manual-url').click()
+    await expect(updateModal.getByTestId('app-update-manual-feedback')).toContainText('已复制官方下载链接')
+    await expect(updateModal.getByTestId('app-update-manual-feedback-url')).toHaveCount(0)
+
+    // 窄矮视口（640×420）展开弹窗内联手动替换说明：固定顶底栏不裁切、正文单层滚动、零横向溢出
+    await updateModal.getByTestId('app-update-manual-steps-toggle').click()
+    await expect(updateModal.getByTestId('app-update-manual-steps')).toBeVisible()
+    await page.setViewportSize({ width: 640, height: 420 })
+    const shortModalCheck = await page.evaluate(() => {
+      const header = document.querySelector('[data-testid="app-update-modal-header"]')?.getBoundingClientRect()
+      const body = document.querySelector('[data-testid="app-update-modal-body"]') as HTMLElement | null
+      const footer = document.querySelector('[data-testid="app-update-modal-footer"]')?.getBoundingClientRect()
+      return {
+        headerTop: header?.top ?? -1,
+        footerBottom: footer?.bottom ?? 9999,
+        bodyOverflowX: body ? body.scrollWidth <= body.clientWidth + 1 : false,
+      }
+    })
+    expect(shortModalCheck.headerTop).toBeGreaterThanOrEqual(0)
+    expect(shortModalCheck.footerBottom).toBeLessThanOrEqual(420.5)
+    expect(shortModalCheck.bodyOverflowX).toBe(true)
+    await page.setViewportSize({ width, height })
+
+    // 取消/关闭更新弹窗后不反弹重复启动轻提示，且缺包 manualDownloadOnly 场景下不渲染自动下载按钮、不重复副标题与告警
     await updateModal.getByTestId('app-update-dismiss').click()
     await expect(updateModal).toHaveCount(0)
     await expect(startupHost).toHaveCount(0)
@@ -354,6 +464,8 @@ for (const [theme, width, height] of [
     await expect(updateModal).toBeVisible()
     await expect(updateModal.getByTestId('app-update-download')).toHaveCount(0)
     await expect(updateModal.getByTestId('app-update-manual-download')).toBeVisible()
+    await expect(updateModal.getByTestId('app-update-manual-only-notice')).toContainText('缺少 Apple 芯片')
+    await expect(updateModal.getByTestId('app-update-modal-header')).not.toContainText('当前更新清单缺少')
     await updateModal.getByTestId('app-update-dismiss').click()
     await expect(updateModal).toHaveCount(0)
 
@@ -379,16 +491,42 @@ for (const [theme, width, height] of [
     } else {
       await settingsPanel.getByTestId('settings-mobile-nav').getByRole('tab').last().click()
     }
+
+    // 关于页顶卡「软件更新」触发手动回退与打开失败：失败展示完整地址，复制成功后隐藏裸 URL
+    await settingsPanel.getByTestId('about-check-update').click()
+    await expect(settingsPanel.getByTestId('about-update-notice')).toContainText('缺少 Apple 芯片')
+    await page.evaluate(() => { (window as unknown as { __setOpenManualFail: (f: boolean) => void }).__setOpenManualFail(true) })
+    await settingsPanel.getByTestId('about-manual-download-update').click()
+    await expect(settingsPanel.getByTestId('about-update-manual-feedback')).toContainText('无法拉起系统浏览器')
+    await expect(settingsPanel.getByTestId('about-update-manual-feedback-url')).toContainText('OpenMigo_0.1.15_arm64.dmg')
+    await settingsPanel.getByTestId('about-update-copy-manual-url').click()
+    await expect(settingsPanel.getByTestId('about-update-manual-feedback')).toContainText('已复制官方下载链接')
+    await expect(settingsPanel.getByTestId('about-update-manual-feedback-url')).toHaveCount(0)
+    await page.evaluate(() => { (window as unknown as { __setOpenManualFail: (f: boolean) => void }).__setOpenManualFail(false) })
+
     const aboutCard = settingsPanel.getByTestId('mac-arch-about-card')
     await expect(aboutCard).toBeVisible()
+    await expect(aboutCard).not.toContainText('仅打开官方 Release')
     await expect(aboutCard.getByTestId('mac-arch-hardware-value')).toContainText('arm64')
     await expect(aboutCard.getByTestId('mac-arch-process-value')).toHaveText('x64')
     await expect(aboutCard.getByTestId('mac-arch-translation-value')).toHaveText('Rosetta 2 转译')
     expect(await settingsPanel.getByTestId('settings-content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 
+    // 宽屏 1280 下「更换原生 Apple 芯片版」按钮同行右对齐，不再折到描述下方
+    if (width >= 1024) {
+      const rowBox = await aboutCard.getByTestId('mac-arch-about-action-row').boundingBox()
+      const btnBox = await aboutCard.getByTestId('mac-arch-about-download').boundingBox()
+      expect(rowBox).not.toBeNull()
+      expect(btnBox).not.toBeNull()
+      expect(btnBox!.y - rowBox!.y).toBeLessThan(24)
+    }
+
+    // 成功打开官方下载后隐藏裸 URL
     await aboutCard.getByTestId('mac-arch-about-download').click()
     const manualCalls = await page.evaluate(() => (window as unknown as { __macArchManualCalls: OpenOfficialReleaseInput[] }).__macArchManualCalls)
     expect(manualCalls.at(-1)).toEqual({ target: 'arm64_dmg', version: '0.1.13' })
+    await expect(aboutCard.getByTestId('mac-arch-action-feedback')).toContainText('已在系统浏览器打开')
+    await expect(aboutCard.getByTestId('mac-arch-action-feedback-url')).toHaveCount(0)
 
     const aboutShot = `var/verification/mac-architecture/formal-about-${theme}-${width}.png`
     await page.screenshot({ path: aboutShot })

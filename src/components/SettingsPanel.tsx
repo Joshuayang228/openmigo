@@ -211,6 +211,8 @@ export function SettingsPanel({
   const [appIconBusy, setAppIconBusy] = useState(false)
   const [runtimeSummary, setRuntimeSummary] = useState<SettingsRuntimeSummary | null>(null)
   const [aboutUpdateState, setAboutUpdateState] = useState<AboutUpdateState>({ phase: 'idle' })
+  const [updateManualBusy, setUpdateManualBusy] = useState(false)
+  const [updateManualFeedback, setUpdateManualFeedback] = useState<MacArchActionFeedback | null>(null)
   const [macArchManualStepsOpen, setMacArchManualStepsOpen] = useState(false)
   const [macArchBusy, setMacArchBusy] = useState(false)
   const [macArchFeedback, setMacArchFeedback] = useState<MacArchActionFeedback | null>(null)
@@ -599,6 +601,7 @@ export function SettingsPanel({
   useEffect(() => {
     if (!window.electronAPI?.updater) return
     const offAvail = window.electronAPI.updater.onAvailable?.((info) => {
+      setUpdateManualFeedback(null)
       if (info.manualDownloadOnly) {
         setAboutUpdateState({
           phase: 'manual-only',
@@ -624,47 +627,54 @@ export function SettingsPanel({
     return () => { offAvail?.(); offProgress?.(); offDone?.() }
   }, [])
 
-  const handleOpenManualRelease = useCallback(async (target: ManualDownloadTarget, version?: string) => {
+  const handleOpenManualRelease = useCallback(async (
+    target: ManualDownloadTarget,
+    version?: string,
+    slot: 'update' | 'macArch' = 'macArch',
+  ) => {
     const resolvedVersion = version ?? (runtimeSummary?.appVersion && runtimeSummary.appVersion !== 'unknown' ? runtimeSummary.appVersion : undefined)
     const fallbackUrl = resolveOfficialReleaseTargetUrl(target, resolvedVersion) || OPENMIGO_OFFICIAL_RELEASES_URL
+    const setTargetFeedback = slot === 'update' ? setUpdateManualFeedback : setMacArchFeedback
+    const setTargetBusy = slot === 'update' ? setUpdateManualBusy : setMacArchBusy
     const openManual = window.electronAPI?.updater?.openManualDownload
     if (!openManual) {
-      setMacArchFeedback({
+      setTargetFeedback({
         tone: 'danger',
         text: '当前环境无法直接打开官方下载地址，请复制下方固定官方链接手动下载。',
         url: fallbackUrl,
       })
       return
     }
-    setMacArchBusy(true)
-    setMacArchFeedback(null)
+    setTargetBusy(true)
+    setTargetFeedback(null)
     try {
       const result = await openManual({ target, version: resolvedVersion })
       if (result.ok) {
-        setMacArchFeedback({
+        setTargetFeedback({
           tone: 'success',
           text: '已在系统浏览器打开 OpenMigo 官方下载页面。',
           url: result.url ?? fallbackUrl,
         })
       } else {
-        setMacArchFeedback({
+        setTargetFeedback({
           tone: 'danger',
           text: result.message || '无法拉起系统浏览器打开官方下载地址，可复制下方官方链接手动下载。',
           url: result.url ?? fallbackUrl,
         })
       }
     } catch {
-      setMacArchFeedback({
+      setTargetFeedback({
         tone: 'danger',
         text: '无法拉起系统浏览器打开官方下载地址，可复制下方官方链接手动下载。',
         url: fallbackUrl,
       })
     } finally {
-      setMacArchBusy(false)
+      setTargetBusy(false)
     }
   }, [runtimeSummary?.appVersion])
 
   const handleCheckUpdate = async () => {
+    setUpdateManualFeedback(null)
     if (!window.electronAPI?.updater) {
       setAboutUpdateState({ phase: 'error', message: '请在桌面应用中使用检查更新。' })
       return
@@ -700,6 +710,7 @@ export function SettingsPanel({
 
   const handleDownloadUpdate = async () => {
     if (!window.electronAPI?.updater) return
+    setUpdateManualFeedback(null)
     const version = aboutUpdateState.phase === 'available' ? aboutUpdateState.version : ''
     setAboutUpdateState({ phase: 'downloading', version, percent: 0 })
     try {
@@ -1136,7 +1147,19 @@ export function SettingsPanel({
         onCheckUpdate: () => { void handleCheckUpdate() },
         onDownloadUpdate: () => { void handleDownloadUpdate() },
         onInstallUpdate: () => { void window.electronAPI?.updater?.install() },
-        onOpenManualUpdate: (target, version) => { void handleOpenManualRelease(target, version) },
+        onOpenManualUpdate: (target, version) => { void handleOpenManualRelease(target, version, 'update') },
+        updateManualBusy,
+        updateManualFeedback,
+        onCopyUpdateManualUrl: (url) => {
+          if (!navigator.clipboard?.writeText) {
+            setUpdateManualFeedback({ tone: 'warning', text: '无法写入剪贴板，请手动选中复制下方官方链接。', url })
+            return
+          }
+          void navigator.clipboard.writeText(url).then(
+            () => setUpdateManualFeedback({ tone: 'success', text: '已复制官方下载链接，请粘贴到浏览器打开。', url }),
+            () => setUpdateManualFeedback({ tone: 'warning', text: '无法写入剪贴板，请手动选中复制下方官方链接。', url }),
+          )
+        },
         macArch: runtimeSummary?.runtimeArch?.osPlatform === 'darwin' ? {
           info: runtimeSummary.runtimeArch,
           busy: macArchBusy,
@@ -1148,8 +1171,8 @@ export function SettingsPanel({
             : null,
           showManualSteps: macArchManualStepsOpen,
           onToggleManualSteps: () => setMacArchManualStepsOpen((v) => !v),
-          onDownloadArm64: () => { void handleOpenManualRelease('arm64_dmg', runtimeSummary.runtimeArch?.appVersion) },
-          onOpenOfficialReleases: () => { void handleOpenManualRelease('release_page') },
+          onDownloadArm64: () => { void handleOpenManualRelease('arm64_dmg', runtimeSummary.runtimeArch?.appVersion, 'macArch') },
+          onOpenOfficialReleases: () => { void handleOpenManualRelease('release_page', undefined, 'macArch') },
           feedback: macArchFeedback,
           onCopyUrl: (url) => {
             if (!navigator.clipboard?.writeText) {

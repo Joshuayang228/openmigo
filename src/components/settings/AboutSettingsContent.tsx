@@ -5,7 +5,7 @@ import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { InlineNotice } from '../foundation/InlineNotice'
 import { MacArchAboutSection } from '../updater/MacArchAboutSection'
-import type { MacArchActionFeedback } from '../updater/MacArchStartupBanner'
+import { MacArchFeedbackNotice, type MacArchActionFeedback } from '../updater/MacArchStartupBanner'
 import { SettingCard, SettingGroup, SettingRow, SettingsPageHeader, SettingSwitch } from './SettingsFields'
 import { LAYOUT_CLASSES } from '../../shared/content-layout'
 
@@ -60,6 +60,9 @@ export interface AboutSettingsContentProps {
   onDownloadUpdate?: () => void
   onInstallUpdate?: () => void
   onOpenManualUpdate?: (target: ManualDownloadTarget, version?: string) => void
+  updateManualBusy?: boolean
+  updateManualFeedback?: MacArchActionFeedback | null
+  onCopyUpdateManualUrl?: (url: string) => void
   onCopyDiagnostics?: () => void
   onReportIssue?: () => void
   macArch?: AboutMacArchProps
@@ -91,6 +94,9 @@ export function AboutSettingsContent({
   onDownloadUpdate,
   onInstallUpdate,
   onOpenManualUpdate,
+  updateManualBusy = false,
+  updateManualFeedback = null,
+  onCopyUpdateManualUrl,
   onCopyDiagnostics,
   onReportIssue,
   macArch,
@@ -105,13 +111,13 @@ export function AboutSettingsContent({
       : updateState.phase === 'available'
         ? `发现新版本 v${updateState.version}，可立即下载`
         : updateState.phase === 'manual-only'
-          ? updateState.message
+          ? `发现新版本 v${updateState.version}，自动下载已暂停`
           : updateState.phase === 'downloading'
             ? `正在下载更新… ${updateState.percent}%`
             : updateState.phase === 'downloaded'
               ? `新版本 v${updateState.version} 已下载完成，重启应用即可安装`
               : updateState.phase === 'error'
-                ? updateState.message
+                ? '自动更新未完成，请按下方提示处理'
                 : `当前版本 v${appVersion}${isPackaged ? '' : '（开发模式）'}`
 
   return (
@@ -157,17 +163,19 @@ export function AboutSettingsContent({
           </SettingRow>
         </div>
         {onCheckUpdate && (
-          <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="mt-4 space-y-3 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
             <SettingRow label="软件更新" description={updateDescription}>
               <div className="flex flex-wrap items-center gap-2">
                 {updateState.phase === 'available' && onDownloadUpdate ? (
-                  <ActionButton tone="accent" onClick={onDownloadUpdate} data-testid={`${testIdPrefix}about-download-update`}>
+                  <ActionButton tone="accent" variant="solid" onClick={onDownloadUpdate} data-testid={`${testIdPrefix}about-download-update`}>
                     <Download size={13} aria-hidden="true" />
                     下载更新
                   </ActionButton>
                 ) : updateState.phase === 'manual-only' && onOpenManualUpdate ? (
                   <ActionButton
                     tone="accent"
+                    variant="solid"
+                    disabled={updateManualBusy}
                     onClick={() => onOpenManualUpdate(
                       updateState.targetArch === 'arm64'
                         ? 'arm64_dmg'
@@ -182,7 +190,7 @@ export function AboutSettingsContent({
                     前往官方下载
                   </ActionButton>
                 ) : updateState.phase === 'downloaded' && onInstallUpdate ? (
-                  <ActionButton tone="accent" onClick={onInstallUpdate} data-testid={`${testIdPrefix}about-install-update`}>
+                  <ActionButton tone="accent" variant="solid" onClick={onInstallUpdate} data-testid={`${testIdPrefix}about-install-update`}>
                     重启并安装
                   </ActionButton>
                 ) : (
@@ -190,6 +198,8 @@ export function AboutSettingsContent({
                     {updateState.phase === 'error' && updateState.manualFallbackTarget && onOpenManualUpdate && (
                       <ActionButton
                         tone="accent"
+                        variant="solid"
+                        disabled={updateManualBusy}
                         onClick={() => onOpenManualUpdate(updateState.manualFallbackTarget!, updateState.version)}
                         data-testid={`${testIdPrefix}about-manual-download-update`}
                       >
@@ -213,6 +223,22 @@ export function AboutSettingsContent({
                 )}
               </div>
             </SettingRow>
+            {(updateState.phase === 'error' || updateState.phase === 'manual-only') && (
+              <InlineNotice
+                tone={updateState.phase === 'error' ? 'danger' : 'warning'}
+                testId={`${testIdPrefix}about-update-notice`}
+              >
+                {updateState.message}
+              </InlineNotice>
+            )}
+            {updateManualFeedback && (
+              <MacArchFeedbackNotice
+                feedback={updateManualFeedback}
+                onCopyUrl={onCopyUpdateManualUrl}
+                testId={`${testIdPrefix}about-update-manual-feedback`}
+                copyTestId={`${testIdPrefix}about-update-copy-manual-url`}
+              />
+            )}
           </div>
         )}
         {(onCopyDiagnostics || onReportIssue) && (

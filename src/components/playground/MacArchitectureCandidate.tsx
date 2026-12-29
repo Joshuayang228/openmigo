@@ -447,10 +447,10 @@ export function MacArchitectureCandidate({
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2 text-[13px] font-medium leading-snug" style={{ color: 'var(--text-primary)' }}>
                 <Sparkles size={14} className="shrink-0" style={{ color: 'var(--accent-fg)' }} aria-hidden="true" />
-                <span>发现新版本 v0.1.14（已合并 Apple 芯片原生版引导）</span>
+                <span>发现新版本 v0.1.14（适用 Apple 芯片）</span>
               </div>
               <p className="m-0 text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                当前存在更新提示时，启动架构轻提示自动让位合并，不重复打扰；本次将核验并优先提供 Apple 芯片（arm64）安装包。
+                本机为 Apple 芯片（当前经 Rosetta 运行）。本次将下载 Apple 芯片版（arm64），避免与启动提示重复打扰。
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
