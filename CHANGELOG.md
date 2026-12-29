@@ -5,6 +5,14 @@
 
 ---
 
+## v0.1.13 (2026-12-29)
+
+- 遇到输入延迟或界面卡顿时，可在「设置 → 关于 OpenMigo」查看性能报告，了解可能的原因和处理建议。监测默认开启，可随时关闭或清除本地记录。
+- 严重卡顿时，伙伴每天最多提醒一次。你可以只在本地查看，也可以预览脱敏报告，确认后打开 GitHub 草稿，由你决定是否提交。
+- 降低空闲和连续输入时的监测开销，优化小窗口下的提醒和报告阅读体验。
+
+Mac 用户如果无法在应用内完成安装，请退出 OpenMigo，下载对应的安装包并替换应用。Apple 芯片选 [arm64](https://github.com/Joshuayang228/openmigo/releases/download/v0.1.13/OpenMigo_0.1.13_arm64.dmg)，Intel 芯片选 [x64](https://github.com/Joshuayang228/openmigo/releases/download/v0.1.13/OpenMigo_0.1.13_x64.dmg)。
+
 ## v0.1.12 (2026-12-26)
 
 - 修复部分共创角色首次切换世界观时失败的问题。已有角色无需重新创建。

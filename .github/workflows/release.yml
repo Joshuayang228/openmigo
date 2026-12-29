@@ -87,7 +87,7 @@ jobs:
         with:
           name: openmigo-win-x64
           path: |
-            release/**/*.exe
+            release/**/OpenMigo_*_x64.exe
             release/**/*.blockmap
             release/**/latest.yml
           if-no-files-found: error
