@@ -1,10 +1,25 @@
 import { Activity, Copy, Download, ExternalLink, FolderOpen, LoaderCircle, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { APP_HEALTH_GITHUB_REPO, type AppHealthSummary } from '../../shared/app-health'
+import type { MacUpdateTargetArch, ManualDownloadTarget, RuntimeArchitectureInfo } from '../../shared/mac-architecture'
 import { ActionButton } from '../foundation/ActionButton'
 import { Badge } from '../foundation/Badge'
 import { InlineNotice } from '../foundation/InlineNotice'
+import { MacArchAboutSection } from '../updater/MacArchAboutSection'
+import type { MacArchActionFeedback } from '../updater/MacArchStartupBanner'
 import { SettingCard, SettingGroup, SettingRow, SettingsPageHeader, SettingSwitch } from './SettingsFields'
 import { LAYOUT_CLASSES } from '../../shared/content-layout'
+
+interface AboutMacArchProps {
+  info: RuntimeArchitectureInfo
+  busy?: boolean
+  abnormalNotice?: { tone: 'warning' | 'danger'; text: string } | null
+  showManualSteps: boolean
+  onToggleManualSteps: () => void
+  onDownloadArm64: () => void
+  onOpenOfficialReleases: () => void
+  feedback?: MacArchActionFeedback | null
+  onCopyUrl?: (url: string) => void
+}
 
 export interface AboutHealthSettingsProps {
   monitoringEnabled: boolean
@@ -26,9 +41,10 @@ export type AboutUpdateState =
   | { phase: 'checking' }
   | { phase: 'up-to-date' }
   | { phase: 'available'; version: string }
+  | { phase: 'manual-only'; version: string; message: string; targetArch?: MacUpdateTargetArch | null; manualDownloadUrl?: string }
   | { phase: 'downloading'; version: string; percent: number }
   | { phase: 'downloaded'; version: string }
-  | { phase: 'error'; message: string }
+  | { phase: 'error'; message: string; version?: string; manualFallbackTarget?: ManualDownloadTarget; manualFallbackUrl?: string }
 
 export interface AboutSettingsContentProps {
   developerMode: boolean
@@ -43,8 +59,10 @@ export interface AboutSettingsContentProps {
   onCheckUpdate?: () => void
   onDownloadUpdate?: () => void
   onInstallUpdate?: () => void
+  onOpenManualUpdate?: (target: ManualDownloadTarget, version?: string) => void
   onCopyDiagnostics?: () => void
   onReportIssue?: () => void
+  macArch?: AboutMacArchProps
   health?: AboutHealthSettingsProps
   testIdPrefix?: string
   showHeader?: boolean
@@ -72,8 +90,10 @@ export function AboutSettingsContent({
   onCheckUpdate,
   onDownloadUpdate,
   onInstallUpdate,
+  onOpenManualUpdate,
   onCopyDiagnostics,
   onReportIssue,
+  macArch,
   health,
   testIdPrefix = '',
   showHeader = true,
@@ -84,13 +104,15 @@ export function AboutSettingsContent({
       ? `当前 v${appVersion} 已是最新版本`
       : updateState.phase === 'available'
         ? `发现新版本 v${updateState.version}，可立即下载`
-        : updateState.phase === 'downloading'
-          ? `正在下载更新… ${updateState.percent}%`
-          : updateState.phase === 'downloaded'
-            ? `新版本 v${updateState.version} 已下载完成，重启应用即可安装`
-            : updateState.phase === 'error'
-              ? updateState.message
-              : `当前版本 v${appVersion}${isPackaged ? '' : '（开发模式）'}`
+        : updateState.phase === 'manual-only'
+          ? updateState.message
+          : updateState.phase === 'downloading'
+            ? `正在下载更新… ${updateState.percent}%`
+            : updateState.phase === 'downloaded'
+              ? `新版本 v${updateState.version} 已下载完成，重启应用即可安装`
+              : updateState.phase === 'error'
+                ? updateState.message
+                : `当前版本 v${appVersion}${isPackaged ? '' : '（开发模式）'}`
 
   return (
     <div className={LAYOUT_CLASSES.section} data-testid={`${testIdPrefix}section-about`}>
@@ -137,29 +159,59 @@ export function AboutSettingsContent({
         {onCheckUpdate && (
           <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
             <SettingRow label="软件更新" description={updateDescription}>
-              {updateState.phase === 'available' && onDownloadUpdate ? (
-                <ActionButton tone="accent" onClick={onDownloadUpdate} data-testid={`${testIdPrefix}about-download-update`}>
-                  <Download size={13} aria-hidden="true" />
-                  下载更新
-                </ActionButton>
-              ) : updateState.phase === 'downloaded' && onInstallUpdate ? (
-                <ActionButton tone="accent" onClick={onInstallUpdate} data-testid={`${testIdPrefix}about-install-update`}>
-                  重启并安装
-                </ActionButton>
-              ) : (
-                <ActionButton
-                  onClick={onCheckUpdate}
-                  disabled={updateState.phase === 'checking' || updateState.phase === 'downloading'}
-                  data-testid={`${testIdPrefix}about-check-update`}
-                >
-                  {(updateState.phase === 'checking' || updateState.phase === 'downloading') ? (
-                    <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw size={13} aria-hidden="true" />
-                  )}
-                  {updateState.phase === 'downloading' ? `下载中 ${updateState.percent}%` : '检查更新'}
-                </ActionButton>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {updateState.phase === 'available' && onDownloadUpdate ? (
+                  <ActionButton tone="accent" onClick={onDownloadUpdate} data-testid={`${testIdPrefix}about-download-update`}>
+                    <Download size={13} aria-hidden="true" />
+                    下载更新
+                  </ActionButton>
+                ) : updateState.phase === 'manual-only' && onOpenManualUpdate ? (
+                  <ActionButton
+                    tone="accent"
+                    onClick={() => onOpenManualUpdate(
+                      updateState.targetArch === 'arm64'
+                        ? 'arm64_dmg'
+                        : updateState.targetArch === 'x64'
+                          ? 'x64_dmg'
+                          : 'release_page',
+                      updateState.version,
+                    )}
+                    data-testid={`${testIdPrefix}about-manual-download-update`}
+                  >
+                    <ExternalLink size={13} aria-hidden="true" />
+                    前往官方下载
+                  </ActionButton>
+                ) : updateState.phase === 'downloaded' && onInstallUpdate ? (
+                  <ActionButton tone="accent" onClick={onInstallUpdate} data-testid={`${testIdPrefix}about-install-update`}>
+                    重启并安装
+                  </ActionButton>
+                ) : (
+                  <>
+                    {updateState.phase === 'error' && updateState.manualFallbackTarget && onOpenManualUpdate && (
+                      <ActionButton
+                        tone="accent"
+                        onClick={() => onOpenManualUpdate(updateState.manualFallbackTarget!, updateState.version)}
+                        data-testid={`${testIdPrefix}about-manual-download-update`}
+                      >
+                        <ExternalLink size={13} aria-hidden="true" />
+                        前往官方下载
+                      </ActionButton>
+                    )}
+                    <ActionButton
+                      onClick={onCheckUpdate}
+                      disabled={updateState.phase === 'checking' || updateState.phase === 'downloading'}
+                      data-testid={`${testIdPrefix}about-check-update`}
+                    >
+                      {(updateState.phase === 'checking' || updateState.phase === 'downloading') ? (
+                        <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw size={13} aria-hidden="true" />
+                      )}
+                      {updateState.phase === 'downloading' ? `下载中 ${updateState.percent}%` : '检查更新'}
+                    </ActionButton>
+                  </>
+                )}
+              </div>
             </SettingRow>
           </div>
         )}
@@ -187,6 +239,22 @@ export function AboutSettingsContent({
           </div>
         )}
       </SettingCard>
+      {macArch && macArch.info.osPlatform === 'darwin' && (
+        <SettingGroup title="运行架构与原生版">
+          <MacArchAboutSection
+            info={macArch.info}
+            busy={macArch.busy}
+            abnormalNotice={macArch.abnormalNotice}
+            showManualSteps={macArch.showManualSteps}
+            onToggleManualSteps={macArch.onToggleManualSteps}
+            onDownloadArm64={macArch.onDownloadArm64}
+            onOpenOfficialReleases={macArch.onOpenOfficialReleases}
+            feedback={macArch.feedback}
+            onCopyUrl={macArch.onCopyUrl}
+            testIdPrefix={`${testIdPrefix}mac-arch-`}
+          />
+        </SettingGroup>
+      )}
       {health && (
         <SettingGroup title="性能监测与卡顿反馈">
           <SettingCard testId={`${testIdPrefix}about-health-card`}>

@@ -20,8 +20,6 @@
 
 ## 进行中
 
-[Mac 架构识别、更新与原生版引导](./mac-architecture.md)（步骤 1–2 已落地，待 Playground 验收后回流正式界面）
-
 [对话显示与模型自定义](./chat-display-options.md)
 
 [人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)
@@ -32,6 +30,8 @@
 ---
 
 ## 已完成施工快照（冻结）
+
+[Mac 架构识别、更新与原生版引导](./mac-architecture.md) 已完成步骤 1–3 全部落地与正式 UI 单源回流（主进程无采样硬件/运行/转译识别与 `executeDownload` 精确 SHA512 选包硬保护、双架构发布清单与资产校验、`MacArchStartupBanner` / `MacArchAboutSection` 正式与 Playground 单源复用、按版本持久化关闭与更新提示互斥合并、手动及运行期失败回退，并明确区分模拟测试、Mac 运行器与真机安装证据）。
 
 [设置九区与 Playground 同源](./settings-preview-parity.md) 已完成共享渲染、隔离样张及一致性验收。
 

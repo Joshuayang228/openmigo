@@ -39,6 +39,7 @@ import { CompanionSceneBackdrop } from './components/CompanionSceneBackdrop'
 import { ToastProvider, useToast } from './components/Toast'
 import { InAppConfirmHost } from './components/InAppConfirmHost'
 import { AppHealthReminderHost, dispatchOpenLocalHealthPreview } from './components/health/AppHealthReminderHost'
+import { MacArchStartupHost } from './components/updater/MacArchStartupHost'
 import MentionPopup from './components/MentionPopup'
 // 非首屏重型视图按需拆包，避免冷启动主包预先解析 TipTap / CodeMirror / Mermaid / Office / Eval 工作台。
 const SettingsPanel = lazy(() => import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel })))
@@ -2160,7 +2161,7 @@ function App() {
             <button onClick={() => { setSearchOpen(false); setSearchQuery('') }} className="rounded p-0.5 text-xs transition" style={{ color: 'var(--text-muted)' }} onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--text-secondary)')} onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}><X size={14} /></button>
           </div>
         )}
-
+        <MacArchStartupHost visible={activeView === 'chat' && !standaloneView && onboardingStep === null} />
         <AppHealthReminderHost activeRoleId={activeRoleId} companionName={currentPersonaName} visible={activeView === 'chat' && !standaloneView} />
         {/* 消息列表 + 左侧轮次跳转导航轨 */}
         {activeView === 'chat' && <div className="relative z-0 flex min-h-0 flex-1 flex-col">

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { formatReleaseNotesText } from '../../src/components/AppUpdateModalHost'
+import {
+  formatReleaseNotesText,
+  formatUpdaterDownloadError,
+  resolveUpdaterManualTarget,
+} from '../../src/components/AppUpdateModalHost'
+import {
+  isUpdatePromptActive,
+  resetUpdaterPromptCoordination,
+  setUpdatePromptActive,
+  subscribeUpdatePromptActive,
+} from '../../src/components/updater/updater-prompt-coordination'
 
 describe('AppUpdateModalHost helpers', () => {
   it('清洗 HTML 更新日志为安全纯文本并保留列表结构', () => {
@@ -23,5 +33,39 @@ describe('AppUpdateModalHost helpers', () => {
     const longText = formatReleaseNotesText('a'.repeat(2000))
     expect(longText.length).toBeLessThanOrEqual(1501)
     expect(longText.endsWith('…')).toBe(true)
+  })
+
+  it('按目标架构映射受控官方手动下载枚举并安全清洗 IPC 错误（不透传堆栈或路径）', () => {
+    expect(resolveUpdaterManualTarget('arm64')).toBe('arm64_dmg')
+    expect(resolveUpdaterManualTarget('x64')).toBe('x64_dmg')
+    expect(resolveUpdaterManualTarget(null)).toBe('release_page')
+    expect(resolveUpdaterManualTarget(undefined)).toBe('release_page')
+
+    expect(
+      formatUpdaterDownloadError(
+        new Error("Error invoking remote method 'updater:download': Error: 自动更新实际选中的文件与目标架构 arm64 不一致，已拦截下载；请前往官方 Release 页面手动下载对应安装包。"),
+      ),
+    ).toBe('自动更新实际选中的文件与目标架构 arm64 不一致，已拦截下载；请前往官方 Release 页面手动下载对应安装包。')
+
+    // 英文堆栈 / 本地路径必须回退为通用用户友好文案
+    expect(formatUpdaterDownloadError(new Error('ENOENT: /Users/alice/app.zip at updater.js:42'))).toBe('下载更新失败，请检查网络后重试。')
+    expect(formatUpdaterDownloadError(new Error('network_timeout'))).toBe('下载更新失败，请检查网络后重试。')
+  })
+
+  it('更新弹窗与启动轻提示互斥协调器正确广播状态并在取消订阅后停止通知', () => {
+    resetUpdaterPromptCoordination()
+    const seen: boolean[] = []
+    const off = subscribeUpdatePromptActive((active) => seen.push(active))
+
+    expect(isUpdatePromptActive()).toBe(false)
+    setUpdatePromptActive(true)
+    setUpdatePromptActive(true)
+    setUpdatePromptActive(false)
+    off()
+    setUpdatePromptActive(true)
+
+    expect(seen).toEqual([true, false])
+    resetUpdaterPromptCoordination()
+    expect(isUpdatePromptActive()).toBe(false)
   })
 })

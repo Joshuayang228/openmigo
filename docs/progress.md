@@ -1,6 +1,6 @@
 # 项目进度
 
-Mac 架构识别、自动更新选包保护、诊断硬件/运行/转译枚举、双架构发布校验与下载说明已完成[施工合同](./requirements/mac-architecture.md)步骤 1–2，Playground「设置 → Mac 架构引导」已提供正常、错装、关闭、异常四态隔离候选（正式 UI 未改动，待验收后进入步骤 3 回流）。
+Mac 架构识别、自动更新选包保护与原生版引导已完成[施工合同](./requirements/mac-architecture.md)步骤 1–3 全量正式回流并冻结：正式启动条（`MacArchStartupHost` + `macArchPromptDismissedVersion` 按版本持久免打扰）、更新弹窗互斥合并与手动/运行期失败回退（`AppUpdateModalHost`）、正式设置关于页与 Debug 系统页架构展示（非 Mac 不变）均已落地；Playground「设置 → Mac 架构引导」去掉重复布局改为单源复用正式展示组件并保留隔离四态夹具，已完成模拟单测与瓷青宽屏/曜石窄屏正式 UI E2E（真实 Mac / Rosetta 实机替换安装待后续真机验证）。
 
 v0.1.13 新增本地卡顿监测、伙伴提醒和脱敏报告预览。正式设置和 Playground 九区已共用 `SettingsWorkbench`。预览补齐图标、托盘、快捷键和诊断等控件，「对话显示实验」与「卡顿诊断场景」单独展示。61 条相关 E2E 通过，临时 Electron 用户目录验证了正式保存和预览隔离。[施工合同](./requirements/settings-preview-parity.md)已冻结。
 

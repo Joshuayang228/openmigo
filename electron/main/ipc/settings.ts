@@ -13,6 +13,7 @@ import { getDailyUsage } from '../agent/token-budget'
 import { loadRules, validatePermissionRules } from '../sandbox/permission-engine'
 import { getOsSandboxCapability } from '../sandbox/os-sandbox'
 import { getRuntimeArchitectureInfo } from '../services/runtime-architecture'
+import { normalizeAppVersion } from '../../../src/shared/app-health'
 import { chatComplete, LLMError } from '../llm/index'
 import { loadMainLLMConfig } from '../llm/aux-config'
 import { sameConnectionEndpoint, validateLLMConnectionTestInput } from '../../../src/shared/llm-connection-test'
@@ -281,6 +282,12 @@ export function registerSettingsIPC(): void {
     }
     if (key === 'appHealthProactiveTipsEnabled' && value !== 'true' && value !== 'false') {
       throw new Error('卡顿主动提醒开关设置值无效')
+    }
+    if (key === 'macArchPromptDismissedVersion') {
+      const trimmed = value.trim()
+      if (value !== trimmed || (trimmed !== '' && normalizeAppVersion(trimmed) !== trimmed)) {
+        throw new Error('架构提示关闭版本号格式无效')
+      }
     }
 
     // API Key/MCP secret 只在主进程处理；Renderer 永远只能收到安全视图或脱敏哨兵。

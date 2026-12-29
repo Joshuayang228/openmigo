@@ -14,6 +14,13 @@ import { dispatchAppHealthMonitoringChanged } from './health/AppHealthReminderHo
 import { appHealthCollector, syncAppHealthCollectorWithMain } from '../services/app-health-collector'
 import type { AppHealthSummary } from '../shared/app-health'
 import { buildDiagnosticReport, buildGitHubIssueUrl } from '../shared/diagnostic-report'
+import {
+  OPENMIGO_OFFICIAL_RELEASES_URL,
+  resolveOfficialReleaseTargetUrl,
+  type ManualDownloadTarget,
+} from '../shared/mac-architecture'
+import { formatUpdaterDownloadError, resolveUpdaterManualTarget } from './AppUpdateModalHost'
+import type { MacArchActionFeedback } from './updater/MacArchStartupBanner'
 import { type DataSettingsAction } from './settings/DataSettingsContent'
 import { type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
 import { modelParameterError } from '../shared/model-parameters'
@@ -204,6 +211,9 @@ export function SettingsPanel({
   const [appIconBusy, setAppIconBusy] = useState(false)
   const [runtimeSummary, setRuntimeSummary] = useState<SettingsRuntimeSummary | null>(null)
   const [aboutUpdateState, setAboutUpdateState] = useState<AboutUpdateState>({ phase: 'idle' })
+  const [macArchManualStepsOpen, setMacArchManualStepsOpen] = useState(false)
+  const [macArchBusy, setMacArchBusy] = useState(false)
+  const [macArchFeedback, setMacArchFeedback] = useState<MacArchActionFeedback | null>(null)
   const [healthSummary, setHealthSummary] = useState<AppHealthSummary | null>(null)
   const [healthSummaryLoading, setHealthSummaryLoading] = useState(false)
   const [healthSummaryError, setHealthSummaryError] = useState<string | null>(null)
@@ -589,7 +599,17 @@ export function SettingsPanel({
   useEffect(() => {
     if (!window.electronAPI?.updater) return
     const offAvail = window.electronAPI.updater.onAvailable?.((info) => {
-      setAboutUpdateState({ phase: 'available', version: info.version })
+      if (info.manualDownloadOnly) {
+        setAboutUpdateState({
+          phase: 'manual-only',
+          version: info.version,
+          message: info.guardMessage || '当前无法确认自动更新包与本机架构一致，已停止自动下载，请前往官方 Release 手动下载。',
+          targetArch: info.targetArch ?? null,
+          manualDownloadUrl: info.manualDownloadUrl,
+        })
+      } else {
+        setAboutUpdateState({ phase: 'available', version: info.version })
+      }
     })
     const offProgress = window.electronAPI.updater.onProgress?.((info) => {
       setAboutUpdateState((prev) => ({
@@ -603,6 +623,46 @@ export function SettingsPanel({
     })
     return () => { offAvail?.(); offProgress?.(); offDone?.() }
   }, [])
+
+  const handleOpenManualRelease = useCallback(async (target: ManualDownloadTarget, version?: string) => {
+    const resolvedVersion = version ?? (runtimeSummary?.appVersion && runtimeSummary.appVersion !== 'unknown' ? runtimeSummary.appVersion : undefined)
+    const fallbackUrl = resolveOfficialReleaseTargetUrl(target, resolvedVersion) || OPENMIGO_OFFICIAL_RELEASES_URL
+    const openManual = window.electronAPI?.updater?.openManualDownload
+    if (!openManual) {
+      setMacArchFeedback({
+        tone: 'danger',
+        text: '当前环境无法直接打开官方下载地址，请复制下方固定官方链接手动下载。',
+        url: fallbackUrl,
+      })
+      return
+    }
+    setMacArchBusy(true)
+    setMacArchFeedback(null)
+    try {
+      const result = await openManual({ target, version: resolvedVersion })
+      if (result.ok) {
+        setMacArchFeedback({
+          tone: 'success',
+          text: '已在系统浏览器打开 OpenMigo 官方下载页面。',
+          url: result.url ?? fallbackUrl,
+        })
+      } else {
+        setMacArchFeedback({
+          tone: 'danger',
+          text: result.message || '无法拉起系统浏览器打开官方下载地址，可复制下方官方链接手动下载。',
+          url: result.url ?? fallbackUrl,
+        })
+      }
+    } catch {
+      setMacArchFeedback({
+        tone: 'danger',
+        text: '无法拉起系统浏览器打开官方下载地址，可复制下方官方链接手动下载。',
+        url: fallbackUrl,
+      })
+    } finally {
+      setMacArchBusy(false)
+    }
+  }, [runtimeSummary?.appVersion])
 
   const handleCheckUpdate = async () => {
     if (!window.electronAPI?.updater) {
@@ -619,7 +679,17 @@ export function SettingsPanel({
       if (res && typeof res === 'object' && 'error' in res && res.error) {
         setAboutUpdateState({ phase: 'error', message: typeof res.error === 'string' ? res.error : '检查更新失败，请检查网络后重试。' })
       } else if (res && typeof res === 'object' && res.available && 'version' in res && res.version && res.version !== runtimeSummary.appVersion) {
-        setAboutUpdateState({ phase: 'available', version: String(res.version) })
+        if (res.manualDownloadOnly) {
+          setAboutUpdateState({
+            phase: 'manual-only',
+            version: String(res.version),
+            message: res.guardMessage || '当前无法确认自动更新包与本机架构一致，已停止自动下载，请前往官方 Release 手动下载。',
+            targetArch: res.targetArch ?? null,
+            manualDownloadUrl: res.manualDownloadUrl,
+          })
+        } else {
+          setAboutUpdateState({ phase: 'available', version: String(res.version) })
+        }
       } else {
         setAboutUpdateState({ phase: 'up-to-date' })
       }
@@ -634,8 +704,20 @@ export function SettingsPanel({
     setAboutUpdateState({ phase: 'downloading', version, percent: 0 })
     try {
       await window.electronAPI.updater.download()
-    } catch {
-      setAboutUpdateState({ phase: 'error', message: '下载更新失败，请稍后重试。' })
+    } catch (err) {
+      const message = formatUpdaterDownloadError(err, '下载更新失败，请稍后重试。')
+      const arch = runtimeSummary?.runtimeArch
+      if (arch?.osPlatform === 'darwin') {
+        setAboutUpdateState({
+          phase: 'error',
+          message,
+          version: version || undefined,
+          manualFallbackTarget: resolveUpdaterManualTarget(arch.expectedUpdateArch),
+          manualFallbackUrl: resolveOfficialReleaseTargetUrl(resolveUpdaterManualTarget(arch.expectedUpdateArch), version || arch.appVersion),
+        })
+      } else {
+        setAboutUpdateState({ phase: 'error', message })
+      }
     }
   }
 
@@ -1054,6 +1136,32 @@ export function SettingsPanel({
         onCheckUpdate: () => { void handleCheckUpdate() },
         onDownloadUpdate: () => { void handleDownloadUpdate() },
         onInstallUpdate: () => { void window.electronAPI?.updater?.install() },
+        onOpenManualUpdate: (target, version) => { void handleOpenManualRelease(target, version) },
+        macArch: runtimeSummary?.runtimeArch?.osPlatform === 'darwin' ? {
+          info: runtimeSummary.runtimeArch,
+          busy: macArchBusy,
+          abnormalNotice: runtimeSummary.runtimeArch.macStatus === 'unknown'
+            ? {
+                tone: 'warning',
+                text: '无法确认当前 Mac 芯片或转译状态，自动更新已暂停自动下载。请按本机芯片前往官方 Release 页面手动选择安装包。',
+              }
+            : null,
+          showManualSteps: macArchManualStepsOpen,
+          onToggleManualSteps: () => setMacArchManualStepsOpen((v) => !v),
+          onDownloadArm64: () => { void handleOpenManualRelease('arm64_dmg', runtimeSummary.runtimeArch?.appVersion) },
+          onOpenOfficialReleases: () => { void handleOpenManualRelease('release_page') },
+          feedback: macArchFeedback,
+          onCopyUrl: (url) => {
+            if (!navigator.clipboard?.writeText) {
+              setMacArchFeedback({ tone: 'warning', text: '无法写入剪贴板，请手动选中复制下方官方链接。', url })
+              return
+            }
+            void navigator.clipboard.writeText(url).then(
+              () => setMacArchFeedback({ tone: 'success', text: '已复制官方下载链接，请粘贴到浏览器打开。', url }),
+              () => setMacArchFeedback({ tone: 'warning', text: '无法写入剪贴板，请手动选中复制下方官方链接。', url }),
+            )
+          },
+        } : undefined,
         health: {
           monitoringEnabled: form.appHealthMonitoringEnabled !== 'false',
           proactiveTipsEnabled: form.appHealthProactiveTipsEnabled !== 'false',
@@ -1072,7 +1180,10 @@ export function SettingsPanel({
           const report = buildDiagnosticReport({
             appVersion: runtimeSummary?.appVersion,
             isPackaged: runtimeSummary?.isPackaged,
-            platform: navigator.platform || navigator.userAgent,
+            platform: runtimeSummary?.runtimeArch?.osPlatform ?? (navigator.platform || navigator.userAgent),
+            hardwareArch: runtimeSummary?.runtimeArch?.hardwareArch,
+            processArch: runtimeSummary?.runtimeArch?.processArch,
+            translationStatus: runtimeSummary?.runtimeArch?.translationStatus,
             activeRoleId: form.activeRoleId,
             modelBaseUrl: primaryTestTarget?.baseUrl,
             modelName: primaryTestTarget?.model,
@@ -1087,7 +1198,10 @@ export function SettingsPanel({
           const report = buildDiagnosticReport({
             appVersion: runtimeSummary?.appVersion,
             isPackaged: runtimeSummary?.isPackaged,
-            platform: navigator.platform || navigator.userAgent,
+            platform: runtimeSummary?.runtimeArch?.osPlatform ?? (navigator.platform || navigator.userAgent),
+            hardwareArch: runtimeSummary?.runtimeArch?.hardwareArch,
+            processArch: runtimeSummary?.runtimeArch?.processArch,
+            translationStatus: runtimeSummary?.runtimeArch?.translationStatus,
             activeRoleId: form.activeRoleId,
             modelBaseUrl: primaryTestTarget?.baseUrl,
             modelName: primaryTestTarget?.model,

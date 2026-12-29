@@ -28,6 +28,7 @@ import {
   openOfficialReleaseDownload,
 } from '../../electron/main/services/runtime-architecture'
 import { AppHealthMonitor } from '../../electron/main/services/app-health/monitor'
+import { isAppSettingKey } from '../../electron/main/storage/settings-store'
 
 vi.mock('electron', () => ({
   app: {
@@ -357,6 +358,7 @@ describe('Mac 架构识别、官方下载白名单与无采样诊断', () => {
     expect(taintedGeneral).not.toContain('SN123456')
     expect(taintedGeneral).not.toContain('MacBookPro18,2')
     expect(taintedGeneral).not.toContain('custom-device-id-999')
+    expect(isAppSettingKey('macArchPromptDismissedVersion')).toBe(true)
   })
 })
 

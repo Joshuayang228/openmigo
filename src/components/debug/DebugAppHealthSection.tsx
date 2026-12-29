@@ -239,7 +239,7 @@ export function DebugAppHealthSection({
             <SectionCard title="采样边界与运行架构">
               <dl className="m-0 divide-y divide-[var(--border-subtle)]">
                 {[
-                  ['架构与转译', `${summary.osPlatform} ${summary.osMajorVersion} / ${summary.processArch}（${TRANSLATION_LABELS[summary.translationStatus]}）`],
+                  ['架构与转译', `${summary.osPlatform} ${summary.osMajorVersion} · 硬件 ${summary.hardwareArch} / 运行 ${summary.processArch}（${TRANSLATION_LABELS[summary.translationStatus]}）`],
                   ['GPU 合成', GPU_LABELS[summary.gpuCompositing]],
                   ['启动阶段', `${STARTUP_LABELS[summary.startupStage]} · 启动前段未覆盖 ${fmtMs(summary.uncoveredStartupWindowMs)}`],
                   ['采样间隔', `${Math.round(summary.bufferStats.sampleIntervalMs / 1000)} 秒（窗口约 ${summary.relativeWindowSec} 秒）`],

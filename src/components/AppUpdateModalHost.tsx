@@ -1,9 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { Copy, Download, ExternalLink, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import {
+  buildOfficialMacDmgUrl,
+  buildOfficialReleaseTagUrl,
+  OPENMIGO_OFFICIAL_RELEASES_URL,
+  type MacUpdateGuardReason,
+  type MacUpdateTargetArch,
+  type ManualDownloadTarget,
+  type RuntimeArchitectureInfo,
+} from '../shared/mac-architecture'
 import { ActionButton } from './foundation/ActionButton'
+import { InlineNotice } from './foundation/InlineNotice'
 import { ModalShell } from './foundation/ModalShell'
+import {
+  MacArchManualStepsPanel,
+  type MacArchActionFeedback,
+} from './updater/MacArchStartupBanner'
+import { setUpdatePromptActive } from './updater/updater-prompt-coordination'
 
-type UpdateModalPhase = 'available' | 'downloading' | 'downloaded' | 'error'
+type UpdateModalPhase = 'available' | 'manual-only' | 'downloading' | 'downloaded' | 'error'
 
 interface UpdateModalState {
   phase: UpdateModalPhase
@@ -11,6 +26,38 @@ interface UpdateModalState {
   releaseNotesText: string
   percent: number
   errorMessage?: string
+  manualDownloadOnly: boolean
+  manualDownloadUrl?: string
+  manualReleasePageUrl?: string
+  targetArch?: MacUpdateTargetArch | null
+  guardReason?: MacUpdateGuardReason
+  guardMessage?: string
+}
+
+/**
+ * 根据目标架构解析主进程受控手动下载目标枚举（绝不信任任意外链）。
+ */
+export function resolveUpdaterManualTarget(targetArch?: MacUpdateTargetArch | null): ManualDownloadTarget {
+  if (targetArch === 'arm64') return 'arm64_dmg'
+  if (targetArch === 'x64') return 'x64_dmg'
+  return 'release_page'
+}
+
+/**
+ * 清洗自动更新下载异常为用户可读中文提示，绝不透传堆栈、内部路径或原始 IPC 前缀。
+ */
+export function formatUpdaterDownloadError(err: unknown, fallback = '下载更新失败，请检查网络后重试。'): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : ''
+  const stripped = raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, '').trim()
+  if (
+    stripped
+    && stripped.length <= 160
+    && /[\u4e00-\u9fa5]/.test(stripped)
+    && !/(?:stack|at\s+\S+\.(?:ts|js)|\/Users\/|C:\\|SELECT\s+)/i.test(stripped)
+  ) {
+    return stripped
+  }
+  return fallback
 }
 
 /**
@@ -57,32 +104,53 @@ export function formatReleaseNotesText(raw: unknown): string {
 /**
  * 全局应用更新模态弹窗宿主。
  *
- * 背景：主进程启动 3 秒后会自动检查更新并推送 `updater:available`，此前仅设置页监听导致启动更新提示丢失。
- * 设计意图：挂载于应用根部，复用 Foundation `ModalShell` 与 `ActionButton` 完整承接「发现新版本 → 下载进度 → 重启安装」闭环。
- * 关键约束：同一次应用运行内用户点击「稍后再说」的版本不再重复打扰；下载完成时若在后台下载则自动唤起安装确认。
+ * 背景：主进程启动 3 秒后会自动检查更新并推送 `updater:available`；在 macOS 下还承载架构选包保护的
+ *       手动下载回退与 Rosetta 提示合并互斥，避免与启动架构轻提示双弹叠加。
+ * 设计意图：挂载于应用根部，复用 Foundation `ModalShell` 与 `ActionButton` 完整承接「发现新版本 →
+ *           下载进度 / 手动回退 → 重启安装」闭环；非 Mac 平台行为完全不变。
+ * 关键约束：同一次应用运行内用户点击「稍后再说」的版本不再重复打扰；弹窗活跃时通过
+ *           `setUpdatePromptActive` 通知启动架构轻提示让位；所有外链均走受控 `updater.openManualDownload`。
  */
 export function AppUpdateModalHost() {
   const [state, setState] = useState<UpdateModalState | null>(null)
   const [open, setOpen] = useState(false)
+  const [runtimeArch, setRuntimeArch] = useState<RuntimeArchitectureInfo | null>(null)
+  const [showManualSteps, setShowManualSteps] = useState(false)
+  const [manualBusy, setManualBusy] = useState(false)
+  const [manualFeedback, setManualFeedback] = useState<MacArchActionFeedback | null>(null)
   const dismissedVersionRef = useRef<string | null>(null)
 
   useEffect(() => {
     const updater = typeof window !== 'undefined' ? window.electronAPI?.updater : undefined
     if (!updater) return
 
+    let cancelled = false
+    void updater.getRuntimeArch?.().then((info) => {
+      if (!cancelled && info) setRuntimeArch(info)
+    }).catch(() => {})
+
     const offAvailable = updater.onAvailable?.((info) => {
       const version = String(info?.version || '').trim()
       if (!version) return
       const releaseNotesText = formatReleaseNotesText(info?.releaseNotes)
+      const manualDownloadOnly = info?.manualDownloadOnly === true
+      setManualFeedback(null)
+      setShowManualSteps(false)
       setState((prev) => {
         if (prev && (prev.phase === 'downloading' || prev.phase === 'downloaded') && prev.version === version) {
           return prev
         }
         return {
-          phase: 'available',
+          phase: manualDownloadOnly ? 'manual-only' : 'available',
           version,
           releaseNotesText,
           percent: 0,
+          manualDownloadOnly,
+          manualDownloadUrl: info?.manualDownloadUrl,
+          manualReleasePageUrl: info?.manualReleasePageUrl,
+          targetArch: info?.targetArch ?? null,
+          guardReason: info?.guardReason,
+          guardMessage: info?.guardMessage,
         }
       })
       if (dismissedVersionRef.current !== version) {
@@ -102,21 +170,45 @@ export function AppUpdateModalHost() {
         version: version || prev?.version || '',
         releaseNotesText: prev?.releaseNotesText || '',
         percent: 100,
+        manualDownloadOnly: false,
+        manualDownloadUrl: prev?.manualDownloadUrl,
+        manualReleasePageUrl: prev?.manualReleasePageUrl,
+        targetArch: prev?.targetArch ?? null,
       }))
       setOpen(true)
     })
 
     return () => {
+      cancelled = true
       offAvailable?.()
       offProgress?.()
       offDownloaded?.()
+      setUpdatePromptActive(false)
     }
   }, [])
 
+  // 只要本运行期已收到新版本更新（已合并 Rosetta 引导），即保持互斥让位；关闭更新弹窗后不再反弹出重复启动轻提示
+  useEffect(() => {
+    setUpdatePromptActive(Boolean(state))
+  }, [state])
+
   if (!state || !open) return null
 
+  const isMac = runtimeArch?.osPlatform === 'darwin'
+    || state.manualDownloadOnly
+    || state.targetArch === 'arm64'
+    || state.targetArch === 'x64'
+  const isRosetta = runtimeArch?.shouldPromptNativeArm64 === true
+  const resolvedTargetArch = state.targetArch ?? (isMac ? runtimeArch?.expectedUpdateArch ?? null : null)
+  const resolvedManualTarget = resolveUpdaterManualTarget(resolvedTargetArch)
+  const fallbackManualUrl = state.manualDownloadUrl
+    ?? (resolvedTargetArch ? buildOfficialMacDmgUrl(state.version, resolvedTargetArch) : null)
+    ?? state.manualReleasePageUrl
+    ?? buildOfficialReleaseTagUrl(state.version)
+    ?? OPENMIGO_OFFICIAL_RELEASES_URL
+
   const handleDismiss = () => {
-    if (state.phase === 'available' || state.phase === 'error') {
+    if (state.phase === 'available' || state.phase === 'manual-only' || state.phase === 'error') {
       dismissedVersionRef.current = state.version
     }
     setOpen(false)
@@ -125,12 +217,63 @@ export function AppUpdateModalHost() {
   const handleDownload = async () => {
     const updater = window.electronAPI?.updater
     if (!updater) return
+    setManualFeedback(null)
     setState((prev) => (prev ? { ...prev, phase: 'downloading', percent: 0, errorMessage: undefined } : prev))
     try {
       await updater.download()
-    } catch {
-      setState((prev) => (prev ? { ...prev, phase: 'error', errorMessage: '下载更新失败，请检查网络后重试。' } : prev))
+    } catch (err) {
+      const message = formatUpdaterDownloadError(err, '下载更新失败，请检查网络后重试。')
+      setState((prev) => (prev ? { ...prev, phase: 'error', errorMessage: message } : prev))
     }
+  }
+
+  const handleManualDownload = async () => {
+    const openManual = window.electronAPI?.updater?.openManualDownload
+    if (!openManual) {
+      setManualFeedback({
+        tone: 'danger',
+        text: '当前环境无法拉起系统浏览器，请复制下方官方链接后手动下载安装包。',
+        url: fallbackManualUrl,
+      })
+      return
+    }
+    setManualBusy(true)
+    setManualFeedback(null)
+    try {
+      const result = await openManual({ target: resolvedManualTarget, version: state.version })
+      if (result.ok) {
+        setManualFeedback({
+          tone: 'success',
+          text: '已在系统浏览器打开官方 Release 下载地址，请下载完成后手动替换应用。',
+          url: result.url ?? fallbackManualUrl,
+        })
+      } else {
+        setManualFeedback({
+          tone: 'danger',
+          text: result.message || '无法拉起系统浏览器打开官方下载地址，可复制下方官方链接手动下载。',
+          url: result.url ?? fallbackManualUrl,
+        })
+      }
+    } catch {
+      setManualFeedback({
+        tone: 'danger',
+        text: '无法拉起系统浏览器打开官方下载地址，可复制下方官方链接手动下载。',
+        url: fallbackManualUrl,
+      })
+    } finally {
+      setManualBusy(false)
+    }
+  }
+
+  const handleCopyManualUrl = (url: string) => {
+    if (!navigator.clipboard?.writeText) {
+      setManualFeedback({ tone: 'warning', text: '无法写入剪贴板，请手动选中复制下方官方链接。', url })
+      return
+    }
+    void navigator.clipboard.writeText(url).then(
+      () => setManualFeedback({ tone: 'success', text: '已复制官方下载链接，请粘贴到浏览器打开。', url }),
+      () => setManualFeedback({ tone: 'warning', text: '无法写入剪贴板，请手动选中复制下方官方链接。', url }),
+    )
   }
 
   const handleInstall = () => {
@@ -145,14 +288,26 @@ export function AppUpdateModalHost() {
     ? `正在下载安装包（${state.percent}%），可切到后台继续使用。`
     : state.phase === 'downloaded'
       ? '重启 OpenMigo 即可完成更新安装，你的本地对话与伙伴数据不会丢失。'
-      : '建议更新以获得最新功能优化与稳定性修复。'
+      : state.phase === 'manual-only'
+        ? (state.guardMessage || '当前无法确认自动更新包与本机芯片匹配，已停止自动下载；请从官方 Release 手动下载对应安装包。')
+        : isRosetta
+          ? '已合并 Apple 芯片原生版引导：本次更新将核验并优先提供 arm64 安装包，安装受限时也可手动下载替换。'
+          : '建议更新以获得最新功能优化与稳定性修复。'
+
+  const manualButtonLabel = resolvedManualTarget === 'arm64_dmg'
+    ? '前往官方下载 Apple 芯片版'
+    : resolvedManualTarget === 'x64_dmg'
+      ? '前往官方下载 Intel 版'
+      : '前往官方 Release 下载'
+
+  const showManualFallback = isMac && (state.phase === 'manual-only' || state.phase === 'error')
 
   return (
     <ModalShell
       open={open}
       onClose={handleDismiss}
       ariaLabel={title}
-      panelClassName="w-full max-w-[440px] p-5"
+      panelClassName="w-full max-w-[460px] p-5"
       closeOnBackdrop={state.phase !== 'downloading'}
       closeOnEscape
       testId="app-update-modal"
@@ -200,9 +355,45 @@ export function AppUpdateModalHost() {
           )}
 
           {state.phase === 'error' && state.errorMessage && (
-            <p role="alert" className="text-[12px] leading-5" style={{ color: 'var(--danger)' }}>
+            <InlineNotice tone="danger" testId="app-update-error">
               {state.errorMessage}
-            </p>
+            </InlineNotice>
+          )}
+
+          {state.phase === 'manual-only' && (
+            <InlineNotice tone="warning" testId="app-update-manual-only-notice">
+              {state.guardMessage || '已停止自动下载，请点击下方按钮前往官方 Release 手动下载对应芯片安装包。'}
+            </InlineNotice>
+          )}
+
+          {manualFeedback && (
+            <InlineNotice
+              tone={manualFeedback.tone}
+              testId="app-update-manual-feedback"
+              action={manualFeedback.url ? (
+                <ActionButton
+                  size="sm"
+                  onClick={() => handleCopyManualUrl(manualFeedback.url!)}
+                  data-testid="app-update-copy-manual-url"
+                >
+                  <Copy size={12} aria-hidden="true" />
+                  复制官方链接
+                </ActionButton>
+              ) : undefined}
+            >
+              <div className="space-y-1">
+                <div>{manualFeedback.text}</div>
+                {manualFeedback.url && (
+                  <div className="break-all font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {manualFeedback.url}
+                  </div>
+                )}
+              </div>
+            </InlineNotice>
+          )}
+
+          {showManualFallback && showManualSteps && (
+            <MacArchManualStepsPanel testId="app-update-manual-steps" />
           )}
 
           {state.releaseNotesText ? (
@@ -220,7 +411,16 @@ export function AppUpdateModalHost() {
           ) : null}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t pt-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
+          {showManualFallback && (
+            <ActionButton
+              size="sm"
+              onClick={() => setShowManualSteps((v) => !v)}
+              data-testid="app-update-manual-steps-toggle"
+            >
+              {showManualSteps ? '收起替换说明' : '替换说明'}
+            </ActionButton>
+          )}
           <ActionButton onClick={handleDismiss} data-testid="app-update-dismiss">
             {state.phase === 'downloading' ? '后台下载' : state.phase === 'downloaded' ? '稍后重启' : '稍后再说'}
           </ActionButton>
@@ -234,11 +434,34 @@ export function AppUpdateModalHost() {
               <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
               下载中 {state.percent}%
             </ActionButton>
-          ) : (
-            <ActionButton tone="accent" variant="solid" onClick={() => { void handleDownload() }} data-testid="app-update-download">
-              <Download size={13} aria-hidden="true" />
-              {state.phase === 'error' ? '重试下载' : '立即下载'}
+          ) : state.phase === 'manual-only' ? (
+            <ActionButton
+              tone="accent"
+              variant="solid"
+              disabled={manualBusy}
+              onClick={() => { void handleManualDownload() }}
+              data-testid="app-update-manual-download"
+            >
+              <ExternalLink size={13} aria-hidden="true" />
+              {manualButtonLabel}
             </ActionButton>
+          ) : (
+            <>
+              {showManualFallback && (
+                <ActionButton
+                  disabled={manualBusy}
+                  onClick={() => { void handleManualDownload() }}
+                  data-testid="app-update-manual-download"
+                >
+                  <ExternalLink size={13} aria-hidden="true" />
+                  {manualButtonLabel}
+                </ActionButton>
+              )}
+              <ActionButton tone="accent" variant="solid" onClick={() => { void handleDownload() }} data-testid="app-update-download">
+                <Download size={13} aria-hidden="true" />
+                {state.phase === 'error' ? '重试下载' : '立即下载'}
+              </ActionButton>
+            </>
           )}
         </div>
       </div>

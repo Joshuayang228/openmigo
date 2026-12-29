@@ -237,6 +237,8 @@ export interface AppSettings {
   appHealthMonitoringEnabled: string
   /** 严重卡顿恢复后的伙伴主动轻提示开关（true | false）；默认开启且独立可关，受既有静音/勿扰/每日额度制约 */
   appHealthProactiveTipsEnabled: string
+  /** macOS Rosetta 误装启动轻提示已关闭的应用版本号（空串表示未关闭；同版本重启不再打扰，升级后自动恢复） */
+  macArchPromptDismissedVersion: string
 }
 
 export function isAppSettingKey(key: string): key is keyof AppSettings {
@@ -307,6 +309,7 @@ function getDefaults(): AppSettings {
     // 正式设置开关已回流至「关于 OpenMigo」，按施工合同默认开启，关闭即清空样本且主动提醒独立可关。
     appHealthMonitoringEnabled: 'true',
     appHealthProactiveTipsEnabled: 'true',
+    macArchPromptDismissedVersion: '',
   }
 }
 

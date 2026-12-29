@@ -139,6 +139,8 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
       'src/components/playground/SettingsExperienceCandidate.tsx',
       'src/components/playground/ChatDisplayCandidate.tsx',
       'src/components/playground/MacArchitectureCandidate.tsx',
+      'src/components/updater/MacArchStartupBanner.tsx',
+      'src/components/updater/MacArchAboutSection.tsx',
     ]
     for (const file of isolatedFiles) {
       const hits = collectForbiddenCodeHits(file, readFileSync(resolve(file), 'utf8'))
@@ -171,9 +173,36 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
       status: 'playground',
       sourcePath: 'src/components/playground/MacArchitectureCandidate.tsx',
     })
+    expect(UI_COMPONENT_REGISTRY['state.mac-arch-startup-banner']).toMatchObject({
+      status: 'adopted',
+      sourcePath: 'src/components/updater/MacArchStartupBanner.tsx',
+    })
+    expect(UI_COMPONENT_REGISTRY['layout.mac-arch-about-section']).toMatchObject({
+      status: 'adopted',
+      sourcePath: 'src/components/updater/MacArchAboutSection.tsx',
+    })
     expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].sourcePaths).toContain('src/components/settings/SettingsWorkbench.tsx')
     expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].formalEntryPaths).toContain('src/components/settings/SettingsWorkbench.tsx')
     expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].sourcePaths).toContain('src/components/playground/ChatDisplayCandidate.tsx')
     expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].sourcePaths).toContain('src/components/playground/MacArchitectureCandidate.tsx')
+    expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].formalEntryPaths).toContain('src/components/updater/MacArchStartupHost.tsx')
+    expect(PRODUCT_EXPERIENCE_REGISTRY['experience.settings'].formalEntryPaths).toContain('src/components/updater/MacArchAboutSection.tsx')
+  })
+
+  it('正式入口与 Playground Mac 架构引导单源复用 MacArchStartupBanner 与 MacArchAboutSection，无重复布局副本', () => {
+    const bannerPath = 'src/components/updater/MacArchStartupBanner.tsx'
+    const aboutSectionPath = 'src/components/updater/MacArchAboutSection.tsx'
+    const { inspect } = collectRenderedSymbols([
+      'src/components/updater/MacArchStartupHost.tsx',
+      'src/components/settings/AboutSettingsContent.tsx',
+      'src/components/playground/MacArchitectureCandidate.tsx',
+      bannerPath,
+      aboutSectionPath,
+    ])
+
+    expect(inspect('src/components/updater/MacArchStartupHost.tsx').get(resolve(bannerPath))?.has('MacArchStartupBanner')).toBe(true)
+    expect(inspect('src/components/playground/MacArchitectureCandidate.tsx').get(resolve(bannerPath))?.has('MacArchStartupBanner')).toBe(true)
+    expect(inspect('src/components/settings/AboutSettingsContent.tsx').get(resolve(aboutSectionPath))?.has('MacArchAboutSection')).toBe(true)
+    expect(inspect('src/components/playground/MacArchitectureCandidate.tsx').get(resolve(aboutSectionPath))?.has('MacArchAboutSection')).toBe(true)
   })
 })

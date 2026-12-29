@@ -1,7 +1,7 @@
 # Mac 架构识别、更新与原生版引导
 
-> 状态：进行中（步骤 1–2 已实施，待 Playground 验收后执行步骤 3 正式回流）
-> 生命周期：进行中
+> 生命周期：已完成施工快照（冻结）
+> 冻结日期：2026-12-29（步骤 1–3 全部落地并完成单源正式回流；当前能力与验收事实已沉淀至 `docs/modules/agent-runtime.md`、`docs/architecture.md` 与 `docs/quality.md`；真实 Mac / Rosetta 实机替换安装证据仍由后续真机验证补齐）
 
 ## 背景与目标
 
