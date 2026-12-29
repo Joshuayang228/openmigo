@@ -1,6 +1,6 @@
 # 项目进度
 
-Mac 原生版提醒已精简。更新弹窗在自动下载受阻时突出手动下载，「关于」页在操作旁显示结果。
+v0.1.14 新增 Mac 原生版提醒与更新选包保护。更新弹窗在自动下载受阻时突出手动下载，「关于」页在操作旁显示结果。
 
 Mac 架构识别、自动更新选包保护与原生版引导已完成[施工合同](./requirements/mac-architecture.md)步骤 1–3 全量正式回流并冻结：正式启动条（`MacArchStartupHost` + `macArchPromptDismissedVersion` 按版本持久免打扰）、更新弹窗互斥合并与手动/运行期失败回退（`AppUpdateModalHost`）、正式设置关于页与 Debug 系统页架构展示（非 Mac 不变）均已落地；Playground「设置 → Mac 架构引导」去掉重复布局改为单源复用正式展示组件并保留隔离四态夹具，已完成模拟单测与瓷青宽屏/曜石窄屏正式 UI E2E（真实 Mac / Rosetta 实机替换安装待后续真机验证）。
 

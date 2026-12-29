@@ -5,6 +5,17 @@
 
 ---
 
+## v0.1.14 (2026-12-29)
+
+- 在 Apple 芯片的 Mac 上运行 Intel 版时，启动后会提示换用原生版。关闭后本版本不再提醒，仍可在「设置 → 关于 OpenMigo」查看替换步骤。
+- Mac 自动更新会核对目标架构和安装包校验值。无法确认匹配时会停止下载，并提供官方手动下载入口。
+- 诊断报告分别显示硬件架构、应用运行架构和转译状态，方便排查卡顿。
+- 精简窄窗口下的提示。浏览器打不开时，可直接复制官方下载链接。
+
+在 Apple 菜单中打开「关于本机」。Apple 芯片（M 系列）选 [arm64 版](https://github.com/Joshuayang228/openmigo/releases/download/v0.1.14/OpenMigo_0.1.14_arm64.dmg)，Intel 处理器选 [x64 版](https://github.com/Joshuayang228/openmigo/releases/download/v0.1.14/OpenMigo_0.1.14_x64.dmg)。手动切换时，先退出 OpenMigo，再将新应用拖入「应用程序」并选择「替换」。
+
+[下载 Windows x64 安装包](https://github.com/Joshuayang228/openmigo/releases/download/v0.1.14/OpenMigo_0.1.14_x64.exe)
+
 ## v0.1.13 (2026-12-29)
 
 - 遇到输入延迟或界面卡顿时，可在「设置 → 关于 OpenMigo」查看性能报告，了解可能的原因和处理建议。监测默认开启，可随时关闭或清除本地记录。
