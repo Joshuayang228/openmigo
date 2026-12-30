@@ -1,5 +1,7 @@
 # 记忆（memory）
 
+2026-12-31 复核（对话显示与模型自定义 P1 存储边界）：`storage/settings-store.ts` 新增 `chatDisplayPreferences`、`llmGenerationParamsEnabled`、`llmThinkingEffortEnabled` 与 `llmThinkingEffort` 四个普通偏好设置键；`storage/session-store.ts` 为 `messages` 表幂等补列 `display_meta TEXT` 仅用于持久化助手消息的展示元数据（实际模型、耗时、实际用量与思考回看），损坏 JSON 降级为 `undefined` 不影响历史加载或分支复制；不修改长期记忆表结构、本地 BM25 召回、画像提炼或模型协议历史回放。
+
 语音设置只保存连接引用、授权、开关与音色偏好。录音和播放缓冲不进入记忆库，转写结果需由用户发送后才按正常聊天流程处理。
 
 应用卡顿监测样本只存在本次运行的内存缓冲中，关闭监测会清空样本。伙伴的卡顿提醒和本地报告预览都不写入对话。用户授权 `app_diagnostics` 后，工具返回的脱敏摘要会进入模型请求和对话历史。清空采样不会删除已有对话记录。

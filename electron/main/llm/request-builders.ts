@@ -12,6 +12,7 @@ import type {
   ResponseFormat,
   ToolDefinition,
 } from '../../../src/shared/types'
+import { resolveOpenAIRequestConstraints, resolveOpenAIThinkingPatch } from '../../../src/shared/model-thinking'
 
 /** 将 ChatMessage[] 转为 OpenAI 兼容消息格式，供三家适配器继续转换。 */
 export function buildOpenAICompatibleMessages(
@@ -159,10 +160,22 @@ export function buildOpenAIRequest(input: {
     stream: true,
     stream_options: { include_usage: true },
   }
-  if (config.temperature !== undefined) body.temperature = config.temperature
-  if (config.topP !== undefined) body.top_p = config.topP
-  if (config.maxTokens !== undefined) body.max_tokens = config.maxTokens
-  if (config.thinking) body.thinking = config.thinking
+  const thinkingPatch = config.thinking ? {} : resolveOpenAIThinkingPatch(config)
+  const requestConstraints = resolveOpenAIRequestConstraints(config)
+  const omitSamplingParams = Boolean(thinkingPatch.omitSamplingParams || requestConstraints.omitSamplingParams)
+  if (!omitSamplingParams) {
+    if (config.temperature !== undefined) body.temperature = config.temperature
+    if (config.topP !== undefined) body.top_p = config.topP
+  }
+  if (config.maxTokens !== undefined) {
+    body[requestConstraints.maxTokensField] = config.maxTokens
+  }
+  if (config.thinking) {
+    body.thinking = config.thinking
+  } else {
+    if (thinkingPatch.thinking) body.thinking = thinkingPatch.thinking
+    if (thinkingPatch.reasoning_effort) body.reasoning_effort = thinkingPatch.reasoning_effort
+  }
   if (responseFormat && responseFormat.type !== 'text') body.response_format = responseFormat
   if (tools && tools.length > 0) body.tools = tools.map(toOpenAITool)
 

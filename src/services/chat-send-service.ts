@@ -6,7 +6,8 @@
  * 关键约束：不直接 import App.tsx 或任何页面组件；通过显式参数接收 IPC 与回调，确保任何异常路径均释放流式锁与监听器。
  */
 
-import type { AgentStreamEvent, ChatMessage, ImageAttachment } from '../shared/types'
+import type { AgentStreamEvent, ChatMessage, ImageAttachment, WorkspaceChatContext } from '../shared/types'
+import type { ThinkingEffort } from '../shared/model-thinking'
 import type { SessionSummary } from '../stores/session-store'
 import { formatAnnotationQueueForChat, type AnnotationQueueItem } from '../components/chat/right-dock/preview/annotation-format'
 import { resetReasoning } from '../components/chat/callbacks'
@@ -158,9 +159,11 @@ export async function buildUserMessageContent(input: {
 export interface ExecuteChatTurnInput {
   sessionId: string | null
   activeRoleId: string
+  activeModel?: string
   userMsg: ChatMessage
   previewTitle: string
   goalMode: boolean
+  thinkingEffort?: ThinkingEffort
   genId: () => string
   onSessionCreated: (session: SessionSummary) => void
   onStartTurn?: () => void
@@ -169,7 +172,7 @@ export interface ExecuteChatTurnInput {
   api: {
     createSession: () => Promise<{ id: string; createdAt?: number; roleId?: string; sessionKind?: string }>
     getSession: (sid: string) => Promise<{ messages: ChatMessage[] } | null>
-    sendChat: (sid: string, msg: ChatMessage, opts?: { goalMode?: boolean }) => Promise<unknown>
+    sendChat: (sid: string, msg: ChatMessage, opts?: WorkspaceChatContext) => Promise<unknown>
     onChatEvent: (cb: (ev: AgentStreamEvent) => void) => () => void
     onConfirmRequest: (cb: (data: { sessionId: string; requestId: string; name: string; args: Record<string, unknown> }) => void) => () => void
   }
@@ -212,6 +215,8 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
     reasoning: resetReasoning(),
     thinkingExpanded: false,
     usage: null,
+    turnStartedAt: Date.now(),
+    turnModel: input.activeModel || null,
     turnCitations: [],
   }))
 
@@ -245,16 +250,28 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
   })
 
   try {
-    await input.api.sendChat(sid, input.userMsg, input.goalMode ? { goalMode: true } : undefined)
+    const sendContext: WorkspaceChatContext | undefined = (input.goalMode || input.thinkingEffort)
+      ? {
+          ...(input.goalMode ? { goalMode: true } : {}),
+          ...(input.thinkingEffort ? { thinkingEffort: input.thinkingEffort } : {}),
+        }
+      : undefined
+    await input.api.sendChat(sid, input.userMsg, sendContext)
     await eventsCompleted
     if (!turnFailed && isCurrentTurnForeground()) {
+      const liveMessages = useChatTurnStore.getState().messages
+      const liveLastAssistantMeta = [...liveMessages].reverse().find((m) => m.role === 'assistant')?.displayMeta
       const session = await input.api.getSession(sid)
       if (session && isCurrentTurnForeground()) {
         const cites = useChatTurnStore.getState().turnCitations
         const msgs = session.messages.map((m) => ({ ...m }))
-        for (let i = msgs.length - 1; cites.length && i >= 0; i--) {
+        for (let i = msgs.length - 1; i >= 0; i--) {
           if (msgs[i].role === 'assistant') {
-            msgs[i] = { ...msgs[i], memoryCitations: cites }
+            msgs[i] = {
+              ...msgs[i],
+              ...(cites.length ? { memoryCitations: cites } : {}),
+              ...(liveLastAssistantMeta ? { displayMeta: { ...liveLastAssistantMeta, ...msgs[i].displayMeta } } : {}),
+            }
             break
           }
         }

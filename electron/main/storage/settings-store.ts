@@ -5,6 +5,7 @@ import { assertEncryptionPersisted, ensureEncryptionPersisted } from './encrypti
 import { createLogger } from '../utils/logger'
 import { invalidateCompanionLifecycle } from '../utils/companion-lifecycle'
 import type { ModelConfigurationInput } from '../../../src/shared/types'
+import { DEFAULT_CHAT_DISPLAY_PREFERENCES_JSON } from '../../../src/shared/chat-display'
 import type { Database } from 'sql.js'
 
 const log = createLogger('SettingsStore')
@@ -123,6 +124,14 @@ export interface AppSettings {
   llmTemperature: string
   llmTopP: string
   llmMaxTokens: string
+  /** 是否启用主对话自定义生成参数（true | false）；关闭时保留已填草稿并沿用模型默认 */
+  llmGenerationParamsEnabled: string
+  /** 是否启用主对话自定义思考强度（true | false）；关闭时沿用模型默认 */
+  llmThinkingEffortEnabled: string
+  /** 主对话默认思考强度：off | low | medium | high | max */
+  llmThinkingEffort: string
+  /** 对话显示七项独立偏好 JSON（沉浸 / 标准 / 专业三预设由此派生） */
+  chatDisplayPreferences: string
   systemPrompt: string
   /** 当前活跃主角（Companion Role Pack id） */
   activeRoleId: string
@@ -272,6 +281,10 @@ function getDefaults(): AppSettings {
     llmTemperature: '0.7',
     llmTopP: '1',
     llmMaxTokens: '',
+    llmGenerationParamsEnabled: 'false',
+    llmThinkingEffortEnabled: 'false',
+    llmThinkingEffort: 'medium',
+    chatDisplayPreferences: DEFAULT_CHAT_DISPLAY_PREFERENCES_JSON,
     systemPrompt: '',
     activeRoleId: 'luffy',
     universeId: 'default',

@@ -3,15 +3,29 @@ import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 import { ChevronRight, LoaderCircle } from 'lucide-react'
 import { ActionButton } from '../foundation/ActionButton'
 import { InlineNotice } from '../foundation/InlineNotice'
+import { SelectField } from '../foundation/SelectField'
 import { TextField } from '../foundation/TextField'
-import { SettingCard } from './SettingsFields'
+import { SettingCard, SettingRow, SettingSwitch } from './SettingsFields'
 import { MODEL_PARAMETER_LIMITS, modelParameterError, type ModelParameterKey } from '../../shared/model-parameters'
-import type { LLMConnectionTestResult } from '../../shared/types'
+import {
+  detectModelThinkingCapability,
+  resolveSupportedEffort,
+  THINKING_EFFORT_LABELS,
+  type ThinkingEffort,
+} from '../../shared/model-thinking'
+import type { LLMConnectionTestResult, LLMProvider } from '../../shared/types'
 
 interface Props {
   values: Partial<Record<ModelParameterKey, string>>
   onChange: (key: ModelParameterKey, value: string) => void
   dailyTokenUsed?: number
+  primaryModelMeta?: { baseUrl?: string; model?: string; provider?: LLMProvider } | null
+  thinkingEffortEnabled?: boolean
+  onThinkingEffortEnabledChange?: (enabled: boolean) => void
+  thinkingEffort?: ThinkingEffort
+  onThinkingEffortChange?: (effort: ThinkingEffort) => void
+  generationParamsEnabled?: boolean
+  onGenerationParamsEnabledChange?: (enabled: boolean) => void
   testIdentity: string
   testTarget?: string
   onTest: () => Promise<LLMConnectionTestResult>
@@ -25,7 +39,24 @@ interface Props {
  * 用配置身份及请求代际丢弃迟到结果，不把旧连接测试成功显示到新连接；卸载同样失效。
  * 按钮始终保留同一操作槽，候选回调不得触达真实配置或网络。
  */
-export function ModelAdvancedSettings({ values, onChange, dailyTokenUsed, testIdentity, testTarget, onTest, saveFailed, onRetrySave, testIdPrefix = 'settings-' }: Props) {
+export function ModelAdvancedSettings({
+  values,
+  onChange,
+  dailyTokenUsed,
+  primaryModelMeta,
+  thinkingEffortEnabled = false,
+  onThinkingEffortEnabledChange,
+  thinkingEffort = 'medium',
+  onThinkingEffortChange,
+  generationParamsEnabled = false,
+  onGenerationParamsEnabledChange,
+  testIdentity,
+  testTarget,
+  onTest,
+  saveFailed,
+  onRetrySave,
+  testIdPrefix = 'settings-',
+}: Props) {
   const [expanded, setExpanded] = useState(false)
   const [state, setState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState('')
@@ -40,6 +71,11 @@ export function ModelAdvancedSettings({ values, onChange, dailyTokenUsed, testId
     setMessage('')
     return () => { invalidateRequests(request); pending.current = false }
   }, [testIdentity])
+  const thinkingCapability = detectModelThinkingCapability(primaryModelMeta)
+  const effectiveEffort = resolveSupportedEffort(thinkingCapability, thinkingEffort)
+    ?? thinkingCapability.supportedEfforts[0]
+    ?? 'medium'
+
   const test = async () => {
     if (pending.current || !testTarget) return
     pending.current = true
@@ -69,14 +105,14 @@ export function ModelAdvancedSettings({ values, onChange, dailyTokenUsed, testId
       <TextField type="number" min={limits.min} max={limits.max} step={limits.step} placeholder={placeholder} aria-label={limits.label}
         value={rawValue} onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(key, event.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
         className="theme-input mt-1.5 w-full rounded-[var(--radius-md)] border px-2.5 py-2 text-[12.5px]" />
-      {error && <span id={errorId} className="mt-1 block text-[11.5px]" style={{ color: 'var(--danger)' }}>{error}</span>}
+      {error && <span id={errorId} role="alert" className="mt-1 block text-[11.5px]" style={{ color: 'var(--danger)' }}>{error}</span>}
     </label>
   }
   return <SettingCard testId={`${testIdPrefix}model-advanced`}>
     <ActionButton onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId}
       className="w-full gap-3 border-0 p-0 text-left" style={{ justifyContent: 'space-between' }} data-testid={`${testIdPrefix}model-advanced-toggle`}>
       <span className="min-w-0"><span className="block text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>高级设置</span>
-        <span className="mt-1 block text-[12px]" style={{ color: 'var(--text-muted)' }}>运行预算、生成参数与连通性测试</span></span>
+        <span className="mt-1 block text-[12px]" style={{ color: 'var(--text-muted)' }}>思考强度、运行预算、生成参数与连通性测试</span></span>
       <ChevronRight size={14} className={`shrink-0 transition ${expanded ? 'rotate-90' : ''}`} aria-hidden="true" />
     </ActionButton>
     {expanded && <div id={panelId} className="mt-4 space-y-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -100,17 +136,61 @@ export function ModelAdvancedSettings({ values, onChange, dailyTokenUsed, testId
           </div>
         )
       })()}
+      {onThinkingEffortEnabledChange && (
+        <div className="space-y-2 border-b pb-3.5" style={{ borderColor: 'var(--border-subtle)' }} data-testid={`${testIdPrefix}model-thinking`}>
+          <SettingSwitch
+            label="自定义思考强度"
+            testId={`${testIdPrefix}custom-effort`}
+            checked={thinkingCapability.supported && thinkingEffortEnabled}
+            disabled={!thinkingCapability.supported}
+            description={thinkingCapability.supported ? '仅设置主对话默认值，本次对话的选择优先。' : '当前模型不支持调节，沿用模型默认。'}
+            onChange={onThinkingEffortEnabledChange}
+          />
+          {thinkingCapability.supported && thinkingEffortEnabled && onThinkingEffortChange && (
+            <SettingRow label="默认强度">
+              <SelectField
+                aria-label="默认强度"
+                data-testid={`${testIdPrefix}model-thinking-effort`}
+                className="theme-input max-w-full rounded-[var(--radius-control)] border px-2.5 py-1.5 text-[12px]"
+                style={{ width: '7.5rem' }}
+                value={effectiveEffort}
+                onChange={(event) => onThinkingEffortChange(event.target.value as ThinkingEffort)}
+              >
+                {thinkingCapability.supportedEfforts.map((level) => (
+                  <option key={level} value={level}>{THINKING_EFFORT_LABELS[level]}</option>
+                ))}
+              </SelectField>
+            </SettingRow>
+          )}
+        </div>
+      )}
       <div className="space-y-3" data-testid={`${testIdPrefix}model-budget`}>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           {field('sessionTokenBudget')}
           {field('dailyTokenBudget')}
-          {field('llmMaxTokens', '留空沿用模型默认')}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {field('llmTemperature')}
-          {field('llmTopP')}
-        </div>
-        <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>预算填 0 表示不限制；最大输出留空或填 0 沿用模型默认；Temperature 建议 0–2，Top-P 建议 0–1。</p>
+        <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>预算填 0 表示不限制。</p>
+      </div>
+      <div className="space-y-3 border-t pt-3.5" style={{ borderColor: 'var(--border-subtle)' }} data-testid={`${testIdPrefix}model-generation`}>
+        {onGenerationParamsEnabledChange && (
+          <SettingSwitch
+            label="自定义生成参数"
+            testId={`${testIdPrefix}custom-generation`}
+            checked={generationParamsEnabled}
+            description="关闭时沿用模型默认，保留填写的数值。"
+            onChange={onGenerationParamsEnabledChange}
+          />
+        )}
+        {(generationParamsEnabled || !onGenerationParamsEnabledChange) && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {field('llmTemperature')}
+              {field('llmTopP')}
+              {field('llmMaxTokens', '留空沿用模型默认')}
+            </div>
+            <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>最大输出留空或填 0 沿用模型默认；Temperature 建议 0–2，Top-P 建议 0–1。</p>
+          </>
+        )}
       </div>
       {saveFailed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--danger)' }}>设置未保存，修改仍保留。<ActionButton onClick={onRetrySave}>重试保存</ActionButton></div>}
       <div className="flex min-w-0 flex-wrap items-center gap-3 border-t pt-3.5" style={{ borderColor: 'var(--border-subtle)' }}>

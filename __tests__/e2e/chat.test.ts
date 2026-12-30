@@ -1224,7 +1224,7 @@ for (const theme of ['porcelain-blue', 'yao-stone', 'song-smoke', 'deep-plum']) 
         localStorage.setItem('theme', theme)
         const api = (window as any).electronAPI
         const connections = [{ id: 'primary', name: '主连接', baseUrl: 'http://127.0.0.1:11434/v1', provider: 'openai', model: 'primary-model', enabled: true, models: [{ id: 'primary-model', enabled: true }] }]
-        const values: Record<string, string> = { llmConnectionReady: 'true', modelConnections: JSON.stringify(connections), modelRoutes: JSON.stringify([{ purpose: 'primary', connectionId: 'primary', model: 'primary-model', enabled: true }]), llmTemperature: '0.7', sessionTokenBudget: '0', dailyTokenBudget: '0' }
+        const values: Record<string, string> = { llmConnectionReady: 'true', modelConnections: JSON.stringify(connections), modelRoutes: JSON.stringify([{ purpose: 'primary', connectionId: 'primary', model: 'primary-model', enabled: true }]), llmGenerationParamsEnabled: 'true', llmTemperature: '0.7', sessionTokenBudget: '0', dailyTokenBudget: '0' }
         const state = { values, writes: [] as unknown[], failSave: false, tested: [] as unknown[], pending: [] as Array<{ resolve: (value: unknown) => void; reject: (error: Error) => void }> }
         ;(window as any).__advanced = state
         api.settings.get = async () => ({ ...values })

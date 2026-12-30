@@ -25,6 +25,8 @@ import {
   type AppHealthSummary,
 } from '../../shared/app-health'
 import { CONNECTION_PRESETS, providerSource } from '../../shared/model-connection-form'
+import { DEFAULT_CHAT_DISPLAY_PREFERENCES, type ChatDisplayPreferences } from '../../shared/chat-display'
+import { type ThinkingEffort } from '../../shared/model-thinking'
 import { resolveRoutedConfigs } from '../../shared/model-routing'
 import { PLAYGROUND_PERSONAS, type PlaygroundPersona } from '../../shared/playground-journey-fixtures'
 import { DEFAULT_WAKE_SHORTCUT, type CustomShortcutMap } from '../../shared/shortcuts'
@@ -390,6 +392,7 @@ export function SettingsExperienceCandidate({
   const [customShortcuts, setCustomShortcuts] = useState<CustomShortcutMap>({})
   const [closeToTray, setCloseToTray] = useState(true)
   const [autoStartOnLogin, setAutoStartOnLogin] = useState(false)
+  const [chatDisplay, setChatDisplay] = useState<ChatDisplayPreferences>(() => ({ ...DEFAULT_CHAT_DISPLAY_PREFERENCES }))
 
   // 伙伴与相处内存状态
   const [expertise, setExpertise] = useState<CompanionExpertise>('auto')
@@ -425,6 +428,9 @@ export function SettingsExperienceCandidate({
     llmTopP: '1',
     llmMaxTokens: '',
   })
+  const [thinkingEffortEnabled, setThinkingEffortEnabled] = useState(false)
+  const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>('medium')
+  const [generationParamsEnabled, setGenerationParamsEnabled] = useState(false)
   const [webSearchProvider, setWebSearchProvider] = useState<WebSearchProvider>('deepseek')
   const [webSearchHasApiKey, setWebSearchHasApiKey] = useState(false)
 
@@ -937,6 +943,8 @@ export function SettingsExperienceCandidate({
           onCloseToTrayChange: setCloseToTray,
           autoStartOnLogin,
           onAutoStartOnLoginChange: setAutoStartOnLogin,
+          chatDisplay,
+          onChatDisplayChange: setChatDisplay,
         }}
         companion={{
           activeCompanion: {
@@ -1042,6 +1050,15 @@ export function SettingsExperienceCandidate({
             values: modelParams,
             onChange: (key, value) => setModelParams((current) => ({ ...current, [key]: value })),
             dailyTokenUsed: 128400,
+            primaryModelMeta: primaryTarget
+              ? { baseUrl: primaryTarget.baseUrl, model: primaryTarget.model, provider: primaryTarget.provider }
+              : null,
+            thinkingEffortEnabled,
+            onThinkingEffortEnabledChange: setThinkingEffortEnabled,
+            thinkingEffort,
+            onThinkingEffortChange: setThinkingEffort,
+            generationParamsEnabled,
+            onGenerationParamsEnabledChange: setGenerationParamsEnabled,
             saveFailed: modelSaveFailed,
             onRetrySave: () => {
               setModelSaveFailed(false)

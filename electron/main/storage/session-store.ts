@@ -86,6 +86,7 @@ async function ensureSessionColumns(): Promise<void> {
   if (!msgColumns.has('images')) db.run('ALTER TABLE messages ADD COLUMN images TEXT')
   if (!msgColumns.has('generated_images')) db.run('ALTER TABLE messages ADD COLUMN generated_images TEXT')
   if (!msgColumns.has('system_reminder')) db.run('ALTER TABLE messages ADD COLUMN system_reminder TEXT')
+  if (!msgColumns.has('display_meta')) db.run('ALTER TABLE messages ADD COLUMN display_meta TEXT')
 }
 
 // ── 会话 CRUD ──
@@ -294,7 +295,28 @@ function readMessageField<T>(value: unknown, schema: z.ZodType<T>): T {
   throw new Error('会话消息数据损坏。')
 }
 
+const displayMetaSchema = z.object({
+  model: z.string().max(256).optional(),
+  elapsedMs: z.number().finite().nonnegative().optional(),
+  reasoning: z.string().max(100_000).optional(),
+  usage: z.object({
+    promptTokens: z.number().finite().nonnegative(),
+    completionTokens: z.number().finite().nonnegative(),
+  }).optional(),
+})
+
+function readOptionalDisplayMeta(value: unknown): ChatMessage['displayMeta'] | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined
+  try {
+    const parsed = displayMetaSchema.safeParse(JSON.parse(value))
+    return parsed.success ? parsed.data : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function mapMessageRow(r: Record<string, unknown>): ChatMessage {
+  const displayMeta = readOptionalDisplayMeta(r.display_meta)
   return {
     id: r.id as string,
     role: r.role as ChatMessage['role'],
@@ -305,6 +327,7 @@ function mapMessageRow(r: Record<string, unknown>): ChatMessage {
     ...(r.images != null ? { images: readMessageField(r.images, imagesSchema) } : {}),
     ...(r.generated_images != null ? { generatedImages: readMessageField(r.generated_images, generatedImagesSchema) } : {}),
     ...(typeof r.system_reminder === 'string' && r.system_reminder ? { systemReminder: r.system_reminder } : {}),
+    ...(displayMeta ? { displayMeta } : {}),
   }
 }
 
@@ -429,6 +452,7 @@ export async function saveMessage(sessionId: string, message: ChatMessage): Prom
 export async function appendSessionMessages(sessionId: string, messages: readonly ChatMessage[]): Promise<void> {
   if (!messages.length) return
   const db = await getDatabase()
+  await ensureSessionColumns()
 
   const stmt = db.prepare(
     'SELECT COALESCE(MAX(sort_order), -1) as max_order FROM messages WHERE session_id = ?',
@@ -442,8 +466,8 @@ export async function appendSessionMessages(sessionId: string, messages: readonl
   try {
     messages.forEach((message, index) => {
       db.run(`
-        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder, display_meta)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         message.id,
         sessionId,
@@ -456,6 +480,7 @@ export async function appendSessionMessages(sessionId: string, messages: readonl
         maxOrder + index + 1,
         message.role === 'tool' && message.generatedImages?.length ? JSON.stringify(message.generatedImages) : null,
         message.role === 'user' && message.systemReminder ? message.systemReminder : null,
+        message.role === 'assistant' && message.displayMeta ? JSON.stringify(message.displayMeta) : null,
       ])
     })
     db.run('UPDATE sessions SET updated_at = ? WHERE id = ?', [Date.now(), sessionId])
@@ -489,14 +514,15 @@ export async function saveMessageIfAbsent(sessionId: string, message: ChatMessag
  */
 export async function replaceSessionMessages(sessionId: string, messages: ChatMessage[]): Promise<void> {
   const db = await getDatabase()
+  await ensureSessionColumns()
   db.run('SAVEPOINT replace_session_messages')
   try {
     db.run('DELETE FROM messages WHERE session_id = ?', [sessionId])
     db.run('UPDATE sessions SET compact_boundary = NULL WHERE id = ?', [sessionId])
     messages.forEach((message, idx) => {
       db.run(`
-        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder, display_meta)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         message.id,
         sessionId,
@@ -509,6 +535,7 @@ export async function replaceSessionMessages(sessionId: string, messages: ChatMe
         idx,
         message.role === 'tool' && message.generatedImages?.length ? JSON.stringify(message.generatedImages) : null,
         message.role === 'user' && message.systemReminder ? message.systemReminder : null,
+        message.role === 'assistant' && message.displayMeta ? JSON.stringify(message.displayMeta) : null,
       ])
     })
     db.run('UPDATE sessions SET updated_at = ? WHERE id = ?', [Date.now(), sessionId])
@@ -597,6 +624,7 @@ export async function setSessionCompactBoundary(sessionId: string, boundary: Per
 }
 
 export async function forkSession(sourceSessionId: string, upToMessageId: string): Promise<ChatSession> {
+  await ensureSessionColumns()
   // 分支锚点可能已被删除或压缩。先校验归属，再在同一事务内复制，任何一行失败都不能留下部分历史。
   const fork = await withDatabaseTransaction(async db => {
     const source = db.exec(
@@ -638,9 +666,9 @@ export async function forkSession(sourceSessionId: string, upToMessageId: string
         const msgId = compactPrefix ? `${compactPrefix}-${randomUUID()}` : randomUUID()
         const message = mapMessageRow(r)
         db.run(`
-          INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, [msgId, newId, r.role as string, r.content as string, r.tool_calls as string | null, r.tool_call_id as string | null, typeof r.images === 'string' ? r.images : null, r.created_at as number, order, typeof r.generated_images === 'string' ? r.generated_images : null, typeof r.system_reminder === 'string' ? r.system_reminder : null])
+          INSERT INTO messages (id, session_id, role, content, tool_calls, tool_call_id, images, created_at, sort_order, generated_images, system_reminder, display_meta)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, [msgId, newId, r.role as string, r.content as string, r.tool_calls as string | null, r.tool_call_id as string | null, typeof r.images === 'string' ? r.images : null, r.created_at as number, order, typeof r.generated_images === 'string' ? r.generated_images : null, typeof r.system_reminder === 'string' ? r.system_reminder : null, typeof r.display_meta === 'string' ? r.display_meta : null])
         messages.push({ ...message, id: msgId })
         order++
       }

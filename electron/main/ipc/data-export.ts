@@ -75,6 +75,8 @@ const EXPORT_LIVING_ASSET_KINDS = new Set<string>(BACKUP_LIVING_ASSET_KINDS)
  */
 const SAFE_BACKUP_SETTING_KEYS = new Set<keyof settingsStore.AppSettings>([
   'llmBaseUrl', 'llmModel', 'llmTemperature', 'llmTopP', 'llmMaxTokens',
+  'llmGenerationParamsEnabled', 'llmThinkingEffortEnabled', 'llmThinkingEffort',
+  'chatDisplayPreferences',
   'systemPrompt', 'activeRoleId', 'universeId', 'userExpertiseLevel', 'auxModel',
   'sessionTokenBudget', 'dailyTokenBudget',
   'companionGrowthStartedAtByRole', 'companionMilestonesByRole',

@@ -16,19 +16,20 @@ describe('model configuration factories', () => {
     configure('image', { provider: 'gemini' })
     expect(await loadImageGenerationConfig()).toEqual({ apiKey: '', baseUrl: 'https://target.test/v1', model: 'selected-model', provider: 'gemini' })
   })
-  it('Temperature 零值必须原样传入模型配置', async () => {
-    getAllSettings.mockResolvedValue({ llmTemperature: '0', modelConnections: '[]', modelRoutes: '[]' })
+  it('开启自定义生成参数时，Temperature 零值必须原样传入主模型配置', async () => {
+    getAllSettings.mockResolvedValue({ llmGenerationParamsEnabled: 'true', llmTemperature: '0', modelConnections: '[]', modelRoutes: '[]' })
     expect((await loadMainLLMConfig()).temperature).toBe(0)
   })
-  it('主模型和辅助模型的请求保留 Top-P 零值及显式 4096 输出预算', async () => {
-    getAllSettings.mockResolvedValue({ llmTopP: '0', llmMaxTokens: '4096', modelConnections: '[]', modelRoutes: '[]' })
-    for (const load of [loadMainLLMConfig, loadAuxLLMConfig]) {
-      const { body } = buildOpenAIRequest({ config: await load(), messages: [] })
-      expect(body).toMatchObject({ top_p: 0, max_tokens: 4096 })
-    }
+  it('开启自定义生成参数时主模型保留 Top-P 零值及显式 4096 输出预算，辅助路径保持独立', async () => {
+    getAllSettings.mockResolvedValue({ llmGenerationParamsEnabled: 'true', llmTopP: '0', llmMaxTokens: '4096', modelConnections: '[]', modelRoutes: '[]' })
+    const mainReq = buildOpenAIRequest({ config: await loadMainLLMConfig(), messages: [] })
+    expect(mainReq.body).toMatchObject({ top_p: 0, max_tokens: 4096 })
+    const auxReq = buildOpenAIRequest({ config: await loadAuxLLMConfig(), messages: [] })
+    expect(auxReq.body).not.toHaveProperty('top_p')
+    expect(auxReq.body).not.toHaveProperty('max_tokens')
   })
   it.each([['', ''], ['1.5', '0'], ['0.4bad', '12bad'], ['-1', '1.5']])('未指定或无效参数不发送 %s / %s', async (llmTopP, llmMaxTokens) => {
-    getAllSettings.mockResolvedValue({ llmTopP, llmMaxTokens, modelConnections: '[]', modelRoutes: '[]' })
+    getAllSettings.mockResolvedValue({ llmGenerationParamsEnabled: 'true', llmTopP, llmMaxTokens, modelConnections: '[]', modelRoutes: '[]' })
     const { body } = buildOpenAIRequest({ config: await loadMainLLMConfig(), messages: [] })
     expect(body).not.toHaveProperty('top_p')
     expect(body).not.toHaveProperty('max_tokens')

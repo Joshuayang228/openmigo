@@ -28,6 +28,9 @@ import { withMcpConfigLock } from '../mcp/config-lock'
 import { z } from 'zod'
 import { hasLLMAuthentication } from '../../../src/shared/llm-connection-test'
 import { modelParameterError } from '../../../src/shared/model-parameters'
+import { validateChatDisplayPreferencesJson } from '../../../src/shared/chat-display'
+import { isThinkingEffort } from '../../../src/shared/model-thinking'
+
 import { isValidDeepSeekSpeechVoice, isValidSpeechTtsMode, isValidSpeechVoiceOverridesJson } from '../../../src/shared/speech'
 import { beginModelDiagnostic } from './model-diagnostic-operation'
 
@@ -285,6 +288,19 @@ export function registerSettingsIPC(): void {
     }
     if (key === 'appHealthProactiveTipsEnabled' && value !== 'true' && value !== 'false') {
       throw new Error('卡顿主动提醒开关设置值无效')
+    }
+    if (key === 'llmGenerationParamsEnabled' && value !== 'true' && value !== 'false') {
+      throw new Error('自定义生成参数开关设置值无效')
+    }
+    if (key === 'llmThinkingEffortEnabled' && value !== 'true' && value !== 'false') {
+      throw new Error('自定义思考强度开关设置值无效')
+    }
+    if (key === 'llmThinkingEffort' && !isThinkingEffort(value)) {
+      throw new Error('默认思考强度设置值无效')
+    }
+    if (key === 'chatDisplayPreferences') {
+      const displayErr = validateChatDisplayPreferencesJson(value)
+      if (displayErr) throw new Error(displayErr)
     }
     if (key === 'macArchPromptDismissedVersion') {
       const trimmed = value.trim()

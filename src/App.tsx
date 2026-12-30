@@ -12,7 +12,19 @@ import type {
   BackgroundTaskInfo,
   SkillInfo,
   LLMCallSummary,
+  LLMProvider,
+  RendererSettings,
 } from './shared/types'
+import {
+  DEFAULT_CHAT_DISPLAY_PREFERENCES,
+  parseChatDisplayPreferences,
+  type ChatDisplayPreferences,
+} from './shared/chat-display'
+import {
+  detectModelThinkingCapability,
+  resolveSupportedEffort,
+  type ThinkingEffort,
+} from './shared/model-thinking'
 import type { DiagnosticHistoryRecord } from './shared/debug-history'
 import type { DebugTraceSpan } from './shared/debug-traces'
 import {
@@ -23,6 +35,7 @@ import {
 } from './shared/slash-commands'
 import {
   resolveChatModelMenuGroups,
+  resolveRoutedConfigs,
   promoteChatModelInRoutes,
   type ChatModelMenuGroups,
 } from './shared/model-routing'
@@ -68,6 +81,9 @@ import { ChatApprovalControl, type ChatApprovalMode } from './components/chat/Ch
 import { useOsSandboxCapability } from './hooks/useOsSandboxCapability'
 import { useSidebarCollapseFocus } from './hooks/useSidebarCollapseFocus'
 import { ChatMessageFrame } from './components/chat/ChatMessageFrame'
+import { ChatProcessRow } from './components/chat/ChatProcessRow'
+import { ChatAssistantTurnContent } from './components/chat/ChatAssistantTurnContent'
+import { ChatThinkingEffortControl } from './components/chat/ChatThinkingEffortControl'
 import { ActionButton } from './components/foundation/ActionButton'
 import { IconButton } from './components/foundation/IconButton'
 import { ModalShell } from './components/foundation/ModalShell'
@@ -79,23 +95,17 @@ import { Tooltip } from './components/foundation/Tooltip'
 import {
   ArrowUp, ListTree, Target, Volume2, Paperclip,
   Folder, FolderOpen, Ban, PanelRight,
-  ChevronDown, ChevronRight, Sparkles,
+  ChevronDown, Sparkles,
   Copy, Check, X, Pencil, RefreshCw, GitBranch, Trash2,
   Search, PanelLeftOpen, File,
 } from 'lucide-react'
 import { buildColdStartCopy } from './shared/companion-presence'
 import {
-  ReasoningCallback,
-  ToolCallbackList,
-  FileArtifactCards,
-  ContentCallbackCue, WorkingTimerBadge, StreamingTailStatus,
-  contentPhase,
   findLiveToolHostId,
   resolveToolsForAssistant,
   extractWrittenFileArtifacts,
   resolveWorkspaceFilePath,
-  groupVisibleMessages, buildProcessSummaryText, buildStreamingProcessStatusText,
-  type ReasoningCallbackState,
+  groupVisibleMessages,
   type ToolCallbackItem,
 } from './components/chat/callbacks'
 import {
@@ -183,9 +193,8 @@ function App() {
   const modeChangeNotice = useChatTurnStore((s) => s.modeChangeNotice)
   const setModeChangeNotice = useChatTurnStore((s) => s.setModeChangeNotice)
   const reasoning = useChatTurnStore((s) => s.reasoning)
-  const setReasoning = useChatTurnStore((s) => s.setReasoning)
-  const thinkingExpanded = useChatTurnStore((s) => s.thinkingExpanded)
-  const setThinkingExpanded = useChatTurnStore((s) => s.setThinkingExpanded)
+  const turnStartedAt = useChatTurnStore((s) => s.turnStartedAt)
+  const turnModel = useChatTurnStore((s) => s.turnModel)
   const usage = useChatTurnStore((s) => s.usage)
   const setUsage = useChatTurnStore((s) => s.setUsage)
   const eventLog = useChatTurnStore((s) => s.eventLog)
@@ -471,19 +480,37 @@ function App() {
   activeRoleIdRef.current = activeRoleId
   const [chatBackdropEnabled, setChatBackdropEnabled] = useState(true)
   const [chatBackdropOpacity, setChatBackdropOpacity] = useState(12)
+  const [chatDisplayPrefs, setChatDisplayPrefs] = useState<ChatDisplayPreferences>(() => ({ ...DEFAULT_CHAT_DISPLAY_PREFERENCES }))
+  const [currentModelMeta, setCurrentModelMeta] = useState<{ baseUrl?: string; model?: string; provider?: LLMProvider } | null>(null)
+  /** 按会话保留思考强度快捷覆盖（含草稿态 __draft__）；隐藏快捷入口或切显示预设时不清空。 */
+  const [sessionThinkingOverrides, setSessionThinkingOverrides] = useState<Record<string, ThinkingEffort | ''>>({})
+
+  const syncChatDisplayAndModelMeta = useCallback((s: RendererSettings) => {
+    const groups = resolveChatModelMenuGroups(s.modelConnections || '[]', s.modelRoutes || '[]')
+    const routedPrimary = resolveRoutedConfigs(s.modelConnections || '[]', s.modelRoutes || '[]', 'primary')[0]
+    setChatModelGroups(groups)
+    const effectiveModel = s.llmEffectiveModel || routedPrimary?.model || groups.activePrimary?.model || ''
+    setCurrentModel(effectiveModel)
+    setCurrentModelMeta(
+      routedPrimary
+        ? { baseUrl: routedPrimary.baseUrl, model: routedPrimary.model, provider: routedPrimary.provider }
+        : effectiveModel
+          ? { baseUrl: s.llmEffectiveBaseUrl || '', model: effectiveModel }
+          : null,
+    )
+    setChatDisplayPrefs(parseChatDisplayPreferences(s.chatDisplayPreferences))
+  }, [])
 
   const refreshAvailableChatModels = useCallback(async () => {
     const api = window.electronAPI?.settings
     if (!api?.get) return
     try {
       const s = await api.get()
-      const groups = resolveChatModelMenuGroups(s.modelConnections || '[]', s.modelRoutes || '[]')
-      setChatModelGroups(groups)
-      setCurrentModel(s.llmEffectiveModel || groups.activePrimary?.model || '')
+      syncChatDisplayAndModelMeta(s)
     } catch {
       // 模型清单读取异常时保持当前模型展示
     }
-  }, [])
+  }, [syncChatDisplayAndModelMeta])
 
   useEffect(() => {
     if ((activeView === 'world' && worldTab === 'moments') || activeView === 'moments') {
@@ -507,8 +534,6 @@ function App() {
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; sessionId: string } | null>(null)
-  /** 多轮任务过程展开态（finalMsg.id → expanded）；跑完默认收起只留最后一轮输出 */
-  const [expandedProcessRuns, setExpandedProcessRuns] = useState<Record<string, boolean>>({})
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [sessionFilter, setSessionFilter] = useState('')
@@ -669,7 +694,7 @@ function App() {
     if (!window.electronAPI) return
     void useSessionStore.getState().loadSessions().catch(() => {})
     void window.electronAPI.settings.get().then((s) => {
-      setCurrentModel(s.llmEffectiveModel || '')
+      syncChatDisplayAndModelMeta(s)
       setActiveAppShortcuts(parseCustomShortcuts(s.customShortcuts))
       if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
       setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
@@ -707,7 +732,7 @@ function App() {
         }
       },
     })
-  }, [toast, setPinnedIds])
+  }, [toast, setPinnedIds, syncChatDisplayAndModelMeta])
 
   const loadSessions = useCallback(async () => {
     await useSessionStore.getState().loadSessions()
@@ -769,13 +794,13 @@ function App() {
     if (window.electronAPI) {
       hydrateCompanionState()
       void window.electronAPI.settings.get().then((s) => {
-        setCurrentModel(s.llmEffectiveModel || '')
+        syncChatDisplayAndModelMeta(s)
         setLlmReady(s.llmConnectionReady === 'true')
         if (s.executionMode) setApprovalMode(s.executionMode as ChatApprovalMode)
         setDeveloperMode(import.meta.env.MODE === 'ui-e2e' || s.developerMode === 'true')
       }).catch(() => {})
     }
-  }, [])
+  }, [syncChatDisplayAndModelMeta])
 
   // 保存等待期间普通渲染不能撤销离页；只读取已提交回调，视图切换/卸载仍取消旧导航。
   // 用 layout effect 在页面可交互前更新，避免冻结会话状态或保留上一视图的快捷键。
@@ -1174,14 +1199,30 @@ function App() {
       images: effectiveImages.length > 0 ? [...effectiveImages] : undefined,
     }
 
+    const activeSessionOverrideKey = targetSessionId ?? '__draft__'
+    const rawSessionOverride = sessionThinkingOverrides[activeSessionOverrideKey] || ''
+    const currentCapability = detectModelThinkingCapability(currentModelMeta ?? (currentModel ? { model: currentModel } : null))
+    const effectiveSessionEffort = currentCapability.supported && rawSessionOverride
+      ? resolveSupportedEffort(currentCapability, rawSessionOverride)
+      : undefined
+
     await executeChatTurn({
       sessionId: targetSessionId,
       activeRoleId: useCompanionStore.getState().activeRoleId,
+      activeModel: currentModel || undefined,
       userMsg,
       previewTitle: (text || '新对话').slice(0, 30),
       goalMode: effectiveGoalMode,
+      thinkingEffort: effectiveSessionEffort,
       genId,
       onSessionCreated: (summary) => {
+        if (targetSessionId === null && rawSessionOverride) {
+          setSessionThinkingOverrides((prev) => ({
+            ...prev,
+            [summary.id]: rawSessionOverride,
+            __draft__: '',
+          }))
+        }
         if (useSessionStore.getState().activeSessionId === targetSessionId) {
           useSessionStore.getState().setActiveSessionId(summary.id)
         }
@@ -1727,6 +1768,17 @@ function App() {
             </PopoverSurface>
           </div>
         )}
+        thinkingControl={(
+          <ChatThinkingEffortControl
+            visible={chatDisplayPrefs.shortcut}
+            modelMeta={currentModelMeta ?? (currentModel ? { model: currentModel } : null)}
+            value={sessionThinkingOverrides[activeSessionId ?? '__draft__'] || ''}
+            onChange={(next) => {
+              const overrideKey = activeSessionId ?? '__draft__'
+              setSessionThinkingOverrides((prev) => ({ ...prev, [overrideKey]: next }))
+            }}
+          />
+        )}
         modelControl={(
           <div className="relative min-w-0">
             <button
@@ -2235,9 +2287,7 @@ function App() {
                 )
                 const dimmed = searchQuery && !isSearchMatch
                 const isLastMsg = (isUser ? entry.visibleIndex : entry.lastVisibleIndex) === visibleMessages.length - 1
-                const showThinkingBeforeMsg = !isUser && isLastMsg && reasoning.chunks.length > 0
                 const isRunStreaming = !isUser && isStreaming && isLastMsg
-                const processExpanded = hasMultiTurnProcess && (isRunStreaming || Boolean(expandedProcessRuns[msg.id]))
                 const intermediateResolved = hasMultiTurnProcess
                   ? intermediateSteps.map((step) => ({
                       step,
@@ -2251,7 +2301,6 @@ function App() {
                     }))
                   : []
                 const allIntermediateTools = intermediateResolved.flatMap((item) => item.tools)
-                const intermediateImageTools = allIntermediateTools.filter((item) => Boolean(item.generatedImages?.length))
                 const turnTools = isUser
                   ? []
                   : applyToolCollapse(
@@ -2261,15 +2310,27 @@ function App() {
                         expandHistoric: false,
                       }),
                     )
+                const allRunTools = [...allIntermediateTools, ...turnTools]
                 const fileArtifacts = isUser
                   ? []
-                  : extractWrittenFileArtifacts([...allIntermediateTools, ...turnTools], currentProject?.path ?? null)
+                  : extractWrittenFileArtifacts(allRunTools, currentProject?.path ?? null)
                 const navigateToWorldTab = (targetTab: 'moments' | 'culture' | 'wardrobe' | 'home' | 'footprints') => {
                   setActiveView('world')
                   setWorldTab(targetTab)
                 }
 
                 const isLastAssistantMsg = !isUser && messages[messages.length - 1]?.id === msg.id && !isStreaming
+                const resolvedMsgModel = !isUser
+                  ? (msg.displayMeta?.model || (isRunStreaming ? (turnModel || currentModel || undefined) : undefined))
+                  : undefined
+                const runReasoningText = !isUser
+                  ? (isRunStreaming && reasoning.chunks.length > 0
+                      ? reasoning.chunks.map((chunk) => chunk.content).join('')
+                      : (msg.displayMeta?.reasoning
+                        || intermediateSteps.map((step) => step.reasoning || '').filter(Boolean).join('\n')
+                        || msg.reasoning
+                        || ''))
+                  : ''
 
                 return (
                   <div
@@ -2281,14 +2342,14 @@ function App() {
                     <ChatMessageFrame
                       role={isUser ? 'user' : 'assistant'}
                       name={messagePersonaName}
+                      modelName={!isUser && chatDisplayPrefs.model ? resolvedMsgModel : undefined}
                       avatarSrc={isUser ? undefined : ((messageRoleId ? roleAvatars[messageRoleId] : undefined) ?? roleAvatars[activeRoleId] ?? companionAvatar)}
                       showUserAvatar={false}
                       timestamp={msg.timestamp}
                       editing={isUser && editingMsgId === msg.id}
-                      statusSlot={!isUser && isRunStreaming ? <WorkingTimerBadge active label={reasoning.phase === 'active' ? '思考中' : activeTools.some((t) => t.status === 'pending' || t.status === 'running') ? '处理中' : undefined} /> : undefined}
                       actions={isUser ? (
                         editingMsgId === msg.id ? null : (
-                          <div className="absolute -bottom-7 right-1 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                          <div data-testid="chat-message-actions" className="absolute -bottom-7 right-1 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
                             {msg.content && (
                               <MsgBtn onClick={() => copyToClipboard(msg.content, msg.id)} title="复制">
                                 {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
@@ -2306,8 +2367,8 @@ function App() {
                             )}
                           </div>
                         )
-                      ) : (
-                        <div className={`absolute -bottom-7 left-0 flex items-center gap-1.5 transition group-hover:opacity-100 group-focus-within:opacity-100 ${isLastAssistantMsg ? 'opacity-65' : 'opacity-0'}`}>
+                      ) : isRunStreaming ? null : (
+                        <div data-testid="chat-message-actions" className={`absolute -bottom-7 left-0 flex items-center gap-1.5 transition group-hover:opacity-100 group-focus-within:opacity-100 ${isLastAssistantMsg ? 'opacity-65' : 'opacity-0'}`}>
                           {msg.content && (
                             <>
                               <MsgBtn onClick={() => copyToClipboard(msg.content, msg.id)} title="复制">
@@ -2395,139 +2456,54 @@ function App() {
                           </>
                         )}
 
-                      </> : <>
-                        {hasMultiTurnProcess ? (
-                          <div
-                            className={(msg.content || intermediateImageTools.length > 0 || fileArtifacts.length > 0) ? 'mb-2' : 'mb-0.5'}
-                            data-testid="assistant-process-group"
-                          >
-                            <ActionButton
-                              variant="plain"
-                              onClick={() => setExpandedProcessRuns((prev) => ({ ...prev, [msg.id]: !processExpanded }))}
-                              aria-expanded={processExpanded}
-                              className="-mx-1.5 !min-h-0 !justify-start gap-1 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-1 text-left text-[12px] hover:bg-[var(--hover-overlay)]"
-                            >
-                              <span style={{ color: 'var(--text-secondary)' }}>
-                                {isRunStreaming
-                                  ? buildStreamingProcessStatusText({ completedSteps: allIntermediateTools.length || intermediateSteps.length, activeTools, reasoningActive: reasoning.phase === 'active' })
-                                  : buildProcessSummaryText(
-                                      allIntermediateTools.map((t) => t.name),
-                                      intermediateSteps.length,
-                                      showThinkingBeforeMsg,
-                                      allIntermediateTools.filter((t) => t.status === 'error').length,
-                                    )}
-                              </span>
-                              <ChevronRight
-                                size={12}
-                                className={`shrink-0 transition-transform ${processExpanded ? 'rotate-90' : ''}`}
-                                style={{ color: 'var(--text-muted)' }}
-                              />
-                            </ActionButton>
-                            {processExpanded && (
-                              <div className={`mt-1 space-y-0.5 ${(msg.content || intermediateImageTools.length > 0 || fileArtifacts.length > 0) ? 'mb-3.5' : 'mb-0.5'}`}>
-                                {showThinkingBeforeMsg && (
-                                  <ReasoningCallback
-                                    chunks={reasoning.chunks}
-                                    expanded={thinkingExpanded}
-                                    onToggle={() => setThinkingExpanded(!thinkingExpanded)}
-                                    streaming={isStreaming}
-                                    presentation="stable"
-                                    embedded
-                                  />
-                                )}
-                                {intermediateResolved.map(({ step, tools: stepTools }) => (
-                                  stepTools.length > 0 ? (
-                                    <ToolCallbackList
-                                      key={step.id}
-                                      tools={stepTools.map((t) => ({ ...t, generatedImages: undefined }))}
-                                      sessionId={activeSessionId}
-                                      onToggleCollapse={toggleToolCollapse}
-                                      onNavigateToWorld={navigateToWorldTab}
-                                      embedded
-                                    />
-                                  ) : null
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ) : showThinkingBeforeMsg ? (
-                          <ReasoningCallback
-                            chunks={reasoning.chunks}
-                            expanded={thinkingExpanded}
-                            onToggle={() => setThinkingExpanded(!thinkingExpanded)}
-                            streaming={isStreaming}
-                            presentation="stable"
-                            className="mb-2"
-                          />
-                        ) : null}
-                        {msg.content && (
-                        <div className="mb-3" style={{ color: 'var(--text-primary)' }}>
-                          <MarkdownRenderer
-                            content={msg.content}
-                            onOpenFile={openFileInWorkspace}
-                            projectPath={currentProject?.path ?? null}
-                            knownArtifacts={fileArtifacts}
-                          />
-                        </div>
-                        )}
-                        {intermediateImageTools.length > 0 && (
-                          <ToolCallbackList
-                            tools={intermediateImageTools}
-                            sessionId={activeSessionId}
-                            onToggleCollapse={toggleToolCollapse}
-                            imagesOnly
-                            className="mt-2"
-                          />
-                        )}
-                        {fileArtifacts.length > 0 && (
-                          <FileArtifactCards
-                            artifacts={fileArtifacts}
-                            onOpenFile={openFileInWorkspace}
-                            className="mt-2"
-                          />
-                        )}
-                        {turnTools.length > 0 ? (
-                          <ToolCallbackList
-                            tools={turnTools}
-                            sessionId={activeSessionId}
-                            onToggleCollapse={toggleToolCollapse}
-                            onNavigateToWorld={navigateToWorldTab}
-                            className={(!msg.content && hasMultiTurnProcess && processExpanded) ? 'mt-0.5' : 'mt-1'}
-                          />
-                        ) : null}
-                        {isRunStreaming && msg.content ? <StreamingTailStatus active text={buildStreamingProcessStatusText({ completedSteps: allIntermediateTools.length || intermediateSteps.length, activeTools, reasoningActive: reasoning.phase === 'active' })} /> : null}
-                      </>}
+                      </> : (
+                        <ChatAssistantTurnContent
+                          intermediateSteps={intermediateSteps}
+                          finalMsg={msg}
+                          isRunStreaming={isRunStreaming}
+                          turnStartedAt={turnStartedAt}
+                          reasoningText={runReasoningText}
+                          reasoningActive={isRunStreaming && reasoning.phase === 'active'}
+                          allRunTools={allRunTools}
+                          fileArtifacts={fileArtifacts}
+                          displayPrefs={chatDisplayPrefs}
+                          sessionId={activeSessionId}
+                          projectPath={currentProject?.path ?? null}
+                          onOpenFile={openFileInWorkspace}
+                          onToggleToolCollapse={toggleToolCollapse}
+                          onNavigateToWorld={navigateToWorldTab}
+                        />
+                      )}
                     </ChatMessageFrame>
                   </div>
                 )
               })}
             </div>
 
-            {/* 助手消息尚未出现时，思考过程与回复生成中提示共用助手列，与正式回复严格左对齐 */}
+            {/* 助手消息尚未出现时，单一左对齐过程行共用助手列，与正式回复严格左对齐 */}
             {(() => {
               const lastVisibleIsAssistant = visibleMessages[visibleMessages.length - 1]?.role === 'assistant'
-              const showPendingReasoning = (messages.length > 0 || isStreaming) && reasoning.chunks.length > 0 && !lastVisibleIsAssistant
-              const pendingContentPhase = contentPhase(lastVisibleIsAssistant, isStreaming)
-              if (!showPendingReasoning && pendingContentPhase !== 'active') return null
+              if (!isStreaming || lastVisibleIsAssistant) return null
+              const pendingReasoningText = reasoning.chunks.map((chunk) => chunk.content).join('')
               return (
                 <div className="mt-4">
                   <ChatMessageFrame
                     role="assistant"
                     name={currentPersonaName}
+                    modelName={chatDisplayPrefs.model ? (turnModel || currentModel || undefined) : undefined}
                     avatarSrc={roleAvatars[activeRoleId] ?? companionAvatar}
-                    statusSlot={isStreaming ? <WorkingTimerBadge active label={showPendingReasoning ? '思考中' : undefined} /> : undefined}
+                    actions={null}
                   >
-                    {showPendingReasoning && (
-                      <ReasoningCallback
-                        chunks={reasoning.chunks}
-                        expanded={thinkingExpanded}
-                        onToggle={() => setThinkingExpanded(!thinkingExpanded)}
-                        streaming={isStreaming}
-                        presentation="stable"
-                        className="mb-2"
-                      />
-                    )}
-                    {!showPendingReasoning && <ContentCallbackCue phase={pendingContentPhase} />}
+                    <ChatProcessRow
+                      isStreaming
+                      startedAt={turnStartedAt}
+                      reasoningText={pendingReasoningText}
+                      reasoningActive={reasoning.phase === 'active'}
+                      tools={activeTools}
+                      displayPrefs={chatDisplayPrefs}
+                      sessionId={activeSessionId}
+                      onToggleToolCollapse={toggleToolCollapse}
+                    />
                   </ChatMessageFrame>
                 </div>
               )
@@ -2653,6 +2629,7 @@ function App() {
         onExploreWorld={() => { setOnboardingStep(null); setWorldTab('moments'); setActiveView('world') }}
         onComplete={({ nextIntent, modelId, ms }) => {
           setOnboardingStep(null); setLlmReady(true); setCurrentModel(modelId)
+          void refreshAvailableChatModels()
           toast(nextIntent === 'create-character' ? `模型连接成功（${ms}ms），正在开启专属伙伴共创` : `模型连接成功（${ms}ms），已为你准备好对话`, 'success')
           if (nextIntent === 'create-character') { createNewSession(); void sendMessage('我想定制一个属于自己的新伙伴角色，请用人物体系共创流程一步步引导我完成，最后帮我发布到我的角色架。') }
         }} />

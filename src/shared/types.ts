@@ -27,6 +27,17 @@ export type ThinkingBlock =
   | { type: 'thinking'; thinking: string; signature?: string }
   | { type: 'redacted_thinking'; data: string }
 
+export interface ChatMessageDisplayMeta {
+  /** 本轮实际响应的模型名（含 failover 后的实际模型）；历史旧消息缺省时不猜测 */
+  model?: string
+  /** 本轮端到端耗时（毫秒） */
+  elapsedMs?: number
+  /** 本轮模型返回的思考正文（仅用于历史回看展开，不参与下轮请求回放） */
+  reasoning?: string
+  /** 本轮实际累计 Token 用量；Provider 未返回时缺省，绝不推算 */
+  usage?: { promptTokens: number; completionTokens: number }
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant' | 'system' | 'tool'
@@ -50,6 +61,8 @@ export interface ChatMessage {
   memoryCitations?: MemoryCitation[]
   /** 锁定的本轮 <system-reminder> 提醒块（Append-Only 保历史 KV-Cache，仅用于模型请求回放，UI 渲染完全隐藏） */
   systemReminder?: string
+  /** 面向对话展示的持久化元数据（模型/耗时/实际用量/思考回看），不影响模型协议回放 */
+  displayMeta?: ChatMessageDisplayMeta
 }
 
 export interface WorkspaceChatFocus {
@@ -64,6 +77,8 @@ export interface WorkspaceChatContext {
   focus?: WorkspaceChatFocus
   /** 目标模式：以更高步数预算与严格自检契约持续推进直到验收达标 */
   goalMode?: boolean
+  /** 本次主对话会话指定的思考强度覆盖，优先于模型默认配置，不影响辅助路径 */
+  thinkingEffort?: import('./model-thinking').ThinkingEffort
 }
 
 export interface CompactSessionResult {
@@ -983,6 +998,11 @@ export interface LLMConfig {
    * 采用分层工程实现。
    */
   thinking?: { type: 'enabled' | 'disabled' }
+  /**
+   * 主对话思考强度（模型高级设置或本次会话快捷覆盖）。
+   * 仅在模型能力支持时按协议转换；不支持的模型安全回退默认且不发无效字段；辅助路径独立不读取此项。
+   */
+  thinkingEffort?: import('./model-thinking').ThinkingEffort
   /** Provider 类型（auto = 根据 baseUrl 自动检测） */
   provider?: LLMProvider
   /** 备用模型列表，主模型失败时按序降级 */
@@ -1137,7 +1157,7 @@ export type AgentStreamEvent =
   | { type: 'tool_start'; callId: string; name: string; args: Record<string, unknown> }
   | { type: 'tool_end'; callId: string; name: string; result: string; isError?: boolean; generatedImages?: GeneratedImageReference[] }
   | { type: 'tool_confirm'; callId: string; name: string; args: Record<string, unknown> }
-  | { type: 'usage'; promptTokens: number; completionTokens: number }
+  | { type: 'usage'; promptTokens: number; completionTokens: number; model?: string }
   | { type: 'error'; message: string; code?: string }
   | { type: 'execution_mode_changed'; mode: ExecutionMode; reason: string }
   | { type: 'process'; message: string }

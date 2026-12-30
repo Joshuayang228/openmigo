@@ -22,8 +22,6 @@
 
 [DeepSeek 语音输入与伙伴朗读](./deepseek-speech.md)（已批准，步骤 1 进行中）
 
-[对话显示与模型自定义](./chat-display-options.md)
-
 [人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)
 
 [长会话展示与会话删除一致性](./session-history-consistency.md)（分页候选与按会话清理已确认）
@@ -32,6 +30,8 @@
 ---
 
 ## 已完成施工快照（冻结）
+
+[对话显示与模型自定义](./chat-display-options.md) 已完成 P1 正式回流与验收冻结（移除右上计时胶囊与底部重复尾标，收口单一左对齐默认折叠过程行与执行结束后再显操作栏；「外观与界面」落地沉浸/标准/专业三预设与七项独立开关双向推导，「模型 → 高级设置」落地独立自定义思考强度与生成参数开关；DeepSeek 仅展示关/低/高/最大档并将 `medium` 映射 `high`，主对话会话快捷覆盖优先于模型默认、辅助路径独立；`messages.display_meta` 持久化实际模型/耗时/用量/思考，缺失用量不推算、缺可靠单价隐藏费用，审批/错误/文件始终可见）。
 
 [Mac 架构识别、更新与原生版引导](./mac-architecture.md) 已完成步骤 1–3 全部落地与正式 UI 单源回流（主进程无采样硬件/运行/转译识别与 `executeDownload` 精确 SHA512 选包硬保护、双架构发布清单与资产校验、`MacArchStartupBanner` / `MacArchAboutSection` 正式与 Playground 单源复用、按版本持久化关闭与更新提示互斥合并、手动及运行期失败回退，并明确区分模拟测试、Mac 运行器与真机安装证据）。
 

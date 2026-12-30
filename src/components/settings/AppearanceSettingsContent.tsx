@@ -1,5 +1,14 @@
 import type { ChangeEvent, MouseEvent } from 'react'
 import { Check, ChevronRight, Globe, Image, Keyboard, RotateCcw, Type } from 'lucide-react'
+import {
+  applyChatDisplayPreset,
+  CHAT_DISPLAY_FLAG_META,
+  CHAT_DISPLAY_FLAGS,
+  CHAT_DISPLAY_PRESETS,
+  resolveChatDisplayPreset,
+  type ChatDisplayPreferences,
+  type ChatDisplayPresetId,
+} from '../../shared/chat-display'
 import { DESIGN_THEME_ASSETS, FONT_SCALE_ASSETS, type ThemeId } from '../../shared/design-asset-registry'
 import {
   APP_SHORTCUT_DEFINITIONS,
@@ -10,6 +19,7 @@ import {
 } from '../../shared/shortcuts'
 import type { AppIconStatus } from '../../shared/types'
 import { ActionButton } from '../foundation/ActionButton'
+import { SegmentedControl } from '../foundation/SegmentedControl'
 import { TextField } from '../foundation/TextField'
 import { SettingCard, SettingRow, SettingsPageHeader, SettingSwitch } from './SettingsFields'
 import { ShortcutRecorder } from './ShortcutRecorder'
@@ -50,6 +60,8 @@ export function AppearanceSettingsContent({
   onCloseToTrayChange,
   autoStartOnLogin,
   onAutoStartOnLoginChange,
+  chatDisplay,
+  onChatDisplayChange,
   prefix = 'settings',
   testIdPrefix = '',
   showHeader = true,
@@ -78,6 +90,8 @@ export function AppearanceSettingsContent({
   onCloseToTrayChange?: (value: boolean) => void
   autoStartOnLogin?: boolean
   onAutoStartOnLoginChange?: (value: boolean) => void
+  chatDisplay?: ChatDisplayPreferences
+  onChatDisplayChange?: (next: ChatDisplayPreferences) => void
   prefix?: string
   testIdPrefix?: string
   showHeader?: boolean
@@ -203,6 +217,39 @@ export function AppearanceSettingsContent({
         </div>
       )}
     </SettingCard>
+
+    {chatDisplay && onChatDisplayChange && (() => {
+      const displayPreset = resolveChatDisplayPreset(chatDisplay)
+      return (
+        <SettingCard testId={`${prefix}-chat-display`}>
+          <div className="space-y-3">
+            <SettingRow
+              label={displayPreset ? '对话显示' : '对话显示 · 自定义'}
+              description="只改变聊天中看到的信息。"
+            >
+              <SegmentedControl
+                ariaLabel="显示模式"
+                items={CHAT_DISPLAY_PRESETS.map((preset) => ({ id: preset.id, label: preset.label }))}
+                value={displayPreset ?? ''}
+                onChange={(id) => onChatDisplayChange(applyChatDisplayPreset(id as ChatDisplayPresetId))}
+              />
+            </SettingRow>
+            <div className="border-t pt-2" style={{ borderColor: 'var(--border-subtle)' }}>
+              {CHAT_DISPLAY_FLAGS.map((flag) => (
+                <SettingSwitch
+                  key={flag}
+                  checked={chatDisplay[flag]}
+                  label={CHAT_DISPLAY_FLAG_META[flag].label}
+                  description={CHAT_DISPLAY_FLAG_META[flag].description}
+                  testId={`${testIdPrefix}settings-switch-display-${flag}`}
+                  onChange={(checked) => onChatDisplayChange({ ...chatDisplay, [flag]: checked })}
+                />
+              ))}
+            </div>
+          </div>
+        </SettingCard>
+      )
+    })()}
 
     {onPickAppIcon && (
       <SettingCard>

@@ -16,6 +16,8 @@
 import type { LLMConfig, ModelConnectionProfile, ModelRoutePurpose, OfficialDeepSeekRejectReason, SpeechConfigStatus } from '../../../src/shared/types'
 import { resolveRoutedConfigs } from '../../../src/shared/model-routing'
 import { readModelParameter } from '../../../src/shared/model-parameters'
+import { normalizeThinkingEffort } from '../../../src/shared/model-thinking'
+
 import {
   checkOfficialDeepSeekSpeechConnection,
   DEEPSEEK_ASR_URL,
@@ -34,15 +36,19 @@ export async function loadMainLLMConfig(overrides?: Partial<LLMConfig>, options?
   const s = options?.readOnly ? settings.getAllSettingsReadOnly() : await settings.getAllSettings()
   const chain = resolveRoutedConfigs(s.modelConnections, s.modelRoutes, 'primary')
   const routed = chain[0]
+  const customGenerationEnabled = s.llmGenerationParamsEnabled === 'true'
+  const customThinkingEnabled = s.llmThinkingEffortEnabled === 'true'
+  const defaultThinkingEffort = customThinkingEnabled ? normalizeThinkingEffort(s.llmThinkingEffort) : undefined
   return {
     // 背景：清空连接必须真正停止旧配置生效；意图：只读取用途路由；约束：空态不借用全局或环境身份，显式测试覆盖仍由调用方传入。
     apiKey: routed?.apiKey || '',
     baseUrl: routed?.baseUrl || '',
     model: routed?.model || '',
     provider: routed?.provider || 'auto',
-    temperature: readModelParameter('llmTemperature', s.llmTemperature),
-    topP: readModelParameter('llmTopP', s.llmTopP),
-    maxTokens: readModelParameter('llmMaxTokens', s.llmMaxTokens),
+    temperature: customGenerationEnabled ? readModelParameter('llmTemperature', s.llmTemperature) : undefined,
+    topP: customGenerationEnabled ? readModelParameter('llmTopP', s.llmTopP) : undefined,
+    maxTokens: customGenerationEnabled ? readModelParameter('llmMaxTokens', s.llmMaxTokens) : undefined,
+    ...(defaultThinkingEffort ? { thinkingEffort: defaultThinkingEffort } : {}),
     ...modelCapabilityConfig(routed),
     fallbackModels: chain.length > 1 ? chain.slice(1).map(connectionConfig) : undefined,
     ...overrides,
@@ -60,9 +66,21 @@ export async function loadAuxLLMConfig(): Promise<LLMConfig> {
   const all = await settings.getAllSettings()
   const chain = resolveRoutedConfigs(all.modelConnections, all.modelRoutes, 'auxiliary')
   const routed = chain[0]
+  // 背景：主对话的自定义思考强度、会话覆盖和生成参数只服务聊天体验，不能污染标题/画像/压缩/生活脚本等辅助调用。
+  // 设计意图：剥离主对话自定义参数后再按 auxiliary 路由装配，并独立执行 withAuxThinking。
+  // 关键约束：辅助路径绝不携带主对话 thinkingEffort 或 custom generation params；调用方传给 chatComplete 的显式 temperature/maxTokens 仍生效。
+  const mainIdentity: LLMConfig = {
+    apiKey: main.apiKey,
+    baseUrl: main.baseUrl,
+    model: main.model,
+    provider: main.provider,
+    ...(main.modelContextWindow !== undefined ? { modelContextWindow: main.modelContextWindow } : {}),
+    ...(main.modelMaxOutputTokens !== undefined ? { modelMaxOutputTokens: main.modelMaxOutputTokens } : {}),
+    ...(main.fallbackModels?.length ? { fallbackModels: main.fallbackModels } : {}),
+  }
   const base = routed
-    ? { ...main, ...connectionConfig(routed), fallbackModels: chain.length > 1 ? chain.slice(1).map(connectionConfig) : undefined }
-    : main
+    ? { ...mainIdentity, ...connectionConfig(routed), fallbackModels: chain.length > 1 ? chain.slice(1).map(connectionConfig) : undefined }
+    : mainIdentity
   // 标题/画像等：按探测缓存或启发式关闭 thinking，避免 max_tokens 被 reasoning 吃光
   const configured = await withAuxThinking(base)
   if (!base.fallbackModels?.length) return configured

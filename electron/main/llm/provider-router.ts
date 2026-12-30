@@ -10,6 +10,7 @@
  */
 
 import type { LLMConfig, LLMProvider } from '../../../src/shared/types'
+import { resolveAnthropicThinkingPatch, resolveGeminiThinkingPatch } from '../../../src/shared/model-thinking'
 import { createLogger } from '../utils/logger'
 import { PROVIDER_DETECTION_RULES, detectProviderFromBaseUrl } from '../../../src/shared/llm-connection-test'
 export { PROVIDER_DETECTION_RULES, detectProviderFromBaseUrl } from '../../../src/shared/llm-connection-test'
@@ -233,12 +234,13 @@ export function buildAnthropicBody(
     }
   }
 
+  const anthropicThinking = resolveAnthropicThinkingPatch(config)
+  const requestedMaxTokens = config.maxTokens || 4096
   const body: Record<string, unknown> = {
     model: config.model,
     messages: apiMessages,
-    // Anthropic Messages 要求 max_tokens。只有这个协议保留最小兜底，
-    // OpenAI-compatible（包括 DeepSeek）路径不设置上限时交给模型端决定。
-    max_tokens: config.maxTokens || 4096,
+    // Anthropic Messages 要求 max_tokens，且启用 thinking 时必须严格大于 budget_tokens。
+    max_tokens: anthropicThinking.minMaxTokens ? Math.max(requestedMaxTokens, anthropicThinking.minMaxTokens) : requestedMaxTokens,
     stream: true,
   }
 
@@ -250,8 +252,11 @@ export function buildAnthropicBody(
       body.system = systemText
     }
   }
-  if (config.temperature !== undefined) body.temperature = config.temperature
-  if (config.topP !== undefined) body.top_p = config.topP
+  if (anthropicThinking.thinking) body.thinking = anthropicThinking.thinking
+  if (!anthropicThinking.omitSamplingParams) {
+    if (config.temperature !== undefined) body.temperature = config.temperature
+    if (config.topP !== undefined) body.top_p = config.topP
+  }
 
   if (tools && tools.length > 0) {
     const mapped = tools.map(t => {
@@ -354,10 +359,12 @@ export function buildGeminiBody(
     pushGeminiContent('user', parts)
   }
 
+  const geminiThinking = resolveGeminiThinkingPatch(config)
   const generationConfig: Record<string, unknown> = {
     ...(config.temperature !== undefined ? { temperature: config.temperature } : {}),
     ...(config.topP !== undefined ? { topP: config.topP } : {}),
     ...(config.maxTokens !== undefined ? { maxOutputTokens: config.maxTokens } : {}),
+    ...(geminiThinking.thinkingConfig ? { thinkingConfig: geminiThinking.thinkingConfig } : {}),
   }
   const body: Record<string, unknown> = {
     contents,

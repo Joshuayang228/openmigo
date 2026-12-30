@@ -145,8 +145,8 @@ class AgentRuntime {
   }
 
   /** 附图理解与普通对话均使用主用途；image 用途只供独立生图工具使用。 */
-  async getLLMConfig(policy: AgentHostModelPolicy = 'main'): Promise<LLMConfig> {
-    return resolveAgentHostModel(policy)
+  async getLLMConfig(policy: AgentHostModelPolicy = 'main', overrides?: Partial<LLMConfig>): Promise<LLMConfig> {
+    return resolveAgentHostModel(policy, overrides)
   }
 
   /** 获取辅助任务 LLM 配置（唯一入口：loadAuxLLMConfig，含 thinking 策略） */
@@ -212,7 +212,8 @@ class AgentRuntime {
       // 受控外部评测在显式提供隔离 workspaceRoot 且允许写入时，需启用完整工作区工具策略，
       // 但定时任务等常规 headless 仍保持 unattended-readonly。
       const hostPolicy = getHostConversationPolicy(Boolean(headless && !headless.allowWorkspaceWrites))
-      const llmConfig = await this.getLLMConfig(hostPolicy.modelPolicyKey)
+      const mainOverrides = workspaceContext?.thinkingEffort ? { thinkingEffort: workspaceContext.thinkingEffort } : undefined
+      const llmConfig = await this.getLLMConfig(hostPolicy.modelPolicyKey, mainOverrides)
       if (abortController.signal.aborted) {
         yield { type: 'done', reason: 'aborted', sessionId }
         return
@@ -282,6 +283,13 @@ class AgentRuntime {
     const turnId = randomUUID()
     let turnStarted = false
     let hasUnconfirmedWriteSideEffect = false
+    const turnStartedAt = Date.now()
+    let turnPromptTokens = 0
+    let turnCompletionTokens = 0
+    let hasActualTurnUsage = false
+    let turnEffectiveModel = llmConfig.model
+    let turnReasoningAcc = ''
+    const MAX_PERSISTED_REASONING_CHARS = 64_000
 
     try {
       // ── 构建上下文 ──
@@ -733,11 +741,18 @@ class AgentRuntime {
         if (ev.type === 'done') {
           terminalReason = ev.reason
           if (ev.reason === 'completed' && assistantContent && !assistantSaved) {
+            const displayMeta: ChatMessage['displayMeta'] = {
+              ...(turnEffectiveModel ? { model: turnEffectiveModel } : {}),
+              elapsedMs: Math.max(0, Date.now() - turnStartedAt),
+              ...(hasActualTurnUsage ? { usage: { promptTokens: turnPromptTokens, completionTokens: turnCompletionTokens } } : {}),
+              ...(turnReasoningAcc.trim() ? { reasoning: turnReasoningAcc } : {}),
+            }
             const reply: ChatMessage = {
               id: `assistant-${randomUUID()}`,
               role: 'assistant',
               content: assistantContent,
               timestamp: Date.now(),
+              displayMeta,
             }
             const saveReply = () => store.saveMessage(sessionId, reply)
             if (!isWorkspace && !isSummon && !headless) {
@@ -796,7 +811,16 @@ class AgentRuntime {
         if (ev.type === 'text') {
           assistantContent += ev.content
         }
+        if (ev.type === 'thinking' && turnReasoningAcc.length < MAX_PERSISTED_REASONING_CHARS) {
+          turnReasoningAcc += ev.content.slice(0, MAX_PERSISTED_REASONING_CHARS - turnReasoningAcc.length)
+        }
         if (ev.type === 'usage') {
+          if (ev.model) turnEffectiveModel = ev.model
+          if (ev.promptTokens > 0 || ev.completionTokens > 0) {
+            turnPromptTokens += ev.promptTokens
+            turnCompletionTokens += ev.completionTokens
+            hasActualTurnUsage = true
+          }
           store.addTokenUsage(sessionId, ev.promptTokens, ev.completionTokens).catch(() => {})
           recordDailyUsage(ev.promptTokens, ev.completionTokens)
         }
@@ -843,11 +867,18 @@ class AgentRuntime {
       // 只在真正 completed 时保存完整 assistant 回复；取消 / 错误 / 超限不能把半截内容伪装成成功回复。
       if (terminalReason === 'completed' && assistantContent && !assistantSaved) {
         assistantSaved = true
+        const displayMeta: ChatMessage['displayMeta'] = {
+          ...(turnEffectiveModel ? { model: turnEffectiveModel } : {}),
+          elapsedMs: Math.max(0, Date.now() - turnStartedAt),
+          ...(hasActualTurnUsage ? { usage: { promptTokens: turnPromptTokens, completionTokens: turnCompletionTokens } } : {}),
+          ...(turnReasoningAcc.trim() ? { reasoning: turnReasoningAcc } : {}),
+        }
         await store.saveMessage(sessionId, {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
           content: assistantContent,
           timestamp: Date.now(),
+          displayMeta,
         }).catch(() => {})
       }
       const runtimeDone = resolveRuntimeDone(doneEmitted, terminalReason)

@@ -58,6 +58,8 @@ export interface ChatTurnStateData {
   reasoning: ReasoningCallbackState
   thinkingExpanded: boolean
   usage: { promptTokens: number; completionTokens: number } | null
+  turnStartedAt: number | null
+  turnModel: string | null
   confirmQueue: ChatConfirmItem[]
   queuedMessages: ChatQueuedMessage[]
   modeChangeNotice: string | null
@@ -87,6 +89,8 @@ export function createInitialChatTurnData(): ChatTurnStateData {
     reasoning: resetReasoning(),
     thinkingExpanded: false,
     usage: null,
+    turnStartedAt: null,
+    turnModel: null,
     confirmQueue: [],
     queuedMessages: [],
     modeChangeNotice: null,
@@ -141,8 +145,21 @@ export function reduceAgentStreamEvent(
   }
 
   switch (ev.type) {
-    case 'usage':
-      return { ...state, eventLog, usage: { promptTokens: ev.promptTokens, completionTokens: ev.completionTokens } }
+    case 'usage': {
+      const hasUsage = ev.promptTokens > 0 || ev.completionTokens > 0
+      const nextUsage = hasUsage
+        ? {
+            promptTokens: (state.usage?.promptTokens ?? 0) + ev.promptTokens,
+            completionTokens: (state.usage?.completionTokens ?? 0) + ev.completionTokens,
+          }
+        : state.usage
+      return {
+        ...state,
+        eventLog,
+        usage: nextUsage,
+        turnModel: ev.model || state.turnModel,
+      }
+    }
 
     case 'error': {
       const presentation = formatCompanionErrorBubble({
@@ -180,13 +197,33 @@ export function reduceAgentStreamEvent(
       }
     }
 
-    case 'done':
+    case 'done': {
+      const reasoningText = state.reasoning.chunks.map((chunk) => chunk.content).join('')
+      const elapsedMs = typeof state.turnStartedAt === 'number' ? Math.max(0, now - state.turnStartedAt) : undefined
+      const liveMeta: ChatMessage['displayMeta'] = {
+        ...(state.turnModel ? { model: state.turnModel } : {}),
+        ...(elapsedMs !== undefined ? { elapsedMs } : {}),
+        ...(state.usage && (state.usage.promptTokens > 0 || state.usage.completionTokens > 0) ? { usage: state.usage } : {}),
+        ...(reasoningText.trim() ? { reasoning: reasoningText } : {}),
+      }
+      let nextMessages = state.messages
+      if (Object.keys(liveMeta).length > 0) {
+        const lastIdx = [...state.messages].map((m, idx) => (m.role === 'assistant' ? idx : -1)).filter((idx) => idx >= 0).pop()
+        if (lastIdx !== undefined) {
+          nextMessages = state.messages.map((m, idx) =>
+            idx === lastIdx ? { ...m, displayMeta: { ...liveMeta, ...m.displayMeta } } : m,
+          )
+        }
+      }
       return {
         ...state,
         eventLog,
+        messages: nextMessages,
         activeTools: [],
+        turnStartedAt: null,
         reasoning: completeReasoning(state.reasoning),
       }
+    }
 
     case 'compact':
     default:
@@ -247,6 +284,8 @@ export const useChatTurnStore = create<ChatTurnStore>((set) => ({
     reasoning: resetReasoning(),
     thinkingExpanded: false,
     usage: null,
+    turnStartedAt: null,
+    turnModel: null,
     confirmQueue: [],
     modeChangeNotice: null,
     turnCitations: [],

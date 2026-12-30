@@ -29,7 +29,12 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false },
 }))
 vi.mock('../../electron/main/storage/settings-store', () => ({
-  isAppSettingKey: (key: string) => ['llmTemperature', 'sessionTokenBudget', 'dailyTokenBudget', 'llmApiKey', 'mcpServers', 'modelConnections', 'executionMode', 'llmModel', 'permissionRules'].includes(key),
+  isAppSettingKey: (key: string) => [
+    'llmTemperature', 'llmTopP', 'llmMaxTokens', 'llmGenerationParamsEnabled',
+    'llmThinkingEffortEnabled', 'llmThinkingEffort', 'chatDisplayPreferences',
+    'sessionTokenBudget', 'dailyTokenBudget', 'llmApiKey', 'mcpServers',
+    'modelConnections', 'executionMode', 'llmModel', 'permissionRules',
+  ].includes(key),
   MAX_SETTING_VALUE_LENGTH: 1_000_000,
   getAllSettings,
   getSetting,
@@ -151,13 +156,20 @@ describe('设置 IPC 安全视图', () => {
   it.each([
     ['llmTemperature', ''], ['llmTemperature', 'NaN'], ['llmTemperature', 'Infinity'], ['llmTemperature', '-1'], ['llmTemperature', '2.01'],
     ['sessionTokenBudget', '-1'], ['dailyTokenBudget', '1.5'], ['dailyTokenBudget', '9007199254740992'], ['sessionTokenBudget', '12abc'],
+    ['llmGenerationParamsEnabled', 'yes'], ['llmThinkingEffortEnabled', '1'], ['llmThinkingEffort', 'ultra'],
+    ['chatDisplayPreferences', '{'], ['chatDisplayPreferences', '{"unknown":true}'], ['chatDisplayPreferences', '{"reasoning":"yes"}'],
   ])('拒绝非法模型参数 %s=%s 且不写盘', async (key, value) => {
     registerSettingsIPC()
     await expect(handlers.get('settings:set')!(modelEvent(), key, value)).rejects.toThrow()
     expect(setSetting).not.toHaveBeenCalled()
   })
 
-  it.each([['llmTemperature', '0'], ['llmTemperature', '0.75'], ['llmTemperature', '2'], ['sessionTokenBudget', '0'], ['dailyTokenBudget', '10000']])('合法模型参数 %s=%s 进入真实保存接口', async (key, value) => {
+  it.each([
+    ['llmTemperature', '0'], ['llmTemperature', '0.75'], ['llmTemperature', '2'], ['sessionTokenBudget', '0'], ['dailyTokenBudget', '10000'],
+    ['llmGenerationParamsEnabled', 'true'], ['llmGenerationParamsEnabled', 'false'],
+    ['llmThinkingEffortEnabled', 'true'], ['llmThinkingEffort', 'high'], ['llmThinkingEffort', 'off'],
+    ['chatDisplayPreferences', '{"reasoning":true,"elapsed":true,"tools":false,"usage":false,"cost":false,"model":false,"shortcut":false}'],
+  ])('合法模型参数 %s=%s 进入真实保存接口', async (key, value) => {
     registerSettingsIPC()
     await handlers.get('settings:set')!(modelEvent(), key, value)
     expect(setSetting).toHaveBeenCalledWith(key, value)

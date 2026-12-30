@@ -15,6 +15,8 @@ interface ChatComposerProps {
   approvalControl: ReactNode
   /** 项目工作区选择器插槽：置于嵌套式顶部环境托盘内，与下方主输入卡形成双层包裹结构 */
   projectControl?: ReactNode
+  /** 本次会话思考强度快捷覆盖插槽：仅在开启快捷入口且当前模型支持调节时传入 */
+  thinkingControl?: ReactNode
   /** 模型切换器插槽：传入时以可点击下拉呈现当前模型，未传时回退只读文本 */
   modelControl?: ReactNode
   modelLabel: string
@@ -38,7 +40,7 @@ interface ChatComposerProps {
  * 设计意图：共享 Foundation 输入、ActionButton 与固定 IconButton，工作区退居上盖环境托盘，附件与生图收敛入 `+` 菜单。
  * 关键约束：发送 / 停止共用 28px 槽，模型名只能截断，hover 不改布局；输入高度只随内容变化且不超过 120px；严禁直连 IPC。
  */
-export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, projectControl, modelControl, modelLabel, streaming = false, sendDisabled, canQueue = false, onQueue, floatingOverlay, onAttach, onImageGenerate, onSend, onStop, inputFocusRing = 'field' }: ChatComposerProps) {
+export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, projectControl, thinkingControl, modelControl, modelLabel, streaming = false, sendDisabled, canQueue = false, onQueue, floatingOverlay, onAttach, onImageGenerate, onSend, onStop, inputFocusRing = 'field' }: ChatComposerProps) {
   const localRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = inputRef ?? localRef
   const plusMenuRef = useRef<HTMLDivElement>(null)
@@ -74,7 +76,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
         className={`min-h-[56px] w-full resize-none px-1 py-1.5 !text-[14px] leading-relaxed ${inputFocusRing === 'card' ? 'chat-composer-input-no-ring' : ''}`}
         style={{ maxHeight: 120 }}
       />
-      <div className="flex min-w-0 select-none items-center justify-between gap-2 pt-1" data-testid="chat-composer-toolbar">
+      <div className="flex min-w-0 select-none flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-1" data-testid="chat-composer-toolbar">
         <div className="flex shrink-0 items-center gap-1.5">
           <div className="relative" ref={plusMenuRef}>
             <IconButton
@@ -121,7 +123,8 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
           </div>
           {approvalControl}
         </div>
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+        <div className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-1.5">
+          {thinkingControl}
           {modelControl ?? (
             <span
               data-testid="chat-current-model"

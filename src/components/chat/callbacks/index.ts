@@ -20,7 +20,7 @@ export {
   resolveToolsForAssistant,
   findLiveToolHostId,
 } from './resolve-tools-for-message'
-export { ContentCallbackCue, WorkingTimerBadge, StreamingTailStatus, formatWorkingElapsed, contentPhase } from './ContentCallback'
+export { ContentCallbackCue, formatWorkingElapsed, contentPhase } from './ContentCallback'
 export {
   groupVisibleMessages,
   buildProcessSummaryText,

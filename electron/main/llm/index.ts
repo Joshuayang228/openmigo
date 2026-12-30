@@ -568,6 +568,7 @@ export async function* streamChat(
         topP: activeConfig.topP,
         maxTokens: activeConfig.maxTokens,
         thinking: activeConfig.thinking,
+        thinkingEffort: activeConfig.thinkingEffort,
         responseFormat: options.responseFormat,
         enablePromptCache: options.enablePromptCache === true,
         promptAssets: promptAssetResolution.assets,
@@ -886,7 +887,7 @@ async function* streamChatSingle(
       requestBody: lastSentBody,
       usage,
     })
-    yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens }
+    yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, model: config.model }
   }
 
   const toolCalls: ToolCall[] = Array.from(toolCallsAcc.entries())
@@ -1096,7 +1097,7 @@ async function* streamChatAnthropic(
   }
 
   if (usage) {
-    yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens }
+    yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, model: config.model }
     if (usage.cacheReadTokens || usage.cacheCreationTokens) {
       llmLog.info('Prompt cache stats', {
         cacheRead: usage.cacheReadTokens ?? 0,
@@ -1337,7 +1338,7 @@ async function* streamChatGemini(
   }
 
   if (usage) {
-    yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens }
+    yield { type: 'usage', promptTokens: usage.promptTokens, completionTokens: usage.completionTokens, model: config.model }
   }
 
   const toolCalls: ToolCall[] = Array.from(toolCallsAcc.values()).map(tc => ({

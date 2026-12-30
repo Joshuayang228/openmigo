@@ -26,9 +26,9 @@ export function loadHostConversationManifest(roleId: string, policy: HostConvers
   return loadCompanionAgentManifest({ id: roleId, personaKey: `role:${roleId}`, ...policy, skillKeys })
 }
 
-export async function resolveAgentHostModel(policy: AgentHostModelPolicy) {
+export async function resolveAgentHostModel(policy: AgentHostModelPolicy, overrides?: Partial<import('../../../src/shared/types').LLMConfig>) {
   const { loadMainLLMConfig, loadAuxLLMConfig } = await import('../llm/aux-config')
-  return policy === 'auxiliary' ? loadAuxLLMConfig() : loadMainLLMConfig()
+  return policy === 'auxiliary' ? loadAuxLLMConfig() : loadMainLLMConfig(overrides)
 }
 
 /** 注册内置 Domain 一次，入口由主进程启动阶段调用。 */

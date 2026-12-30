@@ -7,6 +7,7 @@ import { createLogger } from '../utils/logger'
 import { MAX_DOCUMENT_ATTACHMENT_BYTES, parseDocumentAttachment } from '../utils/document-parser'
 import { toAgentError } from '../errs'
 import type { ChatMessage, WorkspaceChatContext } from '../../../src/shared/types'
+import { isThinkingEffort } from '../../../src/shared/model-thinking'
 import { recordUserActivity } from '../companion/life/host-presence'
 
 const log = createLogger('ChatIPC')
@@ -78,7 +79,8 @@ function readWorkspaceChatContext(value: unknown): WorkspaceChatContext | undefi
     }
   }
   if (raw.goalMode === true) context.goalMode = true
-  return context.parentSessionId || context.projectPath || context.focus || context.goalMode ? context : undefined
+  if (isThinkingEffort(raw.thinkingEffort)) context.thinkingEffort = raw.thinkingEffort
+  return context.parentSessionId || context.projectPath || context.focus || context.goalMode || context.thinkingEffort ? context : undefined
 }
 
 export function registerChatIPC(toolRegistry: ToolRegistry): void {

@@ -23,7 +23,9 @@ import { formatUpdaterDownloadError, resolveUpdaterManualTarget } from './AppUpd
 import type { MacArchActionFeedback } from './updater/MacArchStartupBanner'
 import { type DataSettingsAction } from './settings/DataSettingsContent'
 import { type ThemeTransitionOrigin } from './settings/AppearanceSettingsContent'
+import { DEFAULT_CHAT_DISPLAY_PREFERENCES_JSON, parseChatDisplayPreferences } from '../shared/chat-display'
 import { modelParameterError } from '../shared/model-parameters'
+import { normalizeThinkingEffort, type ThinkingEffort } from '../shared/model-thinking'
 import { resolveRoutedConfigs } from '../shared/model-routing'
 import { backupFailureMessage } from '../shared/backup-errors'
 import { type McpServiceState } from './settings/McpServiceCard'
@@ -43,6 +45,10 @@ interface SettingsForm {
   llmTemperature: string
   llmTopP: string
   llmMaxTokens: string
+  llmGenerationParamsEnabled: string
+  llmThinkingEffortEnabled: string
+  llmThinkingEffort: string
+  chatDisplayPreferences: string
   activeRoleId: string
   executionMode: string
   /** auto | novice | intermediate | expert — 能力解释粒度（M30-G3） */
@@ -91,6 +97,10 @@ const DEFAULTS: SettingsForm = {
   llmTemperature: '0.7',
   llmTopP: '1',
   llmMaxTokens: '',
+  llmGenerationParamsEnabled: 'false',
+  llmThinkingEffortEnabled: 'false',
+  llmThinkingEffort: 'medium',
+  chatDisplayPreferences: DEFAULT_CHAT_DISPLAY_PREFERENCES_JSON,
   activeRoleId: 'luffy',
   executionMode: 'auto',
   userExpertiseLevel: 'auto',
@@ -303,6 +313,10 @@ export function SettingsPanel({
         llmTemperature: s.llmTemperature || DEFAULTS.llmTemperature,
         llmTopP: s.llmTopP || DEFAULTS.llmTopP,
         llmMaxTokens: s.llmMaxTokens ?? DEFAULTS.llmMaxTokens,
+        llmGenerationParamsEnabled: s.llmGenerationParamsEnabled === 'true' ? 'true' : 'false',
+        llmThinkingEffortEnabled: s.llmThinkingEffortEnabled === 'true' ? 'true' : 'false',
+        llmThinkingEffort: normalizeThinkingEffort(s.llmThinkingEffort) ?? DEFAULTS.llmThinkingEffort,
+        chatDisplayPreferences: JSON.stringify(parseChatDisplayPreferences(s.chatDisplayPreferences)),
         activeRoleId: s.activeRoleId || DEFAULTS.activeRoleId,
         executionMode: s.executionMode || DEFAULTS.executionMode,
         userExpertiseLevel: s.userExpertiseLevel || DEFAULTS.userExpertiseLevel,
@@ -912,6 +926,8 @@ export function SettingsPanel({
         onCloseToTrayChange: (value) => update('closeToTray', value ? 'true' : 'false'),
         autoStartOnLogin: form.autoStartOnLogin === 'true',
         onAutoStartOnLoginChange: (value) => update('autoStartOnLogin', value ? 'true' : 'false'),
+        chatDisplay: parseChatDisplayPreferences(form.chatDisplayPreferences),
+        onChatDisplayChange: (next) => update('chatDisplayPreferences', JSON.stringify(next)),
       }}
       companion={{
         activeCompanion: resolvedActiveCompanion,
@@ -1016,6 +1032,25 @@ export function SettingsPanel({
           values: form,
           onChange: update,
           dailyTokenUsed: runtimeSummary?.dailyUsed,
+          primaryModelMeta: primaryTestTarget
+            ? { baseUrl: primaryTestTarget.baseUrl, model: primaryTestTarget.model, provider: primaryTestTarget.provider }
+            : null,
+          thinkingEffortEnabled: form.llmThinkingEffortEnabled === 'true',
+          onThinkingEffortEnabledChange: (enabled) => update('llmThinkingEffortEnabled', enabled ? 'true' : 'false'),
+          thinkingEffort: (normalizeThinkingEffort(form.llmThinkingEffort) ?? 'medium') as ThinkingEffort,
+          onThinkingEffortChange: (effort) => update('llmThinkingEffort', effort),
+          generationParamsEnabled: form.llmGenerationParamsEnabled === 'true',
+          onGenerationParamsEnabledChange: (enabled) => {
+            if (!enabled) {
+              for (const key of ['llmTemperature', 'llmTopP', 'llmMaxTokens'] as const) {
+                const queued = pendingSettingsRef.current.get(key)
+                if (queued !== undefined && modelParameterError(key, queued)) {
+                  pendingSettingsRef.current.delete(key)
+                }
+              }
+            }
+            update('llmGenerationParamsEnabled', enabled ? 'true' : 'false')
+          },
           saveFailed,
           onRetrySave: () => { void persistSettings() },
           testIdentity: JSON.stringify([modelConnections, modelRoutes, modelConfigurationRevision]),
