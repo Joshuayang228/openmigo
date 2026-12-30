@@ -1,5 +1,9 @@
 # 变更日志
 
+## 未发布（进行中）
+
+- DeepSeek 语音输入与伙伴朗读完成步骤 1 独立底座与 Playground 隔离候选（正式 UI 暂未改动）：新增主进程独立 DeepSeek 语音服务（对齐官方 ASR `file`-only multipart 与 TTS JSON `text`/`voice_id` 海星 `stella`·暗潮 `tide`/`format: 'pcm'` 协议，汉字计 2 其余计 1 上限 10,000 与 64 KiB 请求体限制）、官方连接独立凭据复用（切换聊天模型不改语音连接）、双 Session 麦克风权限守卫与 macOS 麦克风用途/entitlement 打包校验、渲染层防竞态内存录音基础与 24kHz PCM 逐块流式播放器（跨块奇数字节拼接、背压与取消），以及 Playground「设置 → 语音输入与朗读」四态纯内存隔离样张。
+
 ## v0.1.14 (2026-12-29)
 
 - 精简 Mac 启动提醒，下载受阻时突出手动下载，浏览器打开失败时可就地复制链接。

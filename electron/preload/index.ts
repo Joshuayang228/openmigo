@@ -1116,4 +1116,24 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('health:proactive-reminder', handler)
     },
   },
+
+  speech: {
+    getStatus: (): Promise<import('../../src/shared/types').SpeechConfigStatus> =>
+      ipcRenderer.invoke('speech:get-status'),
+    getMicPermission: (): Promise<import('../../src/shared/types').MicrophonePermissionStatus> =>
+      ipcRenderer.invoke('speech:get-mic-permission'),
+    prepareMicCapture: (): Promise<import('../../src/shared/types').MicrophonePermissionStatus & { armed: boolean; error?: string }> =>
+      ipcRenderer.invoke('speech:prepare-mic-capture'),
+    asr: (req: import('../../src/shared/types').SpeechAsrRequest): Promise<import('../../src/shared/types').SpeechAsrResult> =>
+      ipcRenderer.invoke('speech:asr', req),
+    tts: (req: import('../../src/shared/types').SpeechTtsRequest): Promise<import('../../src/shared/types').SpeechTtsResult> =>
+      ipcRenderer.invoke('speech:tts', req),
+    cancel: (input?: import('../../src/shared/types').SpeechCancelInput): Promise<import('../../src/shared/types').SpeechCancelResult> =>
+      ipcRenderer.invoke('speech:cancel', input),
+    onTtsEvent: (callback: (event: import('../../src/shared/types').SpeechTtsStreamEvent) => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, payload: import('../../src/shared/types').SpeechTtsStreamEvent) => callback(payload)
+      ipcRenderer.on('speech:tts-event', handler)
+      return () => ipcRenderer.removeListener('speech:tts-event', handler)
+    },
+  },
 })

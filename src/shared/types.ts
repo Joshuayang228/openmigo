@@ -1930,3 +1930,15 @@ export type {
   RuntimeArchitectureInfo,
   UpdaterCheckResult,
 } from './mac-architecture'
+export type {
+  MicrophonePermissionStatus,
+  OfficialDeepSeekRejectReason,
+  SpeechAsrRequest,
+  SpeechAsrResult,
+  SpeechCancelInput,
+  SpeechCancelResult,
+  SpeechConfigStatus,
+  SpeechTtsRequest,
+  SpeechTtsResult,
+  SpeechTtsStreamEvent,
+} from './speech'

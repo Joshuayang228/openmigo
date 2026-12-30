@@ -8,6 +8,8 @@ import type { AppSettings } from '../storage/settings-store'
 import { applyAppIconChange, getAppIconStatus, syncAppIcon } from '../services/app-icon-service'
 import { applyGlobalWakeShortcut } from '../services/global-shortcut-service'
 import { applyAppHealthMonitoringSetting } from '../services/app-health'
+import { speechService } from '../services/speech-service'
+import { clearAllMicrophoneCaptureLeases } from '../services/speech-permissions'
 import { isValidCustomShortcutsJson, isValidShortcutAccelerator } from '../../../src/shared/shortcuts'
 import { getDailyUsage } from '../agent/token-budget'
 import { loadRules, validatePermissionRules } from '../sandbox/permission-engine'
@@ -26,6 +28,7 @@ import { withMcpConfigLock } from '../mcp/config-lock'
 import { z } from 'zod'
 import { hasLLMAuthentication } from '../../../src/shared/llm-connection-test'
 import { modelParameterError } from '../../../src/shared/model-parameters'
+import { isValidDeepSeekSpeechVoice, isValidSpeechTtsMode, isValidSpeechVoiceOverridesJson } from '../../../src/shared/speech'
 import { beginModelDiagnostic } from './model-diagnostic-operation'
 
 const modelConfigurationSchema = z.object({
@@ -289,6 +292,30 @@ export function registerSettingsIPC(): void {
         throw new Error('架构提示关闭版本号格式无效')
       }
     }
+    if (key === 'speechConnectionId') {
+      if (value !== value.trim() || value.length > 256) {
+        throw new Error('语音连接 ID 格式无效')
+      }
+    }
+    if (
+      (key === 'speechInputEnabled'
+        || key === 'speechInputCloudConsent'
+        || key === 'speechTtsCloudConsent'
+        || key === 'speechAutoReadEnabled'
+        || key === 'speechAutoReadConsent')
+      && value !== 'true' && value !== 'false'
+    ) {
+      throw new Error('语音开关设置值无效')
+    }
+    if (key === 'speechTtsMode' && !isValidSpeechTtsMode(value)) {
+      throw new Error('朗读方式设置值无效')
+    }
+    if (key === 'speechDefaultVoice' && !isValidDeepSeekSpeechVoice(value)) {
+      throw new Error('默认语音音色设置值无效')
+    }
+    if (key === 'speechVoiceByRole' && !isValidSpeechVoiceOverridesJson(value)) {
+      throw new Error('伙伴音色覆盖配置格式无效')
+    }
 
     // API Key/MCP secret 只在主进程处理；Renderer 永远只能收到安全视图或脱敏哨兵。
     await settings.setSetting(key as keyof AppSettings, value)
@@ -304,6 +331,21 @@ export function registerSettingsIPC(): void {
     }
     if (key === 'appHealthMonitoringEnabled') {
       applyAppHealthMonitoringSetting(value === 'true')
+    }
+    // 取消授权、关闭语音开关或变更绑定连接时，立即中止对应在途语音请求并撤销麦克风租约。
+    if ((key === 'speechInputEnabled' || key === 'speechInputCloudConsent') && value !== 'true') {
+      clearAllMicrophoneCaptureLeases()
+      speechService.cancelAllByKind('asr')
+    }
+    if (
+      (key === 'speechTtsMode' && value !== 'deepseek')
+      || ((key === 'speechTtsCloudConsent' || key === 'speechAutoReadEnabled' || key === 'speechAutoReadConsent') && value !== 'true')
+    ) {
+      speechService.cancelAllByKind('tts')
+    }
+    if (key === 'speechConnectionId') {
+      clearAllMicrophoneCaptureLeases()
+      speechService.cancelAllByKind('all')
     }
     if (key === 'autoStartOnLogin' && app.isPackaged) {
       try {

@@ -13,9 +13,20 @@
  * - 无 apiKey 时返回空字符串，由调用方决定报错或降级，本文件不抛
  */
 
-import type { LLMConfig, ModelConnectionProfile, ModelRoutePurpose } from '../../../src/shared/types'
+import type { LLMConfig, ModelConnectionProfile, ModelRoutePurpose, OfficialDeepSeekRejectReason, SpeechConfigStatus } from '../../../src/shared/types'
 import { resolveRoutedConfigs } from '../../../src/shared/model-routing'
 import { readModelParameter } from '../../../src/shared/model-parameters'
+import {
+  checkOfficialDeepSeekSpeechConnection,
+  DEEPSEEK_ASR_URL,
+  DEEPSEEK_SPEECH_ORIGIN,
+  DEEPSEEK_TTS_URL,
+  DEFAULT_DEEPSEEK_SPEECH_VOICE,
+  isValidDeepSeekSpeechVoice,
+  isValidSpeechTtsMode,
+  listOfficialDeepSeekSpeechConnections,
+  parseSpeechVoiceOverrides,
+} from '../../../src/shared/speech'
 import * as settings from '../storage/settings-store'
 import { withAuxThinking } from './thinking'
 
@@ -100,6 +111,117 @@ function connectionConfig(connection: ModelConnectionProfile): Pick<LLMConfig, '
 
 function resolveRoutedConfig(connectionsRaw: string, routesRaw: string, purpose: ModelRoutePurpose): ModelConnectionProfile | null {
   return resolveRoutedConfigs(connectionsRaw, routesRaw, purpose)[0] ?? null
+}
+
+export interface DeepSeekSpeechCredentialConfig {
+  connectionId: string
+  connectionName: string
+  apiKey: string
+  origin: typeof DEEPSEEK_SPEECH_ORIGIN
+  asrUrl: typeof DEEPSEEK_ASR_URL
+  ttsUrl: typeof DEEPSEEK_TTS_URL
+}
+
+export type DeepSeekSpeechCredentialResolution =
+  | { ok: true; config: DeepSeekSpeechCredentialConfig }
+  | { ok: false; reason: OfficialDeepSeekRejectReason | 'unselected'; error: string }
+
+function parseStoredConnections(raw: string): ModelConnectionProfile[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as ModelConnectionProfile[]) : []
+  } catch {
+    return []
+  }
+}
+
+function rejectReasonMessage(reason: OfficialDeepSeekRejectReason | 'unselected'): string {
+  switch (reason) {
+    case 'unselected':
+      return '尚未选择 DeepSeek 官方语音连接，请先在设置中绑定官方连接。'
+    case 'not-found':
+      return '所选 DeepSeek 语音连接不存在，请重新选择官方连接。'
+    case 'disabled':
+      return '所选 DeepSeek 语音连接已停用，请启用或重新选择官方连接。'
+    case 'missing-api-key':
+      return '所选 DeepSeek 官方连接缺少 API Key，请补齐凭据后再试。'
+    default:
+      return '语音功能仅支持绑定 DeepSeek 官方连接（https://api.deepseek.com），不支持中转、代理或非官方端点。'
+  }
+}
+
+/**
+ * 装配 DeepSeek 语音服务凭据（唯一语音凭据装配入口）。
+ *
+ * 背景：用户可能在主对话切换到其他厂商模型，但仍希望独立复用已保存的 DeepSeek 官方连接。
+ * 设计意图：仅按显式 connectionId（或设置中的 speechConnectionId）查找已保存连接，
+ *           严格校验官方 provider 与精确端点（https://api.deepseek.com），返回固定官方 ASR/TTS 地址；
+ *           放弃「回退主对话连接 / 按域名猜配代理商 Key / 借用旧全局 llmApiKey」。
+ * 关键约束：
+ * - 不发网络请求，不向渲染层返回 apiKey；
+ * - 任何非官方、停用、缺 Key 或未选择状态一律 fail-closed 返回 ok: false。
+ */
+export async function loadDeepSeekSpeechConfig(options?: {
+  connectionId?: string
+  readOnly?: boolean
+}): Promise<DeepSeekSpeechCredentialResolution> {
+  const stored = options?.readOnly ? settings.getAllSettingsReadOnly() : await settings.getAllSettings()
+  const targetId = (options?.connectionId ?? stored.speechConnectionId ?? '').trim()
+  if (!targetId) {
+    return { ok: false, reason: 'unselected', error: rejectReasonMessage('unselected') }
+  }
+  const connections = parseStoredConnections(stored.modelConnections)
+  const match = connections.find((item) => item && typeof item === 'object' && item.id === targetId)
+  const checked = checkOfficialDeepSeekSpeechConnection(match, { requirePlainApiKey: true })
+  if (!checked.ok || !match) {
+    const reason = checked.reason ?? 'not-found'
+    return { ok: false, reason, error: rejectReasonMessage(reason) }
+  }
+  return {
+    ok: true,
+    config: {
+      connectionId: match.id,
+      connectionName: match.name || 'DeepSeek 官方连接',
+      apiKey: match.apiKey!.trim(),
+      origin: DEEPSEEK_SPEECH_ORIGIN,
+      asrUrl: DEEPSEEK_ASR_URL,
+      ttsUrl: DEEPSEEK_TTS_URL,
+    },
+  }
+}
+
+/**
+ * 返回面向渲染层的脱敏语音配置就绪状态（绝不含 API Key 原文）。
+ */
+export async function loadDeepSeekSpeechStatus(options?: { readOnly?: boolean }): Promise<SpeechConfigStatus> {
+  const stored = options?.readOnly ? settings.getAllSettingsReadOnly() : await settings.getAllSettings()
+  const connections = parseStoredConnections(stored.modelConnections)
+  const officialConnections = listOfficialDeepSeekSpeechConnections(connections, { requirePlainApiKey: true }).map((item) => ({
+    id: item.id,
+    name: item.name || 'DeepSeek 官方连接',
+    baseUrl: item.baseUrl,
+    hasApiKey: true,
+  }))
+  const resolved = await loadDeepSeekSpeechConfig(options)
+  const ttsMode = isValidSpeechTtsMode(stored.speechTtsMode) ? stored.speechTtsMode : 'system'
+  const defaultVoice = isValidDeepSeekSpeechVoice(stored.speechDefaultVoice)
+    ? stored.speechDefaultVoice
+    : DEFAULT_DEEPSEEK_SPEECH_VOICE
+  return {
+    ready: resolved.ok,
+    connectionId: stored.speechConnectionId.trim(),
+    connectionName: resolved.ok ? resolved.config.connectionName : '',
+    officialConnections,
+    ...(resolved.ok ? {} : { reason: resolved.reason }),
+    inputEnabled: stored.speechInputEnabled === 'true',
+    inputCloudConsent: stored.speechInputCloudConsent === 'true',
+    ttsMode,
+    ttsCloudConsent: stored.speechTtsCloudConsent === 'true',
+    autoReadEnabled: stored.speechAutoReadEnabled === 'true',
+    autoReadConsent: stored.speechAutoReadConsent === 'true',
+    defaultVoice,
+    voiceByRole: parseSpeechVoiceOverrides(stored.speechVoiceByRole),
+  }
 }
 
 export const __test = { resolveRoutedConfig }

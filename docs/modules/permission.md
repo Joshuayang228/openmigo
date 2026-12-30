@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-30 复核（DeepSeek 语音输入麦克风权限边界，步骤 1）：新增 `electron/main/services/speech-permissions.ts` 并在 `electron/main/index.ts` 启动阶段安装默认会话与 `persist:workspace-browser` 独立分区的媒体权限守卫——`persist:workspace-browser` 无条件拒绝全部媒体请求；默认会话对 `isMainFrame` 严格 fail-closed，保留受信任主窗口顶层文档既有基础 UI 权限（`clipboard-sanitized-write` / `clipboard-read` / `fullscreen`），并仅在用户显式触发 `speech:prepare-mic-capture` 获得 15 秒短时效代际租约后放行受信任主窗口顶层纯音频采集，拒绝摄像头（`video`）、第三方网页、子框架、HTML 预览协议（`myagent-preview:`）及未授权静默采集；`speech:prepare-mic-capture` 与 `speech:cancel` 共享代际防竞态并桥接 macOS `askForMediaAccess('microphone')`；补齐 `electron-builder.json` 的 `NSMicrophoneUsageDescription`、`build/entitlements.mac.plist`（`com.apple.security.device.audio-input`，不含摄像头）与 `scripts/check-mac-package.sh` `Info.plist` 声明检查。
+
 工具策略常量保留在所属模块内。工作区权限、确认与沙箱判断继续由现有执行入口调用。
 
 2026-12-28 复核：`PermissionConfirmCard.tsx` 针对 `app_diagnostics` 补充简明时间窗说明并将原始调用参数 JSON 默认折叠于「查看调用参数」按钮后（仍保留完整 `_privacyNotice` 披露与「本地查看（不发给模型）」拒绝模型发送路径），Playground 样张单源复用同一组件。
@@ -136,6 +138,7 @@ image_generate 按文件写入接受现有审批，不能因为是模型调用�
 | 子进程环境凭据隔离 | 已落地 | `safe-process-env.ts` · Terminal / shell_exec / Git / MCP stdio / Eval Runner |
 | Headless 安全批准 | 已落地 | `tools/headless-policy.ts` · 宿主目录和实际执行共用只读限制，拒绝动态权限类型、Shell、子 Agent、继续任务与 `preview_*` |
 | 本地 HTML 离线预览隔离权限 | 已落地 | `agent-host/host.ts` + `sandbox/file-tool-permission.ts` + `preview/{csp,electron-preview-engine}.ts` · 五个 `preview_*` 工具受 `workspace.read` 双端纳管、路径/符号链接工作区硬边界、离线 CSP、非持久化 Session 及会话句柄所有权隔离保护 |
+| 语音输入麦克风与媒体权限边界 | 部分 | `services/speech-permissions.ts` + `ipc/speech.ts` + `electron-builder.json` + `build/entitlements.mac.plist` · 步骤 1 已落地主进程双 Session 守卫、15 秒代际租约、拒摄像头/webview/子框架/HTML 预览与 Mac 打包声明检查；正式聊天输入与真机 TCC 验收待步骤 2 |
 
 ## 文件规则执行范围
 

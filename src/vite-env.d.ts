@@ -976,6 +976,15 @@ declare global {
         acknowledgeReminder: (receipt: import('./shared/types').HealthReminderReceipt) => Promise<{ accepted: boolean }>
         onProactiveReminder: (callback: (payload: import('./shared/types').AppHealthProactiveReminderPayload) => void) => () => void
       }
+      speech: {
+        getStatus: () => Promise<import('./shared/types').SpeechConfigStatus>
+        getMicPermission: () => Promise<import('./shared/types').MicrophonePermissionStatus>
+        prepareMicCapture: () => Promise<import('./shared/types').MicrophonePermissionStatus & { armed: boolean; error?: string }>
+        asr: (req: import('./shared/types').SpeechAsrRequest) => Promise<import('./shared/types').SpeechAsrResult>
+        tts: (req: import('./shared/types').SpeechTtsRequest) => Promise<import('./shared/types').SpeechTtsResult>
+        cancel: (input?: import('./shared/types').SpeechCancelInput) => Promise<import('./shared/types').SpeechCancelResult>
+        onTtsEvent: (callback: (event: import('./shared/types').SpeechTtsStreamEvent) => void) => () => void
+      }
     }
   }
 }

@@ -28,4 +28,11 @@ ELECTRON_RUN_AS_NODE=1 "${apps[0]}/Contents/MacOS/OpenMigo" -e '
 [[ -s "$output/latest-mac.yml" ]]
 grep -q "_${arch}\.zip" "$output/latest-mac.yml"
 grep -q "sha512:" "$output/latest-mac.yml"
+
+# 校验 macOS 安装包 Info.plist 包含麦克风用途声明且不申请摄像头用途声明
+info_plist="${apps[0]}/Contents/Info.plist"
+[[ -s "$info_plist" ]]
+grep -q "<key>NSMicrophoneUsageDescription</key>" "$info_plist"
+! grep -q "<key>NSCameraUsageDescription</key>" "$info_plist"
+
 cp "$output/latest-mac.yml" "$output/latest-mac-$arch.yml"

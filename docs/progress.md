@@ -1,5 +1,7 @@
 # 项目进度
 
+2026-12-30 完成「DeepSeek 语音输入与伙伴朗读」[施工合同](./requirements/deepseek-speech.md)步骤 1 底座与隔离候选（进行中，待候选验收后进入步骤 2 正式回流）：按官方 `/v1/tools/asr`（multipart 仅传 `file`，无 `language`，响应 `text`）与 `/v1/tools/tts`（POST JSON `text` / `voice_id` 海星 `stella`·暗潮 `tide` / `format: 'pcm'`，汉字计 2 其余计 1 上限 10,000 且请求体 ≤ 64 KiB）落地独立主进程语音服务、官方 DeepSeek 连接复用装配、双 Session 麦克风权限守卫、Mac 打包声明检查与四处同步 `speech:*` IPC；完成渲染层代际防竞态纯内存录音基础（`speech-recorder.ts`）与 24kHz signed 16-bit LE 单声道 PCM 逐块连续播放控制器（`speech-player.ts`，支持跨块奇数字节、背压与取消，不整段等待 `decodeAudioData`）；Playground「设置 → 语音输入与朗读」挂载四态隔离样张，正式 UI 保持不变。
+
 v0.1.14 新增 Mac 原生版提醒与更新选包保护。更新弹窗在自动下载受阻时突出手动下载，「关于」页在操作旁显示结果。
 
 Mac 架构识别、自动更新选包保护与原生版引导已完成[施工合同](./requirements/mac-architecture.md)步骤 1–3 全量正式回流并冻结：正式启动条（`MacArchStartupHost` + `macArchPromptDismissedVersion` 按版本持久免打扰）、更新弹窗互斥合并与手动/运行期失败回退（`AppUpdateModalHost`）、正式设置关于页与 Debug 系统页架构展示（非 Mac 不变）均已落地；Playground「设置 → Mac 架构引导」去掉重复布局改为单源复用正式展示组件并保留隔离四态夹具，已完成模拟单测与瓷青宽屏/曜石窄屏正式 UI E2E（真实 Mac / Rosetta 实机替换安装待后续真机验证）。

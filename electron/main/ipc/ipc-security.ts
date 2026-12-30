@@ -27,6 +27,18 @@ export function registerTrustedIpcWindow(window: BrowserWindow, url: string): vo
   trustedWindows.set(window.webContents, { window, url: documentUrl(url) })
 }
 
+/** 供权限拦截复用：确认请求来自已登记聊天主窗口的当前受信任顶层文档。 */
+export function isTrustedMainWindowDocument(sender: WebContents | null | undefined, url: string): boolean {
+  if (!sender || sender.isDestroyed()) return false
+  const trusted = trustedWindows.get(sender)
+  if (!trusted || trusted.window.isDestroyed()) return false
+  try {
+    return documentUrl(url) === trusted.url
+  } catch {
+    return false
+  }
+}
+
 /** 特权请求必须由已登记窗口的当前应用主文档发出。缺字段、子框架和离页文档一律拒绝。 */
 export function isTrustedIpcSender(event: IpcSender | null | undefined): boolean {
   if (!event?.sender || event.sender.isDestroyed()) return false

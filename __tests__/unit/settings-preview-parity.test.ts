@@ -165,6 +165,10 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
       status: 'adopted',
       sourcePath: 'src/components/settings/SettingsWorkbench.tsx',
     })
+    expect(UI_COMPONENT_REGISTRY['layout.deepseek-speech-candidate']).toMatchObject({
+      status: 'playground',
+      sourcePath: 'src/components/playground/DeepSeekSpeechCandidate.tsx',
+    })
     expect(UI_COMPONENT_REGISTRY['layout.chat-display-candidate']).toMatchObject({
       status: 'playground',
       sourcePath: 'src/components/playground/ChatDisplayCandidate.tsx',

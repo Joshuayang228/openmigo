@@ -1,3 +1,4 @@
+import { SPEECH_DEFAULT_SETTINGS } from '../../../src/shared/speech'
 import { safeStorage } from 'electron'
 import { getDatabase, getInitializedDatabase } from './database'
 import { assertEncryptionPersisted, ensureEncryptionPersisted } from './encryption-persistence'
@@ -239,6 +240,24 @@ export interface AppSettings {
   appHealthProactiveTipsEnabled: string
   /** macOS Rosetta 误装启动轻提示已关闭的应用版本号（空串表示未关闭；同版本重启不再打扰，升级后自动恢复） */
   macArchPromptDismissedVersion: string
+  /** DeepSeek 语音绑定的官方模型连接 ID（只存 ID，不存密钥；切换聊天模型不改变此项） */
+  speechConnectionId: string
+  /** 语音输入总开关（true | false）；默认关闭 */
+  speechInputEnabled: string
+  /** 语音输入首次云端上传与计费知情授权（true | false）；取消后不再发起 ASR 请求 */
+  speechInputCloudConsent: string
+  /** 伙伴朗读方式：system（默认系统朗读）| deepseek（DeepSeek 云端）| off（关闭） */
+  speechTtsMode: string
+  /** 云端朗读 / 试听首次计费知情授权（true | false）；取消后不再发起 TTS 请求 */
+  speechTtsCloudConsent: string
+  /** 新伙伴回复自动朗读开关（true | false）；默认关闭 */
+  speechAutoReadEnabled: string
+  /** 自动朗读持续计费知情授权（true | false）；须与开关同时为 true 才允许自动朗读 */
+  speechAutoReadConsent: string
+  /** DeepSeek 默认伙伴音色：stella（海星）| tide（暗潮） */
+  speechDefaultVoice: string
+  /** 按伙伴覆盖的 DeepSeek 音色映射 JSON（Record<roleId, 'stella' | 'tide'>） */
+  speechVoiceByRole: string
 }
 
 export function isAppSettingKey(key: string): key is keyof AppSettings {
@@ -310,6 +329,7 @@ function getDefaults(): AppSettings {
     appHealthMonitoringEnabled: 'true',
     appHealthProactiveTipsEnabled: 'true',
     macArchPromptDismissedVersion: '',
+    ...SPEECH_DEFAULT_SETTINGS,
   }
 }
 

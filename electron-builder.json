@@ -32,7 +32,12 @@
     "icon": "build/icon.png",
     "category": "public.app-category.productivity",
     "artifactName": "${productName}_${version}_${arch}.${ext}",
-    "target": ["dmg", "zip"]
+    "target": ["dmg", "zip"],
+    "entitlements": "build/entitlements.mac.plist",
+    "entitlementsInherit": "build/entitlements.mac.plist",
+    "extendInfo": {
+      "NSMicrophoneUsageDescription": "OpenMigo 仅在你主动点击语音输入时使用麦克风录制语音并转写为草稿。"
+    }
   },
   "nsis": {
     "oneClick": false,

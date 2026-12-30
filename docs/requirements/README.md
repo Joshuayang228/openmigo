@@ -20,6 +20,8 @@
 
 ## 进行中
 
+[DeepSeek 语音输入与伙伴朗读](./deepseek-speech.md)（已批准，步骤 1 进行中）
+
 [对话显示与模型自定义](./chat-display-options.md)
 
 [人物成长闭环与资源包体系升级 v2](./companion-growth-and-role-pack-v2.md)

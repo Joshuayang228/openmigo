@@ -11,6 +11,7 @@ import { SettingsExperienceCandidate } from './SettingsExperienceCandidate'
 import { ChatDisplayCandidate } from './ChatDisplayCandidate'
 import { AppHealthDiagnosticsCandidate } from './AppHealthDiagnosticsCandidate'
 import { MacArchitectureCandidate } from './MacArchitectureCandidate'
+import { DeepSeekSpeechCandidate } from './DeepSeekSpeechCandidate'
 import { THEME_STUDIES, getThemeStudyStyle, type ThemeStudyId } from './foundation-themes'
 import { PlaygroundStateSwitcher } from './PlaygroundLayout'
 import { PlaygroundCandidateControls, PlaygroundCandidateControlsTarget, WorldCandidateRefresh } from './WorldCandidateControls'
@@ -1309,7 +1310,7 @@ function WorldSurface({ persona, onNavigate }: { persona: PlaygroundPersona; onN
   )
 }
 
-type SettingsExperienceMode = 'parity' | 'chat-display' | 'app-health' | 'mac-architecture'
+type SettingsExperienceMode = 'parity' | 'chat-display' | 'app-health' | 'mac-architecture' | 'deepseek-speech'
 
 function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange, onNavigate }: { persona: PlaygroundPersona; onPersonaChange: (personaId: string) => void; scenario: SettingsScenario; onScenarioChange: (scenario: SettingsScenario) => void; onNavigate?: (tab: PlaygroundTabId) => void }) {
   const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null)
@@ -1337,6 +1338,7 @@ function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange,
             ['chat-display', '对话显示实验'],
             ['app-health', '卡顿诊断场景'],
             ['mac-architecture', 'Mac 架构引导'],
+            ['deepseek-speech', '语音输入与朗读'],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -1395,7 +1397,9 @@ function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange,
               ? 'settings-chat-display-stage'
               : mode === 'app-health'
                 ? 'settings-app-health-stage'
-                : 'settings-mac-architecture-stage'
+                : mode === 'mac-architecture'
+                  ? 'settings-mac-architecture-stage'
+                  : 'settings-deepseek-speech-stage'
           }
         >
           <div className="mx-auto w-full min-w-0 max-w-[var(--layout-width,48rem)]">
@@ -1403,7 +1407,9 @@ function SettingsSurface({ persona, onPersonaChange, scenario, onScenarioChange,
               ? <ChatDisplayCandidate />
               : mode === 'app-health'
                 ? <AppHealthDiagnosticsCandidate panelStyle={experimentThemeStyle} />
-                : <MacArchitectureCandidate panelStyle={experimentThemeStyle} />}
+                : mode === 'mac-architecture'
+                  ? <MacArchitectureCandidate panelStyle={experimentThemeStyle} />
+                  : <DeepSeekSpeechCandidate panelStyle={experimentThemeStyle} />}
           </div>
         </div>
       )}

@@ -16,6 +16,7 @@ import { registerTerminalIPC } from './terminal'
 import { registerBrowserIPC } from './browser'
 import { registerInAppConfirmIPC } from './in-app-confirm'
 import { registerHealthIPC } from './health'
+import { registerSpeechIPC } from './speech'
 
 export function registerAllIPC(toolRegistry: ToolRegistry): void {
   registerInAppConfirmIPC()
@@ -35,4 +36,5 @@ export function registerAllIPC(toolRegistry: ToolRegistry): void {
   registerTerminalIPC()
   registerBrowserIPC()
   registerHealthIPC()
+  registerSpeechIPC()
 }

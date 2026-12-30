@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Tray, Menu, globalShortcut, nativeImage, powerMonitor, protocol } from 'electron'
+import { app, BrowserWindow, shell, Tray, Menu, globalShortcut, nativeImage, powerMonitor, protocol, session } from 'electron'
 import { bindAppIconTargets, syncAppIcon } from './services/app-icon-service'
 import { bindWakeShortcutHandler, syncGlobalWakeShortcut } from './services/global-shortcut-service'
 import { getRuntimeArchitectureInfo, openOfficialReleaseDownload } from './services/runtime-architecture'
@@ -28,7 +28,7 @@ import { recoverPendingBackupMedia } from './storage/backup-recovery'
 import { llmDebugStore } from './storage/llm-debug-store'
 import { assetUsageStore } from './storage/asset-usage-store'
 import { createModelContextAssetResolver } from './debug/model-context-assets'
-import { registerSecureIpcHandler, registerTrustedIpcWindow, setIpcTimingObserver } from './ipc/ipc-security'
+import { isTrustedMainWindowDocument, registerSecureIpcHandler, registerTrustedIpcWindow, setIpcTimingObserver } from './ipc/ipc-security'
 import { getStagedHtmlPreview } from './ipc/browser'
 import { hasAnyActiveChatSession } from './ipc/chat'
 import { isCompanionRoleSwitching } from './ipc/companion'
@@ -60,6 +60,8 @@ import { registerHostPresenceIdleReader } from './companion/life/host-presence'
 import { normalizeDevServerUrl } from './utils/dev-server-url'
 import { createQuitCoordinator } from './utils/quit-coordinator'
 import { startExternalEvalController } from './debug/external-controller'
+import { speechService } from './services/speech-service'
+import { clearAllMicrophoneCaptureLeases, installSpeechMediaPermissionHandlers } from './services/speech-permissions'
 
 const log = createLogger('Main')
 mark('imports_done')
@@ -484,6 +486,12 @@ function setupAutoUpdater() {
 // ── App 生命周期 ──
 
 app.whenReady().then(async () => {
+  // 统一收敛默认会话与工作区浏览器分区的媒体权限：仅放行受信任主窗口顶层页面用户触发的音频采集，拒绝摄像头/webview/子框架/预览协议。
+  installSpeechMediaPermissionHandlers(
+    session.defaultSession,
+    session.fromPartition('persist:workspace-browser'),
+    isTrustedMainWindowDocument,
+  )
   // 受控隔离协议仅回放主进程暂存的本地 HTML 预览；独立 CSP 允许脚本/样式/图表 CDN，绝不继承或放宽主窗口 CSP。
   protocol.handle('myagent-preview', (request) => {
     try {
@@ -644,6 +652,8 @@ const quitCoordinator = createQuitCoordinator({
     stopLifeTicker()
     closeAllProjectWatchers()
     shutdownDebugEvalRunner()
+    clearAllMicrophoneCaptureLeases()
+    speechService.shutdown()
   },
   async runAsyncCleanup() {
     await shutdownAllTerminalRuns().catch(() => {})
