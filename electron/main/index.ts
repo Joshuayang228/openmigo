@@ -29,7 +29,7 @@ import { llmDebugStore } from './storage/llm-debug-store'
 import { assetUsageStore } from './storage/asset-usage-store'
 import { createModelContextAssetResolver } from './debug/model-context-assets'
 import { isTrustedMainWindowDocument, registerSecureIpcHandler, registerTrustedIpcWindow, setIpcTimingObserver } from './ipc/ipc-security'
-import { getStagedHtmlPreview } from './ipc/browser'
+import { handleStagedPreviewProtocolRequest, isStagedHtmlPreviewEntryUrl } from './ipc/browser'
 import { hasAnyActiveChatSession } from './ipc/chat'
 import { isCompanionRoleSwitching } from './ipc/companion'
 import { registerAllIPC } from './ipc/index'
@@ -210,6 +210,26 @@ async function createWindow() {
       event.preventDefault()
       log.warn('Blocked renderer navigation', { urlHash: hashForLog(url) })
     }
+  })
+
+  // 阻断预览 iframe 等子帧经由 <a href> 或脚本跳转到外网、file: 或其他本地文档；
+  // 仅放行空白帧、当前已暂存的 HTML 预览入口与非预览来源的同源开发壳层。
+  win.webContents.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) return
+    const navUrl = details.url
+    if (navUrl === 'about:blank' || navUrl === 'about:srcdoc') return
+    if (isStagedHtmlPreviewEntryUrl(navUrl)) return
+    const sourceFrameUrl = details.frame?.url || ''
+    const isFromPreviewFrame = sourceFrameUrl.startsWith('myagent-preview:')
+    if (!isFromPreviewFrame) {
+      const allowedOrigin = VITE_DEV_SERVER_URL ? new URL(VITE_DEV_SERVER_URL).origin : null
+      const sameDevOrigin = allowedOrigin ? (() => {
+        try { return new URL(navUrl).origin === allowedOrigin } catch { return false }
+      })() : false
+      if (sameDevOrigin) return
+    }
+    details.preventDefault()
+    log.warn('Blocked subframe navigation', { urlHash: hashForLog(navUrl) })
   })
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -492,31 +512,9 @@ app.whenReady().then(async () => {
     session.fromPartition('persist:workspace-browser'),
     isTrustedMainWindowDocument,
   )
-  // 受控隔离协议仅回放主进程暂存的本地 HTML 预览；独立 CSP 允许脚本/样式/图表 CDN，绝不继承或放宽主窗口 CSP。
-  protocol.handle('myagent-preview', (request) => {
-    try {
-      const parsed = new URL(request.url)
-      if (parsed.hostname !== 'html') {
-        return new Response('Not Found', { status: 404 })
-      }
-      const token = parsed.pathname.replace(/^\/+/, '')
-      const html = getStagedHtmlPreview(token)
-      if (html == null) {
-        return new Response('Preview expired or not found', { status: 404 })
-      }
-      return new Response(html, {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'Content-Security-Policy':
-            "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none';",
-        },
-      })
-    } catch {
-      return new Response('Bad Request', { status: 400 })
-    }
-  })
+  // 受控隔离协议仅回放主进程暂存的本地 HTML 预览及其授权项目内受控静态子资源；
+  // 独占 origin 离线 CSP 绝不放开外网、file:、越界/符号链接逃逸，也不继承或放宽主窗口 CSP。
+  protocol.handle('myagent-preview', (request) => handleStagedPreviewProtocolRequest(request))
 
   // 限制工作区内置 <webview> 只能访问 HTTP(S)，新开窗口统一留在当前 webview 内，禁止拉起任意外部协议。
   // 背景：Electron <webview> 必须配合渲染侧 allowpopups 才会把 target="_blank" / window.open 交给 setWindowOpenHandler；

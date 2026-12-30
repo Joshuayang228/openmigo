@@ -38,6 +38,7 @@ import { MarkdownWysiwygEditor } from './chat/right-dock/preview/MarkdownWysiwyg
 import { CodeMirrorEditor } from './chat/right-dock/preview/CodeMirrorEditor'
 import { ImageAnnotatePreview } from './chat/right-dock/preview/ImageAnnotatePreview'
 import type { AnnotationQueueItem, PptxSlideData, SpreadsheetSheetData } from './chat/right-dock/preview/annotation-format'
+import type { ProjectFileErrorCode } from '../shared/types'
 
 interface FileBrowserPreviewEntry {
   name: string
@@ -54,7 +55,7 @@ export type FileBrowserPreviewFile =
   | { path: string; kind: 'pdf'; pages: PdfPreviewPage[]; pdfBase64?: string; size?: number; mtimeMs?: number }
   | { path: string; kind: 'pptx'; slides: PptxSlideData[]; size?: number; mtimeMs?: number; nativePdfAvailable?: boolean }
   | { path: string; kind: 'unsupported'; reason: string; size?: number }
-  | { path: string; kind: 'error'; message: string }
+  | { path: string; kind: 'error'; message: string; errorCode?: ProjectFileErrorCode }
   | { path: string; kind: 'loading' }
 
 export interface FileBrowserPreviewData {
@@ -93,7 +94,7 @@ interface FileBrowserProps {
   onTakeToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
   onDirtyChange?: (dirty: boolean) => void
-  onRegisterSaveHandler?: (handler: (() => Promise<{ ok: boolean; error?: string }>) | null) => void
+  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>) | null) => void
 }
 
 /**
@@ -106,7 +107,16 @@ export async function readFilePreview(path: string, data?: FileBrowserPreviewDat
   try {
     const result = await window.electronAPI?.project.readFile(path)
     if (!result) return { path, kind: 'error', message: '读取失败，请重试' }
-    if (result.error && !result.kind) return { path, kind: 'error', message: result.error }
+    if (result.error && !result.kind) {
+      return {
+        path,
+        kind: 'error',
+        message: result.errorCode === 'NOT_FOUND'
+          ? '该文件在磁盘上已不存在（可能已被删除或移走）。你可以关闭标签，或在恢复文件后重新读取。'
+          : result.error,
+        errorCode: result.errorCode,
+      }
+    }
     if (result.kind === 'image' && result.dataUrl) return { path, kind: 'image', dataUrl: result.dataUrl, mimeType: result.mimeType, size: result.size }
     if (result.kind === 'spreadsheet' && result.sheets) return { path, kind: 'spreadsheet', sheets: result.sheets, size: result.size, mtimeMs: result.mtimeMs }
     if (result.kind === 'docx' && result.html !== undefined) return { path, kind: 'docx', html: result.html, docxBase64: result.docxBase64, notices: result.notices, size: result.size, mtimeMs: result.mtimeMs, nativePdfAvailable: result.nativePdfAvailable }
@@ -441,13 +451,29 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                     )
                   }
                   if (preview.kind === 'error') {
+                    const errorTitle = preview.errorCode === 'NOT_FOUND'
+                      ? '文件已被删除或移走'
+                      : preview.errorCode === 'OUTSIDE_PROJECT'
+                        ? '文件不在当前项目内'
+                        : preview.errorCode === 'NOT_A_FILE'
+                          ? '无法预览该路径'
+                          : '无法读取文件'
                     return (
-                      <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col p-6">
+                      <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col p-6" data-testid="file-preview-error" data-error-code={preview.errorCode ?? ''}>
                         <ErrorState
                           className="m-auto w-full max-w-md"
-                          title="无法读取文件"
+                          title={errorTitle}
                           description={preview.message}
-                          action={onRetry ? <ActionButton tone="accent" onClick={onRetry}>重新读取</ActionButton> : undefined}
+                          action={(
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                              {onRetry && <ActionButton tone="accent" onClick={onRetry}>重新读取</ActionButton>}
+                              {mode === 'preview' ? (
+                                <ActionButton onClick={onClose}>关闭标签</ActionButton>
+                              ) : (
+                                <ActionButton onClick={() => setPreview(null)}>关闭预览</ActionButton>
+                              )}
+                            </div>
+                          )}
                         />
                       </div>
                     )

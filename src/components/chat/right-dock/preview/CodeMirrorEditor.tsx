@@ -30,7 +30,7 @@ interface CodeMirrorEditorProps {
   onOpenExternal?: () => void
   onChange?: (nextValue: string) => void
   onDirtyChange?: (dirty: boolean) => void
-  onRegisterSaveHandler?: (handler: (() => Promise<{ ok: boolean; error?: string }>) | null) => void
+  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>) | null) => void
   onSaved?: (nextContent: string, nextMtimeMs: number) => void
   onSendToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
@@ -134,6 +134,7 @@ export function CodeMirrorEditor({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [conflictMtime, setConflictMtime] = useState<number | null>(null)
+  const [missingOnDisk, setMissingOnDisk] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const canSave = !readOnly && !embedded && typeof window !== 'undefined' && Boolean(window.electronAPI?.project.writeFile)
@@ -148,6 +149,7 @@ export function CodeMirrorEditor({
     setSaving(true)
     setSaveError(null)
     setConflictMtime(null)
+    setMissingOnDisk(false)
     try {
       const result = await window.electronAPI!.project.writeFile({
         filePath,
@@ -160,6 +162,8 @@ export function CodeMirrorEditor({
         setSaveError(msg)
         if (result?.code === 'CONFLICT' && typeof result.currentMtimeMs === 'number') {
           setConflictMtime(result.currentMtimeMs)
+        } else if (result?.code === 'NOT_FOUND') {
+          setMissingOnDisk(true)
         }
         return { ok: false, error: msg }
       }
@@ -187,7 +191,7 @@ export function CodeMirrorEditor({
 
   useEffect(() => {
     if (!canSave) return
-    onRegisterSaveHandler?.(() => performSaveRef.current(false))
+    onRegisterSaveHandler?.((opts) => performSaveRef.current(Boolean(opts?.force)))
     return () => onRegisterSaveHandler?.(null)
   }, [canSave, onRegisterSaveHandler])
 
@@ -206,6 +210,7 @@ export function CodeMirrorEditor({
     setDirty(false)
     setSaveError(null)
     setConflictMtime(null)
+    setMissingOnDisk(false)
     setCodeSelection(null)
     if (!embedded) onDirtyChangeRef.current?.(false)
 
@@ -422,7 +427,12 @@ export function CodeMirrorEditor({
                 强制覆盖
               </ActionButton>
             )}
-            <IconButton label="关闭保存错误" size={24} onClick={() => setSaveError(null)}>
+            {missingOnDisk && (
+              <ActionButton size="sm" tone="accent" onClick={() => { void performSave(true) }}>
+                重新保存
+              </ActionButton>
+            )}
+            <IconButton label="关闭保存错误" size={24} onClick={() => { setSaveError(null); setMissingOnDisk(false) }}>
               <X size={12} />
             </IconButton>
           </div>

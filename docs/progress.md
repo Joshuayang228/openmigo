@@ -1,5 +1,7 @@
 # 项目进度
 
+2026-12-31 修复右侧工作区 HTML 相对图片裂图和已删除文件标签提示。预览使用授权项目内的离线资源，文件移走后保留草稿并提供恢复操作。
+
 2026-12-31 完成「对话显示与模型自定义」P1 正式回流并冻结[施工合同](./requirements/chat-display-options.md)：正式聊天移除右上计时胶囊与底部重复尾标，收口为单一左对齐默认折叠过程行并在执行结束后显示消息操作栏，审批、失败错误与文件产物始终可见；正式「设置 → 外观与界面」落地沉浸/标准/专业三预设与七项独立开关双向推导，「设置 → 模型 → 高级设置」落地独立自定义思考强度与生成参数开关，与 Playground 九区同源；主对话会话级思考强度快捷覆盖优先于模型默认、DeepSeek 仅展示关/低/高/最大档（`medium` 映射 `high`）、辅助路径独立隔离，`messages.display_meta` 持久化实际模型/耗时/用量/思考且缺用量不推算、缺可靠单价隐藏费用；已通过双端类型检查、定向单测、静态审计与瓷青宽屏/曜石窄屏正式 UI E2E（真实外部厂商 API 调用未在本地测试执行）。
 
 2026-12-30 完成「DeepSeek 语音输入与伙伴朗读」[施工合同](./requirements/deepseek-speech.md)步骤 1 底座与隔离候选（进行中，待候选验收后进入步骤 2 正式回流）：按官方 `/v1/tools/asr`（multipart 仅传 `file`，无 `language`，响应 `text`）与 `/v1/tools/tts`（POST JSON `text` / `voice_id` 海星 `stella`·暗潮 `tide` / `format: 'pcm'`，汉字计 2 其余计 1 上限 10,000 且请求体 ≤ 64 KiB）落地独立主进程语音服务、官方 DeepSeek 连接复用装配、双 Session 麦克风权限守卫、Mac 打包声明检查与四处同步 `speech:*` IPC；完成渲染层代际防竞态纯内存录音基础（`speech-recorder.ts`）与 24kHz signed 16-bit LE 单声道 PCM 逐块连续播放控制器（`speech-player.ts`，支持跨块奇数字节、背压与取消，不整段等待 `decodeAudioData`）；Playground「设置 → 语音输入与朗读」挂载四态隔离样张，正式 UI 保持不变。

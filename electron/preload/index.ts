@@ -96,8 +96,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     load: (url: string, requestId: string): Promise<{ ok: true; url: string; contentType: string; body: string } | { ok: false; error: string }> =>
       ipcRenderer.invoke('browser:load', url, requestId),
     cancel: (requestId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('browser:cancel', requestId),
-    stageHtmlPreview: (html: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> =>
-      ipcRenderer.invoke('browser:stage-html-preview', html),
+    stageHtmlPreview: (html: string, sourceFilePath?: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('browser:stage-html-preview', html, sourceFilePath),
     openExternal: (url: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('browser:open-external', url),
   },

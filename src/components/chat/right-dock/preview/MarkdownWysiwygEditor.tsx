@@ -25,7 +25,7 @@ interface MarkdownWysiwygEditorProps {
   readOnly?: boolean
   onOpenExternal?: () => void
   onDirtyChange?: (dirty: boolean) => void
-  onRegisterSaveHandler?: (handler: (() => Promise<{ ok: boolean; error?: string }>) | null) => void
+  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>) | null) => void
   onSendToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
 }
@@ -56,6 +56,7 @@ export function MarkdownWysiwygEditor({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [conflictMtime, setConflictMtime] = useState<number | null>(null)
+  const [missingOnDisk, setMissingOnDisk] = useState(false)
   const [copied, setCopied] = useState(false)
   const annotateMode = useFileAnnotateMode(filePath)
   const [selectedText, setSelectedText] = useState('')
@@ -114,6 +115,7 @@ export function MarkdownWysiwygEditor({
     setDirty(false)
     setSaveError(null)
     setConflictMtime(null)
+    setMissingOnDisk(false)
     setSelectedText('')
     onDirtyChangeRef.current?.(false)
 
@@ -133,6 +135,7 @@ export function MarkdownWysiwygEditor({
     setSaving(true)
     setSaveError(null)
     setConflictMtime(null)
+    setMissingOnDisk(false)
     try {
       const result = await window.electronAPI!.project.writeFile({
         filePath,
@@ -145,6 +148,8 @@ export function MarkdownWysiwygEditor({
         setSaveError(msg)
         if (result?.code === 'CONFLICT' && typeof result.currentMtimeMs === 'number') {
           setConflictMtime(result.currentMtimeMs)
+        } else if (result?.code === 'NOT_FOUND') {
+          setMissingOnDisk(true)
         }
         return { ok: false, error: msg }
       }
@@ -171,7 +176,7 @@ export function MarkdownWysiwygEditor({
 
   useEffect(() => {
     if (!canSave) return
-    onRegisterSaveHandler?.(() => performSaveRef.current(false))
+    onRegisterSaveHandler?.((opts) => performSaveRef.current(Boolean(opts?.force)))
     return () => onRegisterSaveHandler?.(null)
   }, [canSave, onRegisterSaveHandler])
 
@@ -310,7 +315,12 @@ export function MarkdownWysiwygEditor({
                 强制覆盖
               </ActionButton>
             )}
-            <IconButton label="关闭保存错误" size={24} onClick={() => setSaveError(null)}>
+            {missingOnDisk && (
+              <ActionButton size="sm" tone="accent" onClick={() => { void performSave(true) }}>
+                重新保存
+              </ActionButton>
+            )}
+            <IconButton label="关闭保存错误" size={24} onClick={() => { setSaveError(null); setMissingOnDisk(false) }}>
               <X size={12} />
             </IconButton>
           </div>

@@ -12,6 +12,7 @@ import {
   parseSpreadsheetPreview,
 } from '../utils/document-parser'
 import { convertOfficeFileToPdf, hasHostOfficeConverter } from '../utils/office-pdf-converter'
+import { inspectProjectFilePath, type ProjectFileInspection } from './project-path-resolver'
 import type { SpreadsheetCellEditInput } from '../../../src/shared/types'
 
 const log = createLogger('ProjectIPC')
@@ -20,8 +21,32 @@ const MAX_RECENT = 10
 const MAX_TREE_DEPTH = 5
 const MAX_PROJECT_HTML_BYTES = 10 * 1024 * 1024
 
-const watchedFiles = new Map<string, { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> }>()
-const senderWatches = new Map<number, { files: Map<string, number>; unwatchDoc: () => void }>()
+interface WatchedTargetEntry {
+  filePath: string
+  refCount: number
+  lastExists: boolean
+  lastMtimeMs: number | null
+  timer?: ReturnType<typeof setTimeout>
+}
+
+interface WatchedDirEntry {
+  dirPath: string
+  watcher: fs.FSWatcher
+  targets: Map<string, WatchedTargetEntry>
+}
+
+const watchedDirs = new Map<string, WatchedDirEntry>()
+const watchedTargetsByKey = new Map<string, { dirKey: string; nameKey: string; target: WatchedTargetEntry }>()
+const senderWatches = new Map<number, { files: Map<string, { filePath: string; count: number }>; unwatchDoc: () => void }>()
+
+function normalizeWatchPathKey(filePath: string): string {
+  const resolved = path.resolve(filePath)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function normalizeWatchNameKey(fileName: string): string {
+  return process.platform === 'win32' ? fileName.toLowerCase() : fileName
+}
 
 const BLOCKED_EXTERNAL_EXEC_EXTS = new Set([
   '.exe', '.bat', '.cmd', '.com', '.msi', '.msp', '.vbs', '.vbe',
@@ -33,90 +58,217 @@ export function isBlockedExternalOpenExtension(filePath: string): boolean {
   return BLOCKED_EXTERNAL_EXEC_EXTS.has(path.extname(filePath).toLowerCase())
 }
 
-function emitFileChanged(filePath: string, mtimeMs: number): void {
+function emitFileChanged(filePath: string, mtimeMs: number, kind: 'changed' | 'deleted' = 'changed'): void {
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) window.webContents.send('project:file-changed', { filePath, mtimeMs })
+    if (!window.isDestroyed()) window.webContents.send('project:file-changed', { filePath, mtimeMs, kind })
   }
 }
 
-function watchProjectFile(filePath: string, sender?: WebContents): boolean {
-  const existing = watchedFiles.get(filePath)
-  if (existing) {
-    existing.refCount += 1
-  } else {
-    const entry: { watcher: fs.FSWatcher; refCount: number; timer?: ReturnType<typeof setTimeout> } = {
-      watcher: undefined as unknown as fs.FSWatcher,
-      refCount: 1,
+function probeWatchedTarget(target: WatchedTargetEntry): void {
+  let exists = false
+  let mtimeMs: number | null = null
+  try {
+    const stat = fs.statSync(target.filePath)
+    if (stat.isFile()) {
+      exists = true
+      mtimeMs = stat.mtimeMs
     }
-    try {
-      const watcher = fs.watch(filePath, { persistent: false }, () => {
-        if (entry.timer) clearTimeout(entry.timer)
-        entry.timer = setTimeout(() => {
-          try { emitFileChanged(filePath, fs.statSync(filePath).mtimeMs) } catch { /* 文件正在替换或已删除，下一次读取会给出友好错误 */ }
-        }, 80)
-      })
-      watcher.on('error', () => {
-        if (entry.timer) clearTimeout(entry.timer)
-        try { watcher.close() } catch { /* ignore */ }
-        if (watchedFiles.get(filePath) === entry) watchedFiles.delete(filePath)
-      })
-      entry.watcher = watcher
-      watchedFiles.set(filePath, entry)
-    } catch (err) {
-      log.warn('Failed to watch project file', { errorType: err instanceof Error ? err.name : 'unknown' })
-      return false
-    }
+  } catch {
+    exists = false
   }
+
+  if (exists && mtimeMs !== null) {
+    if (!target.lastExists || target.lastMtimeMs !== mtimeMs) {
+      target.lastExists = true
+      target.lastMtimeMs = mtimeMs
+      emitFileChanged(target.filePath, mtimeMs, 'changed')
+    }
+    return
+  }
+
+  if (target.lastExists) {
+    target.lastExists = false
+    target.lastMtimeMs = null
+    emitFileChanged(target.filePath, 0, 'deleted')
+  }
+}
+
+function scheduleWatchedTargetProbe(target: WatchedTargetEntry): void {
+  if (target.timer) clearTimeout(target.timer)
+  target.timer = setTimeout(() => {
+    target.timer = undefined
+    probeWatchedTarget(target)
+  }, 80)
+}
+
+/**
+ * 同步已知的本应用写盘基线，避免 `project:writeFile` / `saveSpreadsheetCells` 自身原子保存后
+ * 80ms 内被父目录 watcher 误报为“外部修改”或触发无意义重载。
+ */
+function syncWatchedTargetBaseline(filePath: string, mtimeMs: number): void {
+  const record = watchedTargetsByKey.get(normalizeWatchPathKey(filePath))
+  if (!record) return
+  if (record.target.timer) {
+    clearTimeout(record.target.timer)
+    record.target.timer = undefined
+  }
+  record.target.lastExists = true
+  record.target.lastMtimeMs = mtimeMs
+}
+
+/**
+ * 监听当前项目内的指定文件（变更、原子替换、删除与移走）。
+ *
+ * 背景：原先直接 `fs.watch(filePath)` 监听单文件并在 `statSync` 报错时静默吞掉异常，
+ *       导致文件删除/移走时前端无感知，且原子保存（写临时文件后 rename 覆盖）可能令旧单文件 watcher 失聪。
+ * 设计意图：按父目录聚合 `fs.watch(parentDir)` 并按目标文件名过滤后做防抖状态对比，
+ *           仅当存在性或 mtime 真实变化时发出 `changed` / `deleted` 事件；单目录多文件共享同一句柄。
+ * 关键约束：仅接收已通过项目边界校验的路径；关闭或切换项目时必须释放全部 timer 与目录 watcher。
+ */
+function watchProjectFile(filePath: string, sender?: WebContents): boolean {
+  const pathKey = normalizeWatchPathKey(filePath)
+  const dirPath = path.dirname(filePath)
+  const dirKey = normalizeWatchPathKey(dirPath)
+  const nameKey = normalizeWatchNameKey(path.basename(filePath))
+
+  const existingRecord = watchedTargetsByKey.get(pathKey)
+  if (existingRecord) {
+    existingRecord.target.refCount += 1
+  } else {
+    let dirEntry = watchedDirs.get(dirKey)
+    if (!dirEntry) {
+      try {
+        const createdDirEntry: WatchedDirEntry = {
+          dirPath,
+          watcher: undefined as unknown as fs.FSWatcher,
+          targets: new Map(),
+        }
+        const watcher = fs.watch(dirPath, { persistent: false }, (_eventType, rawFilename) => {
+          if (rawFilename) {
+            const matched = createdDirEntry.targets.get(normalizeWatchNameKey(String(rawFilename)))
+            if (matched) scheduleWatchedTargetProbe(matched)
+            return
+          }
+          for (const target of createdDirEntry.targets.values()) {
+            scheduleWatchedTargetProbe(target)
+          }
+        })
+        watcher.on('error', () => {
+          for (const [targetNameKey, target] of createdDirEntry.targets) {
+            if (target.timer) {
+              clearTimeout(target.timer)
+              target.timer = undefined
+            }
+            probeWatchedTarget(target)
+            const tKey = normalizeWatchPathKey(target.filePath)
+            if (watchedTargetsByKey.get(tKey)?.target === target) {
+              watchedTargetsByKey.delete(tKey)
+            }
+            createdDirEntry.targets.delete(targetNameKey)
+          }
+          try { watcher.close() } catch { /* ignore */ }
+          if (watchedDirs.get(dirKey) === createdDirEntry) watchedDirs.delete(dirKey)
+        })
+        createdDirEntry.watcher = watcher
+        watchedDirs.set(dirKey, createdDirEntry)
+        dirEntry = createdDirEntry
+      } catch (err) {
+        log.warn('Failed to watch project directory', { errorType: err instanceof Error ? err.name : 'unknown' })
+        return false
+      }
+    }
+
+    let initialExists = false
+    let initialMtimeMs: number | null = null
+    try {
+      const stat = fs.statSync(filePath)
+      if (stat.isFile()) {
+        initialExists = true
+        initialMtimeMs = stat.mtimeMs
+      }
+    } catch {
+      initialExists = false
+    }
+
+    const target: WatchedTargetEntry = {
+      filePath,
+      refCount: 1,
+      lastExists: initialExists,
+      lastMtimeMs: initialMtimeMs,
+    }
+    dirEntry.targets.set(nameKey, target)
+    watchedTargetsByKey.set(pathKey, { dirKey, nameKey, target })
+  }
+
   if (sender && !sender.isDestroyed()) {
     let bucket = senderWatches.get(sender.id)
     if (!bucket) {
-      const files = new Map<string, number>()
+      const files = new Map<string, { filePath: string; count: number }>()
       const unwatchDoc = watchIpcDocument(sender, () => {
         const current = senderWatches.get(sender.id)
         if (!current) return
         senderWatches.delete(sender.id)
         current.unwatchDoc()
-        for (const [watchedPath, count] of current.files) {
-          for (let i = 0; i < count; i++) unwatchProjectFile(watchedPath)
+        for (const [, info] of current.files) {
+          for (let i = 0; i < info.count; i++) unwatchProjectFile(info.filePath)
         }
       })
       bucket = { files, unwatchDoc }
       senderWatches.set(sender.id, bucket)
     }
-    bucket.files.set(filePath, (bucket.files.get(filePath) ?? 0) + 1)
+    const prev = bucket.files.get(pathKey)
+    bucket.files.set(pathKey, { filePath, count: (prev?.count ?? 0) + 1 })
   }
   return true
 }
 
 function unwatchProjectFile(filePath: string, senderId?: number): void {
+  const pathKey = normalizeWatchPathKey(filePath)
   if (senderId !== undefined) {
     const bucket = senderWatches.get(senderId)
     if (bucket) {
-      const count = bucket.files.get(filePath) ?? 0
-      if (count <= 1) bucket.files.delete(filePath)
-      else bucket.files.set(filePath, count - 1)
+      const info = bucket.files.get(pathKey)
+      if (info) {
+        if (info.count <= 1) bucket.files.delete(pathKey)
+        else info.count -= 1
+      }
       if (bucket.files.size === 0) {
         bucket.unwatchDoc()
         senderWatches.delete(senderId)
       }
     }
   }
-  const current = watchedFiles.get(filePath)
-  if (!current) return
-  current.refCount -= 1
-  if (current.refCount > 0) return
-  if (current.timer) clearTimeout(current.timer)
-  try { current.watcher.close() } catch { /* ignore */ }
-  watchedFiles.delete(filePath)
+  const record = watchedTargetsByKey.get(pathKey)
+  if (!record) return
+  record.target.refCount -= 1
+  if (record.target.refCount > 0) return
+  if (record.target.timer) {
+    clearTimeout(record.target.timer)
+    record.target.timer = undefined
+  }
+  watchedTargetsByKey.delete(pathKey)
+  const dirEntry = watchedDirs.get(record.dirKey)
+  if (!dirEntry) return
+  dirEntry.targets.delete(record.nameKey)
+  if (dirEntry.targets.size === 0) {
+    try { dirEntry.watcher.close() } catch { /* ignore */ }
+    watchedDirs.delete(record.dirKey)
+  }
 }
 
 /** 工作区切换或应用退出时释放全部文件监听句柄，防止旧工作区事件继续推送或句柄泄漏。 */
 export function closeAllProjectWatchers(): void {
-  for (const [, entry] of watchedFiles) {
-    if (entry.timer) clearTimeout(entry.timer)
-    try { entry.watcher.close() } catch { /* ignore */ }
+  for (const [, record] of watchedTargetsByKey) {
+    if (record.target.timer) {
+      clearTimeout(record.target.timer)
+      record.target.timer = undefined
+    }
   }
-  watchedFiles.clear()
+  watchedTargetsByKey.clear()
+  for (const [, dirEntry] of watchedDirs) {
+    try { dirEntry.watcher.close() } catch { /* ignore */ }
+  }
+  watchedDirs.clear()
   for (const [, bucket] of senderWatches) {
     bucket.unwatchDoc()
   }
@@ -172,7 +324,7 @@ function resolveExistingPath(filePath: string): string | null {
   }
 }
 
-async function getCurrentProjectRoot(): Promise<string | null> {
+export async function getCurrentProjectRoot(): Promise<string | null> {
   const configured = await settings.getSetting('currentProject')
   if (!configured) return null
   try {
@@ -189,27 +341,36 @@ function isPathAllowedInProject(filePath: string, projectRoot: string): boolean 
 }
 
 /**
- * 将来自渲染进程的项目文件路径解析为已存在、且仍位于当前项目根内的真实路径。
+ * 将来自渲染进程的项目文件路径解析为当前项目根内的受控状态（区分已存在、已删除/移走、越界、非普通文件）。
  *
- * 背景：渲染进程是受信任边界内的客户端，但 IPC 参数仍然是不可信输入；只检查
- * `existsSync` 会让任意绝对路径读取或交给系统打开，路径穿越和项目内 symlink 都会绕过 UI。
- * 设计意图：所有项目文件 IPC 在执行前统一 realpath，再用当前项目根做边界判断，避免
- * `readFile` / `openExternal` 各自实现一套容易漏掉的守卫。
- * 关键约束：不存在、不是文件、没有当前项目或解析到项目外时统一拒绝；调用方必须使用返回的
- * realpath 继续 stat/read/open，不能回退到原始输入。
+ * 背景：渲染进程是受信任边界内的客户端，但 IPC 参数仍然是不可信输入；同时仅返回 `string | null` 会把
+ *       项目内已删除文件误报为“不在当前项目内”。
+ * 设计意图：统一委托 `inspectProjectFilePath` 对目标和祖先执行 realpath 边界检查，既保持越界与 symlink
+ *           防线不变，又让 `readFile` / `writeFile` / `watchFile` / `openExternal` 返回精准错误码与友好提示。
+ * 关键约束：调用方必须使用返回的 `resolvedPath` / `boundaryPath` 继续操作，不能回退到原始输入。
  */
-async function resolveCurrentProjectFile(filePath: unknown): Promise<string | null> {
-  if (typeof filePath !== 'string' || !filePath.trim()) return null
+export async function inspectCurrentProjectFile(filePath: unknown): Promise<ProjectFileInspection> {
   const root = await getCurrentProjectRoot()
-  if (!root) return null
-  const resolved = resolveExistingPath(filePath)
-  if (!resolved || !isPathInsideRoot(resolved, root)) return null
+  return inspectProjectFilePath(filePath, root)
+}
+
+function writeFileAtomically(targetPath: string, content: string): fs.Stats {
+  const suffix = Math.random().toString(36).slice(2, 8)
+  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.${suffix}.tmp`
   try {
-    const stat = fs.statSync(resolved)
-    return stat.isFile() ? resolved : null
-  } catch {
-    return null
+    fs.writeFileSync(tempPath, content, 'utf-8')
+    fs.renameSync(tempPath, targetPath)
+  } finally {
+    try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath) } catch { /* ignore cleanup failure */ }
   }
+  return fs.statSync(targetPath)
+}
+
+function toProjectWriteErrorCode(
+  code: 'INVALID_PATH' | 'NO_PROJECT' | 'OUTSIDE_PROJECT' | 'NOT_FOUND' | 'NOT_A_FILE',
+): 'INVALID' | 'NOT_FOUND' | 'OUTSIDE_PROJECT' | 'NOT_A_FILE' {
+  if (code === 'NOT_FOUND' || code === 'OUTSIDE_PROJECT' || code === 'NOT_A_FILE') return code
+  return 'INVALID'
 }
 
 function applyProject(dirPath: string | null): void {
@@ -304,10 +465,13 @@ export function registerProjectIPC(): void {
 
   registerSecureIpcHandler('project:readFile', async (_e, filePath: string) => {
     try {
-      if (!filePath || typeof filePath !== 'string') return { error: 'Invalid path' }
-      const resolvedFile = await resolveCurrentProjectFile(filePath)
-      if (!resolvedFile) return { error: '文件不在当前项目内或不是普通文件' }
-      const stat = fs.statSync(resolvedFile)
+      if (!filePath || typeof filePath !== 'string') return { error: '文件路径无效', errorCode: 'INVALID_PATH' as const }
+      const inspected = await inspectCurrentProjectFile(filePath)
+      if (!inspected.ok) {
+        return { error: inspected.error, errorCode: inspected.code }
+      }
+      const resolvedFile = inspected.resolvedPath
+      const stat = inspected.stat
 
       const ext = path.extname(resolvedFile).toLowerCase()
       const imageExt = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.ico'])
@@ -321,7 +485,7 @@ export function registerProjectIPC(): void {
       ])
 
       if (imageExt.has(ext)) {
-        if (stat.size > 8 * 1024 * 1024) return { error: '图片过大（>8MB）', size: stat.size }
+        if (stat.size > 8 * 1024 * 1024) return { error: '图片过大（>8MB）', errorCode: 'TOO_LARGE' as const, size: stat.size }
         const mime = mimeFromExt(ext)
         const dataUrl = `data:${mime};base64,${fs.readFileSync(resolvedFile).toString('base64')}`
         return { kind: 'image' as const, mimeType: mime, dataUrl, size: stat.size }
@@ -330,7 +494,7 @@ export function registerProjectIPC(): void {
       if (spreadsheetExt.has(ext)) {
         if (stat.size > 10 * 1024 * 1024) return { kind: 'unsupported' as const, size: stat.size, reason: '表格文件超过 10MB 预览上限，可用系统应用打开' }
         const parsed = await parseSpreadsheetPreview(fs.readFileSync(resolvedFile), path.basename(resolvedFile))
-        if (!parsed.ok) return { error: parsed.error, size: stat.size }
+        if (!parsed.ok) return { error: parsed.error, errorCode: 'READ_FAILED' as const, size: stat.size }
         return { kind: 'spreadsheet' as const, sheets: parsed.sheets, size: stat.size, mtimeMs: stat.mtimeMs }
       }
 
@@ -338,7 +502,7 @@ export function registerProjectIPC(): void {
         if (stat.size > 10 * 1024 * 1024) return { kind: 'unsupported' as const, size: stat.size, reason: 'Word 文档超过 10MB 预览上限，可用系统应用打开' }
         const rawBuf = fs.readFileSync(resolvedFile)
         const parsed = await parseDocxHtmlPreview(rawBuf)
-        if (!parsed.ok) return { error: parsed.error, size: stat.size }
+        if (!parsed.ok) return { error: parsed.error, errorCode: 'READ_FAILED' as const, size: stat.size }
         return {
           kind: 'docx' as const,
           html: parsed.html,
@@ -353,14 +517,14 @@ export function registerProjectIPC(): void {
       if (ext === '.pdf') {
         if (stat.size > 10 * 1024 * 1024) return { kind: 'unsupported' as const, size: stat.size, reason: 'PDF 文件超过 10MB 预览上限，可用系统应用打开' }
         const parsed = await parsePdfPreview(fs.readFileSync(resolvedFile))
-        if (!parsed.ok) return { error: parsed.error, size: stat.size }
+        if (!parsed.ok) return { error: parsed.error, errorCode: 'READ_FAILED' as const, size: stat.size }
         return { kind: 'pdf' as const, pages: parsed.pages, pdfBase64: parsed.pdfBase64, size: stat.size, mtimeMs: stat.mtimeMs }
       }
 
       if (ext === '.pptx') {
         if (stat.size > 10 * 1024 * 1024) return { kind: 'unsupported' as const, size: stat.size, reason: 'PPT 文件超过 10MB 预览上限，可用系统应用打开' }
         const parsed = await parsePptxPreview(fs.readFileSync(resolvedFile))
-        if (!parsed.ok) return { error: parsed.error, size: stat.size }
+        if (!parsed.ok) return { error: parsed.error, errorCode: 'READ_FAILED' as const, size: stat.size }
         return {
           kind: 'pptx' as const,
           slides: parsed.slides,
@@ -379,7 +543,7 @@ export function registerProjectIPC(): void {
       }
 
       if (ext === '.html' || ext === '.htm') {
-        if (stat.size > MAX_PROJECT_HTML_BYTES) return { error: 'HTML 文件超过 10MB 预览上限，请用系统应用打开', size: stat.size }
+        if (stat.size > MAX_PROJECT_HTML_BYTES) return { error: 'HTML 文件超过 10MB 预览上限，请用系统应用打开', errorCode: 'TOO_LARGE' as const, size: stat.size }
         const content = fs.readFileSync(resolvedFile, 'utf-8')
         return {
           kind: 'text' as const,
@@ -390,7 +554,7 @@ export function registerProjectIPC(): void {
         }
       }
 
-      if (stat.size > 512 * 1024) return { error: '文件过大（>512KB）', size: stat.size }
+      if (stat.size > 512 * 1024) return { error: '文件过大（>512KB）', errorCode: 'TOO_LARGE' as const, size: stat.size }
 
       const buf = fs.readFileSync(resolvedFile)
       if (looksBinary(buf)) {
@@ -410,8 +574,12 @@ export function registerProjectIPC(): void {
         languageHint: languageHintFromExt(ext),
       }
     } catch (err) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code
+      if (code === 'ENOENT') {
+        return { error: '文件已被删除或移走', errorCode: 'NOT_FOUND' as const }
+      }
       log.warn('Project preview failed', { errorType: err instanceof Error ? err.name : 'unknown' })
-      return { error: '读取项目文件失败' }
+      return { error: '读取项目文件失败', errorCode: 'READ_FAILED' as const }
     }
   })
 
@@ -422,8 +590,15 @@ export function registerProjectIPC(): void {
     edits?: unknown
   }) => {
     try {
-      const resolvedFile = await resolveCurrentProjectFile(input?.filePath)
-      if (!resolvedFile) return { ok: false as const, code: 'INVALID' as const, error: '文件不在当前项目内或不是普通文件' }
+      const inspected = await inspectCurrentProjectFile(input?.filePath)
+      if (!inspected.ok) {
+        return {
+          ok: false as const,
+          code: toProjectWriteErrorCode(inspected.code),
+          error: inspected.code === 'NOT_FOUND' ? '原表格文件已被删除或移走，无法原地写回' : inspected.error,
+        }
+      }
+      const resolvedFile = inspected.resolvedPath
       const ext = path.extname(resolvedFile).toLowerCase()
       if (ext === '.xls') return { ok: false as const, code: 'UNSUPPORTED' as const, error: '老式 .xls 文件暂不支持安全写回' }
       if (ext !== '.xlsx' && ext !== '.csv') return { ok: false as const, code: 'INVALID' as const, error: '仅支持写回 .xlsx 或 .csv 文件' }
@@ -485,6 +660,7 @@ export function registerProjectIPC(): void {
         }
       }
       const saved = fs.statSync(resolvedFile)
+      syncWatchedTargetBaseline(resolvedFile, saved.mtimeMs)
       const parsed = await parseSpreadsheetPreview(fs.readFileSync(resolvedFile), path.basename(resolvedFile))
       if (!parsed.ok) return { ok: false as const, code: 'ERROR' as const, error: parsed.error }
       return { ok: true as const, mtimeMs: saved.mtimeMs, sheets: parsed.sheets }
@@ -501,11 +677,63 @@ export function registerProjectIPC(): void {
     force?: unknown
   }) => {
     try {
-      const resolvedFile = await resolveCurrentProjectFile(input?.filePath)
-      if (!resolvedFile) return { ok: false as const, code: 'INVALID' as const, error: '文件不在当前项目内或不是普通文件' }
       if (typeof input?.content !== 'string') {
         return { ok: false as const, code: 'INVALID' as const, error: '写入内容必须为文本字符串' }
       }
+      const inspected = await inspectCurrentProjectFile(input?.filePath)
+      if (!inspected.ok) {
+        if (inspected.code === 'NOT_FOUND') {
+          if (!inspected.root || !inspected.boundaryPath || !isPathInsideRoot(inspected.boundaryPath, inspected.root)) {
+            return { ok: false as const, code: 'OUTSIDE_PROJECT' as const, error: '文件不在当前项目内' }
+          }
+          if (!input.force) {
+            return {
+              ok: false as const,
+              code: 'NOT_FOUND' as const,
+              error: '原文件已被外部删除或移走，点击“重新保存”可将当前内容写回原路径',
+            }
+          }
+          const targetPath = inspected.boundaryPath
+          const ext = path.extname(targetPath).toLowerCase()
+          const maxBytes = ext === '.html' || ext === '.htm' ? MAX_PROJECT_HTML_BYTES : 2 * 1024 * 1024
+          if (Buffer.byteLength(input.content, 'utf-8') > maxBytes) {
+            return { ok: false as const, code: 'INVALID' as const, error: '文本内容超过允许保存的体积上限' }
+          }
+          const parentDir = path.dirname(targetPath)
+          if (fs.existsSync(parentDir)) {
+            const realParent = resolveExistingPath(parentDir)
+            if (!realParent || !isPathInsideRoot(realParent, inspected.root) || !fs.statSync(realParent).isDirectory()) {
+              return { ok: false as const, code: 'OUTSIDE_PROJECT' as const, error: '文件不在当前项目内' }
+            }
+          } else {
+            fs.mkdirSync(parentDir, { recursive: true })
+            const realParent = resolveExistingPath(parentDir)
+            if (!realParent || !isPathInsideRoot(realParent, inspected.root)) {
+              return { ok: false as const, code: 'OUTSIDE_PROJECT' as const, error: '文件不在当前项目内' }
+            }
+          }
+          try {
+            const existingTarget = fs.lstatSync(targetPath)
+            if (!existingTarget.isFile() || existingTarget.isSymbolicLink()) {
+              return { ok: false as const, code: 'NOT_A_FILE' as const, error: '目标路径不是普通文件' }
+            }
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
+              return { ok: false as const, code: 'INVALID' as const, error: '无法访问目标路径' }
+            }
+          }
+          const saved = writeFileAtomically(targetPath, input.content)
+          syncWatchedTargetBaseline(targetPath, saved.mtimeMs)
+          return { ok: true as const, mtimeMs: saved.mtimeMs, size: saved.size }
+        }
+        return {
+          ok: false as const,
+          code: toProjectWriteErrorCode(inspected.code),
+          error: inspected.error,
+        }
+      }
+
+      const resolvedFile = inspected.resolvedPath
       const ext = path.extname(resolvedFile).toLowerCase()
       const maxBytes = ext === '.html' || ext === '.htm' ? MAX_PROJECT_HTML_BYTES : 2 * 1024 * 1024
       const byteLength = Buffer.byteLength(input.content, 'utf-8')
@@ -521,14 +749,8 @@ export function registerProjectIPC(): void {
           currentMtimeMs: currentStat.mtimeMs,
         }
       }
-      const tempPath = `${resolvedFile}.${process.pid}.${Date.now()}.tmp`
-      try {
-        fs.writeFileSync(tempPath, input.content, 'utf-8')
-        fs.renameSync(tempPath, resolvedFile)
-      } finally {
-        try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath) } catch { /* ignore cleanup failure */ }
-      }
-      const saved = fs.statSync(resolvedFile)
+      const saved = writeFileAtomically(resolvedFile, input.content)
+      syncWatchedTargetBaseline(resolvedFile, saved.mtimeMs)
       return { ok: true as const, mtimeMs: saved.mtimeMs, size: saved.size }
     } catch (err) {
       log.warn('Project writeFile failed', { errorType: err instanceof Error ? err.name : 'unknown' })
@@ -537,22 +759,30 @@ export function registerProjectIPC(): void {
   })
 
   registerSecureIpcHandler('project:convertOfficeToPdf', async (_event, filePath: string) => {
-    const resolvedFile = await resolveCurrentProjectFile(filePath)
-    if (!resolvedFile) return { ok: false as const, error: '文件不在当前项目内或不是普通文件' }
-    return convertOfficeFileToPdf(resolvedFile)
+    const inspected = await inspectCurrentProjectFile(filePath)
+    if (!inspected.ok) return { ok: false as const, error: inspected.error }
+    return convertOfficeFileToPdf(inspected.resolvedPath)
   })
 
   registerSecureIpcHandler('project:watchFile', async (event, filePath: string) => {
-    const resolvedFile = await resolveCurrentProjectFile(filePath)
-    if (!resolvedFile) return { ok: false as const }
-    const ok = watchProjectFile(resolvedFile, event.sender)
-    return { ok }
+    const inspected = await inspectCurrentProjectFile(filePath)
+    if (inspected.ok) {
+      const ok = watchProjectFile(inspected.resolvedPath, event.sender)
+      return { ok }
+    }
+    if (inspected.code === 'NOT_FOUND' && inspected.boundaryPath && fs.existsSync(path.dirname(inspected.boundaryPath))) {
+      const ok = watchProjectFile(inspected.boundaryPath, event.sender)
+      return { ok }
+    }
+    return { ok: false as const }
   })
 
   registerSecureIpcHandler('project:unwatchFile', async (event, filePath: string) => {
-    const resolvedFile = await resolveCurrentProjectFile(filePath)
-    if (resolvedFile) {
-      unwatchProjectFile(resolvedFile, event.sender.id)
+    const inspected = await inspectCurrentProjectFile(filePath)
+    if (inspected.ok) {
+      unwatchProjectFile(inspected.resolvedPath, event.sender.id)
+    } else if (inspected.code === 'NOT_FOUND' && inspected.boundaryPath) {
+      unwatchProjectFile(inspected.boundaryPath, event.sender.id)
     } else if (typeof filePath === 'string' && filePath.trim()) {
       // 文件已被删除或已切换项目时，仍按规范路径清理既有 watcher，防止句柄泄漏
       unwatchProjectFile(path.resolve(filePath), event.sender.id)
@@ -562,9 +792,10 @@ export function registerProjectIPC(): void {
 
   registerSecureIpcHandler('project:openExternal', async (_e, filePath: string) => {
     try {
-      if (!filePath || typeof filePath !== 'string') return { ok: false, error: 'Invalid path' }
-      const resolvedFile = await resolveCurrentProjectFile(filePath)
-      if (!resolvedFile) return { ok: false, error: '文件不在当前项目内或不是普通文件' }
+      if (!filePath || typeof filePath !== 'string') return { ok: false, error: '文件路径无效' }
+      const inspected = await inspectCurrentProjectFile(filePath)
+      if (!inspected.ok) return { ok: false, error: inspected.error }
+      const resolvedFile = inspected.resolvedPath
       const { shell } = await import('electron')
       if (isBlockedExternalOpenExtension(resolvedFile)) {
         // 可执行程序/脚本/快捷方式禁止经 shell.openPath 直接执行，改为在文件管理器中定位，避免绕过沙箱。

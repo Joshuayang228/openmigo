@@ -91,7 +91,7 @@ declare global {
       browser: {
         load: (url: string, requestId: string) => Promise<{ ok: true; url: string; contentType: string; body: string } | { ok: false; error: string }>
         cancel: (requestId: string) => Promise<{ ok: boolean }>
-        stageHtmlPreview: (html: string) => Promise<{ ok: true; url: string } | { ok: false; error: string }>
+        stageHtmlPreview: (html: string, sourceFilePath?: string) => Promise<{ ok: true; url: string } | { ok: false; error: string }>
         openExternal: (url: string) => Promise<{ ok: boolean; error?: string }>
       }
       session: {

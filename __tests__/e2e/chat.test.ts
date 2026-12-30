@@ -8439,3 +8439,36 @@ for (const theme of ['porcelain-blue', 'yao-stone'] as const) {
     await expect(multiPreview.frameLocator('[data-testid="html-annotate-iframe"]').locator('#multi-svg-title')).toHaveText('多 SVG 组合页（保持响应式）')
   })
 }
+
+test('正式右坞文件删除后可重读恢复或关闭标签', async ({ page }) => {
+  await installProductionElectronStub(page)
+  await page.addInitScript(() => {
+    const project = window.electronAPI.project
+    const path = 'C:\\e2e-project\\temp.py'
+    const listeners = new Set<Parameters<typeof project.onFileChanged>[0]>()
+    project.onFileChanged = (fn) => {
+      listeners.add(fn)
+      return () => { listeners.delete(fn) }
+    }
+    project.watchFile = project.unwatchFile = async () => ({ ok: true })
+    project.listFiles = async () => [{ name: 'temp.py', path, isDir: false }]
+    let revision = 1
+    project.readFile = async () => ({ kind: 'text', languageHint: 'python', content: 'revision' + revision, size: 9, mtimeMs: revision })
+    window.addEventListener('test-delete-file', () => {
+      revision++
+      listeners.forEach(fn => fn({ filePath: path, kind: 'deleted', mtimeMs: 0 }))
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: '打开工作区', exact: true }).click()
+  const dock = page.getByTestId('chat-right-dock')
+  await dock.getByTestId('file-browser-tree').getByRole('button', { name: 'temp.py', exact: true }).click()
+  for (const revision of [1, 2]) {
+    await expect(dock.getByText('revision' + revision, { exact: true }).first()).toBeVisible()
+    await page.evaluate(() => { window.dispatchEvent(new Event('test-delete-file')) })
+    const missing = dock.getByText('文件已被删除或移走', { exact: true })
+    await expect(missing).toBeVisible()
+    await dock.getByRole('button', { name: revision === 1 ? '重新读取' : '关闭标签', exact: true }).click()
+    await expect(missing).toHaveCount(0)
+  }
+})

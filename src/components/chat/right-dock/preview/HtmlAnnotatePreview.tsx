@@ -52,7 +52,7 @@ interface HtmlAnnotatePreviewProps {
   defaultPickerActive?: boolean
   onOpenExternal?: () => void
   onDirtyChange?: (dirty: boolean) => void
-  onRegisterSaveHandler?: (handler: (() => Promise<{ ok: boolean; error?: string }>) | null) => void
+  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>) | null) => void
   onSendToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
 }
@@ -91,6 +91,7 @@ export function HtmlAnnotatePreview({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [conflictMtime, setConflictMtime] = useState<number | null>(null)
+  const [missingOnDisk, setMissingOnDisk] = useState(false)
   const [stagedPreview, setStagedPreview] = useState<{ key: string; url: string } | null>(null)
   const [fallbackSrcDoc, setFallbackSrcDoc] = useState(false)
   const [stageBox, setStageBox] = useState<{ width: number; height: number }>({ width: 760, height: 480 })
@@ -162,6 +163,7 @@ export function HtmlAnnotatePreview({
     setDirty(false)
     setSaveError(null)
     setConflictMtime(null)
+    setMissingOnDisk(false)
     onDirtyChangeRef.current?.(false)
   }, [filePath, htmlContent, mtimeMs, clearPickedSelection])
 
@@ -201,6 +203,7 @@ export function HtmlAnnotatePreview({
     setSaving(true)
     setSaveError(null)
     setConflictMtime(null)
+    setMissingOnDisk(false)
     try {
       const result = await window.electronAPI!.project.writeFile({
         filePath,
@@ -213,6 +216,8 @@ export function HtmlAnnotatePreview({
         setSaveError(msg)
         if (result?.code === 'CONFLICT' && typeof result.currentMtimeMs === 'number') {
           setConflictMtime(result.currentMtimeMs)
+        } else if (result?.code === 'NOT_FOUND') {
+          setMissingOnDisk(true)
         }
         return { ok: false, error: msg }
       }
@@ -239,7 +244,7 @@ export function HtmlAnnotatePreview({
 
   useEffect(() => {
     if (!canSave) return
-    onRegisterSaveHandler?.(() => performSaveRef.current(false))
+    onRegisterSaveHandler?.((opts) => performSaveRef.current(Boolean(opts?.force)))
     return () => onRegisterSaveHandler?.(null)
   }, [canSave, onRegisterSaveHandler])
 
@@ -404,6 +409,8 @@ export function HtmlAnnotatePreview({
     syncPickerMode()
   }, [viewMode, isEmptyHtml, syncPickerMode])
 
+  const stageCacheKey = `${readOnly ? 'ro' : filePath}\0${srcDoc}`
+
   useEffect(() => {
     if (viewMode !== 'preview' || isEmptyHtml || !stageHtmlPreview || !srcDoc) {
       setFallbackSrcDoc(false)
@@ -411,10 +418,12 @@ export function HtmlAnnotatePreview({
     }
     let cancelled = false
     setFallbackSrcDoc(false)
-    void stageHtmlPreview(srcDoc).then((res) => {
+    // 生产预览传入授权项目内的 filePath，使主进程签发独占源 `myagent-preview://dock-<token>/<relPath>`
+    // 以离线加载同目录/子目录相对图片与静态资源；Playground 只读样张不传 filePath，保持完全隔离。
+    void stageHtmlPreview(srcDoc, readOnly ? undefined : filePath).then((res) => {
       if (cancelled) return
       if (res && res.ok) {
-        setStagedPreview({ key: srcDoc, url: res.url })
+        setStagedPreview({ key: stageCacheKey, url: res.url })
       } else {
         setFallbackSrcDoc(true)
       }
@@ -424,9 +433,9 @@ export function HtmlAnnotatePreview({
     return () => {
       cancelled = true
     }
-  }, [viewMode, isEmptyHtml, srcDoc, stageHtmlPreview])
+  }, [viewMode, isEmptyHtml, srcDoc, stageHtmlPreview, readOnly, filePath, stageCacheKey])
 
-  const stagedUrl = stageHtmlPreview && stagedPreview?.key === srcDoc ? stagedPreview.url : null
+  const stagedUrl = stageHtmlPreview && stagedPreview?.key === stageCacheKey ? stagedPreview.url : null
   const useSrcDocFallback = !stageHtmlPreview || fallbackSrcDoc
 
   // 离线 srcDoc 降级（非 Electron 浏览器或主进程 stage 失败）下宿主 CSP 会阻断 iframe 内联拾取脚本；
@@ -690,7 +699,12 @@ export function HtmlAnnotatePreview({
                 强制覆盖
               </ActionButton>
             )}
-            <IconButton label="关闭保存错误" size={24} onClick={() => setSaveError(null)}>
+            {missingOnDisk && (
+              <ActionButton size="sm" tone="accent" onClick={() => { void performSave(true) }}>
+                重新保存
+              </ActionButton>
+            )}
+            <IconButton label="关闭保存错误" size={24} onClick={() => { setSaveError(null); setMissingOnDisk(false) }}>
               <X size={12} />
             </IconButton>
           </div>

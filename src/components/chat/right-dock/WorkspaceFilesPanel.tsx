@@ -17,7 +17,26 @@ import {
   useWorkspaceAnnotations,
 } from './preview/annotation-store'
 
-export type WorkspaceFileSaveHandler = () => Promise<{ ok: boolean; error?: string }>
+export type WorkspaceFileSaveHandler = (opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>
+
+export interface ExternalFileNotice {
+  path: string
+  kind: 'changed' | 'deleted'
+}
+
+export function isSameWorkspacePath(a: string, b: string): boolean {
+  if (a === b) return true
+  const normA = a.replace(/\\/g, '/').replace(/\/+$/, '')
+  const normB = b.replace(/\\/g, '/').replace(/\/+$/, '')
+  if (normA === normB) return true
+  // Windows 盘符路径（如 C:/... 或 D:/...）大小写不敏感
+  if (/^[a-zA-Z]:\//.test(normA) && /^[a-zA-Z]:\//.test(normB)) {
+    return normA.toLowerCase() === normB.toLowerCase()
+  }
+  return false
+}
+
+const DELETED_FILE_ERROR_MESSAGE = '该文件在磁盘上已不存在（可能已被删除或移走）。你可以关闭标签，或在恢复文件后重新读取。'
 
 export interface PendingUnsavedGuard {
   paths: string[]
@@ -52,7 +71,8 @@ export function useWorkspaceFilesState({
   const annotationQueue = useWorkspaceAnnotations()
   const [copiedPath, setCopiedPath] = useState<string | null>(null)
   const [dirtyPaths, setDirtyPaths] = useState<string[]>([])
-  const [externalChangedPath, setExternalChangedPath] = useState<string | null>(null)
+  const [externalNotices, setExternalNotices] = useState<Record<string, 'changed' | 'deleted'>>({})
+  const [restoringDeleted, setRestoringDeleted] = useState(false)
   const [pendingGuard, setPendingGuard] = useState<PendingUnsavedGuard | null>(null)
   const filesRef = useRef(files)
   const activePathRef = useRef(activePath)
@@ -85,7 +105,8 @@ export function useWorkspaceFilesState({
     clearAllFileAnnotateModes()
     setCopiedPath(null)
     setDirtyPaths([])
-    setExternalChangedPath(null)
+    setExternalNotices({})
+    setRestoringDeleted(false)
     setPendingGuard(null)
     saveHandlersRef.current.clear()
   }, [projectPath, previewData])
@@ -124,8 +145,17 @@ export function useWorkspaceFilesState({
     }
     // 保护未保存脏草稿：来自聊天链接/外部监听的重载不得静默清空未保存编辑
     if (existing && dirtyPathsRef.current.includes(path) && !opts?.forceDiscardDirty) {
-      setExternalChangedPath(path)
+      setExternalNotices((current) => (current[path] === 'deleted' ? current : { ...current, [path]: 'changed' }))
       return
+    }
+    if (opts?.forceDiscardDirty) {
+      setDirtyPaths((current) => current.filter((item) => item !== path))
+      setExternalNotices((current) => {
+        if (!(path in current)) return current
+        const next = { ...current }
+        delete next[path]
+        return next
+      })
     }
     const request = ++sequence.current
     requests.current.set(path, request)
@@ -147,20 +177,52 @@ export function useWorkspaceFilesState({
     })
   }, [previewData, selectPath])
 
+  const watchedPathsKey = files.map((file) => file.path).join('\0')
+
   useEffect(() => {
     if (previewData || !window.electronAPI?.project.onFileChanged) return
     const unsubscribe = window.electronAPI.project.onFileChanged((event) => {
-      if (!filesRef.current.some((file) => file.path === event.filePath)) return
-      if (dirtyPaths.includes(event.filePath)) setExternalChangedPath(event.filePath)
-      else openFile(event.filePath, true, { focus: false })
+      const matched = filesRef.current.find((file) => isSameWorkspacePath(file.path, event.filePath))
+      if (!matched) return
+      const targetPath = matched.path
+      const isDirty = dirtyPathsRef.current.includes(targetPath)
+      if (event.kind === 'deleted') {
+        if (isDirty) {
+          // 存在未保存草稿时保留编辑器与内存内容，仅提示文件已被删除/移走
+          setExternalNotices((current) => ({ ...current, [targetPath]: 'deleted' }))
+        } else {
+          requests.current.delete(targetPath)
+          setExternalNotices((current) => {
+            if (!(targetPath in current)) return current
+            const next = { ...current }
+            delete next[targetPath]
+            return next
+          })
+          setFiles((latest) => {
+            const next = latest.map((file) => (
+              file.path === targetPath
+                ? { path: targetPath, kind: 'error' as const, errorCode: 'NOT_FOUND' as const, message: DELETED_FILE_ERROR_MESSAGE }
+                : file
+            ))
+            filesRef.current = next
+            return next
+          })
+        }
+        return
+      }
+      if (isDirty) {
+        setExternalNotices((current) => ({ ...current, [targetPath]: 'changed' }))
+      } else {
+        openFile(targetPath, true, { focus: false })
+      }
     })
-    const paths = filesRef.current.map((file) => file.path)
+    const paths = watchedPathsKey ? watchedPathsKey.split('\0') : []
     void Promise.all(paths.map((path) => window.electronAPI?.project.watchFile(path)))
     return () => {
       unsubscribe()
       void Promise.all(paths.map((path) => window.electronAPI?.project.unwatchFile(path)))
     }
-  }, [previewData, dirtyPaths, openFile, files.length])
+  }, [previewData, openFile, watchedPathsKey])
 
   const registerSaveHandler = useCallback((path: string, handler: WorkspaceFileSaveHandler | null) => {
     if (handler) saveHandlersRef.current.set(path, handler)
@@ -183,7 +245,12 @@ export function useWorkspaceFilesState({
     setRecentOrder(nextOrder)
     setActivePath(nextActive)
     setDirtyPaths((current) => current.filter((item) => item !== path))
-    setExternalChangedPath((current) => current === path ? null : current)
+    setExternalNotices((current) => {
+      if (!(path in current)) return current
+      const next = { ...current }
+      delete next[path]
+      return next
+    })
   }, [])
 
   const requestGuard = useCallback((targetPaths: string[], actionLabel: string, onProceed: () => void) => {
@@ -240,13 +307,47 @@ export function useWorkspaceFilesState({
     requestGuard([path], '关闭文档', () => forceCloseFile(path))
   }, [requestGuard, forceCloseFile])
 
+  const dismissExternalNotice = useCallback((path: string) => {
+    setExternalNotices((current) => {
+      if (!(path in current)) return current
+      const next = { ...current }
+      delete next[path]
+      return next
+    })
+  }, [])
+
   const markDirty = useCallback((path: string, dirty: boolean) => {
     setDirtyPaths((current) => dirty
       ? current.includes(path) ? current : [...current, path]
       : current.filter((item) => item !== path))
+    if (!dirty) {
+      setExternalNotices((current) => {
+        if (current[path] !== 'deleted') return current
+        const next = { ...current }
+        delete next[path]
+        return next
+      })
+    }
   }, [])
 
+  const saveDeletedDraft = useCallback(async (path: string) => {
+    const handler = saveHandlersRef.current.get(path)
+    if (!handler) return
+    setRestoringDeleted(true)
+    try {
+      const result = await handler({ force: true })
+      if (result.ok) {
+        dismissExternalNotice(path)
+      }
+    } finally {
+      setRestoringDeleted(false)
+    }
+  }, [dismissExternalNotice])
+
   const activeFile = files.find((file) => file.path === activePath) ?? null
+  const activeExternalNotice: ExternalFileNotice | null = activePath && externalNotices[activePath]
+    ? { path: activePath, kind: externalNotices[activePath] }
+    : null
 
   const handleCopyActiveFile = useCallback(async () => {
     if (!activeFile || activeFile.kind !== 'text') return
@@ -311,8 +412,19 @@ export function useWorkspaceFilesState({
     clearAnnotationQueue,
     handleSendQueue,
     dirtyPaths,
-    externalChangedPath,
-    setExternalChangedPath,
+    externalNotices,
+    externalNotice: activeExternalNotice,
+    dismissExternalNotice,
+    restoringDeleted,
+    saveDeletedDraft,
+    externalChangedPath: activeExternalNotice?.path ?? null,
+    setExternalChangedPath: (path: string | null) => {
+      if (!path) {
+        if (activePath) dismissExternalNotice(activePath)
+        return
+      }
+      setExternalNotices((current) => ({ ...current, [path]: 'changed' }))
+    },
     markDirty,
     registerSaveHandler,
     pendingGuard,
@@ -397,8 +509,10 @@ function FilesWorkspaceContent({
     clearAnnotationQueue,
     handleSendQueue,
     dirtyPaths,
-    externalChangedPath,
-    setExternalChangedPath,
+    externalNotice,
+    dismissExternalNotice,
+    restoringDeleted,
+    saveDeletedDraft,
     markDirty,
     registerSaveHandler,
     pendingGuard,
@@ -510,12 +624,47 @@ function FilesWorkspaceContent({
             onSendAll={handleSendQueue}
           />
 
-          {externalChangedPath && (
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-[11px]" style={{ borderColor: 'var(--border-subtle)', background: 'var(--warning-subtle)', color: 'var(--text-secondary)' }}>
-              <span className="truncate">文件已被外部修改：{externalChangedPath.split(/[/\\]/).pop()}</span>
+          {externalNotice && (
+            <div
+              className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-[11px]"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                background: externalNotice.kind === 'deleted' ? 'color-mix(in srgb, var(--danger) 10%, transparent)' : 'var(--warning-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+              data-testid="workspace-external-file-notice"
+              data-notice-kind={externalNotice.kind}
+            >
+              <span className="truncate">
+                {externalNotice.kind === 'deleted'
+                  ? `文件已被删除或移走：${externalNotice.path.split(/[/\\]/).pop()}（已保留未保存草稿）`
+                  : `文件已被外部修改：${externalNotice.path.split(/[/\\]/).pop()}`}
+              </span>
               <div className="flex shrink-0 gap-1">
-                <ActionButton size="sm" variant="plain" onClick={() => { setExternalChangedPath(null); openFile(externalChangedPath, true) }}>加载磁盘最新</ActionButton>
-                <ActionButton size="sm" variant="plain" onClick={() => setExternalChangedPath(null)}>保留我的编辑</ActionButton>
+                {externalNotice.kind === 'deleted' ? (
+                  <>
+                    <ActionButton size="sm" variant="plain" disabled={restoringDeleted} onClick={() => { void saveDeletedDraft(externalNotice.path) }}>
+                      {restoringDeleted ? '正在保存…' : '保存回原路径'}
+                    </ActionButton>
+                    <ActionButton size="sm" variant="plain" onClick={() => dismissExternalNotice(externalNotice.path)}>保留编辑</ActionButton>
+                    <ActionButton size="sm" variant="plain" onClick={() => closeFile(externalNotice.path)}>关闭标签</ActionButton>
+                  </>
+                ) : (
+                  <>
+                    <ActionButton
+                      size="sm"
+                      variant="plain"
+                      onClick={() => {
+                        const target = externalNotice.path
+                        dismissExternalNotice(target)
+                        openFile(target, true, { forceDiscardDirty: true })
+                      }}
+                    >
+                      加载磁盘最新
+                    </ActionButton>
+                    <ActionButton size="sm" variant="plain" onClick={() => dismissExternalNotice(externalNotice.path)}>保留我的编辑</ActionButton>
+                  </>
+                )}
               </div>
             </div>
           )}

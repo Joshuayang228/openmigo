@@ -1839,13 +1839,32 @@ export interface SpreadsheetCellEditInput {
   value: string
 }
 
+export type ProjectFileErrorCode =
+  | 'NOT_FOUND'
+  | 'OUTSIDE_PROJECT'
+  | 'NOT_A_FILE'
+  | 'NO_PROJECT'
+  | 'INVALID_PATH'
+  | 'TOO_LARGE'
+  | 'READ_FAILED'
+
 export type ProjectSaveSpreadsheetResult =
   | { ok: true; mtimeMs: number; sheets: ProjectFilePreviewSheet[] }
-  | { ok: false; code?: 'CONFLICT' | 'LOCKED' | 'UNSUPPORTED' | 'INVALID' | 'ERROR'; error: string; currentMtimeMs?: number }
+  | {
+      ok: false
+      code?: 'CONFLICT' | 'LOCKED' | 'UNSUPPORTED' | 'INVALID' | 'NOT_FOUND' | 'OUTSIDE_PROJECT' | 'NOT_A_FILE' | 'ERROR'
+      error: string
+      currentMtimeMs?: number
+    }
 
 export type ProjectWriteFileResult =
   | { ok: true; mtimeMs: number; size: number }
-  | { ok: false; code?: 'CONFLICT' | 'LOCKED' | 'INVALID' | 'ERROR'; error: string; currentMtimeMs?: number }
+  | {
+      ok: false
+      code?: 'CONFLICT' | 'LOCKED' | 'INVALID' | 'NOT_FOUND' | 'OUTSIDE_PROJECT' | 'NOT_A_FILE' | 'ERROR'
+      error: string
+      currentMtimeMs?: number
+    }
 
 export type ProjectConvertOfficePdfResult =
   | { ok: true; pdfBase64: string; converter: 'wps' | 'office' | 'libreoffice' }
@@ -1854,6 +1873,8 @@ export type ProjectConvertOfficePdfResult =
 export interface ProjectFileChangedEvent {
   filePath: string
   mtimeMs: number
+  /** 'deleted' 表示目标文件已从磁盘删除或移走；省略或 'changed' 表示内容/状态更新。 */
+  kind?: 'changed' | 'deleted'
 }
 
 export interface ProjectFilePreviewPdfPage {
@@ -1887,6 +1908,7 @@ export interface ProjectReadFileResult {
   reason?: string
   size?: number
   error?: string
+  errorCode?: ProjectFileErrorCode
 }
 
 // ── 本地存储与缓存清理 ──
