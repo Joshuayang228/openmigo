@@ -689,3 +689,214 @@ describe('DeepSeekSpeechService 官方精确协议、背压与取消竞态', () 
     expect(events.some((e) => e.type === 'done')).toBe(false)
   })
 })
+
+describe('DeepSeekSpeechService 智能分段增补（授权隔离、账本去重、累计超限与取消墓碑）', () => {
+  const validCredential = async () => ({
+    ok: true as const,
+    config: {
+      connectionId: 'conn-ds',
+      connectionName: 'DeepSeek 官方',
+      apiKey: 'sk-ds-fixture-key',
+      origin: 'https://api.deepseek.com' as const,
+      asrUrl: DEEPSEEK_ASR_URL,
+      ttsUrl: DEEPSEEK_TTS_URL,
+    },
+  })
+
+  it('授权隔离：已有整段授权（speechInputCloudConsent=true）绝不能代替分段授权（speechInputSegmentedConsent）', async () => {
+    const fetchSpy = vi.fn()
+    const svc = new DeepSeekSpeechService({
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      loadCredential: validCredential,
+      loadSettings: async () => makeAllConsentSettings({
+        speechInputMode: 'segmented',
+        speechInputCloudConsent: 'true',
+        speechInputSegmentedConsent: 'false',
+      }),
+    })
+
+    const res = await svc.transcribe(
+      { windowId: 1, isActive: () => true },
+      {
+        taskId: 'seg-0',
+        sessionId: 'sess-1',
+        roleId: 'lin',
+        recordingId: 'rec-1',
+        mode: 'segmented',
+        segmentIndex: 0,
+        wavBytes: makeValidWav(0.5),
+      },
+    )
+    expect(res).toMatchObject({ ok: false, code: 'CONSENT_REQUIRED' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('模式复核：设置切换为 whole 时拒绝 segmented 请求（MODE_MISMATCH）', async () => {
+    const fetchSpy = vi.fn()
+    const svc = new DeepSeekSpeechService({
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      loadCredential: validCredential,
+      loadSettings: async () => makeAllConsentSettings({
+        speechInputMode: 'whole',
+        speechInputCloudConsent: 'true',
+        speechInputSegmentedConsent: 'true',
+      }),
+    })
+
+    const res = await svc.transcribe(
+      { windowId: 1, isActive: () => true },
+      {
+        taskId: 'seg-0',
+        sessionId: 'sess-1',
+        roleId: 'lin',
+        recordingId: 'rec-mode-mismatch',
+        mode: 'segmented',
+        segmentIndex: 0,
+        wavBytes: makeValidWav(0.5),
+      },
+    )
+    expect(res).toMatchObject({ ok: false, code: 'MODE_MISMATCH' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('按窗口+角色+会话+录音任务+段序号隔离：重复段拒写（DUPLICATE_SEGMENT）、跨会话/角色拦截、累计超 120s 拦截', async () => {
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ text: 'ok' }), { status: 200 }))
+    const svc = new DeepSeekSpeechService({
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      loadCredential: validCredential,
+      loadSettings: async () => makeAllConsentSettings({
+        speechInputMode: 'segmented',
+        speechInputSegmentedConsent: 'true',
+      }),
+    })
+    const ctx = { windowId: 5, isActive: () => true }
+
+    // 第 0 段 70s 成功
+    const seg0 = await svc.transcribe(ctx, {
+      taskId: 'seg-0',
+      sessionId: 'sess-a',
+      roleId: 'lin',
+      recordingId: 'rec-iso',
+      mode: 'segmented',
+      segmentIndex: 0,
+      wavBytes: makeValidWav(70),
+    })
+    expect(seg0).toMatchObject({ ok: true, text: 'ok', segmentIndex: 0, recordingId: 'rec-iso' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // 同段序号重复提交 -> 每段最多写入一次，零二次 fetch
+    const dup = await svc.transcribe(ctx, {
+      taskId: 'seg-0-dup',
+      sessionId: 'sess-a',
+      roleId: 'lin',
+      recordingId: 'rec-iso',
+      mode: 'segmented',
+      segmentIndex: 0,
+      wavBytes: makeValidWav(1),
+    })
+    expect(dup).toMatchObject({ ok: false, code: 'DUPLICATE_SEGMENT' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // 同一 recordingId 换会话或换角色 -> 拒绝
+    const crossSession = await svc.transcribe(ctx, {
+      taskId: 'seg-1-bad-sess',
+      sessionId: 'sess-b',
+      roleId: 'lin',
+      recordingId: 'rec-iso',
+      mode: 'segmented',
+      segmentIndex: 1,
+      wavBytes: makeValidWav(1),
+    })
+    expect(crossSession).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
+
+    const crossRole = await svc.transcribe(ctx, {
+      taskId: 'seg-1-bad-role',
+      sessionId: 'sess-a',
+      roleId: 'hang',
+      recordingId: 'rec-iso',
+      mode: 'segmented',
+      segmentIndex: 1,
+      wavBytes: makeValidWav(1),
+    })
+    expect(crossRole).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
+
+    // 累计超过 120s（70s + 55s = 125s > 120s）-> 拒绝且零 fetch
+    const overLimit = await svc.transcribe(ctx, {
+      taskId: 'seg-1-over',
+      sessionId: 'sess-a',
+      roleId: 'lin',
+      recordingId: 'rec-iso',
+      mode: 'segmented',
+      segmentIndex: 1,
+      wavBytes: makeValidWav(55),
+    })
+    expect(overLimit).toMatchObject({ ok: false, code: 'AUDIO_TOO_LONG' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('分段并发受限于 2 且按 recordingId 隔离；cancel(recordingId) 留墓碑阻断后续迟到分段', async () => {
+    const resolvers: Array<(r: Response) => void> = []
+    const fetchSpy = vi.fn(() => new Promise<Response>((r) => { resolvers.push(r) }))
+    const svc = new DeepSeekSpeechService({
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      loadCredential: validCredential,
+      loadSettings: async () => makeAllConsentSettings({
+        speechInputMode: 'segmented',
+        speechInputSegmentedConsent: 'true',
+      }),
+    })
+    const ctx = { windowId: 9, isActive: () => true }
+
+    const p0 = svc.transcribe(ctx, {
+      taskId: 'rec-c-0',
+      sessionId: 'sess-a',
+      roleId: 'lin',
+      recordingId: 'rec-c',
+      mode: 'segmented',
+      segmentIndex: 0,
+      wavBytes: makeValidWav(1),
+    })
+    const p1 = svc.transcribe(ctx, {
+      taskId: 'rec-c-1',
+      sessionId: 'sess-a',
+      roleId: 'lin',
+      recordingId: 'rec-c',
+      mode: 'segmented',
+      segmentIndex: 1,
+      wavBytes: makeValidWav(1),
+    })
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2))
+
+    // 第 3 个并发段超并发上限（2）
+    const p2 = await svc.transcribe(ctx, {
+      taskId: 'rec-c-2',
+      sessionId: 'sess-a',
+      roleId: 'lin',
+      recordingId: 'rec-c',
+      mode: 'segmented',
+      segmentIndex: 2,
+      wavBytes: makeValidWav(1),
+    })
+    expect(p2).toMatchObject({ ok: false, code: 'CONCURRENCY_LIMIT' })
+
+    // 取消该 recordingId -> 中止全部在途段并写取消墓碑
+    const cancelled = svc.cancel(9, { recordingId: 'rec-c', kind: 'asr' })
+    expect(cancelled.cancelledTaskIds.sort()).toEqual(['rec-c-0', 'rec-c-1'])
+    for (const r of resolvers) r(new Response(JSON.stringify({ text: 'late' }), { status: 200 }))
+    expect(await p0).toMatchObject({ ok: false, code: 'CANCELLED' })
+    expect(await p1).toMatchObject({ ok: false, code: 'CANCELLED' })
+
+    // 晚到分段提交到已取消 recordingId -> 直接被墓碑拦截，零 fetch
+    const lateSeg = await svc.transcribe(ctx, {
+      taskId: 'rec-c-3',
+      sessionId: 'sess-a',
+      roleId: 'lin',
+      recordingId: 'rec-c',
+      mode: 'segmented',
+      segmentIndex: 3,
+      wavBytes: makeValidWav(1),
+    })
+    expect(lateSeg).toMatchObject({ ok: false, code: 'CANCELLED' })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+})

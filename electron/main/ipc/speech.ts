@@ -11,16 +11,19 @@
  */
 
 import { BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import type {
-  MicrophonePermissionStatus,
-  SpeechAsrRequest,
-  SpeechAsrResult,
-  SpeechCancelInput,
-  SpeechCancelResult,
-  SpeechConfigStatus,
-  SpeechTtsRequest,
-  SpeechTtsResult,
-  SpeechTtsStreamEvent,
+import {
+  DEFAULT_SPEECH_INPUT_MODE,
+  isValidSpeechInputMode,
+  type MicrophonePermissionStatus,
+  type SpeechAsrRequest,
+  type SpeechAsrResult,
+  type SpeechCancelInput,
+  type SpeechCancelResult,
+  type SpeechConfigStatus,
+  type SpeechPrepareMicCaptureInput,
+  type SpeechTtsRequest,
+  type SpeechTtsResult,
+  type SpeechTtsStreamEvent,
 } from '../../../src/shared/speech'
 import { isTrustedIpcSender, registerSecureIpcHandler, watchIpcDocument } from './ipc-security'
 import * as settingsStore from '../storage/settings-store'
@@ -55,18 +58,42 @@ export function registerSpeechIPC(): void {
 
   registerSecureIpcHandler(
     'speech:prepare-mic-capture',
-    async (event): Promise<MicrophonePermissionStatus & { armed: boolean; error?: string }> => {
+    async (
+      event,
+      input?: SpeechPrepareMicCaptureInput,
+    ): Promise<MicrophonePermissionStatus & { armed: boolean; error?: string }> => {
       const attemptGen = beginMicrophoneLeaseAttempt(event.sender.id)
       const binding = bindSenderLifecycle(event, () => {
         revokeMicrophoneCaptureLease(event.sender.id)
       })
       try {
+        if (input?.mode !== undefined && !isValidSpeechInputMode(input.mode)) {
+          revokeMicrophoneCaptureLease(event.sender.id)
+          return { ...getSystemMicrophonePermissionStatus(), armed: false, error: '语音输入模式无效。' }
+        }
         const enabled = await settingsStore.getSetting('speechInputEnabled')
         if (!binding.isActive()) {
           revokeMicrophoneCaptureLease(event.sender.id)
           return { ...getSystemMicrophonePermissionStatus(), armed: false, error: '窗口已关闭或切换，已取消麦克风授权。' }
         }
-        const consent = await settingsStore.getSetting('speechInputCloudConsent')
+        const storedModeRaw = await settingsStore.getSetting('speechInputMode')
+        if (!binding.isActive()) {
+          revokeMicrophoneCaptureLease(event.sender.id)
+          return { ...getSystemMicrophonePermissionStatus(), armed: false, error: '窗口已关闭或切换，已取消麦克风授权。' }
+        }
+        const effectiveMode = isValidSpeechInputMode(storedModeRaw) ? storedModeRaw : DEFAULT_SPEECH_INPUT_MODE
+        if (input?.mode !== undefined && input.mode !== effectiveMode) {
+          revokeMicrophoneCaptureLease(event.sender.id)
+          return {
+            ...getSystemMicrophonePermissionStatus(),
+            armed: false,
+            error: '当前语音输入模式已切换，请重新发起录音。',
+          }
+        }
+        const consentKey = effectiveMode === 'segmented'
+          ? 'speechInputSegmentedConsent'
+          : 'speechInputCloudConsent'
+        const consent = await settingsStore.getSetting(consentKey)
         if (!binding.isActive()) {
           revokeMicrophoneCaptureLease(event.sender.id)
           return { ...getSystemMicrophonePermissionStatus(), armed: false, error: '窗口已关闭或切换，已取消麦克风授权。' }
@@ -77,7 +104,9 @@ export function registerSpeechIPC(): void {
           return {
             ...current,
             armed: false,
-            error: '语音输入尚未开启或未确认云端转写授权，无法启动麦克风。',
+            error: effectiveMode === 'segmented'
+              ? '尚未确认「边说边转」分段上传与按段计费授权，无法启动麦克风。'
+              : '语音输入尚未开启或未确认云端转写授权，无法启动麦克风。',
           }
         }
         const perm = await requestSystemMicrophonePermission()
@@ -104,9 +133,11 @@ export function registerSpeechIPC(): void {
     'speech:asr',
     async (event, req: SpeechAsrRequest): Promise<SpeechAsrResult> => {
       const taskId = typeof req?.taskId === 'string' ? req.taskId.trim() : ''
+      const recordingId = typeof req?.recordingId === 'string' ? req.recordingId.trim() : ''
       const binding = bindSenderLifecycle(event, () => {
         revokeMicrophoneCaptureLease(event.sender.id)
-        if (taskId) speechService.cancel(event.sender.id, { taskId, kind: 'asr' })
+        if (recordingId) speechService.cancel(event.sender.id, { recordingId, kind: 'asr' })
+        else if (taskId) speechService.cancel(event.sender.id, { taskId, kind: 'asr' })
         else speechService.cancel(event.sender.id, { kind: 'asr' })
       })
       try {

@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-31 复核（DeepSeek 语音输入智能分段授权与模式隔离增补，步骤 1）：`electron/main/ipc/speech.ts` 的 `speech:prepare-mic-capture` 新增可选 `{ mode }` 校验并与 `settings-store.ts` 的 `speechInputMode` 严格核对；分段模式仅校验独立的 `speechInputSegmentedConsent`（已有整段授权 `speechInputCloudConsent` 不可放行分段采集租约），切换模式或撤销分段授权经 `ipc/settings.ts` 立即撤销全部麦克风租约并中止在途 ASR 请求。
+
 2026-12-30 复核（DeepSeek 语音输入麦克风权限边界，步骤 1）：新增 `electron/main/services/speech-permissions.ts` 并在 `electron/main/index.ts` 启动阶段安装默认会话与 `persist:workspace-browser` 独立分区的媒体权限守卫——`persist:workspace-browser` 无条件拒绝全部媒体请求；默认会话对 `isMainFrame` 严格 fail-closed，保留受信任主窗口顶层文档既有基础 UI 权限（`clipboard-sanitized-write` / `clipboard-read` / `fullscreen`），并仅在用户显式触发 `speech:prepare-mic-capture` 获得 15 秒短时效代际租约后放行受信任主窗口顶层纯音频采集，拒绝摄像头（`video`）、第三方网页、子框架、HTML 预览协议（`myagent-preview:`）及未授权静默采集；`speech:prepare-mic-capture` 与 `speech:cancel` 共享代际防竞态并桥接 macOS `askForMediaAccess('microphone')`；补齐 `electron-builder.json` 的 `NSMicrophoneUsageDescription`、`build/entitlements.mac.plist`（`com.apple.security.device.audio-input`，不含摄像头）与 `scripts/check-mac-package.sh` `Info.plist` 声明检查。
 
 工具策略常量保留在所属模块内。工作区权限、确认与沙箱判断继续由现有执行入口调用。

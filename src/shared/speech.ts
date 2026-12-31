@@ -48,11 +48,37 @@ export const SPEECH_TTS_MAX_AUTO_SEGMENT_WEIGHTED_CHARS = 1_000
 const SPEECH_TTS_MAX_AUTO_TURN_WEIGHTED_CHARS = 6_000
 
 export const SPEECH_MAX_CONCURRENT_ASR = 1
+export const SPEECH_MAX_CONCURRENT_ASR_SEGMENTED = 2
+export const SPEECH_SEGMENT_MAX_PENDING_QUEUE = 6
+export const SPEECH_SEGMENT_MAX_COUNT = 60
 export const SPEECH_MAX_CONCURRENT_TTS = 1
 export const SPEECH_REQUEST_TIMEOUT_MS = 30_000
 
+// ── 本地语音活动检测（VAD）与智能分段初始参数（仅录音期间在内存音频流运行） ──
+/** VAD 帧长（毫秒，16kHz 下为 320 采样点）。 */
+export const SPEECH_VAD_FRAME_MS = 20
+/** VAD 判定语音帧的初始 RMS 能量阈值。 */
+export const SPEECH_VAD_ENERGY_THRESHOLD = 0.015
+/** 自然停顿收段时长（毫秒，初始约 600ms）。 */
+export const SPEECH_VAD_PAUSE_MS = 600
+/** 连续说话寻找低能量切点的最大单段时长（毫秒，初始约 8000ms）。 */
+export const SPEECH_VAD_MAX_SEGMENT_MS = 8_000
+/** 连续长句开始寻找低能量切点的窗口起点（毫秒，6500ms..8000ms）。 */
+export const SPEECH_VAD_SOFT_CUT_SEARCH_START_MS = 6_500
+/** 起音前保留缓冲（毫秒），避免吞掉句首辅音。 */
+export const SPEECH_VAD_PRE_ROLL_MS = 200
+/** 停顿后保留尾音（毫秒），避免截断句尾。 */
+export const SPEECH_VAD_POST_ROLL_MS = 200
+/** 触发常规收段的最短有效语音时长（毫秒），过滤偶发点击杂音与纯静音。 */
+export const SPEECH_VAD_MIN_SPEECH_MS = 160
+/** 主动结束或到时限冲刷尾段时的最短有效语音时长（毫秒）。 */
+export const SPEECH_VAD_MIN_FINAL_SPEECH_MS = 100
+
 export type DeepSeekSpeechVoiceId = 'stella' | 'tide'
 export type SpeechTtsMode = 'system' | 'deepseek' | 'off'
+export type SpeechInputMode = 'segmented' | 'whole'
+
+export const DEFAULT_SPEECH_INPUT_MODE: SpeechInputMode = 'segmented'
 
 export interface DeepSeekSpeechVoiceOption {
   id: DeepSeekSpeechVoiceId
@@ -70,7 +96,9 @@ export const DEFAULT_DEEPSEEK_SPEECH_VOICE: DeepSeekSpeechVoiceId = 'stella'
 export const SPEECH_DEFAULT_SETTINGS = {
   speechConnectionId: '',
   speechInputEnabled: 'false',
+  speechInputMode: DEFAULT_SPEECH_INPUT_MODE as SpeechInputMode,
   speechInputCloudConsent: 'false',
+  speechInputSegmentedConsent: 'false',
   speechTtsMode: 'system' as SpeechTtsMode,
   speechTtsCloudConsent: 'false',
   speechAutoReadEnabled: 'false',
@@ -85,6 +113,10 @@ export function isValidDeepSeekSpeechVoice(value: unknown): value is DeepSeekSpe
 
 export function isValidSpeechTtsMode(value: unknown): value is SpeechTtsMode {
   return value === 'system' || value === 'deepseek' || value === 'off'
+}
+
+export function isValidSpeechInputMode(value: unknown): value is SpeechInputMode {
+  return value === 'segmented' || value === 'whole'
 }
 
 const HAN_CHAR_PATTERN = /\p{Script=Han}/u
@@ -841,6 +873,7 @@ export type SpeechErrorCode =
   | 'NON_OFFICIAL_CONNECTION'
   | 'MISSING_API_KEY'
   | 'CONSENT_REQUIRED'
+  | 'MODE_MISMATCH'
   | 'INVALID_INPUT'
   | 'INVALID_AUDIO'
   | 'AUDIO_TOO_LARGE'
@@ -848,6 +881,8 @@ export type SpeechErrorCode =
   | 'INVALID_VOICE'
   | 'TEXT_TOO_LONG'
   | 'CONCURRENCY_LIMIT'
+  | 'QUEUE_LIMIT_EXCEEDED'
+  | 'DUPLICATE_SEGMENT'
   | 'CANCELLED'
   | 'TIMEOUT'
   | 'RATE_LIMITED'
@@ -870,7 +905,9 @@ export interface SpeechConfigStatus {
   officialConnections: SpeechOfficialConnectionSummary[]
   reason?: OfficialDeepSeekRejectReason | 'unselected'
   inputEnabled: boolean
+  inputMode: SpeechInputMode
   inputCloudConsent: boolean
+  inputSegmentedConsent: boolean
   ttsMode: SpeechTtsMode
   ttsCloudConsent: boolean
   autoReadEnabled: boolean
@@ -888,11 +925,25 @@ export interface MicrophonePermissionStatus {
   guidanceZh?: string
 }
 
+export interface SpeechPrepareMicCaptureInput {
+  mode?: SpeechInputMode
+}
+
 export interface SpeechAsrRequest {
   taskId: string
   sessionId: string
   wavBytes: Uint8Array
   connectionId?: string
+  /** 转写模式：'segmented'（边说边转分段）| 'whole'（结束后整段，省略时按主进程当前模式/兼容整段校验） */
+  mode?: SpeechInputMode
+  /** 发起本次录音的伙伴角色 ID（分段模式必填，用于窗口+角色+会话+任务隔离） */
+  roleId?: string
+  /** 所属录音任务 ID（分段模式下同一录音的多段共用同一个 recordingId） */
+  recordingId?: string
+  /** 分段序号（从 0 开始递增，分段模式必填，用于每段最多写入一次与按序重组） */
+  segmentIndex?: number
+  /** 是否为本次录音的最后一段 */
+  isFinalSegment?: boolean
 }
 
 export type SpeechAsrResult =
@@ -900,6 +951,10 @@ export type SpeechAsrResult =
       ok: true
       taskId: string
       sessionId: string
+      mode?: SpeechInputMode
+      roleId?: string
+      recordingId?: string
+      segmentIndex?: number
       text: string
       durationSec: number
       ms: number
@@ -908,6 +963,10 @@ export type SpeechAsrResult =
       ok: false
       taskId: string
       sessionId: string
+      mode?: SpeechInputMode
+      roleId?: string
+      recordingId?: string
+      segmentIndex?: number
       code: SpeechErrorCode
       error: string
       retryable?: boolean
@@ -988,6 +1047,8 @@ export type SpeechTtsStreamEvent =
 export interface SpeechCancelInput {
   taskId?: string
   sessionId?: string
+  roleId?: string
+  recordingId?: string
   kind?: 'asr' | 'tts' | 'all'
 }
 

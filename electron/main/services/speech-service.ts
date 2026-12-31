@@ -23,10 +23,15 @@ import {
   DEEPSEEK_SPEECH_ORIGIN,
   DEEPSEEK_TTS_URL,
   isValidDeepSeekSpeechVoice,
+  isValidSpeechInputMode,
   resolveCompanionSpeechVoice,
+  SPEECH_ASR_MAX_BYTES,
+  SPEECH_ASR_MAX_DURATION_SEC,
   SPEECH_MAX_CONCURRENT_ASR,
+  SPEECH_MAX_CONCURRENT_ASR_SEGMENTED,
   SPEECH_MAX_CONCURRENT_TTS,
   SPEECH_REQUEST_TIMEOUT_MS,
+  SPEECH_SEGMENT_MAX_COUNT,
   SPEECH_TTS_FORMAT,
   SPEECH_TTS_MIME_TYPE,
   SPEECH_TTS_PCM_BITS_PER_SAMPLE,
@@ -41,6 +46,7 @@ import {
   type SpeechCancelResult,
   type SpeechConfigStatus,
   type SpeechErrorCode,
+  type SpeechInputMode,
   type SpeechTtsRequest,
   type SpeechTtsResult,
   type SpeechTtsStreamEvent,
@@ -60,6 +66,8 @@ const MAX_TASK_ID_LENGTH = 128
 const MAX_SESSION_ID_LENGTH = 128
 const MAX_TTS_RESPONSE_BYTES = 32 * 1024 * 1024
 const MAX_ASR_JSON_BYTES = 2 * 1024 * 1024
+const RECORDING_LEDGER_TTL_MS = 10 * 60 * 1000
+const MAX_RECORDING_LEDGER_ENTRIES = 128
 
 export interface SpeechTaskContext {
   windowId: number
@@ -69,6 +77,10 @@ export interface SpeechTaskContext {
 interface ActiveSpeechTask {
   taskId: string
   sessionId: string
+  roleId?: string
+  recordingId?: string
+  mode?: SpeechInputMode
+  segmentIndex?: number
   windowId: number
   kind: 'asr' | 'tts'
   controller: AbortController
@@ -76,21 +88,36 @@ interface ActiveSpeechTask {
   timedOut: boolean
 }
 
+interface RecordingLedgerEntry {
+  windowId: number
+  sessionId: string
+  roleId: string
+  recordingId: string
+  connectionId?: string
+  submittedSegments: Set<number>
+  cumulativeDurationSec: number
+  cumulativeBytes: number
+  cancelled: boolean
+  lastTouchedAt: number
+}
+
 export interface DeepSeekSpeechServiceDeps {
   fetchImpl?: typeof fetch
   loadCredential?: (options?: { connectionId?: string }) => Promise<DeepSeekSpeechCredentialResolution>
   loadStatus?: () => Promise<SpeechConfigStatus>
-  loadSettings?: () => Promise<Pick<
-    AppSettings,
-    | 'speechInputEnabled'
-    | 'speechInputCloudConsent'
-    | 'speechTtsMode'
-    | 'speechTtsCloudConsent'
-    | 'speechAutoReadEnabled'
-    | 'speechAutoReadConsent'
-    | 'speechDefaultVoice'
-    | 'speechVoiceByRole'
-  >>
+  loadSettings?: () => Promise<
+    Pick<
+      AppSettings,
+      | 'speechInputEnabled'
+      | 'speechInputCloudConsent'
+      | 'speechTtsMode'
+      | 'speechTtsCloudConsent'
+      | 'speechAutoReadEnabled'
+      | 'speechAutoReadConsent'
+      | 'speechDefaultVoice'
+      | 'speechVoiceByRole'
+    > & Partial<Pick<AppSettings, 'speechInputMode' | 'speechInputSegmentedConsent'>>
+  >
   timeoutMs?: number
   now?: () => number
 }
@@ -219,6 +246,7 @@ export class DeepSeekSpeechService {
   private readonly timeoutMs: number
   private readonly now: () => number
   private readonly activeTasks = new Map<string, ActiveSpeechTask>()
+  private readonly recordingLedger = new Map<string, RecordingLedgerEntry>()
 
   constructor(deps: DeepSeekSpeechServiceDeps = {}) {
     this.fetchImpl = deps.fetchImpl ?? fetch
@@ -237,20 +265,63 @@ export class DeepSeekSpeechService {
     return this.activeTasks.size
   }
 
-  private countActiveByKind(windowId: number, kind: 'asr' | 'tts'): number {
-    let count = 0
+  private ledgerKey(windowId: number, recordingId: string): string {
+    return `${windowId}:${recordingId}`
+  }
+
+  private pruneRecordingLedger(): void {
+    if (this.recordingLedger.size <= MAX_RECORDING_LEDGER_ENTRIES / 2) return
+    const nowMs = this.now()
+    const activeRecordingKeys = new Set<string>()
     for (const task of this.activeTasks.values()) {
-      if (task.windowId === windowId && task.kind === kind && !task.cancelled) {
-        count += 1
+      if (task.recordingId) activeRecordingKeys.add(this.ledgerKey(task.windowId, task.recordingId))
+    }
+    for (const [key, entry] of this.recordingLedger.entries()) {
+      if (activeRecordingKeys.has(key)) continue
+      if (nowMs - entry.lastTouchedAt > RECORDING_LEDGER_TTL_MS || this.recordingLedger.size > MAX_RECORDING_LEDGER_ENTRIES) {
+        this.recordingLedger.delete(key)
       }
     }
-    return count
   }
 
   private registerTask(task: ActiveSpeechTask): boolean {
     if (this.activeTasks.has(task.taskId)) return false
-    const limit = task.kind === 'asr' ? SPEECH_MAX_CONCURRENT_ASR : SPEECH_MAX_CONCURRENT_TTS
-    if (this.countActiveByKind(task.windowId, task.kind) >= limit) return false
+    if (task.kind === 'tts') {
+      let ttsCount = 0
+      for (const existing of this.activeTasks.values()) {
+        if (existing.windowId === task.windowId && existing.kind === 'tts' && !existing.cancelled) {
+          ttsCount += 1
+        }
+      }
+      if (ttsCount >= SPEECH_MAX_CONCURRENT_TTS) return false
+      this.activeTasks.set(task.taskId, task)
+      return true
+    }
+
+    const activeAsr: ActiveSpeechTask[] = []
+    for (const existing of this.activeTasks.values()) {
+      if (existing.windowId === task.windowId && existing.kind === 'asr' && !existing.cancelled) {
+        activeAsr.push(existing)
+      }
+    }
+
+    if (task.mode === 'segmented') {
+      if (activeAsr.length >= SPEECH_MAX_CONCURRENT_ASR_SEGMENTED) return false
+      for (const existing of activeAsr) {
+        if (
+          existing.mode !== 'segmented'
+          || existing.recordingId !== task.recordingId
+          || existing.sessionId !== task.sessionId
+          || existing.roleId !== task.roleId
+        ) {
+          return false
+        }
+      }
+      this.activeTasks.set(task.taskId, task)
+      return true
+    }
+
+    if (activeAsr.length >= SPEECH_MAX_CONCURRENT_ASR) return false
     this.activeTasks.set(task.taskId, task)
     return true
   }
@@ -265,17 +336,53 @@ export class DeepSeekSpeechService {
     const targetKind = input?.kind ?? 'all'
     const targetTaskId = input?.taskId?.trim()
     const targetSessionId = input?.sessionId?.trim()
+    const targetRoleId = input?.roleId?.trim()
+    const targetRecordingId = input?.recordingId?.trim()
     const cancelledTaskIds: string[] = []
+    const cancelledRecordings = new Set<string>()
 
     for (const [id, task] of this.activeTasks.entries()) {
       if (task.windowId !== windowId) continue
       if (targetKind !== 'all' && task.kind !== targetKind) continue
       if (targetTaskId && task.taskId !== targetTaskId) continue
       if (targetSessionId && task.sessionId !== targetSessionId) continue
+      if (targetRoleId && task.roleId !== targetRoleId) continue
+      if (targetRecordingId && task.recordingId !== targetRecordingId) continue
       task.cancelled = true
       task.controller.abort()
       this.activeTasks.delete(id)
       cancelledTaskIds.push(task.taskId)
+      if (task.recordingId) cancelledRecordings.add(task.recordingId)
+    }
+
+    // 同步标记录音账本为已取消（含取消到达早于迟到分段 IPC 的墓碑），阻断同一录音后续迟到段进入云端
+    if (targetKind === 'all' || targetKind === 'asr') {
+      const nowMs = this.now()
+      for (const entry of this.recordingLedger.values()) {
+        if (entry.windowId !== windowId) continue
+        if (targetRecordingId && entry.recordingId !== targetRecordingId) continue
+        if (targetSessionId && entry.sessionId !== targetSessionId) continue
+        if (targetRoleId && entry.roleId !== targetRoleId) continue
+        if (targetTaskId && !targetRecordingId && !cancelledRecordings.has(entry.recordingId)) continue
+        entry.cancelled = true
+        entry.lastTouchedAt = nowMs
+      }
+      if (targetRecordingId) {
+        const key = this.ledgerKey(windowId, targetRecordingId)
+        if (!this.recordingLedger.has(key)) {
+          this.recordingLedger.set(key, {
+            windowId,
+            sessionId: targetSessionId || '',
+            roleId: targetRoleId || '',
+            recordingId: targetRecordingId,
+            submittedSegments: new Set<number>(),
+            cumulativeDurationSec: 0,
+            cumulativeBytes: 0,
+            cancelled: true,
+            lastTouchedAt: nowMs,
+          })
+        }
+      }
     }
 
     if (cancelledTaskIds.length > 0) {
@@ -288,7 +395,7 @@ export class DeepSeekSpeechService {
     return this.cancel(windowId, { kind: 'all' }).cancelledTaskIds
   }
 
-  /** 撤销授权、关闭语音开关或切换绑定连接时跨窗口立即中止对应在途请求（含等待凭据/权限阶段）。 */
+  /** 撤销授权、关闭语音开关、切换模式或变更绑定连接时跨窗口立即中止对应在途请求（含等待凭据/权限阶段）。 */
   cancelAllByKind(kind: 'asr' | 'tts' | 'all'): string[] {
     const cancelledTaskIds: string[] = []
     for (const [id, task] of this.activeTasks.entries()) {
@@ -297,6 +404,13 @@ export class DeepSeekSpeechService {
       task.controller.abort()
       this.activeTasks.delete(id)
       cancelledTaskIds.push(task.taskId)
+    }
+    if (kind === 'all' || kind === 'asr') {
+      const nowMs = this.now()
+      for (const entry of this.recordingLedger.values()) {
+        entry.cancelled = true
+        entry.lastTouchedAt = nowMs
+      }
     }
     if (cancelledTaskIds.length > 0) {
       log.info('Speech tasks cancelled globally', { count: cancelledTaskIds.length, kind })
@@ -310,12 +424,28 @@ export class DeepSeekSpeechService {
       task.controller.abort()
     }
     this.activeTasks.clear()
+    this.recordingLedger.clear()
   }
 
   async transcribe(ctx: SpeechTaskContext, req: SpeechAsrRequest): Promise<SpeechAsrResult> {
     const startedAt = this.now()
     const taskId = typeof req?.taskId === 'string' ? req.taskId.trim() : ''
     const sessionId = typeof req?.sessionId === 'string' ? req.sessionId.trim() : ''
+    const roleId = typeof req?.roleId === 'string' ? req.roleId.trim() : undefined
+    const recordingId = typeof req?.recordingId === 'string' ? req.recordingId.trim() : undefined
+    const segmentIndex = typeof req?.segmentIndex === 'number' ? req.segmentIndex : undefined
+    const requestedMode: SpeechInputMode | null = req?.mode === undefined
+      ? 'whole'
+      : isValidSpeechInputMode(req.mode)
+        ? req.mode
+        : null
+
+    const metaFields = {
+      ...(requestedMode ? { mode: requestedMode } : {}),
+      ...(roleId ? { roleId } : {}),
+      ...(recordingId ? { recordingId } : {}),
+      ...(segmentIndex !== undefined ? { segmentIndex } : {}),
+    }
 
     const fail = (
       code: SpeechErrorCode,
@@ -325,13 +455,36 @@ export class DeepSeekSpeechService {
       ok: false,
       taskId,
       sessionId,
+      ...metaFields,
       code,
       error,
       ...extra,
     })
 
+    if (!requestedMode) {
+      return fail('INVALID_INPUT', '语音转写模式无效。')
+    }
     if (!isValidOpaqueId(taskId, MAX_TASK_ID_LENGTH) || !isValidOpaqueId(sessionId, MAX_SESSION_ID_LENGTH)) {
       return fail('INVALID_INPUT', '语音识别请求缺少有效的会话或任务标识。')
+    }
+    if (roleId !== undefined && !isValidOpaqueId(roleId, MAX_TASK_ID_LENGTH)) {
+      return fail('INVALID_INPUT', '语音识别请求的角色标识无效。')
+    }
+    if (recordingId !== undefined && !isValidOpaqueId(recordingId, MAX_TASK_ID_LENGTH)) {
+      return fail('INVALID_INPUT', '语音识别请求的录音任务标识无效。')
+    }
+    if (requestedMode === 'segmented') {
+      if (!recordingId || !roleId) {
+        return fail('INVALID_INPUT', '分段转写请求必须绑定角色与录音任务标识。')
+      }
+      if (
+        segmentIndex === undefined
+        || !Number.isInteger(segmentIndex)
+        || segmentIndex < 0
+        || segmentIndex >= SPEECH_SEGMENT_MAX_COUNT
+      ) {
+        return fail('INVALID_INPUT', '分段转写请求缺少合法的分段序号。')
+      }
     }
     if (!ctx.isActive()) {
       return fail('CANCELLED', '语音识别已取消。')
@@ -361,10 +514,57 @@ export class DeepSeekSpeechService {
       return fail(code, wavCheck.error)
     }
 
+    // 分段模式在登记任务前先完成账本归属、去重（每段最多写入一次）与累计 120s / 8 MiB 校验
+    let ledgerEntry: RecordingLedgerEntry | null = null
+    let segmentReserved = false
+    if (requestedMode === 'segmented' && recordingId && roleId && segmentIndex !== undefined) {
+      this.pruneRecordingLedger()
+      const key = this.ledgerKey(ctx.windowId, recordingId)
+      const existing = this.recordingLedger.get(key)
+      if (existing) {
+        if (existing.cancelled) {
+          return fail('CANCELLED', '当前录音任务已取消，已拦截迟到分段请求。')
+        }
+        if (existing.sessionId !== sessionId || existing.roleId !== roleId) {
+          return fail('INVALID_INPUT', '分段归属与原会话或角色不一致，已阻止提交。')
+        }
+        if (existing.connectionId && req.connectionId && existing.connectionId !== req.connectionId.trim()) {
+          return fail('INVALID_INPUT', '录音期间语音连接已变更，已阻止旧连接分段请求。')
+        }
+        if (existing.submittedSegments.has(segmentIndex)) {
+          return fail('DUPLICATE_SEGMENT', '该语音分段已提交，每段最多写入一次。')
+        }
+        if (existing.cumulativeDurationSec + wavCheck.durationSec > SPEECH_ASR_MAX_DURATION_SEC + 1e-6) {
+          return fail('AUDIO_TOO_LONG', `本次录音累计时长超过 ${SPEECH_ASR_MAX_DURATION_SEC} 秒上限，已拦截继续上传。`)
+        }
+        if (existing.cumulativeBytes + wavBytes.byteLength > SPEECH_ASR_MAX_BYTES) {
+          return fail('AUDIO_TOO_LARGE', '本次录音累计音频体积超过 8 MiB 上限，已拦截继续上传。')
+        }
+        ledgerEntry = existing
+      } else {
+        ledgerEntry = {
+          windowId: ctx.windowId,
+          sessionId,
+          roleId,
+          recordingId,
+          connectionId: req.connectionId?.trim() || undefined,
+          submittedSegments: new Set<number>(),
+          cumulativeDurationSec: 0,
+          cumulativeBytes: 0,
+          cancelled: false,
+          lastTouchedAt: startedAt,
+        }
+      }
+    }
+
     // 必须在进入任何 await（设置/凭据读取）之前登记任务，确保等待阶段触发的取消立即生效。
     const task: ActiveSpeechTask = {
       taskId,
       sessionId,
+      roleId,
+      recordingId,
+      mode: requestedMode,
+      segmentIndex,
       windowId: ctx.windowId,
       kind: 'asr',
       controller: new AbortController(),
@@ -375,20 +575,74 @@ export class DeepSeekSpeechService {
       return fail('CONCURRENCY_LIMIT', '当前已有正在进行的语音转写任务，请等待完成或先取消。')
     }
 
+    // 原子占位段序号与累计配额，防止并发同段重复上传绕过校验
+    if (ledgerEntry && recordingId && segmentIndex !== undefined) {
+      this.recordingLedger.set(this.ledgerKey(ctx.windowId, recordingId), ledgerEntry)
+      ledgerEntry.submittedSegments.add(segmentIndex)
+      ledgerEntry.cumulativeDurationSec += wavCheck.durationSec
+      ledgerEntry.cumulativeBytes += wavBytes.byteLength
+      ledgerEntry.lastTouchedAt = startedAt
+      segmentReserved = true
+    }
+
+    const rollbackPreFetchReservation = () => {
+      if (!segmentReserved || !ledgerEntry || segmentIndex === undefined) return
+      ledgerEntry.submittedSegments.delete(segmentIndex)
+      ledgerEntry.cumulativeDurationSec = Math.max(0, ledgerEntry.cumulativeDurationSec - wavCheck.durationSec)
+      ledgerEntry.cumulativeBytes = Math.max(0, ledgerEntry.cumulativeBytes - wavBytes.byteLength)
+      segmentReserved = false
+    }
+
     let timer: ReturnType<typeof setTimeout> | null = null
 
     try {
       const storedSettings = await this.loadSettings()
-      if (task.cancelled || !ctx.isActive()) return fail('CANCELLED', '语音识别已取消。')
-      if (storedSettings.speechInputEnabled !== 'true' || storedSettings.speechInputCloudConsent !== 'true') {
-        return fail('CONSENT_REQUIRED', '语音输入尚未开启或未确认云端转写与计费授权，已阻止发送请求。')
+      if (task.cancelled || !ctx.isActive() || ledgerEntry?.cancelled) {
+        rollbackPreFetchReservation()
+        return fail('CANCELLED', '语音识别已取消。')
+      }
+
+      // 主进程复核模式与独立授权：已有整段授权严禁代替分段授权
+      const storedMode: SpeechInputMode | null = storedSettings.speechInputMode === undefined
+        ? 'whole'
+        : isValidSpeechInputMode(storedSettings.speechInputMode)
+          ? storedSettings.speechInputMode
+          : null
+      if (!storedMode || storedMode !== requestedMode) {
+        rollbackPreFetchReservation()
+        return fail('MODE_MISMATCH', '当前语音转写模式已切换，已阻止旧模式请求。')
+      }
+
+      if (storedSettings.speechInputEnabled !== 'true') {
+        rollbackPreFetchReservation()
+        return fail('CONSENT_REQUIRED', '语音输入尚未开启，已阻止发送请求。')
+      }
+      if (requestedMode === 'segmented') {
+        if (storedSettings.speechInputSegmentedConsent !== 'true') {
+          rollbackPreFetchReservation()
+          return fail('CONSENT_REQUIRED', '尚未确认「边说边转」分段上传与按段计费授权，已阻止发送请求。')
+        }
+      } else if (storedSettings.speechInputCloudConsent !== 'true') {
+        rollbackPreFetchReservation()
+        return fail('CONSENT_REQUIRED', '尚未确认云端转写与计费授权，已阻止发送请求。')
       }
 
       const credential = await this.loadCredential(req.connectionId ? { connectionId: req.connectionId } : undefined)
-      if (task.cancelled || !ctx.isActive()) return fail('CANCELLED', '语音识别已取消。')
+      if (task.cancelled || !ctx.isActive() || ledgerEntry?.cancelled) {
+        rollbackPreFetchReservation()
+        return fail('CANCELLED', '语音识别已取消。')
+      }
       if (!credential.ok) {
+        rollbackPreFetchReservation()
         const mapped = mapCredentialFailure(credential)
         return fail(mapped.code, mapped.error)
+      }
+      if (ledgerEntry) {
+        if (ledgerEntry.connectionId && ledgerEntry.connectionId !== credential.config.connectionId) {
+          rollbackPreFetchReservation()
+          return fail('INVALID_INPUT', '录音期间绑定的语音连接已变更，已阻止继续上传。')
+        }
+        ledgerEntry.connectionId = credential.config.connectionId
       }
 
       timer = setTimeout(() => {
@@ -413,7 +667,7 @@ export class DeepSeekSpeechService {
         signal: task.controller.signal,
       })
 
-      if (task.cancelled || !ctx.isActive()) {
+      if (task.cancelled || !ctx.isActive() || ledgerEntry?.cancelled) {
         return fail('CANCELLED', '语音转写已取消，已丢弃返回结果。')
       }
       if (isRedirectResponse(response)) {
@@ -430,7 +684,7 @@ export class DeepSeekSpeechService {
       }
 
       const rawText = await readResponseTextBounded(response, MAX_ASR_JSON_BYTES)
-      if (task.cancelled || !ctx.isActive()) {
+      if (task.cancelled || !ctx.isActive() || ledgerEntry?.cancelled) {
         return fail('CANCELLED', '语音转写已取消，已丢弃返回结果。')
       }
       if (rawText === null) {
@@ -451,6 +705,8 @@ export class DeepSeekSpeechService {
       const ms = Math.max(0, this.now() - startedAt)
       log.info('ASR completed', {
         taskId,
+        mode: requestedMode,
+        ...(segmentIndex !== undefined ? { segmentIndex } : {}),
         byteLength: wavBytes.byteLength,
         durationSec: Number(wavCheck.durationSec.toFixed(2)),
         transcriptChars: transcript.length,
@@ -460,12 +716,13 @@ export class DeepSeekSpeechService {
         ok: true,
         taskId,
         sessionId,
+        ...metaFields,
         text: transcript,
         durationSec: wavCheck.durationSec,
         ms,
       }
     } catch {
-      if (task.cancelled || !ctx.isActive()) {
+      if (task.cancelled || !ctx.isActive() || ledgerEntry?.cancelled) {
         return fail('CANCELLED', '语音转写已取消。')
       }
       if (task.timedOut) {

@@ -21,6 +21,8 @@ import {
   SPEECH_ASR_MAX_DURATION_SEC,
   SPEECH_ASR_TARGET_SAMPLE_RATE,
   validateMonoPcm16Wav,
+  type SpeechInputMode,
+  type SpeechPrepareMicCaptureInput,
 } from '../shared/speech'
 
 export type SpeechRecorderState = 'idle' | 'recording' | 'awaiting-upload-confirm' | 'error'
@@ -74,8 +76,16 @@ export interface AudioCaptureAdapter {
   ) => AudioCaptureHandle | Promise<AudioCaptureHandle>
 }
 
+export interface SpeechRecorderStartOptions {
+  mode?: SpeechInputMode
+  /** 分段模式设为 true 时跳过整段 PCM 累计缓冲，改由 onMonoChunk 直接送入本地 VAD 切分，避免双份 120s 内存驻留。 */
+  skipWholeBuffer?: boolean
+  onMonoChunk?: (mono: Float32Array, elapsedSec: number) => void
+  onLimitReached?: (elapsedSec: number) => void
+}
+
 export interface SpeechRecorderDeps {
-  prepareMicCapture?: () => Promise<{ armed: boolean; error?: string }>
+  prepareMicCapture?: (input?: SpeechPrepareMicCaptureInput) => Promise<{ armed: boolean; error?: string }>
   getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStreamLike>
   audioCapture?: AudioCaptureAdapter
   maxDurationSec?: number
@@ -182,6 +192,9 @@ export class SpeechRecorder {
   private activeTrackCleanups: Array<() => void> = []
   private pcmChunks: Float32Array[] = []
   private capturedSamples = 0
+  private activeSkipWholeBuffer = false
+  private activeOnMonoChunk: ((mono: Float32Array, elapsedSec: number) => void) | null = null
+  private activeOnLimitReached: ((elapsedSec: number) => void) | null = null
   private readonly listeners = new Set<(snapshot: SpeechRecorderSnapshot) => void>()
 
   constructor(deps: SpeechRecorderDeps = {}) {
@@ -275,7 +288,9 @@ export class SpeechRecorder {
     }
   }
 
-  async start(): Promise<{ ok: true } | { ok: false; code: SpeechRecorderErrorCode; message: string }> {
+  async start(
+    options?: SpeechRecorderStartOptions,
+  ): Promise<{ ok: true } | { ok: false; code: SpeechRecorderErrorCode; message: string }> {
     // 同步推进代际，立刻使任何挂起中的旧 start() 或旧回调失效
     const myGen = ++this.opGeneration
     this.pcmChunks = []
@@ -285,6 +300,9 @@ export class SpeechRecorder {
     this.errorCode = null
     this.errorMessage = null
     this.state = 'idle'
+    this.activeSkipWholeBuffer = Boolean(options?.skipWholeBuffer)
+    this.activeOnMonoChunk = options?.onMonoChunk ?? null
+    this.activeOnLimitReached = options?.onLimitReached ?? null
     this.emit()
 
     await this.releaseHardware()
@@ -295,7 +313,7 @@ export class SpeechRecorder {
     if (this.prepareMicCapture) {
       let prep: { armed: boolean; error?: string }
       try {
-        prep = await this.prepareMicCapture()
+        prep = await this.prepareMicCapture(options?.mode ? { mode: options.mode } : undefined)
       } catch {
         if (myGen !== this.opGeneration) {
           return { ok: false, code: 'CANCELLED', message: '录音已取消。' }
@@ -361,6 +379,8 @@ export class SpeechRecorder {
       localTrackCleanups.length = 0
     }
 
+    const maxSamples = Math.floor(this.maxDurationSec * this.targetSampleRate)
+
     let captureHandle: AudioCaptureHandle
     try {
       captureHandle = await Promise.resolve(
@@ -368,10 +388,17 @@ export class SpeechRecorder {
           if (myGen !== this.opGeneration || this.state !== 'recording') return
           const mono = downsampleToMono(channels, sourceRate, this.targetSampleRate)
           if (mono.length === 0) return
-          this.pcmChunks.push(mono)
-          this.capturedSamples += mono.length
-          this.elapsedSec = Math.min(this.maxDurationSec, this.capturedSamples / this.targetSampleRate)
-          if (this.capturedSamples >= this.maxDurationSec * this.targetSampleRate) {
+          const remaining = Math.max(0, maxSamples - this.capturedSamples)
+          const clipped = mono.length > remaining ? mono.subarray(0, remaining) : mono
+          if (clipped.length > 0) {
+            if (!this.activeSkipWholeBuffer) {
+              this.pcmChunks.push(clipped)
+            }
+            this.capturedSamples += clipped.length
+            this.elapsedSec = Math.min(this.maxDurationSec, this.capturedSamples / this.targetSampleRate)
+            this.activeOnMonoChunk?.(clipped, this.elapsedSec)
+          }
+          if (this.capturedSamples >= maxSamples) {
             void this.handleReachedDurationLimit(myGen)
           } else {
             this.emit()
@@ -415,6 +442,8 @@ export class SpeechRecorder {
     if (expectedGen !== this.opGeneration || this.state !== 'recording') return
     // 推进代际避免后续回调继续写入
     const nextGen = ++this.opGeneration
+    this.activeOnMonoChunk = null
+    this.activeOnLimitReached = null
     await this.releaseHardware()
     if (nextGen !== this.opGeneration) return
     this.pcmChunks = []
@@ -429,11 +458,26 @@ export class SpeechRecorder {
   private async handleReachedDurationLimit(expectedGen: number): Promise<void> {
     if (expectedGen !== this.opGeneration || this.state !== 'recording') return
     const nextGen = ++this.opGeneration
+    const skipWholeBuffer = this.activeSkipWholeBuffer
+    const onLimitReached = this.activeOnLimitReached
     const snapshotChunks = this.pcmChunks
     this.pcmChunks = []
     this.capturedSamples = 0
+    this.activeOnMonoChunk = null
+    this.activeOnLimitReached = null
     await this.releaseHardware()
     if (nextGen !== this.opGeneration) return
+
+    if (skipWholeBuffer) {
+      this.state = 'awaiting-upload-confirm'
+      this.pendingWav = null
+      this.elapsedSec = this.maxDurationSec
+      this.errorCode = null
+      this.errorMessage = null
+      this.emit()
+      onLimitReached?.(this.elapsedSec)
+      return
+    }
 
     const encoded = this.buildValidatedWav(snapshotChunks, true)
     if (!encoded.ok) {
@@ -449,6 +493,32 @@ export class SpeechRecorder {
       this.errorMessage = null
     }
     this.emit()
+    onLimitReached?.(this.elapsedSec)
+  }
+
+  /**
+   * 仅停止硬件采集并返回（分段模式由上层 VAD 冲刷剩余尾段，不整段编码）。
+   */
+  async stopCaptureOnly(): Promise<{ ok: true } | { ok: false; code: SpeechRecorderErrorCode; message: string }> {
+    if (this.state !== 'recording' && this.state !== 'awaiting-upload-confirm') {
+      return { ok: false, code: 'AUDIO_INVALID', message: '当前未在录音中。' }
+    }
+    const nextGen = ++this.opGeneration
+    this.pcmChunks = []
+    this.capturedSamples = 0
+    this.pendingWav = null
+    this.elapsedSec = 0
+    this.activeOnMonoChunk = null
+    this.activeOnLimitReached = null
+    await this.releaseHardware()
+    if (nextGen !== this.opGeneration) {
+      return { ok: false, code: 'CANCELLED', message: '录音已取消。' }
+    }
+    this.state = 'idle'
+    this.errorCode = null
+    this.errorMessage = null
+    this.emit()
+    return { ok: true }
   }
 
   /**
@@ -474,6 +544,8 @@ export class SpeechRecorder {
     this.pcmChunks = []
     this.capturedSamples = 0
     this.elapsedSec = 0
+    this.activeOnMonoChunk = null
+    this.activeOnLimitReached = null
     await this.releaseHardware()
     if (nextGen !== this.opGeneration) {
       return { ok: false, code: 'CANCELLED', message: '录音已取消。' }
@@ -504,6 +576,8 @@ export class SpeechRecorder {
     this.elapsedSec = 0
     this.errorCode = null
     this.errorMessage = null
+    this.activeOnMonoChunk = null
+    this.activeOnLimitReached = null
     this.state = 'idle'
     this.emit()
     await this.releaseHardware()

@@ -979,7 +979,9 @@ declare global {
       speech: {
         getStatus: () => Promise<import('./shared/types').SpeechConfigStatus>
         getMicPermission: () => Promise<import('./shared/types').MicrophonePermissionStatus>
-        prepareMicCapture: () => Promise<import('./shared/types').MicrophonePermissionStatus & { armed: boolean; error?: string }>
+        prepareMicCapture: (
+          input?: import('./shared/types').SpeechPrepareMicCaptureInput,
+        ) => Promise<import('./shared/types').MicrophonePermissionStatus & { armed: boolean; error?: string }>
         asr: (req: import('./shared/types').SpeechAsrRequest) => Promise<import('./shared/types').SpeechAsrResult>
         tts: (req: import('./shared/types').SpeechTtsRequest) => Promise<import('./shared/types').SpeechTtsResult>
         cancel: (input?: import('./shared/types').SpeechCancelInput) => Promise<import('./shared/types').SpeechCancelResult>
