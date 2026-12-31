@@ -31,7 +31,7 @@ import { modelParameterError } from '../../../src/shared/model-parameters'
 import { validateChatDisplayPreferencesJson } from '../../../src/shared/chat-display'
 import { isThinkingEffort } from '../../../src/shared/model-thinking'
 
-import { isValidDeepSeekSpeechVoice, isValidSpeechTtsMode, isValidSpeechVoiceOverridesJson } from '../../../src/shared/speech'
+import { isValidDeepSeekSpeechVoice, isValidSpeechInputMode, isValidSpeechTtsMode, isValidSpeechVoiceOverridesJson } from '../../../src/shared/speech'
 import { beginModelDiagnostic } from './model-diagnostic-operation'
 
 const modelConfigurationSchema = z.object({
@@ -316,12 +316,16 @@ export function registerSettingsIPC(): void {
     if (
       (key === 'speechInputEnabled'
         || key === 'speechInputCloudConsent'
+        || key === 'speechInputSegmentedConsent'
         || key === 'speechTtsCloudConsent'
         || key === 'speechAutoReadEnabled'
         || key === 'speechAutoReadConsent')
       && value !== 'true' && value !== 'false'
     ) {
       throw new Error('语音开关设置值无效')
+    }
+    if (key === 'speechInputMode' && !isValidSpeechInputMode(value)) {
+      throw new Error('语音输入模式设置值无效')
     }
     if (key === 'speechTtsMode' && !isValidSpeechTtsMode(value)) {
       throw new Error('朗读方式设置值无效')
@@ -348,8 +352,11 @@ export function registerSettingsIPC(): void {
     if (key === 'appHealthMonitoringEnabled') {
       applyAppHealthMonitoringSetting(value === 'true')
     }
-    // 取消授权、关闭语音开关或变更绑定连接时，立即中止对应在途语音请求并撤销麦克风租约。
-    if ((key === 'speechInputEnabled' || key === 'speechInputCloudConsent') && value !== 'true') {
+    // 取消授权、关闭语音开关、切换输入模式或变更绑定连接时，立即中止对应在途语音请求并撤销麦克风租约。
+    if (
+      ((key === 'speechInputEnabled' || key === 'speechInputCloudConsent' || key === 'speechInputSegmentedConsent') && value !== 'true')
+      || key === 'speechInputMode'
+    ) {
       clearAllMicrophoneCaptureLeases()
       speechService.cancelAllByKind('asr')
     }

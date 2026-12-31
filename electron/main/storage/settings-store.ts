@@ -253,8 +253,12 @@ export interface AppSettings {
   speechConnectionId: string
   /** 语音输入总开关（true | false）；默认关闭 */
   speechInputEnabled: string
-  /** 语音输入首次云端上传与计费知情授权（true | false）；取消后不再发起 ASR 请求 */
+  /** 语音输入转写模式：segmented（边说边转，默认）| whole（结束后转写） */
+  speechInputMode: string
+  /** 语音输入「结束后转写」首次云端上传与计费知情授权（true | false）；不可替代分段授权 */
   speechInputCloudConsent: string
+  /** 语音输入「边说边转」独立分段上传与按段计费知情授权（true | false）；取消后不再发起分段 ASR 请求 */
+  speechInputSegmentedConsent: string
   /** 伙伴朗读方式：system（默认系统朗读）| deepseek（DeepSeek 云端）| off（关闭） */
   speechTtsMode: string
   /** 云端朗读 / 试听首次计费知情授权（true | false）；取消后不再发起 TTS 请求 */

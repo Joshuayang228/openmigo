@@ -4,6 +4,8 @@
 
 2026-12-31 完成 `ab672b23` 与 `13a6ad63` 综合前端量化审计及独立验收返修：修复 `ChatProcessRow` 首行换行错误提取/绝对路径脱敏/14px 阶梯图标/hover 变色/`aria-controls`、`SegmentedControl` 柔光焦点环、`ModelAdvancedSettings` 保存失败收口 `InlineNotice` 与重试防重、`AnnotationBar` 200% 缩放右坞边界钳制、`project:writeFile` 仅重建（`recreateIfMissing`）独占创建防重现文件静默覆盖、右坞外部删除通知条窄栏可读性与三编辑器报错条防重、以及 `chat.test.ts` 中 5 组聊天过程/高级开关相关 E2E 用例同步，补齐真实临时文件单测、`integrated-preview-audit.test.ts` 定向回归与 `var/verification/integrated-audit-report.md` 证据沉淀。
 
+2026-12-31 完成「DeepSeek 语音输入与伙伴朗读」[施工合同](./requirements/deepseek-speech.md)智能分段增补步骤 1（合同已更新为批准含智能分段增补，正式 UI 保持不变，待新版候选验收后进入步骤 2）：落地 `speechInputMode`（默认「边说边转」，可选「结束后转写」）与独立分段授权 `speechInputSegmentedConsent`（整段授权不可代替分段授权）及四处 IPC 同步；主进程语音服务补齐模式复核、窗口+角色+会话+录音任务账本、段序号去重、累计 120s / 8 MiB 限制、有界并发与取消墓碑；渲染层新增本地内存 VAD 分段器（`speech-vad-segmenter.ts`）与真实可用的双模式听写/草稿控制器（`speech-dictation-controller.ts`）；Playground 候选拆分为 `src/components/playground/speech/*` 并直连真实控制器验证双模式、输入框内独立听写预览、部分失败恢复与 2 分钟尾段确认，通过 9 组定向单测（150/150）与瓷青/曜石 × 宽窄 4 组定向 E2E（28 张截图存证于 `var/verification/ds-segment/`）。
+
 2026-12-31 完成「DeepSeek 语音输入与伙伴朗读」Playground P0 候选视觉重做与交互缺陷修复（仅限 `DeepSeekSpeechCandidate.tsx` 与定向 E2E，正式 UI、后端服务与依赖保持不变）：精简设置卡并按模式展开云端音色/自动朗读、官方连接/伙伴音色覆盖/撤销授权收纳至「高级」折叠区、模拟控制全部移出产品样张、录音波形/时长/取消/转写中无缝融入仿真聊天输入卡、授权复用 Foundation `ConfirmDialog` 并通俗化 6 类异常文案；修复异步转写取消、处理中录播互斥、空/错态降级禁控与流式朗读 `1/3` 起步缺陷；通过瓷青/曜石 × 宽窄 4 组定向 E2E（含严格零副作用 Spy）并在 `var/verification/ds-redesign/` 完成 24 张真实截图视觉自审。
 
 2026-12-31 修复右侧工作区 HTML 相对图片裂图和已删除文件标签提示。预览使用授权项目内的离线资源，文件移走后保留草稿并提供恢复操作。

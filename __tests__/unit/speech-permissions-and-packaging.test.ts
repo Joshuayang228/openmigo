@@ -238,6 +238,40 @@ describe('Speech IPC 安全来源与授权守卫', () => {
     expect(res.armed).toBe(false)
     expect(hasActiveMicrophoneCaptureLease(12)).toBe(false)
   })
+
+  it('授权隔离：speech:prepare-mic-capture 在 segmented 模式下不接受仅有的整段授权，且拒绝模式不匹配', async () => {
+    const sender = Object.assign(new EventEmitter(), { id: 13, isDestroyed: () => false, mainFrame: {} })
+    const event = trustedIpcEvent(sender)
+
+    getSettingMock.mockImplementation(async (key: string) => {
+      if (key === 'speechInputEnabled') return 'true'
+      if (key === 'speechInputMode') return 'segmented'
+      if (key === 'speechInputCloudConsent') return 'true'
+      if (key === 'speechInputSegmentedConsent') return 'false'
+      return 'false'
+    })
+
+    // 仅有整段授权时启动边说边转必须被拒
+    const blocked = await handlers.get('speech:prepare-mic-capture')!(event, { mode: 'segmented' })
+    expect(blocked.armed).toBe(false)
+    expect(hasActiveMicrophoneCaptureLease(13)).toBe(false)
+
+    // 请求模式与已保存模式不匹配必须被拒
+    const mismatch = await handlers.get('speech:prepare-mic-capture')!(event, { mode: 'whole' })
+    expect(mismatch.armed).toBe(false)
+    expect(hasActiveMicrophoneCaptureLease(13)).toBe(false)
+
+    // 补齐分段独立授权后放行
+    getSettingMock.mockImplementation(async (key: string) => {
+      if (key === 'speechInputEnabled') return 'true'
+      if (key === 'speechInputMode') return 'segmented'
+      if (key === 'speechInputSegmentedConsent') return 'true'
+      return 'false'
+    })
+    const allowed = await handlers.get('speech:prepare-mic-capture')!(event, { mode: 'segmented' })
+    expect(allowed.armed).toBe(true)
+    expect(hasActiveMicrophoneCaptureLease(13)).toBe(true)
+  })
 })
 
 describe('macOS 打包配置与麦克风用途声明校验', () => {

@@ -24,7 +24,9 @@ import {
   DEEPSEEK_SPEECH_ORIGIN,
   DEEPSEEK_TTS_URL,
   DEFAULT_DEEPSEEK_SPEECH_VOICE,
+  DEFAULT_SPEECH_INPUT_MODE,
   isValidDeepSeekSpeechVoice,
+  isValidSpeechInputMode,
   isValidSpeechTtsMode,
   listOfficialDeepSeekSpeechConnections,
   parseSpeechVoiceOverrides,
@@ -222,6 +224,7 @@ export async function loadDeepSeekSpeechStatus(options?: { readOnly?: boolean })
   }))
   const resolved = await loadDeepSeekSpeechConfig(options)
   const ttsMode = isValidSpeechTtsMode(stored.speechTtsMode) ? stored.speechTtsMode : 'system'
+  const inputMode = isValidSpeechInputMode(stored.speechInputMode) ? stored.speechInputMode : DEFAULT_SPEECH_INPUT_MODE
   const defaultVoice = isValidDeepSeekSpeechVoice(stored.speechDefaultVoice)
     ? stored.speechDefaultVoice
     : DEFAULT_DEEPSEEK_SPEECH_VOICE
@@ -232,7 +235,9 @@ export async function loadDeepSeekSpeechStatus(options?: { readOnly?: boolean })
     officialConnections,
     ...(resolved.ok ? {} : { reason: resolved.reason }),
     inputEnabled: stored.speechInputEnabled === 'true',
+    inputMode,
     inputCloudConsent: stored.speechInputCloudConsent === 'true',
+    inputSegmentedConsent: stored.speechInputSegmentedConsent === 'true',
     ttsMode,
     ttsCloudConsent: stored.speechTtsCloudConsent === 'true',
     autoReadEnabled: stored.speechAutoReadEnabled === 'true',

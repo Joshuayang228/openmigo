@@ -1989,6 +1989,8 @@ export type {
   SpeechCancelInput,
   SpeechCancelResult,
   SpeechConfigStatus,
+  SpeechInputMode,
+  SpeechPrepareMicCaptureInput,
   SpeechTtsRequest,
   SpeechTtsResult,
   SpeechTtsStreamEvent,

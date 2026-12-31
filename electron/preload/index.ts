@@ -1118,8 +1118,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('speech:get-status'),
     getMicPermission: (): Promise<import('../../src/shared/types').MicrophonePermissionStatus> =>
       ipcRenderer.invoke('speech:get-mic-permission'),
-    prepareMicCapture: (): Promise<import('../../src/shared/types').MicrophonePermissionStatus & { armed: boolean; error?: string }> =>
-      ipcRenderer.invoke('speech:prepare-mic-capture'),
+    prepareMicCapture: (
+      input?: import('../../src/shared/types').SpeechPrepareMicCaptureInput,
+    ): Promise<import('../../src/shared/types').MicrophonePermissionStatus & { armed: boolean; error?: string }> =>
+      ipcRenderer.invoke('speech:prepare-mic-capture', input),
     asr: (req: import('../../src/shared/types').SpeechAsrRequest): Promise<import('../../src/shared/types').SpeechAsrResult> =>
       ipcRenderer.invoke('speech:asr', req),
     tts: (req: import('../../src/shared/types').SpeechTtsRequest): Promise<import('../../src/shared/types').SpeechTtsResult> =>

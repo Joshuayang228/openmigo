@@ -326,11 +326,9 @@ const MATRIX = [
   { label: 'light-zoom200-640x430', theme: 'porcelain-blue', width: 640, height: 430, dpr: 2 },
 ] as const
 
-test('综合定向回归（ChatProcessRow、思考快捷、外观/高级设置、右侧预览与文件删除）', async ({ browser }) => {
-  mkdirSync(SCREENSHOT_DIR, { recursive: true })
-  const snapshots: Array<Record<string, unknown>> = []
-
-  for (const cfg of MATRIX) {
+for (const cfg of MATRIX) {
+  test(`综合定向回归（ChatProcessRow、思考快捷、外观/高级设置、右侧预览与文件删除） ${cfg.label}`, async ({ browser }) => {
+    mkdirSync(SCREENSHOT_DIR, { recursive: true })
     const context = await browser.newContext({
       viewport: { width: cfg.width, height: cfg.height },
       deviceScaleFactor: cfg.dpr,
@@ -671,7 +669,7 @@ test('综合定向回归（ChatProcessRow、思考快捷、外观/高级设置�
     await expect(saveFailedNotice).toHaveCount(0, { timeout: 3000 })
     expect(await settingsRoot.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 
-    snapshots.push({
+    const snapshot = {
       viewport: cfg.label,
       theme: cfg.theme,
       processRowHeightDelta: Number((toggleBox.height - statusBox.height).toFixed(2)),
@@ -682,9 +680,8 @@ test('综合定向回归（ChatProcessRow、思考快捷、外观/高级设置�
       segFocusShadow: segFocusVisibleShadow.boxShadow,
       segRelativeYDelta: relYAfter - relYBefore,
       testBtnWidthDelta: Number((testBtnLoading.width - testBtnBefore.width).toFixed(2)),
-    })
+    }
     await context.close()
-  }
-
-  writeFileSync(path.join(SCREENSHOT_DIR, 'audit-after.json'), JSON.stringify(snapshots, null, 2), 'utf-8')
-})
+    writeFileSync(path.join(SCREENSHOT_DIR, `audit-after-${cfg.label}.json`), JSON.stringify(snapshot, null, 2), 'utf-8')
+  })
+}
