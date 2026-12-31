@@ -43,6 +43,7 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, on
   const [retryMessage, setRetryMessage] = useState<ChatMessage | null>(null)
   const [confirmRequest, setConfirmRequest] = useState<{ requestId: string; name: string; args: Record<string, unknown> } | null>(null)
   const sessionRef = useRef<string | null>(previewData ? 'preview-sidechat' : null)
+  const prevParentSessionIdRef = useRef<string | null>(parentSessionId)
   const draftRef = useRef(input)
   const lastSentRef = useRef<ChatMessage | null>(null)
 
@@ -60,6 +61,15 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, on
     }
     let disposed = false
     let cleanup: (() => void) | undefined
+    // 背景：切换主会话或点击「新对话」时，如果只重置流态不清空草稿和旧消息，上一段父会话未发送的草稿与旧消息会串入新侧聊。
+    // 设计意图：检测 parentSessionId 变化时立即清空 messages 与 input/draftRef，同时保持同父会话失败重试时不丢失状态。
+    // 关键约束：必须在异步 getOrCreateWorkspace 之前同步清空，避免加载中或创建失败时短暂展示上一段父会话内容。
+    if (prevParentSessionIdRef.current !== parentSessionId) {
+      prevParentSessionIdRef.current = parentSessionId
+      setMessages([])
+      setInput('')
+      draftRef.current = ''
+    }
     // 切换主会话或重试初始化时同步复位流态与确认弹窗，防止旧流被 abort 后 sending 永久卡死。
     setSending(false)
     setActiveTools([])
@@ -118,7 +128,9 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, on
       // 否则切走主会话或关闭右坞再打开后历史全丢；但必须中止可能仍在跑的流，避免后台继续占用模型。
       // 设计意图：卸载仅调用 chat.abort 中止活跃流并解绑监听；清空记录由用户显式点击「新起侧聊」触发 clearWorkspace。
       // 关键约束：仅针对当前侧聊会话调用 abort，不能影响主会话，也不能阻塞 React 卸载。
-      if (activeSessionId) void window.electronAPI?.chat.abort(activeSessionId).catch(() => undefined)
+      if (activeSessionId && typeof window.electronAPI?.chat?.abort === 'function') {
+        void Promise.resolve(window.electronAPI.chat.abort(activeSessionId)).catch(() => undefined)
+      }
       cleanup?.()
       sessionRef.current = null
     }
@@ -159,7 +171,9 @@ export function SideChatPanel({ parentSessionId, projectPath, workspaceFocus, on
   const stop = () => {
     if (previewData) { setSending(false); return }
     const id = sessionRef.current
-    if (id) void window.electronAPI.chat.abort(id)
+    if (id && typeof window.electronAPI?.chat?.abort === 'function') {
+      void Promise.resolve(window.electronAPI.chat.abort(id)).catch(() => undefined)
+    }
   }
 
   const retry = () => {

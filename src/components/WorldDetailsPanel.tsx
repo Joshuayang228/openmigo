@@ -168,9 +168,15 @@ export function WorldDetailsPanel({
       writeWorldPanelCache('details', active.id, nextState)
       setState(nextState)
     } catch {
-      if (requestId.current === currentRequest && mounted.current && !silent) setError('生活面暂时无法加载，请重试。')
+      // 背景：SWR 缓存仅跳过初始 loading 闪动，不能静默吞掉 ROLE_CHANGED 或读取失败，否则清空 state 后界面陷入无提示空白。
+      // 设计意图：最新请求失败时失效缓存并展示错误与重试入口。
+      // 关键约束：受 requestId 与 mounted 双守卫保护，避免乱序旧请求覆盖。
+      if (requestId.current === currentRequest && mounted.current) {
+        invalidateWorldPanelCache('details')
+        setError('生活面暂时无法加载，请重试。')
+      }
     } finally {
-      if (requestId.current === currentRequest && mounted.current && !silent) setLoading(false)
+      if (requestId.current === currentRequest && mounted.current) setLoading(false)
     }
   }, [isPreview, previewAssets, previewMoments, previewPresence, previewRoleName])
 

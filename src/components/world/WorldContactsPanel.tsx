@@ -43,14 +43,24 @@ export function WorldContactsPanel({ roleId, refreshToken, onLoadingChange }: { 
       const [data, assets, moments] = await Promise.all([api.getContacts(), api.getAssets(), api.getMoments()])
       const active = await api.getActive()
       if (current !== generation.current) return
-      if (!active || active.id !== data.roleId || assets.roleId !== data.roleId || moments.roleId !== data.roleId) throw new Error('人物已切换')
+      if (!active || active.id !== data.roleId || assets.roleId !== data.roleId || moments.roleId !== data.roleId) {
+        invalidateWorldPanelCache('contacts')
+        setState(null)
+        throw new Error('人物已切换')
+      }
       const next: ContactsState = { data, assets: assets.items.filter(item => item.roleId === data.roleId), moments: moments.items.filter(item => item.roleId === data.roleId) }
       writeWorldPanelCache('contacts', data.roleId, next)
       setState(next)
     } catch {
-      if (current === generation.current && !silent) setError('通讯录暂时未能读取，请重新读取。')
+      // 背景：SWR 缓存仅避免切页闪白，不应吞掉读取失败或角色漂移。
+      // 设计意图：最新请求失败时失效缓存并向用户展示错误与重新读取入口。
+      // 关键约束：仅在 generation 为最新代次时更新状态，避免乱序旧请求覆盖。
+      if (current === generation.current) {
+        invalidateWorldPanelCache('contacts')
+        setError('通讯录暂时未能读取，请重新读取。')
+      }
     } finally {
-      if (current === generation.current && !silent) setLoading(false)
+      if (current === generation.current) setLoading(false)
     }
   }, [])
   useEffect(() => {

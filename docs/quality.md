@@ -4,6 +4,8 @@
 
 全量 UI 基线 13a6ad63 为 397 通过、96 失败、3 跳过。合入 abb418e4 后的验收结果为 413 通过、81 失败、3 跳过。按用例名称比对，原有 15 项恢复通过，新增综合用例通过，无新增失败。剩余失败涉及模型连接与用途安排、人物世界、工作区审阅、侧聊、终端、Debug、Skills 等，全量 UI 门禁仍未通过。
 
+2026-12-31 **前端专项第二轮**。修复审阅区切换会话后残留选中项、侧聊草稿和消息跨父会话残留、人物世界缓存刷新失败后缺少错误提示等问题。同步模型连接、欢迎页、人物世界与调试入口的交互断言。原失败用例 81 项和衣柜延迟响应 4 项均通过。完整 UI 复测 494 项通过、0 项失败、3 项跳过。
+
 右侧预览回归由 `dock-preview-electron.test.ts` 验证沙箱内相对图片、越界阻断与目录监听，`right-dock-preview-fixes.test.ts` 覆盖路径和读写边界，`chat.test.ts` 验证删除提示、恢复重读、关闭标签和深浅主题 HTML 批注。
 
 2026-12-31 **DeepSeek 语音输入与伙伴朗读 Playground P0 候选重做与缺陷修复回归**：仅限 `src/components/playground/DeepSeekSpeechCandidate.tsx` 与 `__tests__/e2e/deepseek-speech-playground.test.ts`（不改动正式 UI、主进程/渲染层语音服务及依赖）：① 按前端规范精简设置卡（系统朗读默认、输入/自动朗读默认关闭、云端默认音色与自动朗读仅在切至 `DeepSeek` 时展开，官方连接/伙伴音色覆盖/撤销授权收纳进 Foundation `Disclosure`「高级」并固定槽位），将全部模拟开关与四态/宽窄切换移出产品样张归口顶部模拟控制栏；② 录音融入仿真聊天输入卡（对齐 `.chat-composer-card`、附件芯片与 `14px` 草稿，录音态就地切换脉冲红点 + 波形 + `tabular-nums` 时长 + 取消/完成并转写，保留草稿/附件），授权弹窗复用 Foundation `ConfirmDialog` 并保留费用/隐私披露，6 类异常去除 HTTP `429`/`PCM WAV`/`api.deepseek.com` 等工程术语；③ 修复审查报告 P0/P1 缺陷：真实异步「转写中」状态与可取消防迟到污染、处理中三子态严守录播互斥且停止按钮可用、`empty`/`error` 强制降级并禁受影响操作、流式自动朗读严格从 `1/3` 起步、状态与卡片切换几何误差 ≤ 2px；④ 定向 E2E `__tests__/e2e/deepseek-speech-playground.test.ts` 在 `porcelain-blue` / `yao-stone` × `1280×860` 宽屏 / `720×860` 窄屏（440px 窄卡）4 组矩阵全过（含零 `getUserMedia`/`speechSynthesis`/外部 `fetch`/`electronAPI`/进候选后 `localStorage` 写盘 Spy，及 24 张存证截图输出至 `var/verification/ds-redesign/` 并完成实图视觉自审）；**证据边界说明**：本轮为本地 `vite build --mode ui-e2e` + `vite preview` 隔离浏览器验收，未触碰正式 UI、未修改 `ModalShell.tsx` / `product-experience-registry.ts`、类型检查、全量单测（2370 通过、2 跳过，复跑使用 30 秒超时）、审计与构建通过、未调用真实 DeepSeek 付费接口或真机麦克风。

@@ -112,6 +112,23 @@ export function ReviewPanel({ sessionId, previewData, onContextChange, onTakeToC
     }
   }, [previewData, sessionId])
 
+  // 背景：切换活跃会话或点击「新对话」进入空白草稿态（sessionId 变为 null）时，旧会话的 selected 与 diffText 若未清空，
+  // 会在重新切回审阅或同步侧聊上下文时继续把上一段会话的改动暴露给侧边聊天。
+  // 设计意图：监听 sessionId 变更同步失效在途读取并重置选中项、差异正文与列表，避免残留旧会话焦点。
+  // 关键约束：仅在正式模式（!previewData）生效；须排在 reload effect 之前，确保新会话 listFileChanges 不被后续清空覆盖。
+  useEffect(() => {
+    if (previewData) return
+    requestRef.current += 1
+    listRequestRef.current += 1
+    setSelected(null)
+    setDiffText(null)
+    setBeforeText(null)
+    setAfterText(null)
+    setLoadingDiff(false)
+    setError(null)
+    setItems([])
+  }, [previewData, sessionId])
+
   useEffect(() => { void reload() }, [reload])
 
   useEffect(() => {

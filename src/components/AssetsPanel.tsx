@@ -221,9 +221,16 @@ export function AssetsPanel({ roleId: expectedRoleId, refreshToken, onLoadingCha
       writeWorldPanelCache<AssetsCachePayload>('assets', assets.roleId, { roleId: assets.roleId, items: roleItems, wearingId: foundId, wearingHint: hint })
       hasCachedRef.current = true
     } catch {
-      if (mounted.current && currentRequest === requestId.current && !silent) setReadError(`${readLabel}暂时无法加载，请重试。`)
+      // 背景：SWR 缓存只用于避免切回衣柜时的短暂白屏/加载态闪动，不应吞掉读取失败或角色不匹配（ROLE_CHANGED）。
+      // 设计意图：任何读取异常或角色漂移都必须失效缓存并展示错误态与「重新读取」入口，防止用户看到空白页或过期跨角数据。
+      // 关键约束：仅在仍挂载且请求序号为最新时发布错误与结束加载，避免旧请求覆盖新状态。
+      if (mounted.current && currentRequest === requestId.current) {
+        invalidateWorldPanelCache('assets')
+        hasCachedRef.current = false
+        setReadError(`${readLabel}暂时无法加载，请重试。`)
+      }
     } finally {
-      if (mounted.current && currentRequest === requestId.current && !silent) setLoading(false)
+      if (mounted.current && currentRequest === requestId.current) setLoading(false)
     }
   }, [isPreview, previewAssets, previewWearingId, presentation, readLabel])
 
