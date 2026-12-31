@@ -473,7 +473,7 @@ export function SettingsPanel({
 
   const update = (key: keyof SettingsForm, value: string) => {
     if (key === 'activeRoleId') return
-    pendingSettingsRef.current.set(key, value)
+    if (window.electronAPI) pendingSettingsRef.current.set(key, value)
     setForm((f) => ({ ...f, [key]: value }))
   }
 
@@ -1052,7 +1052,7 @@ export function SettingsPanel({
             update('llmGenerationParamsEnabled', enabled ? 'true' : 'false')
           },
           saveFailed,
-          onRetrySave: () => { void persistSettings() },
+          onRetrySave: () => persistSettings(),
           testIdentity: JSON.stringify([modelConnections, modelRoutes, modelConfigurationRevision]),
           testTarget: primaryTestTarget ? `${primaryTestTarget.name} · ${primaryTestTarget.model}` : undefined,
           onTest: async () => {

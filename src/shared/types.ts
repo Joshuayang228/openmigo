@@ -1857,6 +1857,15 @@ export type ProjectSaveSpreadsheetResult =
       currentMtimeMs?: number
     }
 
+export interface ProjectWriteFileInput {
+  filePath: string
+  content: string
+  expectedMtimeMs?: number
+  force?: boolean
+  /** 仅在目标文件当前缺失时独占创建（`wx`）；若磁盘已重现同名文件则返回 CONFLICT，绝不静默覆盖。 */
+  recreateIfMissing?: boolean
+}
+
 export type ProjectWriteFileResult =
   | { ok: true; mtimeMs: number; size: number }
   | {

@@ -2503,6 +2503,10 @@ function App() {
                       displayPrefs={chatDisplayPrefs}
                       sessionId={activeSessionId}
                       onToggleToolCollapse={toggleToolCollapse}
+                      onNavigateToWorld={(targetTab) => {
+                        setActiveView('world')
+                        setWorldTab(targetTab)
+                      }}
                     />
                   </ChatMessageFrame>
                 </div>

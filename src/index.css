@@ -173,13 +173,15 @@ html[data-font-scale="lg"] {
   }
 }
 .foundation-action-button:focus,
-.foundation-button:focus {
+.foundation-button:focus,
+[data-foundation="segmented-control"] button:focus {
   outline: none;
 }
 .foundation-action-button:focus-visible,
-.foundation-button:focus-visible {
+.foundation-button:focus-visible,
+[data-foundation="segmented-control"] button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent);
 }
 .theme-input {
   background: var(--input-bg);

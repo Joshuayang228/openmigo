@@ -66,42 +66,76 @@ function readSelectionViewportRect(): AnnotationAnchorRect | null {
   }
 }
 
-function computeAnchoredStyle(rect: AnnotationAnchorRect, mode: 'prompt' | 'editing', expanded = false): CSSProperties {
+interface AnchorBoundaryRect {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+function readHostBoundaryRect(node: HTMLElement | null): AnchorBoundaryRect | null {
+  if (!node || typeof window === 'undefined') return null
+  const host = node.closest('[data-testid="chat-right-dock"], [data-testid="workspace-files-layout"]')
+  if (!host) return null
+  const rect = host.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  return {
+    left: rect.left,
+    right: rect.right,
+    top: rect.top,
+    bottom: rect.bottom,
+  }
+}
+
+function computeAnchoredStyle(
+  rect: AnnotationAnchorRect,
+  mode: 'prompt' | 'editing',
+  expanded = false,
+  bounds?: AnchorBoundaryRect | null,
+): CSSProperties {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
   const gap = 8
+  const pad = 8
+  const minLeft = bounds ? Math.max(pad, Math.round(bounds.left + pad)) : 12
+  const maxRight = bounds ? Math.min(vw - pad, Math.round(bounds.right - pad)) : vw - 12
+  const minTop = bounds ? Math.max(pad, Math.round(bounds.top + pad)) : 52
+  const maxBottom = bounds ? Math.min(vh - pad, Math.round(bounds.bottom - pad)) : vh - 12
+  const availWidth = Math.max(140, maxRight - minLeft)
 
   if (mode === 'prompt') {
-    const promptWidth = 224
+    const promptWidth = Math.min(224, availWidth)
     const promptHeight = 36
-    const left = Math.max(12, Math.min(vw - promptWidth - 12, Math.round(rect.left)))
-    // 对齐 Codex：轻提示胶囊优先浮在选区正上方 8px，顶部空间不够时落到选区正下方
-    const preferAbove = rect.top - gap - promptHeight >= 52
+    const left = Math.max(minLeft, Math.min(maxRight - promptWidth, Math.round(rect.left)))
+    // 对齐 Codex：轻提示胶囊优先浮在选区正上方 8px，顶部空间不够时落到选区正下方，并钳制在右坞边界内
+    const preferAbove = rect.top - gap - promptHeight >= minTop
     const top = preferAbove
       ? Math.round(rect.top - promptHeight - gap)
-      : Math.min(vh - 108 - promptHeight, Math.round(rect.bottom + gap))
+      : Math.max(minTop, Math.min(maxBottom - promptHeight, Math.round(rect.bottom + gap)))
     return {
       position: 'fixed',
       top,
       left,
+      maxWidth: availWidth,
       zIndex: 50,
     }
   }
 
-  const popoverWidth = Math.min(340, vw - 24)
+  const popoverWidth = Math.min(340, availWidth)
   const estimatedHeight = expanded ? 310 : 46
   const centerX = rect.left + rect.width / 2
-  const left = Math.max(12, Math.min(vw - popoverWidth - 12, Math.round(centerX - popoverWidth / 2)))
-  const preferBelow = rect.bottom + gap + estimatedHeight <= vh - 108
+  const left = Math.max(minLeft, Math.min(maxRight - popoverWidth, Math.round(centerX - popoverWidth / 2)))
+  const preferBelow = rect.bottom + gap + estimatedHeight <= maxBottom
   const top = preferBelow
-    ? Math.max(12, Math.round(rect.bottom + gap))
-    : Math.max(52, Math.round(rect.top - estimatedHeight - gap))
+    ? Math.max(minTop, Math.round(rect.bottom + gap))
+    : Math.max(minTop, Math.min(maxBottom - estimatedHeight, Math.round(rect.top - estimatedHeight - gap)))
 
   return {
     position: 'fixed',
     top,
     left,
     width: popoverWidth,
+    maxWidth: availWidth,
     zIndex: 50,
   }
 }
@@ -140,7 +174,9 @@ export function AnnotationBar({
   /** 两段式开关：选中后先展示轻提示胶囊，点击或按 Ctrl+Shift+X 后才展开评论输入框 */
   const [composerOpen, setComposerOpen] = useState(false)
   const [capturedRect, setCapturedRect] = useState<AnnotationAnchorRect | null>(null)
+  const [hostBounds, setHostBounds] = useState<AnchorBoundaryRect | null>(null)
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
+  const barContainerRef = useRef<HTMLDivElement>(null)
 
   // 退出批注模式时重置所有展开态
   useEffect(() => {
@@ -155,6 +191,28 @@ export function AnnotationBar({
   const isVisible = !collapsible || (annotateMode && (manualOpen || hasSelection))
   const isEditing = !collapsible || manualOpen || composerOpen
   const canSubmit = Boolean(anchorLabel && (comment.trim() || allowEmptyComment))
+
+  useLayoutEffect(() => {
+    const syncBounds = () => {
+      const next = readHostBoundaryRect(barContainerRef.current)
+      setHostBounds((prev) => {
+        if (!next && !prev) return prev
+        if (next && prev && next.left === prev.left && next.right === prev.right && next.top === prev.top && next.bottom === prev.bottom) {
+          return prev
+        }
+        return next
+      })
+    }
+    syncBounds()
+    const host = barContainerRef.current?.closest('[data-testid="chat-right-dock"], [data-testid="workspace-files-layout"]')
+    const observer = typeof ResizeObserver !== 'undefined' && host ? new ResizeObserver(syncBounds) : null
+    if (host) observer?.observe(host)
+    window.addEventListener('resize', syncBounds)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', syncBounds)
+    }
+  }, [isVisible, isEditing, anchorRect, capturedRect])
 
   // 滚动会改变锚点坐标。只有切换选区才收起编辑框，位置更新须保留正在输入的批注。
   useLayoutEffect(() => {
@@ -283,7 +341,7 @@ export function AnnotationBar({
 
   // 阶段 1：选区出现后的 Codex 风格轻提示胶囊（「提出修改要求  Ctrl Shift X」）
   if (!isEditing) {
-    const promptStyle = isAnchored && effectiveRect ? computeAnchoredStyle(effectiveRect, 'prompt') : undefined
+    const promptStyle = isAnchored && effectiveRect ? computeAnchoredStyle(effectiveRect, 'prompt', false, hostBounds) : undefined
     const promptButton = (
       <ActionButton
         type="button"
@@ -316,6 +374,7 @@ export function AnnotationBar({
     if (isAnchored && promptStyle) {
       return (
         <div
+          ref={barContainerRef}
           style={promptStyle}
           data-testid={testId}
           data-state="prompt"
@@ -328,6 +387,7 @@ export function AnnotationBar({
 
     return (
       <div
+        ref={barContainerRef}
         className={collapsible
           ? 'pointer-events-none absolute inset-x-3 bottom-[104px] z-20 flex justify-center'
           : 'shrink-0 flex justify-center px-3 py-2'}
@@ -342,7 +402,7 @@ export function AnnotationBar({
 
   // 阶段 2：点击提示后原地展开的评论输入框
   const floatingStyle = isAnchored && effectiveRect
-    ? computeAnchoredStyle(effectiveRect, 'editing', Boolean(expandedPanel))
+    ? computeAnchoredStyle(effectiveRect, 'editing', Boolean(expandedPanel), hostBounds)
     : undefined
 
   const cardContent = collapsible ? (
@@ -556,6 +616,7 @@ export function AnnotationBar({
   if (isAnchored && floatingStyle) {
     return (
       <div
+        ref={barContainerRef}
         style={floatingStyle}
         data-testid={testId}
         data-state="expanded"
@@ -568,6 +629,7 @@ export function AnnotationBar({
 
   return (
     <div
+      ref={barContainerRef}
       className={collapsible ? 'pointer-events-none absolute inset-x-3 bottom-[104px] z-20' : 'shrink-0 px-3 py-2'}
       data-testid={testId}
       data-state="expanded"

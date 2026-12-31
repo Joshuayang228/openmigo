@@ -10,7 +10,7 @@
  *           审批卡片、错误与文件产物始终可见不受折叠/隐藏开关影响。
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AlertCircle, ChevronRight } from 'lucide-react'
 import { formatProcessElapsedZh, type ChatDisplayPreferences } from '../../shared/chat-display'
 import { ActionButton } from '../foundation/ActionButton'
@@ -61,6 +61,22 @@ function summarizeLiveStatus(input: {
   return '处理中'
 }
 
+/**
+ * 清洗过程行外露的工具错误摘要：取首个非空行并将本机绝对内部路径脱敏为末级文件名，避免对外错误直接暴露内部路径。
+ */
+function sanitizeProcessErrorLine(raw?: string): string {
+  const firstLine = (raw || '')
+    .trim()
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (!firstLine) return ''
+  const redacted = firstLine
+    .replace(/[A-Za-z]:\\(?:[^\\\s"'<>|]+\\)+([^\\\s"'<>|]+)/g, '$1')
+    .replace(/(?:^|[\s"'(:：])(\/(?:Users|home|var|tmp|private|etc|opt|mnt)\/(?:[^\s"'<>|/]+\/)+([^\s"'<>|/]+))/g, (match, fullPath: string, fileName: string) => match.replace(fullPath, fileName))
+  return redacted.slice(0, 140)
+}
+
 export interface ChatProcessRowProps {
   isStreaming: boolean
   startedAt?: number | null
@@ -89,6 +105,7 @@ export function ChatProcessRow({
   className = '',
 }: ChatProcessRowProps) {
   const [expanded, setExpanded] = useState(false)
+  const detailsId = useId()
   const liveSeconds = useLiveElapsedSeconds(isStreaming && displayPrefs.elapsed, startedAt)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const pinnedToBottomRef = useRef(true)
@@ -148,35 +165,36 @@ export function ChatProcessRow({
             variant="plain"
             onClick={() => setExpanded((open) => !open)}
             aria-expanded={expanded}
+            aria-controls={detailsId}
             data-testid="chat-process-row-toggle"
-            className="-mx-1.5 max-w-full !min-h-0 !justify-start gap-1 rounded-[var(--radius-sm)] border-0 !px-1.5 !py-0.5 text-left text-[12px] tabular-nums hover:bg-[var(--hover-overlay)]"
-            style={{ color: 'var(--text-muted)' }}
+            className="-mx-1.5 max-w-[calc(100%+0.75rem)] min-h-7 !justify-start gap-1 rounded-[var(--radius-sm)] border-0 !px-1.5 py-1 text-left text-[12px] text-[var(--text-muted)] tabular-nums hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)]"
+            style={{ color: undefined }}
           >
             <span className={`min-w-0 truncate ${isStreaming ? 'text-shimmer' : ''}`}>{title}</span>
             <ChevronRight
-              size={13}
+              size={14}
               aria-hidden="true"
               className={`shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`}
-              style={{ color: 'var(--text-muted)' }}
             />
           </ActionButton>
         ) : (
           <div
             data-testid="chat-process-row-status"
             role={isStreaming ? 'status' : undefined}
-            aria-live={isStreaming ? 'polite' : undefined}
-            className="py-0.5 text-[12px] tabular-nums"
+            aria-live={isStreaming && !displayPrefs.elapsed ? 'polite' : undefined}
+            className="flex min-h-7 items-center py-1 text-[12px] tabular-nums"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span className={isStreaming ? 'text-shimmer' : ''}>{title}</span>
+            <span className={`min-w-0 truncate ${isStreaming ? 'text-shimmer' : ''}`}>{title}</span>
           </div>
         )
       )}
 
       {expanded && canExpand && (
         <div
+          id={detailsId}
           data-testid="chat-process-row-details"
-          className="mt-1.5 mb-2 space-y-2 rounded-[var(--radius-md)] border px-3 py-2.5 text-[12px]"
+          className="view-transition mt-1.5 mb-2 space-y-2 rounded-[var(--radius-md)] border px-3 py-2.5 text-[12px]"
           style={{
             borderColor: 'var(--border-subtle)',
             background: 'color-mix(in srgb, var(--card-bg) 42%, transparent)',
@@ -188,7 +206,7 @@ export function ChatProcessRow({
               ref={scrollRef}
               onScroll={handleReasoningScroll}
               data-testid="chat-process-reasoning"
-              className="scrollbar-hover max-h-48 overflow-y-auto whitespace-pre-wrap break-words leading-6"
+              className="scrollbar-hover max-h-48 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-6"
             >
               {trimmedReasoning}
             </div>
@@ -211,7 +229,7 @@ export function ChatProcessRow({
         <div data-testid="chat-process-tool-errors" className="mt-1 space-y-1">
           {errorTools.map((tool) => {
             const label = getToolDisplayLabel(tool.name, tool.status, tool.result)
-            const firstLine = (tool.result || '').split('\n')[0]?.trim().slice(0, 140)
+            const firstLine = sanitizeProcessErrorLine(tool.result)
             return (
               <div
                 key={tool.callId}
@@ -219,8 +237,8 @@ export function ChatProcessRow({
                 className="flex items-start gap-1.5 text-[12px] leading-5"
                 style={{ color: 'var(--danger)' }}
               >
-                <AlertCircle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 break-words">
+                <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
                   {label}
                   {firstLine ? `：${firstLine}` : ''}
                 </span>

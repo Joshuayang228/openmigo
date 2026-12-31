@@ -30,7 +30,7 @@ interface Props {
   testTarget?: string
   onTest: () => Promise<LLMConnectionTestResult>
   saveFailed?: boolean
-  onRetrySave?: () => void
+  onRetrySave?: () => void | Promise<unknown>
   testIdPrefix?: string
 }
 
@@ -60,10 +60,23 @@ export function ModelAdvancedSettings({
   const [expanded, setExpanded] = useState(false)
   const [state, setState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState('')
+  const [retryingSave, setRetryingSave] = useState(false)
   const request = useRef(0)
   const pending = useRef(false)
+  const retryPending = useRef(false)
   const panelId = useId()
   useEffect(() => { if (saveFailed) setExpanded(true) }, [saveFailed])
+  const handleRetrySave = async () => {
+    if (!onRetrySave || retryPending.current) return
+    retryPending.current = true
+    setRetryingSave(true)
+    try {
+      await onRetrySave()
+    } finally {
+      retryPending.current = false
+      setRetryingSave(false)
+    }
+  }
   useEffect(() => {
     request.current++
     pending.current = false
@@ -109,13 +122,13 @@ export function ModelAdvancedSettings({
     </label>
   }
   return <SettingCard testId={`${testIdPrefix}model-advanced`}>
-    <ActionButton onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId}
-      className="w-full gap-3 border-0 p-0 text-left" style={{ justifyContent: 'space-between' }} data-testid={`${testIdPrefix}model-advanced-toggle`}>
+    <ActionButton variant="plain" padding="none" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId}
+      className="-mx-2 w-[calc(100%+1rem)] gap-3 rounded-[var(--radius-md)] border-0 px-2 py-1 text-left" style={{ justifyContent: 'space-between' }} data-testid={`${testIdPrefix}model-advanced-toggle`}>
       <span className="min-w-0"><span className="block text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>高级设置</span>
         <span className="mt-1 block text-[12px]" style={{ color: 'var(--text-muted)' }}>思考强度、运行预算、生成参数与连通性测试</span></span>
       <ChevronRight size={14} className={`shrink-0 transition ${expanded ? 'rotate-90' : ''}`} aria-hidden="true" />
     </ActionButton>
-    {expanded && <div id={panelId} className="mt-4 space-y-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+    {expanded && <div id={panelId} className="view-transition mt-4 space-y-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
       {typeof dailyTokenUsed === 'number' && (() => {
         const budget = Number.parseInt(values.dailyTokenBudget || '0', 10) || 0
         const ratio = budget > 0 ? Math.min(100, Math.round((dailyTokenUsed / budget) * 100)) : 0
@@ -192,10 +205,28 @@ export function ModelAdvancedSettings({
           </>
         )}
       </div>
-      {saveFailed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--danger)' }}>设置未保存，修改仍保留。<ActionButton onClick={onRetrySave}>重试保存</ActionButton></div>}
+      {saveFailed && (
+        <InlineNotice
+          tone="danger"
+          role="alert"
+          testId={`${testIdPrefix}model-save-failed`}
+          action={onRetrySave ? (
+            <ActionButton
+              size="sm"
+              disabled={retryingSave}
+              aria-busy={retryingSave}
+              onClick={() => { void handleRetrySave() }}
+            >
+              {retryingSave ? '重试中…' : '重试保存'}
+            </ActionButton>
+          ) : undefined}
+        >
+          设置未保存，修改仍保留。
+        </InlineNotice>
+      )}
       <div className="flex min-w-0 flex-wrap items-center gap-3 border-t pt-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
         <ActionButton onClick={() => { void test() }} disabled={!testTarget || state === 'loading'} aria-busy={state === 'loading'}
-          className="h-8 w-28 gap-1.5 whitespace-nowrap px-3 text-[12px]" data-testid={`${testIdPrefix}model-test`}>
+          className="min-h-8 min-w-28 gap-1.5 whitespace-nowrap px-3 text-[12px]" data-testid={`${testIdPrefix}model-test`}>
           {state === 'loading' && <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />}
           测试连接
         </ActionButton>

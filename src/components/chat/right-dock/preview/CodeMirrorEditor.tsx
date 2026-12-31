@@ -30,7 +30,7 @@ interface CodeMirrorEditorProps {
   onOpenExternal?: () => void
   onChange?: (nextValue: string) => void
   onDirtyChange?: (dirty: boolean) => void
-  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>) | null) => void
+  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean; recreateIfMissing?: boolean }) => Promise<{ ok: boolean; error?: string; code?: string }>) | null) => void
   onSaved?: (nextContent: string, nextMtimeMs: number) => void
   onSendToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
@@ -139,12 +139,14 @@ export function CodeMirrorEditor({
 
   const canSave = !readOnly && !embedded && typeof window !== 'undefined' && Boolean(window.electronAPI?.project.writeFile)
 
-  const performSave = useCallback(async (force = false): Promise<{ ok: boolean; error?: string }> => {
+  const performSave = useCallback(async (opts?: boolean | { force?: boolean; recreateIfMissing?: boolean }): Promise<{ ok: boolean; error?: string; code?: string }> => {
+    const force = typeof opts === 'boolean' ? opts : Boolean(opts?.force)
+    const recreateIfMissing = typeof opts === 'object' ? Boolean(opts?.recreateIfMissing) : false
     if (!canSave) return { ok: true }
     if (savingRef.current) return { ok: false, error: '正在保存中，请稍候' }
     // 写入期间仍允许输入和撤销，只有送入 IPC 的快照能成为新基线。未完成前不能放行关闭。
     const submitted = currentContentRef.current
-    if (submitted === savedContentRef.current && !force) return { ok: true }
+    if (submitted === savedContentRef.current && !force && !recreateIfMissing) return { ok: true }
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
@@ -156,6 +158,7 @@ export function CodeMirrorEditor({
         content: submitted,
         expectedMtimeMs: force ? undefined : mtimeRef.current,
         force,
+        ...(recreateIfMissing ? { recreateIfMissing: true } : {}),
       })
       if (!result || !result.ok) {
         const msg = result?.error || '保存失败，请重试'
@@ -165,7 +168,7 @@ export function CodeMirrorEditor({
         } else if (result?.code === 'NOT_FOUND') {
           setMissingOnDisk(true)
         }
-        return { ok: false, error: msg }
+        return { ok: false, error: msg, code: result?.code }
       }
       savedContentRef.current = submitted
       mtimeRef.current = result.mtimeMs
@@ -191,7 +194,7 @@ export function CodeMirrorEditor({
 
   useEffect(() => {
     if (!canSave) return
-    onRegisterSaveHandler?.((opts) => performSaveRef.current(Boolean(opts?.force)))
+    onRegisterSaveHandler?.((opts) => performSaveRef.current(opts))
     return () => onRegisterSaveHandler?.(null)
   }, [canSave, onRegisterSaveHandler])
 
@@ -416,23 +419,27 @@ export function CodeMirrorEditor({
 
       {!embedded && saveError && (
         <div
-          className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-[11px]"
-          style={{ borderColor: 'var(--border-subtle)', color: 'var(--danger)' }}
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-[12px] leading-5"
+          style={{
+            borderColor: 'color-mix(in srgb, var(--danger) 30%, var(--border-subtle))',
+            background: 'color-mix(in srgb, var(--danger) 8%, transparent)',
+            color: 'var(--danger)',
+          }}
           role="alert"
         >
-          <span className="min-w-0 flex-1 truncate">{saveError}</span>
-          <div className="flex shrink-0 items-center gap-1">
+          <span className="min-w-[160px] flex-1 break-words [overflow-wrap:anywhere]">{saveError}</span>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             {conflictMtime !== null && (
-              <ActionButton size="sm" tone="danger" onClick={() => { void performSave(true) }}>
-                强制覆盖
+              <ActionButton size="sm" tone="danger" disabled={saving} aria-busy={saving} onClick={() => { void performSave(true) }}>
+                {saving ? '保存中…' : '强制覆盖'}
               </ActionButton>
             )}
             {missingOnDisk && (
-              <ActionButton size="sm" tone="accent" onClick={() => { void performSave(true) }}>
-                重新保存
+              <ActionButton size="sm" tone="accent" disabled={saving} aria-busy={saving} onClick={() => { void performSave({ recreateIfMissing: true }) }}>
+                {saving ? '保存中…' : '重新保存'}
               </ActionButton>
             )}
-            <IconButton label="关闭保存错误" size={24} onClick={() => { setSaveError(null); setMissingOnDisk(false) }}>
+            <IconButton label="关闭保存错误" size={24} disabled={saving} onClick={() => { setSaveError(null); setMissingOnDisk(false) }}>
               <X size={12} />
             </IconButton>
           </div>

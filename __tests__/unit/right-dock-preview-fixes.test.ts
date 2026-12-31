@@ -346,6 +346,66 @@ describe('右侧工作区预览两项缺陷修复单测', () => {
       expect(dirWrite).toMatchObject({ ok: false, code: 'NOT_A_FILE' })
     })
 
+    it('writeFile 区分仅重建（recreateIfMissing）与冲突覆盖：目标重现时绝不静默覆盖新内容', async () => {
+      const writeFile = mocks.handlers.get('project:writeFile')!
+      const ev = trustedIpcEvent(createMockSender())
+      const recreateTarget = path.join(projectDir, 'recreate-guard.md')
+      fs.writeFileSync(recreateTarget, '# 初始版本\n', 'utf-8')
+      const initialMtime = fs.statSync(recreateTarget).mtimeMs
+
+      // 1. 删除后仅重建写入（recreateIfMissing=true, force=false）应独占创建成功
+      fs.unlinkSync(recreateTarget)
+      const recreated = await writeFile(ev, {
+        filePath: recreateTarget,
+        content: '# 仅重建恢复内容\n',
+        expectedMtimeMs: initialMtime,
+        recreateIfMissing: true,
+      })
+      expect(recreated.ok).toBe(true)
+      expect(fs.readFileSync(recreateTarget, 'utf-8')).toBe('# 仅重建恢复内容\n')
+
+      // 2. 删除后外部进程在同路径重现了新文件：此时 recreateIfMissing=true 必须返回 CONFLICT，绝不静默覆盖
+      fs.unlinkSync(recreateTarget)
+      fs.writeFileSync(recreateTarget, '# 外部刚重现的新内容\n', 'utf-8')
+      const blocked = await writeFile(ev, {
+        filePath: recreateTarget,
+        content: '# 旧草稿不得覆盖新文件\n',
+        expectedMtimeMs: initialMtime,
+        recreateIfMissing: true,
+      })
+      expect(blocked).toMatchObject({ ok: false, code: 'CONFLICT' })
+      expect(blocked.error).not.toContain(projectDir)
+      expect(fs.readFileSync(recreateTarget, 'utf-8')).toBe('# 外部刚重现的新内容\n')
+
+      // 3. 只有用户显式确认 force=true 时才覆盖重现文件
+      const forced = await writeFile(ev, {
+        filePath: recreateTarget,
+        content: '# 用户确认强制覆盖\n',
+        force: true,
+      })
+      expect(forced.ok).toBe(true)
+      expect(fs.readFileSync(recreateTarget, 'utf-8')).toBe('# 用户确认强制覆盖\n')
+
+      // 4. 非布尔字符串 'false'/'true' 不得被真值误判放行覆盖或重建
+      const nonBoolForce = await writeFile(ev, {
+        filePath: recreateTarget,
+        content: '# 非布尔不得覆盖\n',
+        expectedMtimeMs: initialMtime,
+        force: 'false' as unknown as boolean,
+      })
+      expect(nonBoolForce).toMatchObject({ ok: false, code: 'CONFLICT' })
+      expect(fs.readFileSync(recreateTarget, 'utf-8')).toBe('# 用户确认强制覆盖\n')
+
+      // 5. recreateIfMissing 同样严禁越界创建
+      const outsideRecreate = await writeFile(ev, {
+        filePath: path.join(outsideDir, 'must-not-create.txt'),
+        content: 'escape',
+        recreateIfMissing: true,
+      })
+      expect(outsideRecreate).toMatchObject({ ok: false, code: 'OUTSIDE_PROJECT' })
+      expect(fs.existsSync(path.join(outsideDir, 'must-not-create.txt'))).toBe(false)
+    })
+
     it('watcher 精准上报删除、原子保存与重建恢复事件，且 unwatch 清理干净', async () => {
       const watchFile = mocks.handlers.get('project:watchFile')!
       const unwatchFile = mocks.handlers.get('project:unwatchFile')!

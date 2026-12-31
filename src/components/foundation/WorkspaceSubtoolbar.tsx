@@ -194,8 +194,8 @@ export function WorkspaceSubtoolbar({
       data-testid={testId}
       className={`workspace-subtoolbar relative z-[var(--z-sticky)] flex shrink-0 select-none items-center justify-between gap-2 px-4 text-[11px] ${className}`.trim()}
     >
-      <div className="flex min-w-0 items-center gap-2">{leadingNode}</div>
-      {trailingNode != null && <div className="flex shrink-0 items-center gap-1.5">{trailingNode}</div>}
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{leadingNode}</div>
+      {trailingNode != null && <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">{trailingNode}</div>}
     </div>
   )
 }

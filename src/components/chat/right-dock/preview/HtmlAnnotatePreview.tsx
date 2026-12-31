@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { FileCode2, Monitor, SlidersHorizontal, Smartphone, Tablet, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
+import { FileCode2, LoaderCircle, Monitor, SlidersHorizontal, Smartphone, Tablet, X } from 'lucide-react'
 import { ActionButton } from '../../../foundation/ActionButton'
 import { EmptyState } from '../../../foundation/EmptyState'
 import { IconButton } from '../../../foundation/IconButton'
@@ -52,7 +52,7 @@ interface HtmlAnnotatePreviewProps {
   defaultPickerActive?: boolean
   onOpenExternal?: () => void
   onDirtyChange?: (dirty: boolean) => void
-  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>) | null) => void
+  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean; recreateIfMissing?: boolean }) => Promise<{ ok: boolean; error?: string; code?: string }>) | null) => void
   onSendToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
 }
@@ -193,12 +193,14 @@ export function HtmlAnnotatePreview({
     return () => observer.disconnect()
   }, [viewMode, viewportMode, isEmptyHtml, clearPickedSelection])
 
-  const performSave = useCallback(async (force = false): Promise<{ ok: boolean; error?: string }> => {
+  const performSave = useCallback(async (opts?: boolean | { force?: boolean; recreateIfMissing?: boolean }): Promise<{ ok: boolean; error?: string; code?: string }> => {
+    const force = typeof opts === 'boolean' ? opts : Boolean(opts?.force)
+    const recreateIfMissing = typeof opts === 'object' ? Boolean(opts?.recreateIfMissing) : false
     if (!canSave) return { ok: true }
     if (savingRef.current) return { ok: false, error: '正在保存中，请稍候' }
     // 写入期间仍允许输入和撤销，只有送入 IPC 的快照能成为新基线。未完成前不能放行关闭。
     const submitted = draftHtmlRef.current
-    if (submitted === savedHtmlRef.current && !force) return { ok: true }
+    if (submitted === savedHtmlRef.current && !force && !recreateIfMissing) return { ok: true }
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
@@ -210,6 +212,7 @@ export function HtmlAnnotatePreview({
         content: submitted,
         expectedMtimeMs: force ? undefined : mtimeRef.current,
         force,
+        ...(recreateIfMissing ? { recreateIfMissing: true } : {}),
       })
       if (!result || !result.ok) {
         const msg = result?.error || '保存失败，请重试'
@@ -219,7 +222,7 @@ export function HtmlAnnotatePreview({
         } else if (result?.code === 'NOT_FOUND') {
           setMissingOnDisk(true)
         }
-        return { ok: false, error: msg }
+        return { ok: false, error: msg, code: result?.code }
       }
       savedHtmlRef.current = submitted
       mtimeRef.current = result.mtimeMs
@@ -244,7 +247,7 @@ export function HtmlAnnotatePreview({
 
   useEffect(() => {
     if (!canSave) return
-    onRegisterSaveHandler?.((opts) => performSaveRef.current(Boolean(opts?.force)))
+    onRegisterSaveHandler?.((opts) => performSaveRef.current(opts))
     return () => onRegisterSaveHandler?.(null)
   }, [canSave, onRegisterSaveHandler])
 
@@ -438,20 +441,18 @@ export function HtmlAnnotatePreview({
   const stagedUrl = stageHtmlPreview && stagedPreview?.key === stageCacheKey ? stagedPreview.url : null
   const useSrcDocFallback = !stageHtmlPreview || fallbackSrcDoc
 
-  // 离线 srcDoc 降级（非 Electron 浏览器或主进程 stage 失败）下宿主 CSP 会阻断 iframe 内联拾取脚本；
-  // 仅在批注模式开启且处于 srcDoc 降级态启用逆变换点击层，保证缩放画布仍可精准锚定逻辑视口坐标。
-  const handleFallbackOverlayPick = useCallback((event: MouseEvent<HTMLDivElement>) => {
+  const pickLogicalPointAtHostCoords = useCallback((clientX: number, clientY: number) => {
     if (!effectivePickerActive || !useSrcDocFallback) return
     const iframeRect = iframeRef.current?.getBoundingClientRect()
     if (!iframeRect || iframeRect.width <= 0 || iframeRect.height <= 0) return
     const logical = mapHostPointToLogicalViewport(
       iframeRect,
-      { x: event.clientX, y: event.clientY },
+      { x: clientX, y: clientY },
       layout.virtualWidth,
       layout.virtualHeight,
     )
-    const exactLogicalX = Math.max(0, Math.min(layout.virtualWidth, ((event.clientX - iframeRect.left) / iframeRect.width) * layout.virtualWidth))
-    const exactLogicalY = Math.max(0, Math.min(layout.virtualHeight, ((event.clientY - iframeRect.top) / iframeRect.height) * layout.virtualHeight))
+    const exactLogicalX = Math.max(0, Math.min(layout.virtualWidth, ((clientX - iframeRect.left) / iframeRect.width) * layout.virtualWidth))
+    const exactLogicalY = Math.max(0, Math.min(layout.virtualHeight, ((clientY - iframeRect.top) / iframeRect.height) * layout.virtualHeight))
     const halfW = Math.max(6, (10 / iframeRect.width) * layout.virtualWidth)
     const halfH = Math.max(6, (10 / iframeRect.height) * layout.virtualHeight)
     setPicked({
@@ -471,6 +472,20 @@ export function HtmlAnnotatePreview({
     setStyleOpen(false)
     setStyleDraft(null)
   }, [effectivePickerActive, useSrcDocFallback, layout.matchedSvgCanvas, layout.virtualWidth, layout.virtualHeight])
+
+  // 离线 srcDoc 降级（非 Electron 浏览器或主进程 stage 失败）下宿主 CSP 会阻断 iframe 内联拾取脚本；
+  // 仅在批注模式开启且处于 srcDoc 降级态启用逆变换点击层，保证缩放画布仍可精准锚定逻辑视口坐标。
+  const handleFallbackOverlayPick = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    pickLogicalPointAtHostCoords(event.clientX, event.clientY)
+  }, [pickLogicalPointAtHostCoords])
+
+  const handleFallbackOverlayKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    const iframeRect = iframeRef.current?.getBoundingClientRect()
+    if (!iframeRect || iframeRect.width <= 0 || iframeRect.height <= 0) return
+    pickLogicalPointAtHostCoords(iframeRect.left + iframeRect.width / 2, iframeRect.top + iframeRect.height / 2)
+  }, [pickLogicalPointAtHostCoords])
 
   const scalePercent = Math.round(layout.scale * 100)
 
@@ -513,9 +528,18 @@ export function HtmlAnnotatePreview({
     />
   ) : (
     <div
-      className={layout.responsiveFill ? 'h-full min-h-[220px] w-full bg-white' : 'bg-white'}
-      style={layout.responsiveFill ? undefined : { width: layout.displayWidth, height: layout.displayHeight }}
-    />
+      role="status"
+      data-testid="html-annotate-loading"
+      className={layout.responsiveFill ? 'flex h-full min-h-[220px] w-full items-center justify-center gap-2 text-[12px]' : 'flex items-center justify-center gap-2 text-[12px]'}
+      style={{
+        ...(layout.responsiveFill ? {} : { width: layout.displayWidth, height: layout.displayHeight }),
+        background: 'var(--card-bg)',
+        color: 'var(--text-muted)',
+      }}
+    >
+      <LoaderCircle size={14} className="shrink-0 animate-spin" aria-hidden="true" />
+      <span>正在准备预览…</span>
+    </div>
   )
 
   return (
@@ -639,8 +663,9 @@ export function HtmlAnnotatePreview({
                     tabIndex={0}
                     aria-label="在预览画布上点击以定位批注坐标"
                     data-testid="html-annotate-pick-overlay"
-                    className="absolute inset-0 cursor-crosshair bg-transparent"
+                    className="absolute inset-0 cursor-crosshair bg-transparent outline-none focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--accent)_55%,transparent)]"
                     onClick={handleFallbackOverlayPick}
+                    onKeyDown={handleFallbackOverlayKeyDown}
                   />
                 )}
               </div>
@@ -657,8 +682,9 @@ export function HtmlAnnotatePreview({
                     tabIndex={0}
                     aria-label="在缩放画布上点击以定位批注坐标"
                     data-testid="html-annotate-pick-overlay"
-                    className="absolute inset-0 cursor-crosshair bg-transparent"
+                    className="absolute inset-0 cursor-crosshair bg-transparent outline-none focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--accent)_55%,transparent)]"
                     onClick={handleFallbackOverlayPick}
+                    onKeyDown={handleFallbackOverlayKeyDown}
                   />
                 )}
               </div>
@@ -688,23 +714,27 @@ export function HtmlAnnotatePreview({
 
       {saveError && (
         <div
-          className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-[11px]"
-          style={{ borderColor: 'var(--border-subtle)', color: 'var(--danger)' }}
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-[12px] leading-5"
+          style={{
+            borderColor: 'color-mix(in srgb, var(--danger) 30%, var(--border-subtle))',
+            background: 'color-mix(in srgb, var(--danger) 8%, transparent)',
+            color: 'var(--danger)',
+          }}
           role="alert"
         >
-          <span className="min-w-0 flex-1 truncate">{saveError}</span>
-          <div className="flex shrink-0 items-center gap-1">
+          <span className="min-w-[160px] flex-1 break-words [overflow-wrap:anywhere]">{saveError}</span>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             {conflictMtime !== null && (
-              <ActionButton size="sm" tone="danger" onClick={() => { void performSave(true) }}>
-                强制覆盖
+              <ActionButton size="sm" tone="danger" disabled={saving} aria-busy={saving} onClick={() => { void performSave(true) }}>
+                {saving ? '保存中…' : '强制覆盖'}
               </ActionButton>
             )}
             {missingOnDisk && (
-              <ActionButton size="sm" tone="accent" onClick={() => { void performSave(true) }}>
-                重新保存
+              <ActionButton size="sm" tone="accent" disabled={saving} aria-busy={saving} onClick={() => { void performSave({ recreateIfMissing: true }) }}>
+                {saving ? '保存中…' : '重新保存'}
               </ActionButton>
             )}
-            <IconButton label="关闭保存错误" size={24} onClick={() => { setSaveError(null); setMissingOnDisk(false) }}>
+            <IconButton label="关闭保存错误" size={24} disabled={saving} onClick={() => { setSaveError(null); setMissingOnDisk(false) }}>
               <X size={12} />
             </IconButton>
           </div>

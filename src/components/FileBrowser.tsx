@@ -94,7 +94,7 @@ interface FileBrowserProps {
   onTakeToChat?: (text: string) => void
   onQueueAnnotation?: (item: Omit<AnnotationQueueItem, 'id' | 'createdAt'>) => void
   onDirtyChange?: (dirty: boolean) => void
-  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean }) => Promise<{ ok: boolean; error?: string }>) | null) => void
+  onRegisterSaveHandler?: (handler: ((opts?: { force?: boolean; recreateIfMissing?: boolean }) => Promise<{ ok: boolean; error?: string; code?: string }>) | null) => void
 }
 
 /**
@@ -297,6 +297,11 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
               data-testid="file-browser-tree"
             >
               {treeError && <ErrorState className="m-1 min-h-24 px-4 py-5" title="无法读取目录" description={treeError} action={<ActionButton tone="accent" onClick={() => { void loadTree() }}>刷新重试</ActionButton>} />}
+              {loading && filteredTree.length === 0 && !treeError && (
+                <div role="status" data-testid="file-browser-tree-loading" className="px-3 py-6 text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  正在读取文件目录…
+                </div>
+              )}
               {filteredTree.length === 0 && !loading && !treeError && (
                 <EmptyState
                   variant="minimal"
@@ -439,7 +444,7 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                   }
                   if (preview.kind === 'unsupported') {
                     return (
-                      <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col">
+                      <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-hover">
                         <EmptyState
                           variant="minimal"
                           icon={<FileQuestion size={18} />}
@@ -458,12 +463,15 @@ export function FileBrowser({ projectPath, onClose, embedded = false, previewDat
                         : preview.errorCode === 'NOT_A_FILE'
                           ? '无法预览该路径'
                           : '无法读取文件'
+                    const errorDescription = preview.errorCode === 'OUTSIDE_PROJECT' && preview.message.trim() === errorTitle
+                      ? '出于安全限制，工作区仅预览当前项目目录内的文件。你可以关闭标签，或切换到对应项目后查看。'
+                      : preview.message
                     return (
-                      <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col p-6" data-testid="file-preview-error" data-error-code={preview.errorCode ?? ''}>
+                      <div className="workspace-surface-stage flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-hover p-6" data-testid="file-preview-error" data-error-code={preview.errorCode ?? ''}>
                         <ErrorState
                           className="m-auto w-full max-w-md"
                           title={errorTitle}
-                          description={preview.message}
+                          description={errorDescription}
                           action={(
                             <div className="flex flex-wrap items-center justify-center gap-2">
                               {onRetry && <ActionButton tone="accent" onClick={onRetry}>重新读取</ActionButton>}

@@ -13,7 +13,7 @@ import {
 } from '../utils/document-parser'
 import { convertOfficeFileToPdf, hasHostOfficeConverter } from '../utils/office-pdf-converter'
 import { inspectProjectFilePath, type ProjectFileInspection } from './project-path-resolver'
-import type { SpreadsheetCellEditInput } from '../../../src/shared/types'
+import type { ProjectWriteFileInput, SpreadsheetCellEditInput } from '../../../src/shared/types'
 
 const log = createLogger('ProjectIPC')
 
@@ -366,6 +366,14 @@ function writeFileAtomically(targetPath: string, content: string): fs.Stats {
   return fs.statSync(targetPath)
 }
 
+/**
+ * 仅在目标文件不存在时独占创建写入（`flag: 'wx'`），用于在已删除文件写回原路径时防止并发或文件重现导致的静默覆盖。
+ */
+function writeFileExclusively(targetPath: string, content: string): fs.Stats {
+  fs.writeFileSync(targetPath, content, { encoding: 'utf-8', flag: 'wx' })
+  return fs.statSync(targetPath)
+}
+
 function toProjectWriteErrorCode(
   code: 'INVALID_PATH' | 'NO_PROJECT' | 'OUTSIDE_PROJECT' | 'NOT_FOUND' | 'NOT_A_FILE',
 ): 'INVALID' | 'NOT_FOUND' | 'OUTSIDE_PROJECT' | 'NOT_A_FILE' {
@@ -670,23 +678,20 @@ export function registerProjectIPC(): void {
     }
   })
 
-  registerSecureIpcHandler('project:writeFile', async (_event, input: {
-    filePath?: unknown
-    content?: unknown
-    expectedMtimeMs?: unknown
-    force?: unknown
-  }) => {
+  registerSecureIpcHandler('project:writeFile', async (_event, input: Partial<Record<keyof ProjectWriteFileInput, unknown>>) => {
     try {
       if (typeof input?.content !== 'string') {
         return { ok: false as const, code: 'INVALID' as const, error: '写入内容必须为文本字符串' }
       }
+      const force = input.force === true
+      const recreateIfMissing = input.recreateIfMissing === true
       const inspected = await inspectCurrentProjectFile(input?.filePath)
       if (!inspected.ok) {
         if (inspected.code === 'NOT_FOUND') {
           if (!inspected.root || !inspected.boundaryPath || !isPathInsideRoot(inspected.boundaryPath, inspected.root)) {
             return { ok: false as const, code: 'OUTSIDE_PROJECT' as const, error: '文件不在当前项目内' }
           }
-          if (!input.force) {
+          if (!force && !recreateIfMissing) {
             return {
               ok: false as const,
               code: 'NOT_FOUND' as const,
@@ -722,6 +727,25 @@ export function registerProjectIPC(): void {
               return { ok: false as const, code: 'INVALID' as const, error: '无法访问目标路径' }
             }
           }
+          if (recreateIfMissing && !force) {
+            try {
+              const saved = writeFileExclusively(targetPath, input.content)
+              syncWatchedTargetBaseline(targetPath, saved.mtimeMs)
+              return { ok: true as const, mtimeMs: saved.mtimeMs, size: saved.size }
+            } catch (err) {
+              if ((err as NodeJS.ErrnoException | undefined)?.code === 'EEXIST') {
+                let currentMtimeMs: number | undefined
+                try { currentMtimeMs = fs.statSync(targetPath).mtimeMs } catch { /* ignore */ }
+                return {
+                  ok: false as const,
+                  code: 'CONFLICT' as const,
+                  error: '原路径已重新出现新文件，未自动覆盖，请先决定加载磁盘最新或强制覆盖',
+                  ...(typeof currentMtimeMs === 'number' ? { currentMtimeMs } : {}),
+                }
+              }
+              throw err
+            }
+          }
           const saved = writeFileAtomically(targetPath, input.content)
           syncWatchedTargetBaseline(targetPath, saved.mtimeMs)
           return { ok: true as const, mtimeMs: saved.mtimeMs, size: saved.size }
@@ -741,7 +765,15 @@ export function registerProjectIPC(): void {
         return { ok: false as const, code: 'INVALID' as const, error: '文本内容超过允许保存的体积上限' }
       }
       const currentStat = fs.statSync(resolvedFile)
-      if (!input.force && typeof input.expectedMtimeMs === 'number' && Math.abs(currentStat.mtimeMs - input.expectedMtimeMs) > 1) {
+      if (recreateIfMissing && !force) {
+        return {
+          ok: false as const,
+          code: 'CONFLICT' as const,
+          error: '原路径已重新出现新文件，未自动覆盖，请先决定加载磁盘最新或强制覆盖',
+          currentMtimeMs: currentStat.mtimeMs,
+        }
+      }
+      if (!force && typeof input.expectedMtimeMs === 'number' && Math.abs(currentStat.mtimeMs - input.expectedMtimeMs) > 1) {
         return {
           ok: false as const,
           code: 'CONFLICT' as const,

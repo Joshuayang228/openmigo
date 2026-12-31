@@ -21,6 +21,7 @@ import type {
   ProjectFileChangedEvent,
   ProjectReadFileResult,
   ProjectSaveSpreadsheetResult,
+  ProjectWriteFileInput,
   ProjectWriteFileResult,
   SpreadsheetCellEditInput,
   GeneratedImageReadResult,
@@ -773,12 +774,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('project:listFiles', dirPath, depth),
     readFile: (filePath: string): Promise<ProjectReadFileResult> =>
       ipcRenderer.invoke('project:readFile', filePath),
-    writeFile: (input: {
-      filePath: string
-      content: string
-      expectedMtimeMs?: number
-      force?: boolean
-    }): Promise<ProjectWriteFileResult> =>
+    writeFile: (input: ProjectWriteFileInput): Promise<ProjectWriteFileResult> =>
       ipcRenderer.invoke('project:writeFile', input),
     saveSpreadsheetCells: (input: {
       filePath: string

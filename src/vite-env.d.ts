@@ -22,6 +22,7 @@ import type {
   ProjectFileChangedEvent,
   ProjectReadFileResult,
   ProjectSaveSpreadsheetResult,
+  ProjectWriteFileInput,
   ProjectWriteFileResult,
   SpreadsheetCellEditInput,
   GeneratedImageReadResult,
@@ -561,12 +562,7 @@ declare global {
         get: () => Promise<{ path: string; name: string } | null>
         listFiles: (dirPath: string, depth?: number) => Promise<Array<{ name: string; path: string; isDir: boolean; children?: Array<{ name: string; path: string; isDir: boolean; children?: unknown[] }> }>>
         readFile: (filePath: string) => Promise<ProjectReadFileResult>
-        writeFile: (input: {
-          filePath: string
-          content: string
-          expectedMtimeMs?: number
-          force?: boolean
-        }) => Promise<ProjectWriteFileResult>
+        writeFile: (input: ProjectWriteFileInput) => Promise<ProjectWriteFileResult>
         saveSpreadsheetCells: (input: {
           filePath: string
           expectedMtimeMs?: number
