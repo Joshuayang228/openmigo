@@ -1,9 +1,8 @@
 /**
  * DeepSeek 语音 Playground 顶部模拟控制栏（严格隔离在产品样张之外）。
  *
- * 背景：所有场景切换、处理中子态、异常类型、宽窄屏、模拟聊天模型/会话与边缘事件触发
- *       均归口到产品画布之外的虚线控制栏，确保下方产品样张干净纯粹。
- * 设计意图：仅复用 Foundation 控件与 Playground 标准切换条（data-playground-switcher），无业务逻辑耦合。
+ * 背景：四态、处理子态、异常类型、宽窄屏、模拟聊天模型/会话与边缘事件触发全部归口此栏，
+ *       保持下方产品画布纯净克制、无展厅或测试提示污染。
  */
 
 import { type SpeechInputMode } from '../../../shared/speech'
@@ -123,7 +122,7 @@ export function SpeechSimulatorBar({
 
       {scene === 'loading' && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>处理子态</span>
+          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>子态</span>
           <div data-playground-switcher role="tablist" aria-label="处理中子态">
             {LOADING_SUB_OPTIONS.map((item) => (
               <button
@@ -145,7 +144,7 @@ export function SpeechSimulatorBar({
 
       {scene === 'error' && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>异常类型</span>
+          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>异常</span>
           <div data-playground-switcher role="tablist" aria-label="语音异常类型">
             {ERROR_SCENARIO_OPTIONS.map((item) => (
               <button
@@ -197,7 +196,7 @@ export function SpeechSimulatorBar({
           data-testid="speech-sim-utterance-btn"
           onClick={onSimulateUtterance}
         >
-          模拟说一句
+          说一句
         </ActionButton>
         <ActionButton
           size="sm"
@@ -206,7 +205,7 @@ export function SpeechSimulatorBar({
           data-testid="speech-sim-partial-fail-btn"
           onClick={onSimulatePartialFail}
         >
-          模拟部分失败
+          部分失败
         </ActionButton>
         <ActionButton
           size="sm"
@@ -215,7 +214,7 @@ export function SpeechSimulatorBar({
           data-testid="speech-sim-limit-btn"
           onClick={onSimulateLimit}
         >
-          模拟到 2 分钟上限
+          2 分钟上限
         </ActionButton>
         <ActionButton
           size="sm"
@@ -225,7 +224,7 @@ export function SpeechSimulatorBar({
           data-testid="speech-auto-stream-btn"
           onClick={onToggleAutoStream}
         >
-          {playbackChannel === 'auto' ? '停止流式朗读' : '模拟新回复朗读'}
+          {playbackChannel === 'auto' ? '停止自动朗读' : '新回复朗读'}
         </ActionButton>
         <ActionButton
           size="sm"

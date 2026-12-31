@@ -1,11 +1,11 @@
 /**
- * DeepSeek 语音 Playground 对话体验预览卡（消息朗读 + 聊天输入框一体化录音与听写预览）。
+ * DeepSeek 语音 Playground 对话卡（消息朗读 + 输入框一体化录音与静默听写区）。
  *
- * 背景：本次听写预览在聊天输入框内部展示，但与用户手动编辑的草稿完全分开管理：
- *       - 录音期间用户可自由编辑草稿、保留附件，不被预览覆盖；
- *       - 完成时按原会话插入点合并一次；取消只清本次听写预览；
- *       - 部分失败（断网/限流/超队）时标明未完成片段，保留已识别内容供用户插入或丢弃；
- *       - 到达 2 分钟上限时停止采集，等待用户确认上传或放弃尾段（或整段）。
+ * 背景：按前端规范去除静态「未朗读」徽章、重复计数与重复报错行：
+ *       - 朗读徽章仅在播报进行中按需呈现；
+ *       - 输入框内听写区只呈现识别文字与必要加载图标，与下方用户草稿/附件彻底分离；
+ *       - 部分失败与 2 分钟上限在底栏单处简洁说明原因与操作，绝不在预览区和底栏重复念两遍；
+ *       - 所有 IconButton 的 hover title 保持 2–4 字短语，不写操作教学句。
  */
 
 import { type ChangeEvent } from 'react'
@@ -21,7 +21,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { type SpeechInputMode, type SpeechTtsMode } from '../../../shared/speech'
+import { type SpeechTtsMode } from '../../../shared/speech'
 import { type SpeechDictationSnapshot } from '../../../services/speech-dictation-controller'
 import { ChatAttachmentTray, type ChatFileAttachmentView } from '../../chat/ChatAttachments'
 import { ChatMessageFrame } from '../../chat/ChatMessageFrame'
@@ -35,14 +35,12 @@ import { formatDuration, WAVEFORM_BARS, type PlaybackChannel } from './speech-ca
 
 export interface SpeechChatPreviewCardProps {
   activeCompanionName: string
-  sessionName: '会话 A' | '会话 B'
   chatModel: string
   streamText: string
   effectiveTtsMode: SpeechTtsMode
   playbackChannel: PlaybackChannel
-  playbackBadgeText: string
+  playbackBadgeText: string | null
   effectiveInputEnabled: boolean
-  inputMode: SpeechInputMode
   isMicBlockedByError: boolean
   draftText: string
   attachments: readonly ChatFileAttachmentView[]
@@ -61,14 +59,12 @@ export interface SpeechChatPreviewCardProps {
 
 export function SpeechChatPreviewCard({
   activeCompanionName,
-  sessionName,
   chatModel,
   streamText,
   effectiveTtsMode,
   playbackChannel,
   playbackBadgeText,
   effectiveInputEnabled,
-  inputMode,
   isMicBlockedByError,
   draftText,
   attachments,
@@ -93,28 +89,26 @@ export function SpeechChatPreviewCard({
       || dictation.phase === 'partial-failed'
     )
 
-  const previewTitle =
-    dictation.phase === 'partial-failed'
-      ? '部分转写已保留'
-      : dictation.phase === 'awaiting-tail-confirm'
-        ? '已识别预览 · 尾段待确认'
-        : dictation.phase === 'finishing'
-          ? '正在收尾听写预览…'
-          : '边说边转预览'
+  const partialFailureLabel =
+    dictation.errorCode === 'RATE_LIMITED'
+      ? '服务较忙，已停止上传'
+      : dictation.errorCode === 'QUEUE_LIMIT_EXCEEDED'
+        ? '处理较慢，已停止上传'
+        : '连接中断，已停止上传'
 
   return (
-    <SettingGroup title="对话体验预览">
+    <SettingGroup title="对话">
       <SurfaceCard className="space-y-4" data-testid="speech-chat-preview-card">
         <div data-testid="speech-playback-card">
           <ChatMessageFrame
             role="assistant"
             name={activeCompanionName}
-            previewTimeLabel={sessionName}
-            statusSlot={<Badge tone={playbackChannel === 'none' ? 'neutral' : 'accent'}>{playbackBadgeText}</Badge>}
+            previewTimeLabel="刚刚"
+            statusSlot={playbackBadgeText ? <Badge tone="accent">{playbackBadgeText}</Badge> : undefined}
             actions={(
               <div className="mt-1.5 flex items-center gap-1.5">
                 <IconButton
-                  label={playbackChannel === 'manual' ? '停止朗读' : '朗读该条回复'}
+                  label={playbackChannel === 'manual' ? '停止朗读' : '朗读回复'}
                   title={playbackChannel === 'manual' ? '停止朗读' : '朗读'}
                   data-testid="speech-message-speaker-btn"
                   disabled={effectiveTtsMode === 'off'}
@@ -137,7 +131,7 @@ export function SpeechChatPreviewCard({
           </ChatMessageFrame>
         </div>
 
-        {/* 聊天输入卡：对齐正式 ChatComposer，独立展示本次听写预览并保留用户草稿与附件 */}
+        {/* 聊天输入卡：对齐正式 ChatComposer，独立呈现本次听写内容并保留用户草稿与附件 */}
         <div
           data-testid="speech-input-card"
           className="chat-composer-card rounded-[var(--radius-xl)] border px-3.5 py-2.5"
@@ -149,43 +143,29 @@ export function SpeechChatPreviewCard({
             onRemoveFile={onRemoveAttachment}
           />
 
-          {/* 本次听写预览区：位于输入卡内，但与下方用户编辑草稿彻底分离 */}
+          {/* 听写区：仅展示实时识别文字与必要加载图标，无重复标题/计数/冗余提示 */}
           {showDictationPreview && (
             <div
               data-testid="speech-dictation-preview"
-              className="mb-2 space-y-1.5 rounded-[var(--radius-md)] px-3 py-2"
+              aria-label="本次听写内容"
+              className="mb-2 flex items-start gap-2 rounded-[var(--radius-md)] px-3 py-2"
               style={{ background: 'var(--bg-secondary)' }}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span
-                  className="inline-flex items-center gap-1.5 font-medium"
-                  style={{ color: dictation.phase === 'partial-failed' ? 'var(--warning)' : 'var(--accent-fg)' }}
-                >
-                  {dictation.phase === 'partial-failed' && <AlertTriangle size={12} aria-hidden="true" />}
-                  <span>{previewTitle}</span>
-                </span>
-                <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {dictation.unfinishedSegmentCount > 0
-                    ? `${dictation.unfinishedSegmentCount} 段未完成`
-                    : dictation.inFlightCount > 0
-                      ? `转写中 ${dictation.inFlightCount} 段`
-                      : dictation.segments.length > 0
-                        ? `已识别 ${dictation.segments.filter((s) => s.status === 'done').length} 段`
-                        : '停顿后将显示识别文字'}
-                </span>
-              </div>
+              {dictation.inFlightCount > 0 && dictation.phase !== 'partial-failed' && (
+                <Loader2
+                  size={14}
+                  className="mt-1 shrink-0 animate-spin motion-reduce:animate-none"
+                  style={{ color: 'var(--accent-fg)' }}
+                  aria-hidden="true"
+                />
+              )}
               <p
                 data-testid="speech-dictation-preview-text"
-                className="text-[13px] leading-relaxed"
+                className="min-w-0 flex-1 text-[13px] leading-relaxed"
                 style={{ color: dictation.previewText ? 'var(--text-primary)' : 'var(--text-muted)' }}
               >
-                {dictation.previewText || '等待自然停顿后逐句显示，不会改动你下方正在编辑的草稿…'}
+                {dictation.previewText || '停顿后显示识别文字…'}
               </p>
-              {dictation.phase === 'partial-failed' && dictation.errorMessage && (
-                <p className="text-[11.5px]" style={{ color: 'var(--warning)' }}>
-                  {dictation.errorMessage}
-                </p>
-              )}
             </div>
           )}
 
@@ -201,7 +181,7 @@ export function SpeechChatPreviewCard({
             className="chat-composer-input-no-ring min-h-[52px] w-full resize-none px-1 py-1 !text-[14px] leading-relaxed"
           />
 
-          {/* 固定高度底栏操作槽：idle / recording / awaiting-tail-confirm / finishing / partial-failed / error 原位替换 */}
+          {/* 固定高度底栏操作槽：各态原位替换，无高度塌陷 */}
           <div
             className="flex min-h-9 flex-wrap items-center justify-between gap-2 pt-1.5"
             data-testid="speech-composer-bar"
@@ -225,15 +205,7 @@ export function SpeechChatPreviewCard({
                 <div className="ml-auto flex items-center gap-1.5">
                   <IconButton
                     label="语音输入"
-                    title={
-                      isMicBlockedByError
-                        ? '当前麦克风或连接异常，无法录音'
-                        : effectiveInputEnabled
-                          ? inputMode === 'segmented'
-                            ? '语音输入（边说边转）'
-                            : '语音输入（结束后转写）'
-                          : '请先在上方开启语音输入'
-                    }
+                    title="语音输入"
                     size={28}
                     disabled={!effectiveInputEnabled || isMicBlockedByError}
                     data-testid="speech-record-start-btn"
@@ -308,7 +280,7 @@ export function SpeechChatPreviewCard({
                     onClick={onFinishRecording}
                   >
                     <Check size={14} aria-hidden="true" />
-                    <span>{dictation.mode === 'segmented' ? '完成并插入' : '完成并转写'}</span>
+                    <span>{dictation.mode === 'segmented' ? '完成' : '完成并转写'}</span>
                   </ActionButton>
                 </div>
               </div>
@@ -316,10 +288,9 @@ export function SpeechChatPreviewCard({
 
             {dictation.phase === 'awaiting-tail-confirm' && (
               <div className="flex w-full flex-wrap items-center justify-between gap-2" data-testid="speech-limit-confirm-notice">
-                <span className="text-[12px] font-medium tabular-nums" style={{ color: 'var(--warning)' }}>
-                  {dictation.mode === 'segmented'
-                    ? '02:00 · 已停止采集，尾段待确认'
-                    : '02:00 · 已达录音上限，确认上传转写？'}
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium tabular-nums" style={{ color: 'var(--warning)' }}>
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  <span>{dictation.mode === 'segmented' ? '已达 2 分钟，尾段待确认' : '已达 2 分钟上限'}</span>
                 </span>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   <ActionButton
@@ -347,7 +318,7 @@ export function SpeechChatPreviewCard({
                     data-testid="speech-confirm-upload-btn"
                     onClick={onConfirmTailUpload}
                   >
-                    {dictation.mode === 'segmented' ? '上传尾段并插入' : '上传转写'}
+                    {dictation.mode === 'segmented' ? '上传尾段' : '上传转写'}
                   </ActionButton>
                 </div>
               </div>
@@ -357,7 +328,7 @@ export function SpeechChatPreviewCard({
               <div className="flex w-full flex-wrap items-center justify-between gap-2" data-testid="speech-transcribing-bar">
                 <div className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
                   <Loader2 size={14} className="animate-spin motion-reduce:animate-none" style={{ color: 'var(--accent-fg)' }} aria-hidden="true" />
-                  <span>{dictation.mode === 'segmented' ? '正在完成剩余片段转写…' : '正在转写录音…'}</span>
+                  <span>转写中…</span>
                 </div>
                 <ActionButton
                   size="sm"
@@ -366,15 +337,16 @@ export function SpeechChatPreviewCard({
                   onClick={onCancelDictation}
                 >
                   <X size={14} aria-hidden="true" />
-                  <span>取消转写</span>
+                  <span>取消</span>
                 </ActionButton>
               </div>
             )}
 
             {dictation.phase === 'partial-failed' && (
               <div className="flex w-full flex-wrap items-center justify-between gap-2" data-testid="speech-partial-failed-bar">
-                <span className="text-[12px] font-medium" style={{ color: 'var(--warning)' }}>
-                  已停止继续上传（{dictation.unfinishedSegmentCount} 段未完成）
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium" style={{ color: 'var(--warning)' }}>
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  <span>{partialFailureLabel}</span>
                 </span>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   <ActionButton
@@ -383,7 +355,7 @@ export function SpeechChatPreviewCard({
                     data-testid="speech-record-cancel-btn"
                     onClick={onCancelDictation}
                   >
-                    丢弃预览
+                    丢弃
                   </ActionButton>
                   <ActionButton
                     size="sm"
@@ -392,7 +364,7 @@ export function SpeechChatPreviewCard({
                     data-testid="speech-insert-partial-btn"
                     onClick={onInsertPartial}
                   >
-                    插入已识别内容
+                    插入草稿
                   </ActionButton>
                 </div>
               </div>
@@ -401,7 +373,7 @@ export function SpeechChatPreviewCard({
             {dictation.phase === 'error' && (
               <div className="flex w-full flex-wrap items-center justify-between gap-2" data-testid="speech-inline-error-bar">
                 <span className="truncate text-[12px]" style={{ color: 'var(--danger)' }}>
-                  {dictation.errorMessage || '录音或转写失败，请重试。'}
+                  {dictation.errorMessage || '转写失败，请重试。'}
                 </span>
                 <ActionButton
                   size="sm"
@@ -409,7 +381,7 @@ export function SpeechChatPreviewCard({
                   data-testid="speech-record-cancel-btn"
                   onClick={onCancelDictation}
                 >
-                  返回
+                  关闭
                 </ActionButton>
               </div>
             )}

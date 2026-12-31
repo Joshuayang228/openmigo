@@ -1,5 +1,7 @@
 # 质量总控
 
+2026-12-31 **DeepSeek 语音分段 P0 候选精简与按需反馈打磨回归**：仅限 `DeepSeekSpeechCandidate.tsx`、`src/components/playground/speech/*` 与 `__tests__/e2e/deepseek-speech-playground.test.ts`（不改动正式 UI、后端/渲染层语音服务及依赖）：按 `mrcap-frontend-ui`、`frontend-guidelines` 与 `playground-to-production` 移除产品画布内全部测试/预览/工程话术、静态「未朗读」徽章、重复段计数及多处重复错误提示，改由控件、图标与按需状态反馈表达；完整保留可访问名称、双模式独立授权计费隐私披露、部分失败/2 分钟尾段恢复及外置模拟控制栏；定向明暗宽窄 4 组 E2E 全过（含零副作用 Spy 全 0 与产品画布禁词断言），输出 28 张含设置与听写的存证截图至 `var/verification/ds-lean-final/` 并完成实图视觉自审；**证据边界说明**：正式 UI 回流、真机麦克风/macOS TCC 与真实 DeepSeek 付费接口留待后续验收。
+
 2026-12-31 **聊天、模型高级设置和右侧预览专项验收**（ab672b23、13a6ad63）。按前端七公理检查浅色宽屏、深色窄屏和 640×430、DPR 2 的等效缩放布局。新增 `integrated-preview-audit.test.ts`，覆盖过程行展开与错误路径脱敏、思考快捷入口、键盘焦点、保存失败重试、批注边界及文件删除后恢复。UI 使用无头 Chrome 和隔离夹具，`right-dock-preview-fixes.test.ts` 用真实临时文件验证原路径重现时拒绝覆盖。未实测桌面端原生 200% 缩放。
 
 全量 UI 基线 13a6ad63 为 397 通过、96 失败、3 跳过。合入 abb418e4 后的验收结果为 413 通过、81 失败、3 跳过。按用例名称比对，原有 15 项恢复通过，新增综合用例通过，无新增失败。剩余失败涉及模型连接与用途安排、人物世界、工作区审阅、侧聊、终端、Debug、Skills 等，全量 UI 门禁仍未通过。

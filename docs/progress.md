@@ -1,5 +1,7 @@
 # 项目进度
 
+2026-12-31 完成 DeepSeek 语音分段 Playground P0 候选精简打磨（仅改候选与 E2E，正式 UI 与服务不变）：去除产品画布测试/工程/预览文案、静态「未朗读」标签及听写区重复计数/重复报错，改用控件、图标与按需单处反馈；保留双模式独立授权披露、错误恢复、可访问名称与外置模拟能力，明暗宽窄 4 组 E2E 全过并输出 28 张截图至 `var/verification/ds-lean-final/` 完成实图自审。
+
 2026-12-31 完成前端专项 81 项既存 UI 失败逐组定位与修复：修复 `ReviewPanel` 切会话/新对话未清旧审阅焦点、`SideChatPanel` 切父会话未清草稿与旧消息及卸载期 `chat.abort` 空值崩溃、`AssetsPanel` / `WorldDetailsPanel` / `WorldContactsPanel` SWR 静默重验吞掉读取失败与角色不匹配 3 类真实缺陷，并按已批准实现与提交历史同步 `chat.test.ts` 中模型设置、输入框/欢迎屏、工作区、人物世界与 Debug/记忆/Skills 契约断言；定向复测 85/85 通过（含 81 项原失败与 4 项衣柜 `late` 同族回归），同步通过 `typecheck`、`audit:all`、`assets:check`、`eslint`、`build` 与 `docs:check`，全量验收与提交待协调者执行。
 
 2026-12-31 完成 `ab672b23` 与 `13a6ad63` 综合前端量化审计及独立验收返修：修复 `ChatProcessRow` 首行换行错误提取/绝对路径脱敏/14px 阶梯图标/hover 变色/`aria-controls`、`SegmentedControl` 柔光焦点环、`ModelAdvancedSettings` 保存失败收口 `InlineNotice` 与重试防重、`AnnotationBar` 200% 缩放右坞边界钳制、`project:writeFile` 仅重建（`recreateIfMissing`）独占创建防重现文件静默覆盖、右坞外部删除通知条窄栏可读性与三编辑器报错条防重、以及 `chat.test.ts` 中 5 组聊天过程/高级开关相关 E2E 用例同步，补齐真实临时文件单测、`integrated-preview-audit.test.ts` 定向回归与 `var/verification/integrated-audit-report.md` 证据沉淀。

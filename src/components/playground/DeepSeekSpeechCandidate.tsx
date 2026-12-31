@@ -1,17 +1,16 @@
 /**
- * DeepSeek 语音输入与伙伴朗读 Playground P0 隔离候选（含智能分段增补）。
+ * DeepSeek 语音输入与伙伴朗读 Playground P0 隔离候选（克制精简版）。
  *
- * 背景：按施工合同 docs/requirements/deepseek-speech.md 的智能分段增补更新 P0 隔离样张：
- *       在精简设置、隔离模拟控制栏与聊天输入框一体化录音的基础上，支持「边说边转」与「结束后转写」
- *       双模式独立授权（已有整段授权不可代替分段授权）、输入框内独立听写预览、边说边显与部分失败恢复。
+ * 背景：按 mrcap-frontend-ui、frontend-guidelines 与 playground-to-production 打磨首次使用体验：
+ *       去除重复说明、冗余状态徽章、工程术语与测试文案，优先用控件、图标与按需反馈表达状态；
+ *       完整保留首次启用优先「边说边转」与「结束后转写」独立授权、计费与隐私披露、错误恢复及外置模拟能力。
  * 设计意图：
- * - 底层直接驱动真实 SpeechRecorder + LocalVadAudioSegmenter + SpeechDictationController（经纯内存仿真适配器）；
- * - 拆分为 SpeechSimulatorBar / SpeechSettingsPreviewCard / SpeechChatPreviewCard，单文件简洁清晰；
- * - 复用 Foundation ConfirmDialog 与全部基础原语，所有状态驻留组件内存，零真实 IPC/存储/麦克风/朗读/网络副作用。
+ * - 底层直连真实 SpeechRecorder + LocalVadAudioSegmenter + SpeechDictationController（纯内存仿真驱动）；
+ * - 顶栏状态槽仅承载跨区块/非显性结果反馈，常规开关与控件切换不重复刷字；
+ * - 复用 Foundation ConfirmDialog 与全部基础原语，零真实 IPC/存储/麦克风/朗读/网络副作用。
  * 关键约束：
  * - 严禁访问 window.electronAPI、localStorage、navigator.mediaDevices、window.speechSynthesis、fetch 或 window.open；
- * - 本轮仅改候选不触碰生产 ModalShell.tsx，故暂在候选侧保留捕获阶段 Escape 拦截（步骤 2 回流时统一收口至 ModalShell）；
- * - 保留系统朗读默认、语音输入与自动朗读默认关闭、默认音色海星（stella）、首次启用优先提供「边说边转」。
+ * - 本轮不触碰生产 ModalShell.tsx，暂在候选侧保留捕获阶段 Escape 拦截（步骤 2 统一收口）。
  */
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -39,6 +38,7 @@ import {
   ERROR_SCENARIO_COPY,
   INITIAL_ATTACHMENTS,
   INITIAL_DRAFT,
+  INITIAL_SECONDARY_DRAFT,
   SAMPLE_COMPANIONS,
   SAMPLE_STREAM_RAW,
   type ConsentDialogKind,
@@ -108,22 +108,20 @@ export function DeepSeekSpeechCandidate({
   const [activeRoleId, setActiveRoleId] = useState<string>('lin')
   const [roleVoices, setRoleVoices] = useState<Record<string, DeepSeekSpeechVoiceId>>({ hang: 'tide' })
 
-  // 授权确认弹窗（首次启用默认选中边说边转，可选结束后转写；两种模式授权严格独立）
   const [consentDialog, setConsentDialog] = useState<ConsentDialogKind>(null)
   const [draftEnableMode, setDraftEnableMode] = useState<SpeechInputMode>('segmented')
   const [pendingConsentAction, setPendingConsentAction] = useState<'audition' | 'tts-deepseek' | null>(null)
 
-  // 分会话独立维护草稿，直观验证切换会话绝不跨会话插入
   const [sessionName, setSessionName] = useState<'会话 A' | '会话 B'>('会话 A')
   const [draftBySession, setDraftBySession] = useState<Record<'会话 A' | '会话 B', string>>({
     '会话 A': INITIAL_DRAFT,
-    '会话 B': '会话 B 原有草稿：',
+    '会话 B': INITIAL_SECONDARY_DRAFT,
   })
   const [attachments, setAttachments] = useState<readonly ChatFileAttachmentView[]>(INITIAL_ATTACHMENTS)
 
-  // 播放互斥状态
   const [playbackChannel, setPlaybackChannel] = useState<PlaybackChannel>('none')
   const [activeSegmentIndex, setActiveSegmentIndex] = useState<number>(0)
+  // 仅承载非显性/跨区块反馈，常规控件操作不刷屏
   const [feedbackText, setFeedbackText] = useState<string>('')
 
   const activeScopeRef = useRef<SpeechDictationScope>({
@@ -157,7 +155,6 @@ export function DeepSeekSpeechCandidate({
     }
   }, [])
 
-  // 纯内存仿真 Harness：在 effect 中建立与释放（StrictMode 安全），底层直连真实录音器、本地 VAD 与听写控制器
   const harnessRef = useRef<PlaygroundDictationHarness | null>(null)
   const [dictation, setDictation] = useState<SpeechDictationSnapshot>(IDLE_DICTATION_SNAPSHOT)
 
@@ -177,9 +174,6 @@ export function DeepSeekSpeechCandidate({
     harnessRef.current = harness
     const unsub = harness.controller.subscribe((snap) => {
       setDictation(snap)
-      if (snap.noticeMessage) {
-        setFeedbackText(snap.noticeMessage)
-      }
     })
     return () => {
       clearDemoTimer()
@@ -191,7 +185,6 @@ export function DeepSeekSpeechCandidate({
     }
   }, [clearDemoTimer])
 
-  // 捕获阶段拦截 Escape 仅关闭授权确认框，避免冒泡触发宿主退出 Playground（步骤 2 统一收口至 ModalShell）
   useEffect(() => {
     if (consentDialog === null) return
     const handleCaptureKeyDown = (event: KeyboardEvent) => {
@@ -211,7 +204,6 @@ export function DeepSeekSpeechCandidate({
     scene === 'error'
     && (errorScenario === 'mic-denied' || errorScenario === 'mic-missing' || errorScenario === 'mic-disconnected' || errorScenario === 'non-official-blocked')
 
-  // 无官方连接或非官方拦截时，云端能力强制降级，杜绝误显示 DeepSeek 朗读或未授权输入
   const effectiveTtsMode: SpeechTtsMode =
     ttsMode === 'deepseek' && (!hasOfficialConnection || !ttsConsent) ? 'system' : ttsMode
   const showCloudVoiceSettings = hasOfficialConnection && effectiveTtsMode === 'deepseek'
@@ -232,11 +224,8 @@ export function DeepSeekSpeechCandidate({
     return [...seg.push(SAMPLE_STREAM_RAW), ...seg.flush()]
   }, [])
 
-  const stopAllPlayback = useCallback((reason?: string) => {
-    setPlaybackChannel((prev) => {
-      if (prev !== 'none' && reason) setFeedbackText(reason)
-      return 'none'
-    })
+  const stopAllPlayback = useCallback(() => {
+    setPlaybackChannel('none')
     setActiveSegmentIndex(0)
   }, [])
 
@@ -266,6 +255,7 @@ export function DeepSeekSpeechCandidate({
     setLoadingSub(sub)
     setConsentDialog(null)
     setPendingConsentAction(null)
+    setFeedbackText('')
     setInputEnabled(true)
     setWholeConsent(true)
     setSegmentedConsent(true)
@@ -278,7 +268,6 @@ export function DeepSeekSpeechCandidate({
       setAutoReadEnabled(true)
       setPlaybackChannel('auto')
       setActiveSegmentIndex(0)
-      setFeedbackText(`正在流式朗读第 1/${streamSegments.length} 段，可随时停止。`)
       return
     }
 
@@ -310,21 +299,13 @@ export function DeepSeekSpeechCandidate({
         void harness.controller.finish()
       }
     })
-  }, [clearDemoTimer, streamSegments.length])
+  }, [clearDemoTimer])
 
   const handleSelectScene = (nextScene: SpeechCandidateScene) => {
     setScene(nextScene)
     if (nextScene === 'loading') {
       applyLoadingSubScene(loadingSub)
-    } else if (nextScene === 'empty') {
-      clearDemoTimer()
-      void harnessRef.current?.controller.cancel('')
-      setConsentDialog(null)
-      setPendingConsentAction(null)
-      setPlaybackChannel('none')
-      setActiveSegmentIndex(0)
-      setFeedbackText('未检测到 DeepSeek 官方连接，云端语音已暂停，系统朗读仍可用。')
-    } else if (nextScene === 'error') {
+    } else if (nextScene === 'empty' || nextScene === 'error') {
       clearDemoTimer()
       void harnessRef.current?.controller.cancel('')
       setConsentDialog(null)
@@ -339,16 +320,15 @@ export function DeepSeekSpeechCandidate({
 
   const handleToggleInput = (next: boolean) => {
     if (!hasOfficialConnection) return
+    setFeedbackText('')
     if (!next) {
       clearDemoTimer()
-      void harnessRef.current?.controller.cancel('已关闭语音输入。')
+      void harnessRef.current?.controller.cancel('')
       setInputEnabled(false)
-      setFeedbackText('已关闭语音输入。')
       return
     }
     if (activeModeConsented) {
       setInputEnabled(true)
-      setFeedbackText(`已开启语音输入（${inputMode === 'segmented' ? '边说边转' : '结束后转写'}）。`)
       return
     }
     setDraftEnableMode(DEFAULT_SPEECH_INPUT_MODE)
@@ -357,6 +337,7 @@ export function DeepSeekSpeechCandidate({
 
   const handleChangeInputMode = (nextMode: SpeechInputMode) => {
     if (nextMode === inputMode) return
+    setFeedbackText('')
     if (nextMode === 'segmented' && !segmentedConsent) {
       setConsentDialog('input-switch-segmented')
       return
@@ -369,11 +350,11 @@ export function DeepSeekSpeechCandidate({
     void harnessRef.current?.controller.handleContextChange('mode-changed')
     setInputMode(nextMode)
     activeScopeRef.current = { ...activeScopeRef.current, mode: nextMode }
-    setFeedbackText(nextMode === 'segmented' ? '已切换为「边说边转」。' : '已切换为「结束后转写」。')
   }
 
   const handleChangeTtsMode = (mode: SpeechTtsMode) => {
     stopAllPlayback()
+    setFeedbackText('')
     if (mode === 'deepseek') {
       if (!hasOfficialConnection) return
       if (!ttsConsent) {
@@ -384,16 +365,13 @@ export function DeepSeekSpeechCandidate({
     }
     setTtsMode(mode)
     if (mode !== 'deepseek') setAutoReadEnabled(false)
-    setFeedbackText(
-      mode === 'system' ? '已切回系统朗读。' : mode === 'deepseek' ? '已切换到 DeepSeek 云端朗读。' : '已关闭伙伴朗读。',
-    )
   }
 
   const handleToggleAutoRead = (next: boolean) => {
+    setFeedbackText('')
     if (!next) {
       setAutoReadEnabled(false)
-      if (playbackChannel === 'auto') stopAllPlayback('已关闭自动朗读并停止播报。')
-      else setFeedbackText('已关闭自动朗读。')
+      if (playbackChannel === 'auto') stopAllPlayback()
       return
     }
     if (!showCloudVoiceSettings) return
@@ -402,13 +380,13 @@ export function DeepSeekSpeechCandidate({
       return
     }
     setAutoReadEnabled(true)
-    setFeedbackText('已开启新回复自动朗读。')
   }
 
   const handleAudition = () => {
     if (!hasOfficialConnection) return
+    setFeedbackText('')
     if (playbackChannel === 'audition') {
-      stopAllPlayback('已停止试听。')
+      stopAllPlayback()
       return
     }
     if (!ttsConsent) {
@@ -419,48 +397,39 @@ export function DeepSeekSpeechCandidate({
     void harnessRef.current?.controller.cancel('')
     setPlaybackChannel('audition')
     setActiveSegmentIndex(0)
-    setFeedbackText(`正在试听「${effectiveVoiceLabel}」音色。`)
   }
 
   const handleConfirmConsent = () => {
+    setFeedbackText('')
     if (consentDialog === 'input-enable') {
-      if (draftEnableMode === 'segmented') {
-        setSegmentedConsent(true)
-      } else {
-        setWholeConsent(true)
-      }
+      if (draftEnableMode === 'segmented') setSegmentedConsent(true)
+      else setWholeConsent(true)
       setInputMode(draftEnableMode)
       activeScopeRef.current = { ...activeScopeRef.current, mode: draftEnableMode }
       setInputEnabled(true)
-      setFeedbackText(draftEnableMode === 'segmented' ? '已开启「边说边转」语音输入。' : '已开启「结束后转写」语音输入。')
     } else if (consentDialog === 'input-switch-segmented') {
       clearDemoTimer()
       void harnessRef.current?.controller.handleContextChange('mode-changed')
       setSegmentedConsent(true)
       setInputMode('segmented')
       activeScopeRef.current = { ...activeScopeRef.current, mode: 'segmented' }
-      setFeedbackText('已确认分段上传授权并切至「边说边转」。')
     } else if (consentDialog === 'input-switch-whole') {
       clearDemoTimer()
       void harnessRef.current?.controller.handleContextChange('mode-changed')
       setWholeConsent(true)
       setInputMode('whole')
       activeScopeRef.current = { ...activeScopeRef.current, mode: 'whole' }
-      setFeedbackText('已确认整段转写授权并切至「结束后转写」。')
     } else if (consentDialog === 'tts') {
       setTtsConsent(true)
       if (pendingConsentAction === 'audition') {
         void harnessRef.current?.controller.cancel('')
         setPlaybackChannel('audition')
-        setFeedbackText(`正在试听「${effectiveVoiceLabel}」音色。`)
       } else {
         setTtsMode('deepseek')
-        setFeedbackText('已启用 DeepSeek 云端朗读。')
       }
     } else if (consentDialog === 'auto-read') {
       setAutoReadConsent(true)
       setAutoReadEnabled(true)
-      setFeedbackText('已开启新回复自动朗读。')
     }
     setConsentDialog(null)
     setPendingConsentAction(null)
@@ -468,11 +437,12 @@ export function DeepSeekSpeechCandidate({
 
   const handleRevokeCloudConsents = () => {
     void harnessRef.current?.controller.handleContextChange('consent-revoked')
-    resetToDefaultReady('已撤销云端语音授权，已切回系统朗读。')
+    resetToDefaultReady('已撤销云端授权，已切回免费系统朗读。')
   }
 
   const handleStartRecording = () => {
     if (!effectiveInputEnabled || isMicBlockedByError) return
+    setFeedbackText('')
     stopAllPlayback()
     activeScopeRef.current = {
       sessionId: sessionNameToId(sessionName),
@@ -489,6 +459,7 @@ export function DeepSeekSpeechCandidate({
 
   const handleSwitchSession = (nextSession: '会话 A' | '会话 B') => {
     if (nextSession === sessionName) return
+    const wasBusy = dictation.phase !== 'idle' || playbackChannel !== 'none'
     clearDemoTimer()
     setSessionName(nextSession)
     sessionNameRef.current = nextSession
@@ -496,35 +467,31 @@ export function DeepSeekSpeechCandidate({
     void harnessRef.current?.controller.handleContextChange('session-changed')
     setPlaybackChannel('none')
     setActiveSegmentIndex(0)
-    setFeedbackText(`已切至${nextSession}，已停止原会话听写与朗读。`)
+    setFeedbackText(wasBusy ? '已切换会话，原语音任务已停止。' : '')
   }
 
   const handleManualRead = () => {
     if (effectiveTtsMode === 'off') return
+    setFeedbackText('')
     if (playbackChannel === 'manual') {
-      stopAllPlayback('已停止朗读。')
+      stopAllPlayback()
       return
     }
     void harnessRef.current?.controller.cancel('')
     setPlaybackChannel('manual')
     setActiveSegmentIndex(0)
-    setFeedbackText(
-      effectiveTtsMode === 'deepseek'
-        ? `正在使用 DeepSeek（${effectiveVoiceLabel}）朗读该条回复。`
-        : '正在使用系统朗读播报该条回复。',
-    )
   }
 
   const handleToggleAutoStream = () => {
+    setFeedbackText('')
     if (playbackChannel === 'auto') {
-      stopAllPlayback('已停止流式自动朗读。')
+      stopAllPlayback()
       return
     }
     if (!effectiveAutoReadEnabled) return
     void harnessRef.current?.controller.cancel('')
     setPlaybackChannel('auto')
     setActiveSegmentIndex(0)
-    setFeedbackText(`正在流式朗读第 1/${streamSegments.length} 段。`)
   }
 
   const activeError = ERROR_SCENARIO_COPY[errorScenario]
@@ -532,57 +499,58 @@ export function DeepSeekSpeechCandidate({
     if (consentDialog === 'input-enable') {
       return draftEnableMode === 'segmented'
         ? {
-            title: '开启语音输入（边说边转）',
-            description: '说话停顿后会将音频分段上传至 DeepSeek 官方转写并逐句预览，按每段时长单独计费。录音中可随时取消，已上传的片段无法撤回。',
+            title: '开启语音输入',
+            description: '停顿后会将音频分段上传至 DeepSeek 官方转写，按每段时长计费。录音中可随时取消，已上传片段无法撤回。',
             confirmLabel: '开启边说边转',
             cancelLabel: '暂不开启',
           }
         : {
-            title: '开启语音输入（结束后转写）',
-            description: '录音结束后才会将整段音频上传至 DeepSeek 官方转写，按录音时长单独计费；到 2 分钟上限先等你确认。录音中可随时取消，已上传内容无法撤回。',
-            confirmLabel: '开启结束后转写',
+            title: '开启语音输入',
+            description: '停录后会将整段音频上传至 DeepSeek 官方转写，按时长计费；达 2 分钟上限先等你确认。已上传内容无法撤回。',
+            confirmLabel: '开启整段转写',
             cancelLabel: '暂不开启',
           }
     }
     if (consentDialog === 'input-switch-segmented') {
       return {
-        title: '确认开启「边说边转」分段上传',
-        description: '已有整段授权不能代替分段授权。开启后录音期间会在自然停顿处分段上传至 DeepSeek 官方并按段计费，取消无法撤回已上传片段。',
-        confirmLabel: '确认并切到边说边转',
-        cancelLabel: '保持结束后转写',
+        title: '开启边说边转',
+        description: '录音期间会在自然停顿处分段上传至 DeepSeek 官方转写并按段计费，取消无法撤回已上传片段。',
+        confirmLabel: '开启边说边转',
+        cancelLabel: '保持当前模式',
       }
     }
     if (consentDialog === 'input-switch-whole') {
       return {
-        title: '确认切换为「结束后转写」',
-        description: '录音结束后整段提交至 DeepSeek 官方转写并按录音时长计费，到 2 分钟上限先等待你确认。',
-        confirmLabel: '确认并切到结束后转写',
-        cancelLabel: '保持边说边转',
+        title: '切换为结束后转写',
+        description: '停录后整段上传至 DeepSeek 官方转写并按时长计费，达 2 分钟上限先等你确认。',
+        confirmLabel: '切换为结束后转写',
+        cancelLabel: '保持当前模式',
       }
     }
     if (consentDialog === 'tts') {
       return {
-        title: '启用 DeepSeek 云端朗读',
-        description: '朗读与试听会将可读正文发送至 DeepSeek 官方合成语音，按字符单独计费。可随时停止或切回免费系统朗读。',
-        confirmLabel: pendingConsentAction === 'audition' ? '确认并试听' : '启用云端朗读',
+        title: '启用 DeepSeek 朗读',
+        description: '朗读与试听会将正文发送至 DeepSeek 官方合成语音，按字符计费。可随时停止或切回免费系统朗读。',
+        confirmLabel: pendingConsentAction === 'audition' ? '确认并试听' : '启用 DeepSeek 朗读',
         cancelLabel: '暂不启用',
       }
     }
     return {
       title: '开启新回复自动朗读',
-      description: '开启后，当前前台会话每条新伙伴回复都将自动请求云端合成并持续产生费用。可随时关闭开关或撤销授权。',
+      description: '开启后当前会话的每条新回复都会自动请求云端朗读并持续产生费用，可随时关闭或撤销授权。',
       confirmLabel: '开启自动朗读',
       cancelLabel: '暂不开启',
     }
   })()
 
+  // 仅在播放中按需显示状态徽章，空闲时不贴「未朗读」标签
   const playbackBadgeText = playbackChannel === 'none'
-    ? '未朗读'
+    ? null
     : playbackChannel === 'manual'
-      ? (effectiveTtsMode === 'deepseek' ? `云端朗读 · ${effectiveVoiceLabel}` : '系统朗读中')
+      ? (effectiveTtsMode === 'deepseek' ? `云端朗读 · ${effectiveVoiceLabel}` : '系统朗读')
       : playbackChannel === 'audition'
-        ? `试听中 · ${effectiveVoiceLabel}`
-        : `流式朗读 ${activeSegmentIndex + 1}/${streamSegments.length}`
+        ? `试听 · ${effectiveVoiceLabel}`
+        : `朗读 ${activeSegmentIndex + 1}/${streamSegments.length}`
 
   return (
     <div
@@ -615,10 +583,11 @@ export function DeepSeekSpeechCandidate({
           setErrorScenario(nextErr)
           void harnessRef.current?.controller.cancel('')
           setPlaybackChannel('none')
+          setFeedbackText('')
         }}
         onChangeChatModel={(nextModel) => {
           setChatModel(nextModel)
-          setFeedbackText(`聊天模型已切至 ${nextModel}，语音连接保持不变。`)
+          setFeedbackText('聊天模型已切换，语音连接保持不变。')
         }}
         onSwitchSession={handleSwitchSession}
         onSimulateUtterance={() => harnessRef.current?.pushSpokenSentence()}
@@ -630,6 +599,12 @@ export function DeepSeekSpeechCandidate({
             harness.triggerDurationLimit(inputMode)
           } else {
             stopAllPlayback()
+            activeScopeRef.current = {
+              sessionId: sessionNameToId(sessionName),
+              roleId: activeRoleId,
+              connectionId: speechConnectionId,
+              mode: inputMode,
+            }
             void harness.controller.start().then((res) => {
               if (!res.ok) return
               if (inputMode === 'segmented') {
@@ -647,30 +622,28 @@ export function DeepSeekSpeechCandidate({
         onToggleAutoStream={handleToggleAutoStream}
         onAdvanceStreamSegment={() => {
           if (playbackChannel !== 'auto') return
-          const nextIdx = (activeSegmentIndex + 1) % streamSegments.length
-          setActiveSegmentIndex(nextIdx)
-          setFeedbackText(`正在流式朗读第 ${nextIdx + 1}/${streamSegments.length} 段。`)
+          setActiveSegmentIndex((prev) => (prev + 1) % streamSegments.length)
         }}
-        onStopAllPlayback={() => stopAllPlayback('已停止当前朗读。')}
+        onStopAllPlayback={stopAllPlayback}
       />
 
-      {/* 产品样张区：纯粹产品视觉，无模拟控件 */}
       <div className="space-y-5" data-testid="speech-product-stage">
-        <SettingsPageHeader
-          title="语音"
-          description="语音输入与伙伴朗读复用 DeepSeek 官方连接，切换聊天模型不受影响。"
-          spacing="layout"
-        />
+        <div className="flex items-center justify-between gap-3 [&>header]:mb-0 [&>header]:shrink-0">
+          <SettingsPageHeader
+            title="语音"
+            spacing="layout"
+          />
 
-        {/* 固定高度反馈行：始终占位防跳动，空态不渲染隐藏文案避免读屏误报 */}
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="speech-status-line"
-          className="flex min-h-6 items-center text-[12px]"
-          style={{ color: 'var(--accent-fg)' }}
-        >
-          {feedbackText ? <span className="truncate">{feedbackText}</span> : null}
+          {/* 跨区操作只在标题旁反馈，避免空状态占行或提示出现时推移设置卡。 */}
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="speech-status-line"
+            className="flex min-w-0 items-center text-[12px]"
+            style={{ color: 'var(--accent-fg)' }}
+          >
+            {feedbackText ? <span className="truncate" title={feedbackText}>{feedbackText}</span> : null}
+          </div>
         </div>
 
         {scene === 'error' && (
@@ -686,7 +659,7 @@ export function DeepSeekSpeechCandidate({
                   data-testid="speech-error-recover"
                   onClick={() => {
                     setScene('ready')
-                    setFeedbackText(`已恢复：${activeError.title}。`)
+                    setFeedbackText('')
                   }}
                 >
                   <RotateCcw size={14} aria-hidden="true" />
@@ -702,7 +675,7 @@ export function DeepSeekSpeechCandidate({
             testId="speech-empty-official-connection"
             icon={<MicOff size={20} strokeWidth={1.7} />}
             title="未配置 DeepSeek 官方连接"
-            description="语音输入与云端朗读仅复用 DeepSeek 官方连接。请前往「设置 → 模型」添加后开启；当前仍可免费使用系统朗读。"
+            description="请前往「设置 → 模型」添加官方连接后开启云端语音；系统朗读仍可免费使用。"
             action={(
               <ActionButton
                 size="sm"
@@ -711,10 +684,10 @@ export function DeepSeekSpeechCandidate({
                 data-testid="speech-empty-guide-btn"
                 onClick={() => {
                   setScene('ready')
-                  setFeedbackText('已添加 DeepSeek 官方连接。')
+                  setFeedbackText('')
                 }}
               >
-                前往添加官方连接
+                添加官方连接
               </ActionButton>
             )}
           />
@@ -731,8 +704,6 @@ export function DeepSeekSpeechCandidate({
           playbackChannel={playbackChannel}
           speechConnectionId={speechConnectionId}
           activeRoleId={activeRoleId}
-          activeCompanionName={activeCompanionName}
-          effectiveVoiceLabel={effectiveVoiceLabel}
           roleVoices={roleVoices}
           hasAnyCloudConsent={hasAnyCloudConsent}
           onToggleInput={handleToggleInput}
@@ -745,13 +716,13 @@ export function DeepSeekSpeechCandidate({
             setSpeechConnectionId(nextConn)
             activeScopeRef.current = { ...activeScopeRef.current, connectionId: nextConn }
             void harnessRef.current?.controller.handleContextChange('connection-changed')
-            stopAllPlayback('语音连接已切换，已清理原任务。')
+            stopAllPlayback()
           }}
           onChangeRole={(nextRole) => {
             setActiveRoleId(nextRole)
             activeScopeRef.current = { ...activeScopeRef.current, roleId: nextRole }
             void harnessRef.current?.controller.handleContextChange('role-changed')
-            stopAllPlayback('已切换伙伴并停止当前朗读。')
+            stopAllPlayback()
           }}
           onChangeRoleVoice={(val) => {
             setRoleVoices((prev) => {
@@ -766,14 +737,12 @@ export function DeepSeekSpeechCandidate({
 
         <SpeechChatPreviewCard
           activeCompanionName={activeCompanionName}
-          sessionName={sessionName}
           chatModel={chatModel}
           streamText={streamSegments.join(' ')}
           effectiveTtsMode={effectiveTtsMode}
           playbackChannel={playbackChannel}
           playbackBadgeText={playbackBadgeText}
           effectiveInputEnabled={effectiveInputEnabled}
-          inputMode={inputMode}
           isMicBlockedByError={isMicBlockedByError}
           draftText={draftBySession[sessionName]}
           attachments={attachments}
@@ -789,15 +758,14 @@ export function DeepSeekSpeechCandidate({
           onRemoveAttachment={(idx) => setAttachments((list) => list.filter((_, i) => i !== idx))}
           onStartRecording={handleStartRecording}
           onFinishRecording={() => { void harnessRef.current?.controller.finish() }}
-          onCancelDictation={() => { void harnessRef.current?.controller.cancel() }}
+          onCancelDictation={() => { void harnessRef.current?.controller.cancel('') }}
           onConfirmTailUpload={() => { void harnessRef.current?.controller.confirmTailUpload() }}
           onDiscardTailAndInsert={() => { void harnessRef.current?.controller.discardTailAndInsertRecognized() }}
           onInsertPartial={() => { harnessRef.current?.controller.insertPartialAndReset() }}
-          onSendDemoDraft={() => setFeedbackText('演示草稿未真实发送，保留当前文字供继续验收。')}
+          onSendDemoDraft={() => setFeedbackText('已保留当前草稿。')}
         />
       </div>
 
-      {/* 复用 Foundation ConfirmDialog：首次启用优先提供「边说边转」，可选「结束后转写」，两种模式独立授权 */}
       <ConfirmDialog
         open={consentDialog !== null}
         onClose={() => {
@@ -823,7 +791,7 @@ export function DeepSeekSpeechCandidate({
               value={draftEnableMode}
               onChange={(id) => setDraftEnableMode(id as SpeechInputMode)}
               items={[
-                { id: 'segmented', label: '边说边转（推荐）' },
+                { id: 'segmented', label: '边说边转' },
                 { id: 'whole', label: '结束后转写' },
               ]}
             />
