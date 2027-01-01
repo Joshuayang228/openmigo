@@ -41,14 +41,6 @@ export type SpeechErrorScenario =
   | 'rate-limited'
   | 'non-official-blocked'
 
-export type ConsentDialogKind =
-  | 'input-enable'
-  | 'input-switch-segmented'
-  | 'input-switch-whole'
-  | 'tts'
-  | 'auto-read'
-  | null
-
 export type PlaybackChannel = 'none' | 'manual' | 'audition' | 'auto'
 
 export const SCENE_OPTIONS: readonly { id: SpeechCandidateScene; label: string }[] = [
@@ -130,7 +122,6 @@ export const INITIAL_SECONDARY_DRAFT = '周末计划：'
 export const INITIAL_ATTACHMENTS: readonly ChatFileAttachmentView[] = [
   { id: 'att-speech-1', name: '周报提纲.md', sizeBytes: 2_840 },
 ]
-export const WAVEFORM_BARS = [36, 72, 100, 58, 86, 44, 68] as const
 
 export const SAMPLE_STREAM_RAW = [
   '<think>先整理重点，跳过思考内容。</think>',
@@ -148,13 +139,6 @@ const SAMPLE_SEGMENT_TRANSCRIPTS = [
 ] as const
 
 const SAMPLE_WHOLE_TRANSCRIPT = '下班后顺路买点水果，晚点我们一起对一下安排。'
-
-export function formatDuration(sec: number): string {
-  const clamped = Math.max(0, Math.floor(sec))
-  const mm = String(Math.floor(clamped / 60)).padStart(2, '0')
-  const ss = String(clamped % 60).padStart(2, '0')
-  return `${mm}:${ss}`
-}
 
 function makeSyntheticTone(durationMs: number, amplitude = 0.28): Float32Array {
   const count = Math.round((SPEECH_ASR_TARGET_SAMPLE_RATE * durationMs) / 1000)

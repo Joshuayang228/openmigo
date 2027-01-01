@@ -1,20 +1,19 @@
 /**
- * DeepSeek 语音输入与伙伴朗读 Playground P0 隔离候选（克制精简版）。
+ * DeepSeek 语音输入与伙伴朗读 Playground 隔离故事（单源复用正式共享组件）。
  *
- * 背景：按 mrcap-frontend-ui、frontend-guidelines 与 playground-to-production 打磨首次使用体验：
- *       去除重复说明、冗余状态徽章、工程术语与测试文案，优先用控件、图标与按需反馈表达状态；
- *       完整保留首次启用优先「边说边转」与「结束后转写」独立授权、计费与隐私披露、错误恢复及外置模拟能力。
+ * 背景：步骤 1 在本页验证了精简设置、独立双模式授权与输入框一体化听写；步骤 2 已将共享 UI
+ *       回流为正式单源组件（ModelSpeechSettings、ChatComposer + ChatSpeechDictation、SpeechConsentDialog），
+ *       并移除原有重复样张卡（SpeechSettingsPreviewCard / SpeechChatPreviewCard）。
  * 设计意图：
+ * - 产品舞台全部直接渲染正式共享组件，仅由顶部框外 SpeechSimulatorBar 注入纯内存状态与合成语音流；
  * - 底层直连真实 SpeechRecorder + LocalVadAudioSegmenter + SpeechDictationController（纯内存仿真驱动）；
- * - 顶栏状态槽仅承载跨区块/非显性结果反馈，常规开关与控件切换不重复刷字；
- * - 复用 Foundation ConfirmDialog 与全部基础原语，零真实 IPC/存储/麦克风/朗读/网络副作用。
+ * - 零真实 IPC、存储、麦克风、朗读或外部网络副作用。
  * 关键约束：
- * - 严禁访问 window.electronAPI、localStorage、navigator.mediaDevices、window.speechSynthesis、fetch 或 window.open；
- * - 本轮不触碰生产 ModalShell.tsx，暂在候选侧保留捕获阶段 Escape 拦截（步骤 2 统一收口）。
+ * - 严禁访问 window.electronAPI、localStorage、navigator.mediaDevices、window.speechSynthesis、fetch 或 window.open。
  */
 
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, MicOff, RotateCcw } from 'lucide-react'
+import { type ChangeEvent, type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MicOff, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react'
 import {
   createSpeechSentenceSegmenter,
   DEEPSEEK_SPEECH_VOICES,
@@ -25,13 +24,19 @@ import {
   type SpeechInputMode,
   type SpeechTtsMode,
 } from '../../shared/speech'
-import { type ChatFileAttachmentView } from '../chat/ChatAttachments'
+import { ChatAttachmentTray, type ChatFileAttachmentView } from '../chat/ChatAttachments'
+import { ChatComposer } from '../chat/ChatComposer'
+import { ChatMessageFrame } from '../chat/ChatMessageFrame'
 import { ActionButton } from '../foundation/ActionButton'
+import { Badge } from '../foundation/Badge'
 import { EmptyState } from '../foundation/EmptyState'
 import { ErrorState } from '../foundation/ErrorState'
-import { ConfirmDialog } from '../foundation/ModalShell'
-import { SegmentedControl } from '../foundation/SegmentedControl'
-import { SettingsPageHeader } from '../settings/SettingsFields'
+import { IconButton } from '../foundation/IconButton'
+import { SurfaceCard } from '../foundation/SurfaceCard'
+import { SettingGroup, SettingsPageHeader } from '../settings/SettingsFields'
+import { ChatDictationBar, ChatDictationPreview, ChatMicButton } from '../speech/ChatSpeechDictation'
+import { ModelSpeechSettings } from '../speech/ModelSpeechSettings'
+import { SpeechConsentDialog, type SpeechConsentDialogKind } from '../speech/SpeechConsentDialog'
 import { type SpeechDictationScope, type SpeechDictationSnapshot } from '../../services/speech-dictation-controller'
 import {
   createPlaygroundDictationHarness,
@@ -39,23 +44,21 @@ import {
   INITIAL_ATTACHMENTS,
   INITIAL_DRAFT,
   INITIAL_SECONDARY_DRAFT,
+  OFFICIAL_CONNECTIONS,
   SAMPLE_COMPANIONS,
   SAMPLE_STREAM_RAW,
-  type ConsentDialogKind,
   type PlaybackChannel,
   type PlaygroundDictationHarness,
   type SpeechCandidateScene,
   type SpeechErrorScenario,
   type SpeechLoadingSubScene,
 } from './speech/speech-candidate-fixtures'
-import { SpeechChatPreviewCard } from './speech/SpeechChatPreviewCard'
-import { SpeechSettingsPreviewCard } from './speech/SpeechSettingsPreviewCard'
 import { SpeechSimulatorBar } from './speech/SpeechSimulatorBar'
 
 export type { SpeechCandidateScene, SpeechErrorScenario, SpeechLoadingSubScene }
 
 export interface DeepSeekSpeechCandidateProps {
-  /** 保留与 SurfaceBaselinePanel 宿主一致的实验主题样式契约；待步骤 2 扩展 ConfirmDialog 支持 panelStyle 后透传至弹窗 Portal。 */
+  /** 与 SurfaceBaselinePanel 宿主一致的实验主题样式，透传至共享 SpeechConsentDialog Portal。 */
   panelStyle?: CSSProperties
   initialScene?: SpeechCandidateScene
 }
@@ -86,6 +89,7 @@ const IDLE_DICTATION_SNAPSHOT: SpeechDictationSnapshot = {
 }
 
 export function DeepSeekSpeechCandidate({
+  panelStyle,
   initialScene = 'ready',
 }: DeepSeekSpeechCandidateProps) {
   const [scene, setScene] = useState<SpeechCandidateScene>(initialScene)
@@ -108,7 +112,7 @@ export function DeepSeekSpeechCandidate({
   const [activeRoleId, setActiveRoleId] = useState<string>('lin')
   const [roleVoices, setRoleVoices] = useState<Record<string, DeepSeekSpeechVoiceId>>({ hang: 'tide' })
 
-  const [consentDialog, setConsentDialog] = useState<ConsentDialogKind>(null)
+  const [consentDialog, setConsentDialog] = useState<SpeechConsentDialogKind>(null)
   const [draftEnableMode, setDraftEnableMode] = useState<SpeechInputMode>('segmented')
   const [pendingConsentAction, setPendingConsentAction] = useState<'audition' | 'tts-deepseek' | null>(null)
 
@@ -184,20 +188,6 @@ export function DeepSeekSpeechCandidate({
       }
     }
   }, [clearDemoTimer])
-
-  useEffect(() => {
-    if (consentDialog === null) return
-    const handleCaptureKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      event.stopImmediatePropagation()
-      setConsentDialog(null)
-      setPendingConsentAction(null)
-    }
-    window.addEventListener('keydown', handleCaptureKeyDown, { capture: true })
-    return () => window.removeEventListener('keydown', handleCaptureKeyDown, { capture: true })
-  }, [consentDialog])
 
   const hasOfficialConnection = scene !== 'empty' && !(scene === 'error' && errorScenario === 'non-official-blocked')
   const isMicBlockedByError =
@@ -495,53 +485,7 @@ export function DeepSeekSpeechCandidate({
   }
 
   const activeError = ERROR_SCENARIO_COPY[errorScenario]
-  const consentMeta = (() => {
-    if (consentDialog === 'input-enable') {
-      return draftEnableMode === 'segmented'
-        ? {
-            title: '开启语音输入',
-            description: '停顿后会将音频分段上传至 DeepSeek 官方转写，按每段时长计费。录音中可随时取消，已上传片段无法撤回。',
-            confirmLabel: '开启边说边转',
-            cancelLabel: '暂不开启',
-          }
-        : {
-            title: '开启语音输入',
-            description: '停录后会将整段音频上传至 DeepSeek 官方转写，按时长计费；达 2 分钟上限先等你确认。已上传内容无法撤回。',
-            confirmLabel: '开启整段转写',
-            cancelLabel: '暂不开启',
-          }
-    }
-    if (consentDialog === 'input-switch-segmented') {
-      return {
-        title: '开启边说边转',
-        description: '录音期间会在自然停顿处分段上传至 DeepSeek 官方转写并按段计费，取消无法撤回已上传片段。',
-        confirmLabel: '开启边说边转',
-        cancelLabel: '保持当前模式',
-      }
-    }
-    if (consentDialog === 'input-switch-whole') {
-      return {
-        title: '切换为结束后转写',
-        description: '停录后整段上传至 DeepSeek 官方转写并按时长计费，达 2 分钟上限先等你确认。',
-        confirmLabel: '切换为结束后转写',
-        cancelLabel: '保持当前模式',
-      }
-    }
-    if (consentDialog === 'tts') {
-      return {
-        title: '启用 DeepSeek 朗读',
-        description: '朗读与试听会将正文发送至 DeepSeek 官方合成语音，按字符计费。可随时停止或切回免费系统朗读。',
-        confirmLabel: pendingConsentAction === 'audition' ? '确认并试听' : '启用 DeepSeek 朗读',
-        cancelLabel: '暂不启用',
-      }
-    }
-    return {
-      title: '开启新回复自动朗读',
-      description: '开启后当前会话的每条新回复都会自动请求云端朗读并持续产生费用，可随时关闭或撤销授权。',
-      confirmLabel: '开启自动朗读',
-      cancelLabel: '暂不开启',
-    }
-  })()
+  const currentDraft = draftBySession[sessionName]
 
   // 仅在播放中按需显示状态徽章，空闲时不贴「未朗读」标签
   const playbackBadgeText = playbackChannel === 'none'
@@ -693,15 +637,19 @@ export function DeepSeekSpeechCandidate({
           />
         )}
 
-        <SpeechSettingsPreviewCard
-          hasOfficialConnection={hasOfficialConnection}
+        {/* 单源复用正式 ModelSpeechSettings */}
+        <ModelSpeechSettings
+          showGroupHeader={false}
+          showEmptyNotice={false}
+          officialConnections={hasOfficialConnection ? OFFICIAL_CONNECTIONS : []}
+          companions={SAMPLE_COMPANIONS}
           effectiveInputEnabled={effectiveInputEnabled}
           inputMode={inputMode}
           effectiveTtsMode={effectiveTtsMode}
           showCloudVoiceSettings={showCloudVoiceSettings}
           defaultVoice={defaultVoice}
           effectiveAutoReadEnabled={effectiveAutoReadEnabled}
-          playbackChannel={playbackChannel}
+          isAuditioning={playbackChannel === 'audition'}
           speechConnectionId={speechConnectionId}
           activeRoleId={activeRoleId}
           roleVoices={roleVoices}
@@ -735,69 +683,111 @@ export function DeepSeekSpeechCandidate({
           onRevokeCloudConsents={handleRevokeCloudConsents}
         />
 
-        <SpeechChatPreviewCard
-          activeCompanionName={activeCompanionName}
-          chatModel={chatModel}
-          streamText={streamSegments.join(' ')}
-          effectiveTtsMode={effectiveTtsMode}
-          playbackChannel={playbackChannel}
-          playbackBadgeText={playbackBadgeText}
-          effectiveInputEnabled={effectiveInputEnabled}
-          isMicBlockedByError={isMicBlockedByError}
-          draftText={draftBySession[sessionName]}
-          attachments={attachments}
-          dictation={dictation}
-          onManualRead={handleManualRead}
-          onChangeDraft={(next) => {
-            setDraftBySession((prev) => {
-              const updated = { ...prev, [sessionName]: next }
-              draftBySessionRef.current = updated
-              return updated
-            })
-          }}
-          onRemoveAttachment={(idx) => setAttachments((list) => list.filter((_, i) => i !== idx))}
-          onStartRecording={handleStartRecording}
-          onFinishRecording={() => { void harnessRef.current?.controller.finish() }}
-          onCancelDictation={() => { void harnessRef.current?.controller.cancel('') }}
-          onConfirmTailUpload={() => { void harnessRef.current?.controller.confirmTailUpload() }}
-          onDiscardTailAndInsert={() => { void harnessRef.current?.controller.discardTailAndInsertRecognized() }}
-          onInsertPartial={() => { harnessRef.current?.controller.insertPartialAndReset() }}
-          onSendDemoDraft={() => setFeedbackText('已保留当前草稿。')}
-        />
+        {/* 单源复用正式 ChatMessageFrame + ChatComposer + ChatDictationPreview/Bar/Mic */}
+        <SettingGroup title="对话">
+          <SurfaceCard className="space-y-4" data-testid="speech-chat-preview-card">
+            <div data-testid="speech-playback-card">
+              <ChatMessageFrame
+                role="assistant"
+                name={activeCompanionName}
+                previewTimeLabel="刚刚"
+                statusSlot={playbackBadgeText ? <Badge tone="accent">{playbackBadgeText}</Badge> : undefined}
+                actions={(
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <IconButton
+                      label={playbackChannel === 'manual' ? '停止朗读' : '朗读回复'}
+                      title={playbackChannel === 'manual' ? '停止朗读' : '朗读'}
+                      data-testid="speech-message-speaker-btn"
+                      disabled={effectiveTtsMode === 'off'}
+                      onClick={handleManualRead}
+                    >
+                      {effectiveTtsMode === 'off' ? (
+                        <VolumeX size={16} strokeWidth={1.7} />
+                      ) : playbackChannel === 'manual' ? (
+                        <Square size={14} strokeWidth={1.7} />
+                      ) : (
+                        <Volume2 size={16} strokeWidth={1.7} />
+                      )}
+                    </IconButton>
+                  </div>
+                )}
+              >
+                <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                  {streamSegments.join(' ')}
+                </p>
+              </ChatMessageFrame>
+            </div>
+
+            <ChatComposer
+              cardTestId="speech-input-card"
+              toolbarTestId="speech-composer-bar"
+              sendTestId="speech-send-btn"
+              inputFocusRing="card"
+              attachDisabled
+              approvalControl={null}
+              modelLabel={chatModel}
+              sendDisabled={!currentDraft.trim()}
+              prefix={(
+                <ChatAttachmentTray
+                  testId="speech-attachment-tray"
+                  images={[]}
+                  files={attachments}
+                  onRemoveFile={(idx) => setAttachments((list) => list.filter((_, i) => i !== idx))}
+                />
+              )}
+              dictationPreview={<ChatDictationPreview dictation={dictation} />}
+              micControl={(
+                <ChatMicButton
+                  disabled={!effectiveInputEnabled || isMicBlockedByError}
+                  onClick={handleStartRecording}
+                />
+              )}
+              activeToolbarOverride={dictation.phase !== 'idle' ? (
+                <ChatDictationBar
+                  dictation={dictation}
+                  onFinishRecording={() => { void harnessRef.current?.controller.finish() }}
+                  onCancelDictation={() => { void harnessRef.current?.controller.cancel('') }}
+                  onConfirmTailUpload={() => { void harnessRef.current?.controller.confirmTailUpload() }}
+                  onDiscardTailAndInsert={() => { void harnessRef.current?.controller.discardTailAndInsertRecognized() }}
+                  onInsertPartial={() => { harnessRef.current?.controller.insertPartialAndReset() }}
+                />
+              ) : undefined}
+              inputProps={{
+                rows: 2,
+                'aria-label': '消息草稿',
+                'data-testid': 'speech-draft-textarea',
+                value: currentDraft,
+                placeholder: `和${activeCompanionName}说说…`,
+                onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
+                  const next = event.target.value
+                  setDraftBySession((prev) => {
+                    const updated = { ...prev, [sessionName]: next }
+                    draftBySessionRef.current = updated
+                    return updated
+                  })
+                },
+              }}
+              onAttach={() => {}}
+              onImageGenerate={() => {}}
+              onSend={() => setFeedbackText('已保留当前草稿。')}
+            />
+          </SurfaceCard>
+        </SettingGroup>
       </div>
 
-      <ConfirmDialog
-        open={consentDialog !== null}
+      {/* 单源复用正式 SpeechConsentDialog */}
+      <SpeechConsentDialog
+        kind={consentDialog}
+        draftEnableMode={draftEnableMode}
+        onChangeDraftEnableMode={setDraftEnableMode}
+        ttsIntent={pendingConsentAction}
+        panelStyle={panelStyle}
         onClose={() => {
           setConsentDialog(null)
           setPendingConsentAction(null)
         }}
         onConfirm={handleConfirmConsent}
-        title={consentMeta.title}
-        description={consentMeta.description}
-        icon={<AlertTriangle size={16} strokeWidth={1.7} />}
-        tone="warning"
-        confirmLabel={consentMeta.confirmLabel}
-        cancelLabel={consentMeta.cancelLabel}
-        closeOnBackdrop={false}
-        closeOnEscape={false}
-        testId="speech-consent-modal"
-      >
-        {consentDialog === 'input-enable' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1" data-testid="speech-consent-mode-picker">
-            <span className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>转写方式</span>
-            <SegmentedControl
-              ariaLabel="首次启用转写方式"
-              value={draftEnableMode}
-              onChange={(id) => setDraftEnableMode(id as SpeechInputMode)}
-              items={[
-                { id: 'segmented', label: '边说边转' },
-                { id: 'whole', label: '结束后转写' },
-              ]}
-            />
-          </div>
-        )}
-      </ConfirmDialog>
+      />
     </div>
   )
 }

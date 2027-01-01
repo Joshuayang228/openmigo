@@ -42,11 +42,12 @@ export function ModalShell({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
+        event.stopPropagation()
         onClose()
       }
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [open, closeOnEscape, onClose])
 
   if (!open) return null
@@ -114,6 +115,7 @@ export interface ConfirmDialogProps {
   footerLeft?: ReactNode
   testId?: string
   maxWidthClassName?: string
+  panelStyle?: CSSProperties
   children?: ReactNode
 }
 
@@ -141,6 +143,7 @@ export function ConfirmDialog({
   footerLeft,
   testId,
   maxWidthClassName = 'max-w-[440px]',
+  panelStyle,
   children,
 }: ConfirmDialogProps) {
   const iconColor = tone === 'danger'
@@ -158,6 +161,7 @@ export function ConfirmDialog({
       closeOnEscape={closeOnEscape}
       testId={testId}
       panelClassName={`${maxWidthClassName} p-5 shadow-xl`}
+      panelStyle={panelStyle}
     >
       <div className="space-y-4">
         <div className="flex items-start gap-3">

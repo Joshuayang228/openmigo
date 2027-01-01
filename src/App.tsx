@@ -69,6 +69,8 @@ import { PermissionConfirmCard } from './components/chat/PermissionConfirmCard'
 import { ColdStartOnboardingModal, type OnboardingModalStep } from './components/ColdStartOnboardingModal'
 import { buildChatWelcomeSuggestions, ChatWelcome } from './components/chat/ChatWelcome'
 import { ChatComposer } from './components/chat/ChatComposer'
+import { useFormalChatSpeech } from './components/chat/useFormalChatSpeech'
+import { ChatDictationBar, ChatDictationPreview, ChatMicButton, ChatSpeechPlaybackBadge, ChatSpeechSpeakerButton } from './components/speech/ChatSpeechDictation'
 import { ChatAnnotationChip } from './components/chat/ChatAnnotationChip'
 import type { AnnotationQueueItem } from './components/chat/right-dock/preview/annotation-format'
 import {
@@ -93,7 +95,7 @@ import { ImagePreviewImage } from './components/foundation/ImagePreviewImage'
 import { TextField } from './components/foundation/TextField'
 import { Tooltip } from './components/foundation/Tooltip'
 import {
-  ArrowUp, ListTree, Target, Volume2, Paperclip,
+  ArrowUp, ListTree, Target, Paperclip,
   Folder, FolderOpen, Ban, PanelRight,
   ChevronDown, Sparkles,
   Copy, Check, X, Pencil, RefreshCw, GitBranch, Trash2,
@@ -738,12 +740,16 @@ function App() {
     await useSessionStore.getState().loadSessions()
   }, [])
 
+  const chatSpeech = useFormalChatSpeech({ activeSessionId, activeRoleId, activeView, input, setInput, inputRef, toast })
+  const handleSpeechSessionReset = chatSpeech.handleSessionReset
+
   const resetLocalSessionDraft = useCallback(() => {
     autoOpenedArtifactsRef.current.clear()
     manualAbortRef.current = false
     setGoalMode(false)
     setInput('')
-  }, [])
+    handleSpeechSessionReset()
+  }, [handleSpeechSessionReset])
 
   const createNewSession = useCallback(() => {
     useSessionStore.getState().createNewSession({ onReset: resetLocalSessionDraft })
@@ -1041,15 +1047,6 @@ function App() {
     toast(reason, 'warning')
   }, [toast])
 
-  const speakText = useCallback((text: string) => {
-    if (!window.speechSynthesis) return
-    window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'zh-CN'
-    utterance.rate = 1.1
-    window.speechSynthesis.speak(utterance)
-  }, [])
-
   const executeSlashCommand = async (item: SlashCommandItem, args = '') => {
     setSlashDismissed(false)
     if (item.group === 'skill') {
@@ -1228,9 +1225,12 @@ function App() {
         }
         useSessionStore.getState().setSessions((prev) => [summary, ...prev.filter((item) => item.id !== summary.id)])
       },
-      onStartTurn: () => {
+      onStartTurn: (sid) => {
         autoOpenedArtifactsRef.current.clear()
+        chatSpeech.onTurnStart(sid)
       },
+      onVisibleTextDelta: chatSpeech.onVisibleTextDelta,
+      onTurnEnd: chatSpeech.onTurnEnd,
       onExecutionModeChanged: handleExecutionModeChanged,
       onReloadSessions: loadSessions,
       api: {
@@ -1269,6 +1269,7 @@ function App() {
       : !e.shiftKey
     if (shouldSend) {
       e.preventDefault()
+      if (chatSpeech.dictation.phase !== 'idle') return
       void sendMessage()
     }
   }
@@ -1539,9 +1540,13 @@ function App() {
           )
         })()}
         modelLabel={currentModel || '未配置模型'}
+        dictationPreview={<ChatDictationPreview dictation={chatSpeech.dictation} />}
+        micControl={chatSpeech.effectiveInputEnabled ? <ChatMicButton disabled={false} onClick={chatSpeech.startRecording} /> : undefined}
+        activeToolbarOverride={chatSpeech.dictation.phase !== 'idle' ? <ChatDictationBar {...chatSpeech.dictationBarProps} /> : undefined}
         onSend={() => { void sendMessage() }}
         onStop={() => {
           manualAbortRef.current = true
+          chatSpeech.stopAllForAbort()
           void window.electronAPI.chat.abort(activeSessionId || undefined)
         }}
         onAttach={() => {
@@ -2347,6 +2352,13 @@ function App() {
                       showUserAvatar={false}
                       timestamp={msg.timestamp}
                       editing={isUser && editingMsgId === msg.id}
+                      statusSlot={!isUser && (chatSpeech.isMessageSpeaking(msg.id) || ((isLastAssistantMsg || isRunStreaming) && chatSpeech.isAutoReadingSession)) ? (
+                        <ChatSpeechPlaybackBadge
+                          label={chatSpeech.playbackSnapshot.mode === 'deepseek' ? `${chatSpeech.playbackSnapshot.purpose === 'auto' ? '自动朗读' : '云端朗读'} · ${chatSpeech.activeVoiceLabel(messageRoleId)}` : '系统朗读'}
+                          showStop={chatSpeech.playbackSnapshot.purpose === 'auto'}
+                          onStop={chatSpeech.stopPlayback}
+                        />
+                      ) : undefined}
                       actions={isUser ? (
                         editingMsgId === msg.id ? null : (
                           <div data-testid="chat-message-actions" className="absolute -bottom-7 right-1 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
@@ -2368,13 +2380,17 @@ function App() {
                           </div>
                         )
                       ) : isRunStreaming ? null : (
-                        <div data-testid="chat-message-actions" className={`absolute -bottom-7 left-0 flex items-center gap-1.5 transition group-hover:opacity-100 group-focus-within:opacity-100 ${isLastAssistantMsg ? 'opacity-65' : 'opacity-0'}`}>
+                        <div data-testid="chat-message-actions" className={`absolute -bottom-7 left-0 flex items-center gap-1.5 transition group-hover:opacity-100 group-focus-within:opacity-100 ${isLastAssistantMsg || chatSpeech.isMessageSpeaking(msg.id) ? 'opacity-65' : 'opacity-0'}`}>
                           {msg.content && (
                             <>
                               <MsgBtn onClick={() => copyToClipboard(msg.content, msg.id)} title="复制">
                                 {copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
                               </MsgBtn>
-                              <MsgBtn onClick={() => speakText(msg.content)} title="朗读"><Volume2 size={14} /></MsgBtn>
+                              <ChatSpeechSpeakerButton
+                                ttsMode={chatSpeech.effectiveTtsMode}
+                                speaking={chatSpeech.isMessageSpeaking(msg.id)}
+                                onClick={() => chatSpeech.toggleSpeakMessage(msg.id, msg.content, messageRoleId)}
+                              />
                               {isLastAssistantMsg && (
                                 <MsgBtn onClick={() => regenerateLastResponse()} title="重新生成"><RefreshCw size={14} /></MsgBtn>
                               )}

@@ -125,6 +125,17 @@ async function installControlledFormalElectronStub(page: Page, opts?: { failNext
       webSearchProvider: 'deepseek',
       webSearchApiKeyConfigured: 'false',
       mcpServers: '[]',
+      speechConnectionId: '',
+      speechInputEnabled: 'false',
+      speechInputMode: 'segmented',
+      speechInputCloudConsent: 'false',
+      speechInputSegmentedConsent: 'false',
+      speechTtsMode: 'system',
+      speechTtsCloudConsent: 'false',
+      speechAutoReadEnabled: 'false',
+      speechAutoReadConsent: 'false',
+      speechDefaultVoice: 'stella',
+      speechVoiceByRole: '{}',
     }
     const setLog: Array<{ key: string; value: string; failed: boolean }> = []
     let failSet = Boolean(options?.failNextSet)
@@ -296,6 +307,31 @@ async function installControlledFormalElectronStub(page: Page, opts?: { failNext
       },
       debug: {
         tools: async () => [],
+      },
+      speech: {
+        getStatus: async () => ({
+          ready: false,
+          connectionId: store.speechConnectionId || '',
+          connectionName: '',
+          officialConnections: [],
+          reason: 'unselected',
+          inputEnabled: store.speechInputEnabled === 'true',
+          inputMode: store.speechInputMode === 'whole' ? 'whole' : 'segmented',
+          inputCloudConsent: store.speechInputCloudConsent === 'true',
+          inputSegmentedConsent: store.speechInputSegmentedConsent === 'true',
+          ttsMode: (store.speechTtsMode || 'system') as 'system' | 'deepseek' | 'off',
+          ttsCloudConsent: store.speechTtsCloudConsent === 'true',
+          autoReadEnabled: store.speechAutoReadEnabled === 'true',
+          autoReadConsent: store.speechAutoReadConsent === 'true',
+          defaultVoice: store.speechDefaultVoice === 'tide' ? 'tide' : 'stella',
+          voiceByRole: JSON.parse(store.speechVoiceByRole || '{}'),
+        }),
+        getMicPermission: async () => ({ platform: 'darwin', status: 'granted', canRequest: true }),
+        prepareMicCapture: async () => ({ platform: 'darwin', status: 'granted', canRequest: true, armed: false, error: '未开启语音输入' }),
+        asr: async () => ({ ok: false, taskId: 'stub', sessionId: 'stub', code: 'UNCONFIGURED', error: '未配置' }),
+        tts: async () => ({ ok: false, taskId: 'stub', sessionId: 'stub', code: 'UNCONFIGURED', error: '未配置' }),
+        cancel: async () => ({ ok: true, cancelledTaskIds: [] }),
+        onTtsEvent: () => noop,
       },
     }
   }, opts ?? {})

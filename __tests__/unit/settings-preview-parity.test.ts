@@ -49,6 +49,7 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
       'src/components/settings/AppearanceSettingsContent.tsx',
       'src/components/settings/CompanionSettingsContent.tsx',
       'src/components/settings/ModelRoutingSettings.tsx',
+      'src/components/speech/ModelSpeechSettings.tsx',
       'src/components/settings/ModelAdvancedSettings.tsx',
       'src/components/settings/WebSearchSettingsCard.tsx',
       'src/components/settings/PermissionSettingsContent.tsx',
@@ -86,6 +87,7 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
     expect(wbRendered.get(resolve('src/components/settings/AppearanceSettingsContent.tsx'))?.has('AppearanceSettingsContent')).toBe(true)
     expect(wbRendered.get(resolve('src/components/settings/CompanionSettingsContent.tsx'))?.has('CompanionSettingsContent')).toBe(true)
     expect(wbRendered.get(resolve('src/components/settings/ModelRoutingSettings.tsx'))?.has('ModelRoutingSettings')).toBe(true)
+    expect(wbRendered.get(resolve('src/components/speech/ModelSpeechSettings.tsx'))?.has('ModelSpeechSettings')).toBe(true)
     expect(wbRendered.get(resolve('src/components/settings/ModelAdvancedSettings.tsx'))?.has('ModelAdvancedSettings')).toBe(true)
     expect(wbRendered.get(resolve('src/components/settings/WebSearchSettingsCard.tsx'))?.has('WebSearchSettingsCard')).toBe(true)
     expect(wbRendered.get(resolve('src/components/settings/PermissionSettingsContent.tsx'))?.has('PermissionSettingsContent')).toBe(true)
@@ -136,6 +138,9 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
 
     const isolatedFiles = [
       'src/components/settings/SettingsWorkbench.tsx',
+      'src/components/speech/ModelSpeechSettings.tsx',
+      'src/components/speech/SpeechConsentDialog.tsx',
+      'src/components/speech/ChatSpeechDictation.tsx',
       'src/components/playground/SettingsExperienceCandidate.tsx',
       'src/components/playground/ChatDisplayCandidate.tsx',
       'src/components/playground/MacArchitectureCandidate.tsx',
@@ -164,6 +169,18 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
     expect(UI_COMPONENT_REGISTRY['layout.settings-workbench']).toMatchObject({
       status: 'adopted',
       sourcePath: 'src/components/settings/SettingsWorkbench.tsx',
+    })
+    expect(UI_COMPONENT_REGISTRY['layout.model-speech-settings']).toMatchObject({
+      status: 'adopted',
+      sourcePath: 'src/components/speech/ModelSpeechSettings.tsx',
+    })
+    expect(UI_COMPONENT_REGISTRY['state.speech-consent-dialog']).toMatchObject({
+      status: 'adopted',
+      sourcePath: 'src/components/speech/SpeechConsentDialog.tsx',
+    })
+    expect(UI_COMPONENT_REGISTRY['layout.chat-speech-dictation']).toMatchObject({
+      status: 'adopted',
+      sourcePath: 'src/components/speech/ChatSpeechDictation.tsx',
     })
     expect(UI_COMPONENT_REGISTRY['layout.deepseek-speech-candidate']).toMatchObject({
       status: 'playground',
@@ -208,5 +225,40 @@ describe('设置九区与 Playground 同源及隔离门禁', () => {
     expect(inspect('src/components/playground/MacArchitectureCandidate.tsx').get(resolve(bannerPath))?.has('MacArchStartupBanner')).toBe(true)
     expect(inspect('src/components/settings/AboutSettingsContent.tsx').get(resolve(aboutSectionPath))?.has('MacArchAboutSection')).toBe(true)
     expect(inspect('src/components/playground/MacArchitectureCandidate.tsx').get(resolve(aboutSectionPath))?.has('MacArchAboutSection')).toBe(true)
+  })
+
+  it('正式入口与 Playground 语音故事单源复用 ModelSpeechSettings、ChatComposer、ChatSpeechDictation 与 SpeechConsentDialog', () => {
+    const speechSettingsPath = 'src/components/speech/ModelSpeechSettings.tsx'
+    const speechConsentPath = 'src/components/speech/SpeechConsentDialog.tsx'
+    const speechDictationPath = 'src/components/speech/ChatSpeechDictation.tsx'
+    const composerPath = 'src/components/chat/ChatComposer.tsx'
+    const { inspect } = collectRenderedSymbols([
+      'src/components/settings/SettingsWorkbench.tsx',
+      'src/components/SettingsPanel.tsx',
+      'src/components/playground/SettingsExperienceCandidate.tsx',
+      'src/components/playground/DeepSeekSpeechCandidate.tsx',
+      'src/App.tsx',
+      speechSettingsPath,
+      speechConsentPath,
+      speechDictationPath,
+      composerPath,
+    ])
+
+    expect(inspect('src/components/settings/SettingsWorkbench.tsx').get(resolve(speechSettingsPath))?.has('ModelSpeechSettings')).toBe(true)
+    expect(inspect('src/components/playground/DeepSeekSpeechCandidate.tsx').get(resolve(speechSettingsPath))?.has('ModelSpeechSettings')).toBe(true)
+
+    expect(inspect('src/components/SettingsPanel.tsx').get(resolve(speechConsentPath))?.has('SpeechConsentDialog')).toBe(true)
+    expect(inspect('src/components/playground/SettingsExperienceCandidate.tsx').get(resolve(speechConsentPath))?.has('SpeechConsentDialog')).toBe(true)
+    expect(inspect('src/components/playground/DeepSeekSpeechCandidate.tsx').get(resolve(speechConsentPath))?.has('SpeechConsentDialog')).toBe(true)
+
+    expect(inspect('src/App.tsx').get(resolve(composerPath))?.has('ChatComposer')).toBe(true)
+    expect(inspect('src/components/playground/DeepSeekSpeechCandidate.tsx').get(resolve(composerPath))?.has('ChatComposer')).toBe(true)
+
+    for (const host of ['src/App.tsx', 'src/components/playground/DeepSeekSpeechCandidate.tsx']) {
+      const dictationSymbols = inspect(host).get(resolve(speechDictationPath))
+      expect(dictationSymbols?.has('ChatDictationPreview')).toBe(true)
+      expect(dictationSymbols?.has('ChatDictationBar')).toBe(true)
+      expect(dictationSymbols?.has('ChatMicButton')).toBe(true)
+    }
   })
 })

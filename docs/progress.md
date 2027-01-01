@@ -1,5 +1,7 @@
 # 项目进度
 
+2026-12-31 完成「DeepSeek 语音输入与伙伴朗读」[施工合同](./requirements/deepseek-speech.md)步骤 2 正式回流与单源共享（2027-01-01 补验真实合成、整段与分段识别，设备验证范围见质量记录）：抽出零副作用单源共享组件 `src/components/speech/{ModelSpeechSettings,SpeechConsentDialog,ChatSpeechDictation}.tsx`，增强 Foundation `ModalShell`（捕获阶段 Esc + `ConfirmDialog` `panelStyle`）与 `ChatComposer` 听写插槽；正式「设置 → 模型 → 语音」经 `SettingsWorkbench` 同步落地并保持九区同源，正式 Chat 经 `src/services/speech-runtime.ts` + `src/components/chat/useFormalChatSpeech.ts` + `chat-send-service.ts` 完整接线双模式听写、消息喇叭（替换原 `window.speechSynthesis` 直调）、前台流式自动朗读、试听/录播互斥与全生命周期清理；Playground `DeepSeekSpeechCandidate` 移除重复候选卡（删除 `SpeechSettingsPreviewCard.tsx` / `SpeechChatPreviewCard.tsx`）并直接复用正式共享组件，同步产品体验与组件注册表，通过双端类型检查、资产/AST 门禁、10 组定向单测（208/208）、正式语音明暗宽窄 E2E（5/5，截图存证于 `var/verification/speech-prod/` 并完成实图自审）、Playground 语音 E2E（4/4）与设置九区同源 E2E（7/7）。
+
 2026-12-31 完成 DeepSeek 语音分段 Playground P0 候选精简打磨（仅改候选与 E2E，正式 UI 与服务不变）：去除产品画布测试/工程/预览文案、静态「未朗读」标签及听写区重复计数/重复报错，改用控件、图标与按需单处反馈；保留双模式独立授权披露、错误恢复、可访问名称与外置模拟能力，明暗宽窄 4 组 E2E 全过并输出 28 张截图至 `var/verification/ds-lean-final/` 完成实图自审。
 
 2026-12-31 完成前端专项 81 项既存 UI 失败逐组定位与修复：修复 `ReviewPanel` 切会话/新对话未清旧审阅焦点、`SideChatPanel` 切父会话未清草稿与旧消息及卸载期 `chat.abort` 空值崩溃、`AssetsPanel` / `WorldDetailsPanel` / `WorldContactsPanel` SWR 静默重验吞掉读取失败与角色不匹配 3 类真实缺陷，并按已批准实现与提交历史同步 `chat.test.ts` 中模型设置、输入框/欢迎屏、工作区、人物世界与 Debug/记忆/Skills 契约断言；定向复测 85/85 通过（含 81 项原失败与 4 项衣柜 `late` 同族回归），同步通过 `typecheck`、`audit:all`、`assets:check`、`eslint`、`build` 与 `docs:check`，全量验收与提交待协调者执行。

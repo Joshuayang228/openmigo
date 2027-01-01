@@ -1,9 +1,14 @@
 /**
- * DeepSeek 语音 Playground 设置卡（模型 → 语音）。
+ * 模型 → 语音设置卡（正式 SettingsWorkbench 与 Playground 语音候选唯一共享源）。
  *
- * 背景：按前端规范极简克制原则收口设置项：只保留计费/风险等删不掉的一行提示，
- *       控件本身已自明的状态不重复写说明小字；云端音色与自动朗读按需展开，
- *       连接、伙伴音色与撤销授权收纳进 Foundation Disclosure「高级」。
+ * 背景：步骤 1 已在 Playground 打磨并验收精简语音设置卡（云端音色按需展开，连接/伙伴音色/撤权归入
+ *       Foundation Disclosure「高级」，默认系统朗读、语音输入与自动朗读关闭）。步骤 2 回流正式
+ *       「设置 → 模型」时，必须由单一纯 UI 组件同时驱动正式设置、设置九区预览与语音实验候选，彻底消除双份拷贝。
+ * 设计意图：保持纯受控 props、零 IPC/存储/音频副作用；无 DeepSeek 官方连接时通过行内引导明确说明
+ *           需添加官方连接，同时保留免费系统朗读与禁用态云端控件。
+ * 关键约束：
+ * - 严禁直接访问 window.electronAPI、localStorage、fetch、navigator.mediaDevices 或 window.speechSynthesis；
+ * - testIdPrefix 默认为空串，正式设置与语音实验候选沿用稳定 `speech-*` testId，九区预览透传 `settings-candidate-`。
  */
 
 import { Play, Square } from 'lucide-react'
@@ -12,24 +17,41 @@ import {
   type DeepSeekSpeechVoiceId,
   type SpeechInputMode,
   type SpeechTtsMode,
-} from '../../../shared/speech'
-import { ActionButton } from '../../foundation/ActionButton'
-import { Disclosure } from '../../foundation/Disclosure'
-import { SegmentedControl } from '../../foundation/SegmentedControl'
-import { SelectField } from '../../foundation/SelectField'
-import { SurfaceCard } from '../../foundation/SurfaceCard'
-import { SettingRow, SettingSwitch } from '../../settings/SettingsFields'
-import { OFFICIAL_CONNECTIONS, SAMPLE_COMPANIONS, type PlaybackChannel } from './speech-candidate-fixtures'
+} from '../../shared/speech'
+import { ActionButton } from '../foundation/ActionButton'
+import { Disclosure } from '../foundation/Disclosure'
+import { InlineNotice } from '../foundation/InlineNotice'
+import { SegmentedControl } from '../foundation/SegmentedControl'
+import { SelectField } from '../foundation/SelectField'
+import { SurfaceCard } from '../foundation/SurfaceCard'
+import { SettingGroup, SettingRow, SettingSwitch } from '../settings/SettingsFields'
 
-export interface SpeechSettingsPreviewCardProps {
-  hasOfficialConnection: boolean
+interface SpeechConnectionOption {
+  id: string
+  label: string
+}
+
+interface SpeechCompanionOption {
+  id: string
+  name: string
+}
+
+export interface ModelSpeechSettingsProps {
+  /** 是否在外部包裹 SettingGroup（title="语音"）；SettingsWorkbench 开启，独立页头场景关闭。 */
+  showGroupHeader?: boolean
+  /** 当无官方 DeepSeek 连接时是否在卡片内显示精简引导条；独立 EmptyState 场景可关闭避免重复。 */
+  showEmptyNotice?: boolean
+  onGuideOfficialConnection?: () => void
+  testIdPrefix?: string
+  officialConnections: readonly SpeechConnectionOption[]
+  companions: readonly SpeechCompanionOption[]
   effectiveInputEnabled: boolean
   inputMode: SpeechInputMode
   effectiveTtsMode: SpeechTtsMode
   showCloudVoiceSettings: boolean
   defaultVoice: DeepSeekSpeechVoiceId
   effectiveAutoReadEnabled: boolean
-  playbackChannel: PlaybackChannel
+  isAuditioning: boolean
   speechConnectionId: string
   activeRoleId: string
   roleVoices: Record<string, DeepSeekSpeechVoiceId>
@@ -46,15 +68,20 @@ export interface SpeechSettingsPreviewCardProps {
   onRevokeCloudConsents: () => void
 }
 
-export function SpeechSettingsPreviewCard({
-  hasOfficialConnection,
+export function ModelSpeechSettings({
+  showGroupHeader = true,
+  showEmptyNotice = true,
+  onGuideOfficialConnection,
+  testIdPrefix = '',
+  officialConnections,
+  companions,
   effectiveInputEnabled,
   inputMode,
   effectiveTtsMode,
   showCloudVoiceSettings,
   defaultVoice,
   effectiveAutoReadEnabled,
-  playbackChannel,
+  isAuditioning,
   speechConnectionId,
   activeRoleId,
   roleVoices,
@@ -69,15 +96,40 @@ export function SpeechSettingsPreviewCard({
   onChangeRole,
   onChangeRoleVoice,
   onRevokeCloudConsents,
-}: SpeechSettingsPreviewCardProps) {
-  return (
-    <SurfaceCard className="space-y-4" data-testid="speech-settings-card">
+}: ModelSpeechSettingsProps) {
+  const hasOfficialConnection = officialConnections.length > 0
+  const resolvedRoleId = companions.some((item) => item.id === activeRoleId)
+    ? activeRoleId
+    : (companions[0]?.id ?? activeRoleId)
+
+  const card = (
+    <SurfaceCard className="space-y-4" data-testid={`${testIdPrefix}speech-settings-card`}>
+      {!hasOfficialConnection && showEmptyNotice && (
+        <div data-testid={`${testIdPrefix}speech-empty-official-notice`}>
+          <InlineNotice
+            tone="info"
+            action={onGuideOfficialConnection ? (
+              <ActionButton
+                size="sm"
+                variant="default"
+                data-testid={`${testIdPrefix}speech-empty-guide-btn`}
+                onClick={onGuideOfficialConnection}
+              >
+                添加官方连接
+              </ActionButton>
+            ) : undefined}
+          >
+            需在上方添加 DeepSeek 官方连接后才可开启云端语音；系统朗读仍可免费使用。
+          </InlineNotice>
+        </div>
+      )}
+
       <SettingSwitch
         label="语音输入"
         description="按录音时长计费，结果插入草稿。"
         checked={effectiveInputEnabled}
         disabled={!hasOfficialConnection}
-        testId="speech-input-switch"
+        testId={`${testIdPrefix}speech-input-switch`}
         onChange={onToggleInput}
       />
 
@@ -85,7 +137,7 @@ export function SpeechSettingsPreviewCard({
         <div
           className="border-t pt-4"
           style={{ borderColor: 'var(--border-subtle)' }}
-          data-testid="speech-input-mode-row"
+          data-testid={`${testIdPrefix}speech-input-mode-row`}
         >
           <SettingRow
             label="转写模式"
@@ -123,7 +175,7 @@ export function SpeechSettingsPreviewCard({
         <div
           className="space-y-4 border-t pt-4"
           style={{ borderColor: 'var(--border-subtle)' }}
-          data-testid="speech-cloud-options"
+          data-testid={`${testIdPrefix}speech-cloud-options`}
         >
           <SettingRow label="默认音色">
             <div className="flex flex-wrap items-center gap-2">
@@ -135,12 +187,12 @@ export function SpeechSettingsPreviewCard({
               />
               <ActionButton
                 size="sm"
-                variant={playbackChannel === 'audition' ? 'solid' : 'default'}
-                tone={playbackChannel === 'audition' ? 'accent' : 'neutral'}
-                data-testid="speech-audition-btn"
+                variant={isAuditioning ? 'solid' : 'default'}
+                tone={isAuditioning ? 'accent' : 'neutral'}
+                data-testid={`${testIdPrefix}speech-audition-btn`}
                 onClick={onAudition}
               >
-                {playbackChannel === 'audition' ? (
+                {isAuditioning ? (
                   <>
                     <Square size={12} aria-hidden="true" />
                     <span>停止</span>
@@ -159,25 +211,29 @@ export function SpeechSettingsPreviewCard({
             label="新回复自动朗读"
             description="开启后新回复将持续产生云端费用。"
             checked={effectiveAutoReadEnabled}
-            testId="speech-autoread-switch"
+            testId={`${testIdPrefix}speech-autoread-switch`}
             onChange={onToggleAutoRead}
           />
         </div>
       )}
 
-      <div className="border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }} data-testid="speech-advanced-disclosure">
+      <div
+        className="border-t pt-3"
+        style={{ borderColor: 'var(--border-subtle)' }}
+        data-testid={`${testIdPrefix}speech-advanced-disclosure`}
+      >
         <Disclosure summary="高级" contentClassName="mt-3 space-y-4">
           <SettingRow label="官方连接">
             <div className="w-full sm:w-52">
               <SelectField
                 aria-label="DeepSeek 官方语音连接"
-                data-testid="speech-connection-select"
+                data-testid={`${testIdPrefix}speech-connection-select`}
                 value={hasOfficialConnection ? speechConnectionId : ''}
                 disabled={!hasOfficialConnection}
                 onChange={(event) => onChangeConnection(event.target.value)}
               >
                 {hasOfficialConnection ? (
-                  OFFICIAL_CONNECTIONS.map((item) => (
+                  officialConnections.map((item) => (
                     <option key={item.id} value={item.id}>{item.label}</option>
                   ))
                 ) : (
@@ -192,18 +248,23 @@ export function SpeechSettingsPreviewCard({
               <div className="w-28 shrink-0">
                 <SelectField
                   aria-label="选择伙伴"
-                  data-testid="speech-role-select"
-                  value={activeRoleId}
+                  data-testid={`${testIdPrefix}speech-role-select`}
+                  value={resolvedRoleId}
+                  disabled={companions.length === 0}
                   onChange={(event) => onChangeRole(event.target.value)}
                 >
-                  {SAMPLE_COMPANIONS.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
+                  {companions.length > 0 ? (
+                    companions.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))
+                  ) : (
+                    <option value="">暂无伙伴</option>
+                  )}
                 </SelectField>
               </div>
               <SegmentedControl
                 ariaLabel="当前伙伴音色"
-                value={roleVoices[activeRoleId] ?? 'default'}
+                value={roleVoices[resolvedRoleId] ?? 'default'}
                 onChange={(val) => onChangeRoleVoice(val as 'default' | DeepSeekSpeechVoiceId)}
                 items={[
                   { id: 'default', label: '跟随默认' },
@@ -219,7 +280,7 @@ export function SpeechSettingsPreviewCard({
               variant="default"
               tone="danger"
               disabled={!hasAnyCloudConsent}
-              data-testid="speech-revoke-consents"
+              data-testid={`${testIdPrefix}speech-revoke-consents`}
               onClick={onRevokeCloudConsents}
             >
               撤销授权
@@ -229,4 +290,7 @@ export function SpeechSettingsPreviewCard({
       </div>
     </SurfaceCard>
   )
+
+  if (!showGroupHeader) return card
+  return <SettingGroup title="语音">{card}</SettingGroup>
 }

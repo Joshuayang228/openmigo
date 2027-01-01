@@ -1,5 +1,7 @@
 # 权限（permission）
 
+2026-12-31 复核（DeepSeek 语音输入步骤 2 正式界面接线）：正式「设置 → 模型 → 语音」与正式 `ChatComposer` 已接入共享 `SpeechConsentDialog`（首次启用优先「边说边转」并可选「结束后转写」，整段与分段独立授权、云端朗读与新回复自动朗读持续计费独立授权、遮罩禁关、捕获阶段 Esc 仅关弹窗）及一键撤销全部云端授权；录音启动经 `useFormalChatSpeech.ts` 走主进程 `speech:prepare-mic-capture` 租约守卫与模式复核，主进程双 Session 拒摄像头/webview/子框架/HTML 预览与 Mac 打包声明检查保持不变（真机 macOS TCC 弹窗待真机实测）。
+
 2026-12-31 复核（DeepSeek 语音输入智能分段授权与模式隔离增补，步骤 1）：`electron/main/ipc/speech.ts` 的 `speech:prepare-mic-capture` 新增可选 `{ mode }` 校验并与 `settings-store.ts` 的 `speechInputMode` 严格核对；分段模式仅校验独立的 `speechInputSegmentedConsent`（已有整段授权 `speechInputCloudConsent` 不可放行分段采集租约），切换模式或撤销分段授权经 `ipc/settings.ts` 立即撤销全部麦克风租约并中止在途 ASR 请求。
 
 2026-12-30 复核（DeepSeek 语音输入麦克风权限边界，步骤 1）：新增 `electron/main/services/speech-permissions.ts` 并在 `electron/main/index.ts` 启动阶段安装默认会话与 `persist:workspace-browser` 独立分区的媒体权限守卫——`persist:workspace-browser` 无条件拒绝全部媒体请求；默认会话对 `isMainFrame` 严格 fail-closed，保留受信任主窗口顶层文档既有基础 UI 权限（`clipboard-sanitized-write` / `clipboard-read` / `fullscreen`），并仅在用户显式触发 `speech:prepare-mic-capture` 获得 15 秒短时效代际租约后放行受信任主窗口顶层纯音频采集，拒绝摄像头（`video`）、第三方网页、子框架、HTML 预览协议（`myagent-preview:`）及未授权静默采集；`speech:prepare-mic-capture` 与 `speech:cancel` 共享代际防竞态并桥接 macOS `askForMediaAccess('microphone')`；补齐 `electron-builder.json` 的 `NSMicrophoneUsageDescription`、`build/entitlements.mac.plist`（`com.apple.security.device.audio-input`，不含摄像头）与 `scripts/check-mac-package.sh` `Info.plist` 声明检查。
@@ -140,7 +142,7 @@ image_generate 按文件写入接受现有审批，不能因为是模型调用�
 | 子进程环境凭据隔离 | 已落地 | `safe-process-env.ts` · Terminal / shell_exec / Git / MCP stdio / Eval Runner |
 | Headless 安全批准 | 已落地 | `tools/headless-policy.ts` · 宿主目录和实际执行共用只读限制，拒绝动态权限类型、Shell、子 Agent、继续任务与 `preview_*` |
 | 本地 HTML 离线预览隔离权限 | 已落地 | `agent-host/host.ts` + `sandbox/file-tool-permission.ts` + `preview/{csp,electron-preview-engine}.ts` · 五个 `preview_*` 工具受 `workspace.read` 双端纳管、路径/符号链接工作区硬边界、离线 CSP、非持久化 Session 及会话句柄所有权隔离保护 |
-| 语音输入麦克风与媒体权限边界 | 部分 | `services/speech-permissions.ts` + `ipc/speech.ts` + `electron-builder.json` + `build/entitlements.mac.plist` · 步骤 1 已落地主进程双 Session 守卫、15 秒代际租约、拒摄像头/webview/子框架/HTML 预览与 Mac 打包声明检查；正式聊天输入与真机 TCC 验收待步骤 2 |
+| 语音输入麦克风与媒体权限边界 | 部分 | `services/speech-permissions.ts` + `ipc/speech.ts` + `useFormalChatSpeech.ts` + `SpeechConsentDialog.tsx` + `electron-builder.json` + `build/entitlements.mac.plist` · 主进程双 Session 守卫、15 秒代际租约、拒摄像头/webview/子框架/HTML 预览、Mac 打包声明检查与正式设置/聊天双模式独立授权回流均已落地；真机物理麦克风与 macOS TCC 实测待实机验收 |
 
 ## 文件规则执行范围
 

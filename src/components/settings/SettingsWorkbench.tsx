@@ -16,6 +16,7 @@ import { PermissionSettingsContent } from './PermissionSettingsContent'
 import { SettingsPageHeader } from './SettingsFields'
 import { SettingsLayout, type SettingsPageId } from './SettingsLayout'
 import { WebSearchSettingsCard } from './WebSearchSettingsCard'
+import { ModelSpeechSettings } from '../speech/ModelSpeechSettings'
 
 export type SettingsWorkbenchMcpServer = {
   id: string
@@ -57,6 +58,8 @@ export interface SettingsWorkbenchProps {
     preview?: boolean
     resetKey?: string | number
     routing: Omit<ComponentProps<typeof ModelRoutingSettings>, 'preview' | 'testIdPrefix'>
+    speech: Omit<ComponentProps<typeof ModelSpeechSettings>, 'testIdPrefix' | 'showGroupHeader'>
+    speechModal?: ReactNode
     advanced: Omit<ComponentProps<typeof ModelAdvancedSettings>, 'testIdPrefix'>
     webSearch: Omit<ComponentProps<typeof WebSearchSettingsCard>, 'testIdPrefix'>
   }
@@ -182,6 +185,11 @@ export function SettingsWorkbench({
               preview={model.preview}
               testIdPrefix={prefix}
             />
+            <ModelSpeechSettings
+              {...model.speech}
+              showGroupHeader
+              testIdPrefix={testIdPrefix}
+            />
             <ModelAdvancedSettings
               {...model.advanced}
               testIdPrefix={`${prefix}-`}
@@ -190,6 +198,7 @@ export function SettingsWorkbench({
               {...model.webSearch}
               testIdPrefix={testIdPrefix}
             />
+            {model.speechModal}
           </div>
         )
       case 'memory':

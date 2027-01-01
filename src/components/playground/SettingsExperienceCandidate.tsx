@@ -54,6 +54,15 @@ import { useToast } from '../Toast'
 import { THEME_STUDIES, getThemeStudyStyle, type ThemeStudyId } from './foundation-themes'
 import { McpConnectionPreview } from './McpConnectionPreview'
 import { PlaygroundCandidateControls } from './WorldCandidateControls'
+import {
+  DEFAULT_DEEPSEEK_SPEECH_VOICE,
+  DEFAULT_SPEECH_INPUT_MODE,
+  listOfficialDeepSeekSpeechConnections,
+  type DeepSeekSpeechVoiceId,
+  type SpeechInputMode,
+  type SpeechTtsMode,
+} from '../../shared/speech'
+import { SpeechConsentDialog, type SpeechConsentDialogKind } from '../speech/SpeechConsentDialog'
 
 export type SettingsCandidateSection = SettingsPageId
 
@@ -433,6 +442,24 @@ export function SettingsExperienceCandidate({
   const [generationParamsEnabled, setGenerationParamsEnabled] = useState(false)
   const [webSearchProvider, setWebSearchProvider] = useState<WebSearchProvider>('deepseek')
   const [webSearchHasApiKey, setWebSearchHasApiKey] = useState(false)
+
+  // 语音设置纯内存状态（与正式设置默认态完全同源，零真实 IPC/音频副作用）
+  const [speechConnectionId, setSpeechConnectionId] = useState('')
+  const [speechInputEnabled, setSpeechInputEnabled] = useState(false)
+  const [speechInputMode, setSpeechInputMode] = useState<SpeechInputMode>(DEFAULT_SPEECH_INPUT_MODE)
+  const [speechWholeConsent, setSpeechWholeConsent] = useState(false)
+  const [speechSegmentedConsent, setSpeechSegmentedConsent] = useState(false)
+  const [speechTtsMode, setSpeechTtsMode] = useState<SpeechTtsMode>('system')
+  const [speechTtsConsent, setSpeechTtsConsent] = useState(false)
+  const [speechAutoReadEnabled, setSpeechAutoReadEnabled] = useState(false)
+  const [speechAutoReadConsent, setSpeechAutoReadConsent] = useState(false)
+  const [speechDefaultVoice, setSpeechDefaultVoice] = useState<DeepSeekSpeechVoiceId>(DEFAULT_DEEPSEEK_SPEECH_VOICE)
+  const [speechRoleId, setSpeechRoleId] = useState<string>(() => persona?.id ?? PLAYGROUND_PERSONAS[0].id)
+  const [speechRoleVoices, setSpeechRoleVoices] = useState<Record<string, DeepSeekSpeechVoiceId>>({})
+  const [speechAuditioning, setSpeechAuditioning] = useState(false)
+  const [speechConsentDialog, setSpeechConsentDialog] = useState<SpeechConsentDialogKind>(null)
+  const [speechDraftEnableMode, setSpeechDraftEnableMode] = useState<SpeechInputMode>(DEFAULT_SPEECH_INPUT_MODE)
+  const [speechPendingTtsIntent, setSpeechPendingTtsIntent] = useState<'audition' | 'tts-deepseek' | null>(null)
 
   // Skills 内存状态
   const [skillsState, setSkillsState] = useState<'单个' | '多个' | '详情' | '空态' | '加载中' | '读取失败'>('单个')
@@ -1046,6 +1073,179 @@ export function SettingsExperienceCandidate({
               setModelRevision((rev) => rev + 1)
             },
           },
+          speech: (() => {
+            const parsedConnections = (() => {
+              try {
+                const parsed: unknown = JSON.parse(modelConnectionsRaw || '[]')
+                return Array.isArray(parsed) ? (parsed as ModelConnectionProfile[]) : []
+              } catch {
+                return []
+              }
+            })()
+            const officialConnections = listOfficialDeepSeekSpeechConnections(parsedConnections)
+              .map((item) => ({ id: item.id, label: item.name || 'DeepSeek 官方' }))
+            const hasOfficialConnection = officialConnections.length > 0
+            const resolvedConnectionId = speechConnectionId && officialConnections.some((c) => c.id === speechConnectionId)
+              ? speechConnectionId
+              : (officialConnections[0]?.id ?? '')
+            const activeModeConsented = speechInputMode === 'segmented' ? speechSegmentedConsent : speechWholeConsent
+            const effectiveInputEnabled = hasOfficialConnection && speechInputEnabled && activeModeConsented
+            const effectiveTtsMode: SpeechTtsMode =
+              speechTtsMode === 'deepseek' && (!hasOfficialConnection || !speechTtsConsent) ? 'system' : speechTtsMode
+            const showCloudVoiceSettings = hasOfficialConnection && effectiveTtsMode === 'deepseek'
+            const effectiveAutoReadEnabled = showCloudVoiceSettings && speechAutoReadConsent && speechAutoReadEnabled
+            const hasAnyCloudConsent = speechWholeConsent || speechSegmentedConsent || speechTtsConsent || speechAutoReadConsent
+
+            return {
+              officialConnections,
+              companions: PLAYGROUND_PERSONAS.map((item) => ({ id: item.id, name: item.name })),
+              effectiveInputEnabled,
+              inputMode: speechInputMode,
+              effectiveTtsMode,
+              showCloudVoiceSettings,
+              defaultVoice: speechDefaultVoice,
+              effectiveAutoReadEnabled,
+              isAuditioning: speechAuditioning,
+              speechConnectionId: resolvedConnectionId,
+              activeRoleId: speechRoleId,
+              roleVoices: speechRoleVoices,
+              hasAnyCloudConsent,
+              onGuideOfficialConnection: () => {
+                toast('请在上方添加 DeepSeek 官方连接（仅内存预览）', 'info')
+              },
+              onToggleInput: (next: boolean) => {
+                if (!hasOfficialConnection) return
+                if (!next) {
+                  setSpeechInputEnabled(false)
+                  return
+                }
+                if (activeModeConsented) {
+                  setSpeechInputEnabled(true)
+                  return
+                }
+                setSpeechDraftEnableMode(DEFAULT_SPEECH_INPUT_MODE)
+                setSpeechConsentDialog('input-enable')
+              },
+              onChangeInputMode: (nextMode: SpeechInputMode) => {
+                if (nextMode === speechInputMode) return
+                if (nextMode === 'segmented' && !speechSegmentedConsent) {
+                  setSpeechConsentDialog('input-switch-segmented')
+                  return
+                }
+                if (nextMode === 'whole' && !speechWholeConsent) {
+                  setSpeechConsentDialog('input-switch-whole')
+                  return
+                }
+                setSpeechInputMode(nextMode)
+              },
+              onChangeTtsMode: (mode: SpeechTtsMode) => {
+                setSpeechAuditioning(false)
+                if (mode === 'deepseek') {
+                  if (!hasOfficialConnection) return
+                  if (!speechTtsConsent) {
+                    setSpeechPendingTtsIntent('tts-deepseek')
+                    setSpeechConsentDialog('tts')
+                    return
+                  }
+                }
+                setSpeechTtsMode(mode)
+                if (mode !== 'deepseek') setSpeechAutoReadEnabled(false)
+              },
+              onChangeDefaultVoice: (voice: DeepSeekSpeechVoiceId) => {
+                setSpeechAuditioning(false)
+                setSpeechDefaultVoice(voice)
+              },
+              onAudition: () => {
+                if (!hasOfficialConnection) return
+                if (speechAuditioning) {
+                  setSpeechAuditioning(false)
+                  return
+                }
+                if (!speechTtsConsent) {
+                  setSpeechPendingTtsIntent('audition')
+                  setSpeechConsentDialog('tts')
+                  return
+                }
+                setSpeechAuditioning(true)
+              },
+              onToggleAutoRead: (next: boolean) => {
+                if (!next) {
+                  setSpeechAutoReadEnabled(false)
+                  return
+                }
+                if (!showCloudVoiceSettings) return
+                if (!speechAutoReadConsent) {
+                  setSpeechConsentDialog('auto-read')
+                  return
+                }
+                setSpeechAutoReadEnabled(true)
+              },
+              onChangeConnection: (connId: string) => {
+                setSpeechAuditioning(false)
+                setSpeechConnectionId(connId)
+              },
+              onChangeRole: (roleId: string) => {
+                setSpeechAuditioning(false)
+                setSpeechRoleId(roleId)
+              },
+              onChangeRoleVoice: (voice: 'default' | DeepSeekSpeechVoiceId) => {
+                setSpeechRoleVoices((prev) => {
+                  const next = { ...prev }
+                  if (voice === 'default') delete next[speechRoleId]
+                  else next[speechRoleId] = voice
+                  return next
+                })
+              },
+              onRevokeCloudConsents: () => {
+                setSpeechAuditioning(false)
+                setSpeechInputEnabled(false)
+                setSpeechWholeConsent(false)
+                setSpeechSegmentedConsent(false)
+                setSpeechTtsMode('system')
+                setSpeechTtsConsent(false)
+                setSpeechAutoReadEnabled(false)
+                setSpeechAutoReadConsent(false)
+                toast('已模拟撤销云端语音授权（仅内存预览）', 'info')
+              },
+            }
+          })(),
+          speechModal: (
+            <SpeechConsentDialog
+              kind={speechConsentDialog}
+              draftEnableMode={speechDraftEnableMode}
+              onChangeDraftEnableMode={setSpeechDraftEnableMode}
+              ttsIntent={speechPendingTtsIntent}
+              panelStyle={themeStyle}
+              testId="settings-candidate-speech-consent-modal"
+              onClose={() => {
+                setSpeechConsentDialog(null)
+                setSpeechPendingTtsIntent(null)
+              }}
+              onConfirm={() => {
+                if (speechConsentDialog === 'input-enable') {
+                  if (speechDraftEnableMode === 'segmented') setSpeechSegmentedConsent(true)
+                  else setSpeechWholeConsent(true)
+                  setSpeechInputMode(speechDraftEnableMode)
+                  setSpeechInputEnabled(true)
+                } else if (speechConsentDialog === 'input-switch-segmented') {
+                  setSpeechSegmentedConsent(true)
+                  setSpeechInputMode('segmented')
+                } else if (speechConsentDialog === 'input-switch-whole') {
+                  setSpeechWholeConsent(true)
+                  setSpeechInputMode('whole')
+                } else if (speechConsentDialog === 'tts') {
+                  setSpeechTtsConsent(true)
+                  if (speechPendingTtsIntent === 'audition') setSpeechAuditioning(true)
+                  else setSpeechTtsMode('deepseek')
+                } else if (speechConsentDialog === 'auto-read') {
+                  setSpeechAutoReadConsent(true)
+                  setSpeechAutoReadEnabled(true)
+                }
+                setSpeechConsentDialog(null)
+                setSpeechPendingTtsIntent(null)
+              }}
+            />
+          ),
           advanced: {
             values: modelParams,
             onChange: (key, value) => setModelParams((current) => ({ ...current, [key]: value })),

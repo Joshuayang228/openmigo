@@ -12,6 +12,8 @@ interface ChatComposerProps {
   inputProps: ComposerInputProps
   inputRef?: RefObject<HTMLTextAreaElement | null>
   prefix?: ReactNode
+  /** 实时听写预览区插槽：位于附件下方、草稿输入框上方，与用户草稿和附件严格分离 */
+  dictationPreview?: ReactNode
   approvalControl: ReactNode
   /** 项目工作区选择器插槽：置于嵌套式顶部环境托盘内，与下方主输入卡形成双层包裹结构 */
   projectControl?: ReactNode
@@ -19,9 +21,15 @@ interface ChatComposerProps {
   thinkingControl?: ReactNode
   /** 模型切换器插槽：传入时以可点击下拉呈现当前模型，未传时回退只读文本 */
   modelControl?: ReactNode
+  /** 语音输入入口按钮插槽：位于发送按钮左侧 */
+  micControl?: ReactNode
+  /** 语音听写活动态底栏插槽：传入时原位替换底栏操作槽，保持固定高度无塌陷 */
+  activeToolbarOverride?: ReactNode
   modelLabel: string
   streaming?: boolean
   sendDisabled: boolean
+  /** 禁用 `+` 添加附件菜单（隔离样张使用） */
+  attachDisabled?: boolean
   /** 流式回复中允许通过点击按钮将当前输入加入待发送队列 */
   canQueue?: boolean
   onQueue?: () => void
@@ -33,6 +41,9 @@ interface ChatComposerProps {
   onStop?: () => void
   /** 嵌入输入的焦点由外层卡片承担；保留参数兼容已有样张。 */
   inputFocusRing?: 'field' | 'card'
+  cardTestId?: string
+  toolbarTestId?: string
+  sendTestId?: string
 }
 
 /**
@@ -40,7 +51,33 @@ interface ChatComposerProps {
  * 设计意图：共享 Foundation 输入、ActionButton 与固定 IconButton，工作区退居上盖环境托盘，附件与生图收敛入 `+` 菜单。
  * 关键约束：发送 / 停止共用 28px 槽，模型名只能截断，hover 不改布局；输入高度只随内容变化且不超过 120px；严禁直连 IPC。
  */
-export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, projectControl, thinkingControl, modelControl, modelLabel, streaming = false, sendDisabled, canQueue = false, onQueue, floatingOverlay, onAttach, onImageGenerate, onSend, onStop, inputFocusRing = 'field' }: ChatComposerProps) {
+export function ChatComposer({
+  inputProps,
+  inputRef,
+  prefix,
+  dictationPreview,
+  approvalControl,
+  projectControl,
+  thinkingControl,
+  modelControl,
+  micControl,
+  activeToolbarOverride,
+  modelLabel,
+  streaming = false,
+  sendDisabled,
+  attachDisabled = false,
+  canQueue = false,
+  onQueue,
+  floatingOverlay,
+  onAttach,
+  onImageGenerate,
+  onSend,
+  onStop,
+  inputFocusRing = 'field',
+  cardTestId = 'chat-composer',
+  toolbarTestId = 'chat-composer-toolbar',
+  sendTestId,
+}: ChatComposerProps) {
   const localRef = useRef<HTMLTextAreaElement>(null)
   const textareaRef = inputRef ?? localRef
   const plusMenuRef = useRef<HTMLDivElement>(null)
@@ -66,6 +103,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
   const cardBody = (
     <>
       {prefix}
+      {dictationPreview}
       <TextField
         multiline
         rows={1}
@@ -76,97 +114,104 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
         className={`min-h-[56px] w-full resize-none px-1 py-1.5 !text-[14px] leading-relaxed ${inputFocusRing === 'card' ? 'chat-composer-input-no-ring' : ''}`}
         style={{ maxHeight: 120 }}
       />
-      <div className="flex min-w-0 select-none flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-1" data-testid="chat-composer-toolbar">
-        <div className="flex shrink-0 items-center gap-1.5">
-          <div className="relative" ref={plusMenuRef}>
-            <IconButton
-              label="添加内容"
-              aria-expanded={plusMenuOpen}
-              aria-haspopup="menu"
-              onClick={(e) => {
-                e.stopPropagation()
-                setPlusMenuOpen((open) => !open)
-              }}
-              className="text-[var(--text-secondary)] transition hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)]"
-            >
-              <Plus size={16} aria-hidden="true" />
-            </IconButton>
-            <PopoverSurface
-              open={plusMenuOpen}
-              onClose={() => setPlusMenuOpen(false)}
-              containerRef={plusMenuRef}
-              placement="top-left"
-              role="menu"
-              ariaLabel="添加内容"
-              className="w-44"
-            >
-              <FloatingMenuItem
-                icon={<Paperclip size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />}
-                onClick={() => {
-                  setPlusMenuOpen(false)
-                  onAttach()
-                }}
-              >
-                添加附件
-              </FloatingMenuItem>
-              <FloatingMenuItem
-                disabled={streaming}
-                icon={<ImagePlus size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />}
-                onClick={() => {
-                  setPlusMenuOpen(false)
-                  onImageGenerate()
-                }}
-              >
-                生成图片
-              </FloatingMenuItem>
-            </PopoverSurface>
-          </div>
-          {approvalControl}
-        </div>
-        <div className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-1.5">
-          {thinkingControl}
-          {modelControl ?? (
-            <span
-              data-testid="chat-current-model"
-              className="min-w-0 max-w-44 truncate text-[12px]"
-              style={{ color: 'var(--text-muted)' }}
-              title={modelLabel}>{modelLabel}</span>
-          )}
-          {streaming && canQueue && onQueue && (
-            <Tooltip label="加入待发送队列" side="top" align="center">
+      <div className="flex min-h-9 min-w-0 select-none flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pt-1" data-testid={toolbarTestId}>
+        {activeToolbarOverride ?? (
+          <>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div className="relative" ref={plusMenuRef}>
+                <IconButton
+                  label="添加内容"
+                  disabled={attachDisabled}
+                  aria-expanded={plusMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setPlusMenuOpen((open) => !open)
+                  }}
+                  className="text-[var(--text-secondary)] transition hover:bg-[var(--hover-overlay)] hover:text-[var(--text-primary)]"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                </IconButton>
+                <PopoverSurface
+                  open={plusMenuOpen}
+                  onClose={() => setPlusMenuOpen(false)}
+                  containerRef={plusMenuRef}
+                  placement="top-left"
+                  role="menu"
+                  ariaLabel="添加内容"
+                  className="w-44"
+                >
+                  <FloatingMenuItem
+                    icon={<Paperclip size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />}
+                    onClick={() => {
+                      setPlusMenuOpen(false)
+                      onAttach()
+                    }}
+                  >
+                    添加附件
+                  </FloatingMenuItem>
+                  <FloatingMenuItem
+                    disabled={streaming}
+                    icon={<ImagePlus size={13} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />}
+                    onClick={() => {
+                      setPlusMenuOpen(false)
+                      onImageGenerate()
+                    }}
+                  >
+                    生成图片
+                  </FloatingMenuItem>
+                </PopoverSurface>
+              </div>
+              {approvalControl}
+            </div>
+            <div className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-1.5">
+              {thinkingControl}
+              {modelControl ?? (
+                <span
+                  data-testid="chat-current-model"
+                  className="min-w-0 max-w-44 truncate text-[12px]"
+                  style={{ color: 'var(--text-muted)' }}
+                  title={modelLabel}>{modelLabel}</span>
+              )}
+              {micControl}
+              {streaming && canQueue && onQueue && (
+                <Tooltip label="加入待发送队列" side="top" align="center">
+                  <IconButton
+                    label="加入待发送队列"
+                    title=""
+                    size={28}
+                    onClick={onQueue}
+                    className="shrink-0 !rounded-full border transition hover:brightness-95"
+                    style={{
+                      borderColor: 'var(--border-color)',
+                      background: 'var(--card-bg)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <ArrowUp size={14} aria-hidden="true" />
+                  </IconButton>
+                </Tooltip>
+              )}
               <IconButton
-                label="加入待发送队列"
-                title=""
-                size={28}
-                onClick={onQueue}
-                className="shrink-0 !rounded-full border transition hover:brightness-95"
+                label={streaming ? '停止' : '发送'}
+                data-testid={sendTestId}
+                onClick={streaming ? onStop : onSend}
+                disabled={streaming ? !onStop : sendDisabled}
+                className={`shrink-0 !rounded-full transition ${!streaming && !sendDisabled ? 'shadow-sm hover:brightness-95' : ''}`}
                 style={{
-                  borderColor: 'var(--border-color)',
-                  background: 'var(--card-bg)',
-                  color: 'var(--text-secondary)',
+                  background: streaming
+                    ? 'var(--danger)'
+                    : sendDisabled
+                      ? 'var(--bg-tertiary)'
+                      : 'var(--accent-emphasis)',
+                  color: streaming || !sendDisabled ? 'var(--bg-primary)' : 'var(--text-muted)',
                 }}
               >
-                <ArrowUp size={14} aria-hidden="true" />
+                {streaming ? <Square size={10} fill="currentColor" aria-hidden="true" /> : <ArrowUp size={15} aria-hidden="true" />}
               </IconButton>
-            </Tooltip>
-          )}
-          <IconButton
-            label={streaming ? '停止' : '发送'}
-            onClick={streaming ? onStop : onSend}
-            disabled={streaming ? !onStop : sendDisabled}
-            className={`shrink-0 !rounded-full transition ${!streaming && !sendDisabled ? 'shadow-sm hover:brightness-95' : ''}`}
-            style={{
-              background: streaming
-                ? 'var(--danger)'
-                : sendDisabled
-                  ? 'var(--bg-tertiary)'
-                  : 'var(--accent-emphasis)',
-              color: streaming || !sendDisabled ? 'var(--bg-primary)' : 'var(--text-muted)',
-            }}
-          >
-            {streaming ? <Square size={10} fill="currentColor" aria-hidden="true" /> : <ArrowUp size={15} aria-hidden="true" />}
-          </IconButton>
-        </div>
+            </div>
+          </>
+        )}
       </div>
     </>
   )
@@ -174,7 +219,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
   if (projectControl) {
     return (
       <div
-        data-testid="chat-composer"
+        data-testid={cardTestId}
         className="relative rounded-[var(--radius-xl)] border"
         style={{
           borderColor: 'color-mix(in srgb, var(--border-color) 70%, transparent)',
@@ -194,7 +239,7 @@ export function ChatComposer({ inputProps, inputRef, prefix, approvalControl, pr
 
   return (
     <div
-      data-testid="chat-composer"
+      data-testid={cardTestId}
       className="chat-composer-card relative rounded-[var(--radius-xl)] border px-3.5 py-2.5"
     >
       {floatingOverlay}

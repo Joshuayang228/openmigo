@@ -28,6 +28,10 @@ import {
   SpeechDictationController,
   type SpeechDictationScope,
 } from '../../src/services/speech-dictation-controller'
+import {
+  ForegroundSpeechAutoReader,
+  resolveAutoReadEligibility,
+} from '../../src/services/speech-runtime'
 
 function makeTone(durationMs: number, amplitude = 0.25, sampleRate = SPEECH_ASR_TARGET_SAMPLE_RATE): Float32Array {
   const count = Math.round((sampleRate * durationMs) / 1000)
@@ -608,14 +612,139 @@ describe('SpeechDictationController 边说边转与整段听写控制器', () =>
   })
 })
 
-describe('Playground 语音候选静态隔离门禁', () => {
-  it('DeepSeekSpeechCandidate 与全部子文件零访问 electronAPI / localStorage / fetch / getUserMedia / speechSynthesis', () => {
+describe('ForegroundSpeechAutoReader 前台流式自动朗读协调器', () => {
+  it('仅在前台开启且授权 DeepSeek 自动朗读时增量朗读可见正文，跳过思考块与代码块，忽略后台会话与中止后迟到片段', async () => {
+    const enqueued: Array<{ sessionId: string; text: string; voiceId?: string; purpose: string }> = []
+    let playbackPurpose: 'auto' | 'manual' | null = null
+    const stopSpy = vi.fn(() => { playbackPurpose = null })
+
+    const eligibleStatus = {
+      ready: true,
+      connectionId: 'conn-ds',
+      connectionName: 'DeepSeek 官方',
+      officialConnections: [{ id: 'conn-ds', name: 'DeepSeek 官方', baseUrl: 'https://api.deepseek.com/v1', hasApiKey: true }],
+      inputEnabled: false,
+      inputMode: 'segmented' as const,
+      inputCloudConsent: false,
+      inputSegmentedConsent: false,
+      ttsMode: 'deepseek' as const,
+      ttsCloudConsent: true,
+      autoReadEnabled: true,
+      autoReadConsent: true,
+      defaultVoice: 'stella' as const,
+      voiceByRole: { hang: 'tide' as const },
+    }
+
+    expect(resolveAutoReadEligibility(eligibleStatus, 'hang')).toEqual({
+      eligible: true,
+      connectionId: 'conn-ds',
+      voiceId: 'tide',
+    })
+    expect(resolveAutoReadEligibility({ ...eligibleStatus, autoReadConsent: false }, 'hang')).toEqual({
+      eligible: false,
+    })
+    expect(resolveAutoReadEligibility({ ...eligibleStatus, ttsMode: 'system' }, 'hang')).toEqual({
+      eligible: false,
+    })
+
+    const reader = new ForegroundSpeechAutoReader({
+      playback: {
+        enqueueDeepSeekSegment: vi.fn(async (opts) => {
+          playbackPurpose = 'auto'
+          enqueued.push({ sessionId: opts.sessionId, text: opts.text, voiceId: opts.voiceId, purpose: opts.purpose })
+          return { ok: true }
+        }),
+        stop: stopSpy,
+        getSnapshot: () => ({
+          status: playbackPurpose ? 'playing' : 'idle',
+          mode: playbackPurpose ? 'deepseek' : 'none',
+          purpose: playbackPurpose,
+          sessionId: playbackPurpose ? 'sess-1' : null,
+          messageId: null,
+          activeTaskId: null,
+          queuedCount: 0,
+          bufferedBytes: 0,
+          errorMessage: null,
+        }),
+      },
+      resolveConfig: (ctx) => resolveAutoReadEligibility(eligibleStatus, ctx.roleId),
+      segmenterOptions: { minChars: 8, maxSegmentChars: 120 },
+    })
+
+    expect(reader.beginTurn({ sessionId: 'sess-1', roleId: 'hang' })).toBe(true)
+    reader.pushTextDelta('sess-bg', '后台会话消息绝不能被自动朗读。')
+    reader.pushTextDelta('sess-1', '<think>先想一想不要读出来。</think>今天的风很舒服，适合散步。')
+    reader.pushTextDelta('sess-1', '```ts\nconst hiddenCode = 42\n```我们晚点一起吃饭吧')
+    reader.finishTurn('sess-1', false)
+
+    expect(enqueued.length).toBeGreaterThanOrEqual(2)
+    expect(enqueued.every((item) => item.sessionId === 'sess-1' && item.voiceId === 'tide' && item.purpose === 'auto')).toBe(true)
+    const combined = enqueued.map((item) => item.text).join('')
+    expect(combined).toContain('今天的风很舒服')
+    expect(combined).toContain('我们晚点一起吃饭吧')
+    expect(combined).not.toContain('先想一想')
+    expect(combined).not.toContain('hiddenCode')
+    expect(combined).not.toContain('后台会话')
+
+    // 中止或切会话立即停播并丢弃迟到增量（beginTurn 先停上一轮残留自动朗读，finishTurn(aborted) 再停本轮）
+    enqueued.length = 0
+    stopSpy.mockClear()
+    reader.beginTurn({ sessionId: 'sess-2', roleId: 'lin' })
+    expect(stopSpy).toHaveBeenCalledTimes(1)
+    stopSpy.mockClear()
+    reader.pushTextDelta('sess-2', '第一句正在生成中的回复。')
+    reader.finishTurn('sess-2', true)
+    expect(stopSpy).toHaveBeenCalledTimes(1)
+    reader.pushTextDelta('sess-2', '迟到的正文绝不能再入队。')
+    expect(enqueued.map((i) => i.text).join('')).not.toContain('迟到的正文')
+  })
+
+  it('任一片段返回失败后立即停止后续入队并上报错误，绝不静默重试', async () => {
+    const errors: string[] = []
+    let callCount = 0
+    const reader = new ForegroundSpeechAutoReader({
+      playback: {
+        enqueueDeepSeekSegment: vi.fn(async () => {
+          callCount += 1
+          return { ok: false, error: '语音服务较忙，请稍后重试。' }
+        }),
+        stop: vi.fn(),
+        getSnapshot: () => ({
+          status: 'idle',
+          mode: 'none',
+          purpose: null,
+          sessionId: null,
+          messageId: null,
+          activeTaskId: null,
+          queuedCount: 0,
+          bufferedBytes: 0,
+          errorMessage: null,
+        }),
+      },
+      resolveConfig: () => ({ eligible: true, connectionId: 'conn-ds', voiceId: 'stella' }),
+      onError: (msg) => errors.push(msg),
+      segmenterOptions: { minChars: 6 },
+    })
+
+    reader.beginTurn({ sessionId: 'sess-err', roleId: 'lin' })
+    reader.pushTextDelta('sess-err', '第一句触发限流失败。')
+    await vi.waitFor(() => expect(errors).toEqual(['语音服务较忙，请稍后重试。']))
+
+    reader.pushTextDelta('sess-err', '第二句不应继续发送计费。')
+    reader.finishTurn('sess-err', false)
+    expect(callCount).toBe(1)
+  })
+})
+
+describe('Playground 与共享语音组件静态隔离门禁', () => {
+  it('DeepSeekSpeechCandidate、隔离夹具与共享纯语音 UI 组件零访问 electronAPI / localStorage / fetch / getUserMedia / speechSynthesis', () => {
     const files = [
       'src/components/playground/DeepSeekSpeechCandidate.tsx',
       'src/components/playground/speech/speech-candidate-fixtures.ts',
       'src/components/playground/speech/SpeechSimulatorBar.tsx',
-      'src/components/playground/speech/SpeechSettingsPreviewCard.tsx',
-      'src/components/playground/speech/SpeechChatPreviewCard.tsx',
+      'src/components/speech/ModelSpeechSettings.tsx',
+      'src/components/speech/SpeechConsentDialog.tsx',
+      'src/components/speech/ChatSpeechDictation.tsx',
     ]
     const forbiddenIds = new Set([
       'electronAPI',

@@ -40,6 +40,26 @@ import type {
 } from '../shared/types'
 import { McpConnectionForm } from './settings/McpConnectionForm'
 import { parseCustomShortcuts, setActiveAppShortcuts } from '../shared/shortcuts'
+import {
+  DEFAULT_DEEPSEEK_SPEECH_VOICE,
+  DEFAULT_SPEECH_INPUT_MODE,
+  isValidDeepSeekSpeechVoice,
+  isValidSpeechInputMode,
+  isValidSpeechTtsMode,
+  listOfficialDeepSeekSpeechConnections,
+  parseSpeechVoiceOverrides,
+  type DeepSeekSpeechVoiceId,
+  type SpeechConfigStatus,
+  type SpeechInputMode,
+  type SpeechTtsMode,
+} from '../shared/speech'
+import { SpeechConsentDialog, type SpeechConsentDialogKind } from './speech/SpeechConsentDialog'
+import {
+  getFormalSpeechPlaybackController,
+  isAuditionActive,
+  notifyFormalSpeechConfigChanged,
+  SPEECH_AUDITION_SAMPLE_TEXT,
+} from '../services/speech-runtime'
 
 interface SettingsForm {
   llmTemperature: string
@@ -215,6 +235,12 @@ export function SettingsPanel({
   const [modelRoutes, setModelRoutes] = useState('[]')
   const [webSearchProvider, setWebSearchProvider] = useState<WebSearchProvider>('tavily')
   const [webSearchHasApiKey, setWebSearchHasApiKey] = useState(false)
+  const [speechStatus, setSpeechStatus] = useState<SpeechConfigStatus | null>(null)
+  const [speechSelectedRoleId, setSpeechSelectedRoleId] = useState<string>('')
+  const [speechConsentDialog, setSpeechConsentDialog] = useState<SpeechConsentDialogKind>(null)
+  const [speechDraftEnableMode, setSpeechDraftEnableMode] = useState<SpeechInputMode>(DEFAULT_SPEECH_INPUT_MODE)
+  const [speechPendingTtsIntent, setSpeechPendingTtsIntent] = useState<'audition' | 'tts-deepseek' | null>(null)
+  const [speechAuditioning, setSpeechAuditioning] = useState(false)
   const modelBeforeLeaveRef = useRef<(() => boolean) | null>(null)
   const [mcpAdding, setMcpAdding] = useState(false)
   const [appIcon, setAppIcon] = useState<AppIconStatus | null>(null)
@@ -258,6 +284,39 @@ export function SettingsPanel({
   const applyMcpStatuses = useCallback((statuses: McpServerStatus[]) => {
     setMcpStatuses(statuses)
   }, [])
+
+  const refreshSpeechStatus = useCallback(async () => {
+    if (!window.electronAPI?.speech?.getStatus) return
+    try {
+      const status = await window.electronAPI.speech.getStatus()
+      setSpeechStatus(status)
+    } catch {
+      // 保留上次已知状态，不阻塞其它设置项
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!window.electronAPI?.speech) return
+    const playback = getFormalSpeechPlaybackController()
+    const unsubscribe = playback.subscribe((snap) => {
+      setSpeechAuditioning(isAuditionActive(snap))
+    })
+    return () => {
+      unsubscribe()
+      if (isAuditionActive(playback.getSnapshot())) {
+        playback.stop()
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (activeSection !== 'model') {
+      const playback = window.electronAPI?.speech ? getFormalSpeechPlaybackController() : null
+      if (playback && isAuditionActive(playback.getSnapshot())) {
+        playback.stop()
+      }
+    }
+  }, [activeSection])
 
   const refreshMcpStatus = useCallback(async () => {
     if (!window.electronAPI?.mcp?.status) return
@@ -358,6 +417,8 @@ export function SettingsPanel({
       setModelRoutes(s.modelRoutes || '[]')
       setWebSearchProvider((s.webSearchProvider as WebSearchProvider) || 'tavily')
       setWebSearchHasApiKey(s.webSearchApiKeyConfigured === 'true')
+      setSpeechSelectedRoleId((prev) => prev || s.activeRoleId || DEFAULTS.activeRoleId)
+      void refreshSpeechStatus()
       setLoadState('ready')
       try {
         const servers = JSON.parse(s.mcpServers || '[]')
@@ -367,14 +428,19 @@ export function SettingsPanel({
       if (active) setLoadState('failed')
     })
     return () => { active = false }
-  }, [loadAttempt])
+  }, [loadAttempt, refreshSpeechStatus])
 
   useEffect(() => {
     if (!window.electronAPI) return
     window.electronAPI.settings.getAppIconStatus?.().then(setAppIcon).catch(() => {})
     window.electronAPI.settings.getRuntimeSummary?.().then(setRuntimeSummary).catch(() => {})
     window.electronAPI.companion.listProtagonists().then(setProtagonists).catch(() => {})
-    window.electronAPI.companion.getActive?.().then((role) => { if (role) setActiveCompanion(role) }).catch(() => {})
+    window.electronAPI.companion.getActive?.().then((role) => {
+      if (role) {
+        setActiveCompanion(role)
+        setSpeechSelectedRoleId((prev) => prev || role.id || '')
+      }
+    }).catch(() => {})
     void refreshMcpStatus()
     const unsubscribe = window.electronAPI.mcp.onStatusChanged?.((snapshot) => {
       // 背景：断开推送会与旧查询交错；新事件使旧读取失效而不等待旧请求，工具清单也必须属于同一代快照。
@@ -1026,8 +1092,315 @@ export function SettingsPanel({
             }
             // 相同端点换 Key 后脱敏快照可能不变；成功写入仍让旧测试失效，不用密钥原文作比较。
             setModelConfigurationRevision(revision => revision + 1)
+            await refreshSpeechStatus()
+            notifyFormalSpeechConfigChanged()
           },
         },
+        speech: (() => {
+          const parsedConnections = (() => {
+            try {
+              const parsed: unknown = JSON.parse(modelConnections || '[]')
+              return Array.isArray(parsed) ? parsed : []
+            } catch {
+              return []
+            }
+          })()
+          const officialConnections = speechStatus?.officialConnections
+            ? speechStatus.officialConnections.map((item) => ({ id: item.id, label: item.name || 'DeepSeek 官方' }))
+            : listOfficialDeepSeekSpeechConnections(parsedConnections).map((item) => ({ id: item.id, label: item.name || 'DeepSeek 官方' }))
+          const hasOfficialConnection = officialConnections.length > 0
+          const speechConnectionId = speechStatus?.connectionId && officialConnections.some((c) => c.id === speechStatus.connectionId)
+            ? speechStatus.connectionId
+            : (officialConnections[0]?.id ?? '')
+          const inputMode: SpeechInputMode = speechStatus && isValidSpeechInputMode(speechStatus.inputMode)
+            ? speechStatus.inputMode
+            : DEFAULT_SPEECH_INPUT_MODE
+          const wholeConsent = Boolean(speechStatus?.inputCloudConsent)
+          const segmentedConsent = Boolean(speechStatus?.inputSegmentedConsent)
+          const activeModeConsented = inputMode === 'segmented' ? segmentedConsent : wholeConsent
+          const effectiveInputEnabled = hasOfficialConnection && Boolean(speechStatus?.inputEnabled) && activeModeConsented
+          const rawTtsMode: SpeechTtsMode = speechStatus && isValidSpeechTtsMode(speechStatus.ttsMode)
+            ? speechStatus.ttsMode
+            : 'system'
+          const ttsConsent = Boolean(speechStatus?.ttsCloudConsent)
+          const effectiveTtsMode: SpeechTtsMode =
+            rawTtsMode === 'deepseek' && (!hasOfficialConnection || !ttsConsent) ? 'system' : rawTtsMode
+          const showCloudVoiceSettings = hasOfficialConnection && effectiveTtsMode === 'deepseek'
+          const defaultVoice: DeepSeekSpeechVoiceId = speechStatus && isValidDeepSeekSpeechVoice(speechStatus.defaultVoice)
+            ? speechStatus.defaultVoice
+            : DEFAULT_DEEPSEEK_SPEECH_VOICE
+          const autoReadConsent = Boolean(speechStatus?.autoReadConsent)
+          const effectiveAutoReadEnabled = showCloudVoiceSettings && autoReadConsent && Boolean(speechStatus?.autoReadEnabled)
+          const roleVoices = speechStatus?.voiceByRole ?? parseSpeechVoiceOverrides('{}')
+          const hasAnyCloudConsent = wholeConsent || segmentedConsent || ttsConsent || autoReadConsent
+          const companions = protagonists.length > 0
+            ? protagonists.map((item) => ({ id: item.id, name: item.name }))
+            : activeCompanion?.id
+              ? [{ id: activeCompanion.id, name: activeCompanion.name }]
+              : []
+          const effectiveRoleId = speechSelectedRoleId || activeCompanion?.id || companions[0]?.id || form.activeRoleId
+
+          const persistSpeechEntries = async (entries: ReadonlyArray<readonly [string, string]>) => {
+            if (!window.electronAPI) return false
+            try {
+              for (const [key, value] of entries) {
+                await window.electronAPI.settings.set(key, value)
+              }
+              await refreshSpeechStatus()
+              notifyFormalSpeechConfigChanged()
+              return true
+            } catch {
+              toast('语音设置保存失败，请重试', 'error')
+              return false
+            }
+          }
+
+          const stopAuditionNow = () => {
+            if (!window.electronAPI?.speech) return
+            const playback = getFormalSpeechPlaybackController()
+            if (isAuditionActive(playback.getSnapshot())) {
+              playback.stop()
+            }
+          }
+
+          const runAudition = (voiceId: DeepSeekSpeechVoiceId, connId: string) => {
+            if (!window.electronAPI?.speech) return
+            const playback = getFormalSpeechPlaybackController()
+            void playback.speakWithDeepSeek({
+              sessionId: 'settings-audition',
+              text: SPEECH_AUDITION_SAMPLE_TEXT,
+              purpose: 'audition',
+              voiceId,
+              connectionId: connId || undefined,
+            }).then((res) => {
+              if (!res.ok && res.error && res.error !== '朗读已取消。') {
+                toast(res.error, 'warning')
+              }
+            })
+          }
+
+          return {
+            officialConnections,
+            companions,
+            effectiveInputEnabled,
+            inputMode,
+            effectiveTtsMode,
+            showCloudVoiceSettings,
+            defaultVoice,
+            effectiveAutoReadEnabled,
+            isAuditioning: speechAuditioning,
+            speechConnectionId,
+            activeRoleId: effectiveRoleId,
+            roleVoices,
+            hasAnyCloudConsent,
+            onGuideOfficialConnection: () => {
+              const container = document.querySelector('[data-testid="settings-content"]')
+              if (container instanceof HTMLElement) {
+                container.scrollTo({ top: 0, behavior: 'smooth' })
+              }
+            },
+            onToggleInput: (next: boolean) => {
+              if (!hasOfficialConnection) return
+              if (!next) {
+                void window.electronAPI?.speech?.cancel?.({ kind: 'asr' })
+                void persistSpeechEntries([['speechInputEnabled', 'false']])
+                return
+              }
+              if (activeModeConsented) {
+                void persistSpeechEntries([
+                  ['speechConnectionId', speechConnectionId],
+                  ['speechInputEnabled', 'true'],
+                ])
+                return
+              }
+              setSpeechDraftEnableMode(DEFAULT_SPEECH_INPUT_MODE)
+              setSpeechConsentDialog('input-enable')
+            },
+            onChangeInputMode: (nextMode: SpeechInputMode) => {
+              if (nextMode === inputMode) return
+              if (nextMode === 'segmented' && !segmentedConsent) {
+                setSpeechConsentDialog('input-switch-segmented')
+                return
+              }
+              if (nextMode === 'whole' && !wholeConsent) {
+                setSpeechConsentDialog('input-switch-whole')
+                return
+              }
+              void window.electronAPI?.speech?.cancel?.({ kind: 'asr' })
+              void persistSpeechEntries([['speechInputMode', nextMode]])
+            },
+            onChangeTtsMode: (mode: SpeechTtsMode) => {
+              stopAuditionNow()
+              if (mode === 'deepseek') {
+                if (!hasOfficialConnection) return
+                if (!ttsConsent) {
+                  setSpeechPendingTtsIntent('tts-deepseek')
+                  setSpeechConsentDialog('tts')
+                  return
+                }
+                void persistSpeechEntries([
+                  ['speechConnectionId', speechConnectionId],
+                  ['speechTtsMode', 'deepseek'],
+                ])
+                return
+              }
+              void persistSpeechEntries([
+                ['speechTtsMode', mode],
+                ['speechAutoReadEnabled', 'false'],
+              ])
+            },
+            onChangeDefaultVoice: (voice: DeepSeekSpeechVoiceId) => {
+              stopAuditionNow()
+              void persistSpeechEntries([['speechDefaultVoice', voice]])
+            },
+            onAudition: () => {
+              if (!hasOfficialConnection) return
+              if (speechAuditioning) {
+                stopAuditionNow()
+                return
+              }
+              if (!ttsConsent) {
+                setSpeechPendingTtsIntent('audition')
+                setSpeechConsentDialog('tts')
+                return
+              }
+              runAudition(defaultVoice, speechConnectionId)
+            },
+            onToggleAutoRead: (next: boolean) => {
+              if (!next) {
+                void persistSpeechEntries([['speechAutoReadEnabled', 'false']])
+                return
+              }
+              if (!showCloudVoiceSettings) return
+              if (!autoReadConsent) {
+                setSpeechConsentDialog('auto-read')
+                return
+              }
+              void persistSpeechEntries([['speechAutoReadEnabled', 'true']])
+            },
+            onChangeConnection: (connId: string) => {
+              stopAuditionNow()
+              void window.electronAPI?.speech?.cancel?.({ kind: 'all' })
+              void persistSpeechEntries([['speechConnectionId', connId]])
+            },
+            onChangeRole: (roleId: string) => {
+              stopAuditionNow()
+              setSpeechSelectedRoleId(roleId)
+            },
+            onChangeRoleVoice: (voice: 'default' | DeepSeekSpeechVoiceId) => {
+              if (!effectiveRoleId) return
+              const nextOverrides = { ...roleVoices }
+              if (voice === 'default') delete nextOverrides[effectiveRoleId]
+              else nextOverrides[effectiveRoleId] = voice
+              void persistSpeechEntries([['speechVoiceByRole', JSON.stringify(nextOverrides)]])
+            },
+            onRevokeCloudConsents: () => {
+              stopAuditionNow()
+              if (window.electronAPI?.speech) {
+                getFormalSpeechPlaybackController().stop()
+                void window.electronAPI.speech.cancel({ kind: 'all' })
+              }
+              void persistSpeechEntries([
+                ['speechInputEnabled', 'false'],
+                ['speechInputCloudConsent', 'false'],
+                ['speechInputSegmentedConsent', 'false'],
+                ['speechTtsMode', 'system'],
+                ['speechTtsCloudConsent', 'false'],
+                ['speechAutoReadEnabled', 'false'],
+                ['speechAutoReadConsent', 'false'],
+              ]).then((ok) => {
+                if (ok) toast('已撤销云端语音授权，并切回免费系统朗读', 'info')
+              })
+            },
+          }
+        })(),
+        speechModal: (
+          <SpeechConsentDialog
+            kind={speechConsentDialog}
+            draftEnableMode={speechDraftEnableMode}
+            onChangeDraftEnableMode={setSpeechDraftEnableMode}
+            ttsIntent={speechPendingTtsIntent}
+            onClose={() => {
+              setSpeechConsentDialog(null)
+              setSpeechPendingTtsIntent(null)
+            }}
+            onConfirm={() => {
+              const dialog = speechConsentDialog
+              const intent = speechPendingTtsIntent
+              const modeChoice = speechDraftEnableMode
+              setSpeechConsentDialog(null)
+              setSpeechPendingTtsIntent(null)
+              if (!window.electronAPI || !dialog) return
+
+              const connId = speechStatus?.connectionId || speechStatus?.officialConnections?.[0]?.id || ''
+              const persistAndRefresh = async (entries: ReadonlyArray<readonly [string, string]>) => {
+                try {
+                  for (const [k, v] of entries) {
+                    await window.electronAPI.settings.set(k, v)
+                  }
+                  await refreshSpeechStatus()
+                  notifyFormalSpeechConfigChanged()
+                  return true
+                } catch {
+                  toast('语音授权保存失败，请重试', 'error')
+                  return false
+                }
+              }
+
+              if (dialog === 'input-enable') {
+                const consentKey = modeChoice === 'segmented'
+                  ? 'speechInputSegmentedConsent'
+                  : 'speechInputCloudConsent'
+                void persistAndRefresh([
+                  ...(connId ? [['speechConnectionId', connId] as const] : []),
+                  [consentKey, 'true'],
+                  ['speechInputMode', modeChoice],
+                  ['speechInputEnabled', 'true'],
+                ])
+              } else if (dialog === 'input-switch-segmented') {
+                void window.electronAPI.speech?.cancel?.({ kind: 'asr' })
+                void persistAndRefresh([
+                  ['speechInputSegmentedConsent', 'true'],
+                  ['speechInputMode', 'segmented'],
+                ])
+              } else if (dialog === 'input-switch-whole') {
+                void window.electronAPI.speech?.cancel?.({ kind: 'asr' })
+                void persistAndRefresh([
+                  ['speechInputCloudConsent', 'true'],
+                  ['speechInputMode', 'whole'],
+                ])
+              } else if (dialog === 'tts') {
+                const entries: Array<readonly [string, string]> = [
+                  ...(connId ? [['speechConnectionId', connId] as const] : []),
+                  ['speechTtsCloudConsent', 'true'],
+                  ...(intent === 'audition' ? [] : [['speechTtsMode', 'deepseek'] as const]),
+                ]
+                void persistAndRefresh(entries).then((ok) => {
+                  if (ok && intent === 'audition') {
+                    const playback = getFormalSpeechPlaybackController()
+                    const voice = speechStatus?.defaultVoice ?? DEFAULT_DEEPSEEK_SPEECH_VOICE
+                    void playback.speakWithDeepSeek({
+                      sessionId: 'settings-audition',
+                      text: SPEECH_AUDITION_SAMPLE_TEXT,
+                      purpose: 'audition',
+                      voiceId: voice,
+                      connectionId: connId || undefined,
+                    }).then((res) => {
+                      if (!res.ok && res.error && res.error !== '朗读已取消。') {
+                        toast(res.error, 'warning')
+                      }
+                    })
+                  }
+                })
+              } else if (dialog === 'auto-read') {
+                void persistAndRefresh([
+                  ['speechAutoReadConsent', 'true'],
+                  ['speechAutoReadEnabled', 'true'],
+                ])
+              }
+            }}
+          />
+        ),
         advanced: {
           values: form,
           onChange: update,

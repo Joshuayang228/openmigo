@@ -166,7 +166,11 @@ export interface ExecuteChatTurnInput {
   thinkingEffort?: ThinkingEffort
   genId: () => string
   onSessionCreated: (session: SessionSummary) => void
-  onStartTurn?: () => void
+  onStartTurn?: (sessionId: string) => void
+  /** 仅当前台活跃回合收到可见正文增量（ev.type === 'text'）时回调；不触发于思考块、工具过程或后台会话。 */
+  onVisibleTextDelta?: (sessionId: string, delta: string) => void
+  /** 当前回合事件流结束、失败或中止时回调，用于收口或停止自动朗读。 */
+  onTurnEnd?: (sessionId: string, abortedOrFailed: boolean) => void
   onExecutionModeChanged: (mode: string, reason: string) => void
   onReloadSessions: () => Promise<void>
   api: {
@@ -202,7 +206,7 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
   }
 
   const turnToken = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-  input.onStartTurn?.()
+  input.onStartTurn?.(sid)
   useChatTurnStore.setState((s) => ({
     messages: [...s.messages, input.userMsg],
     streamingSessionId: sid,
@@ -234,6 +238,9 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
     if (ev.type === 'done') finishEvents()
     if (!isCurrentTurnForeground()) return
     if (ev.type === 'error') turnFailed = true
+    if (ev.type === 'text' && ev.content) {
+      input.onVisibleTextDelta?.(sid, ev.content)
+    }
     useChatTurnStore.getState().applyStreamEvent(ev, {
       roleId: input.activeRoleId,
       genId: input.genId,
@@ -279,6 +286,7 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
       }
     }
   } catch {
+    turnFailed = true
     if (isCurrentTurnForeground()) {
       useChatTurnStore.getState().applyStreamEvent(
         { type: 'error', message: '发送未完成，请稍后重试。' },
@@ -286,6 +294,8 @@ export async function executeChatTurn(input: ExecuteChatTurnInput): Promise<void
       )
     }
   } finally {
+    const abortedOrFailed = turnFailed || useChatTurnStore.getState().manualAbort || !isCurrentTurnForeground()
+    input.onTurnEnd?.(sid, abortedOrFailed)
     cleanup()
     cleanupConfirm()
     useChatTurnStore.getState().setConfirmQueue((q) => q.filter((item) => item.sessionId !== sid))
